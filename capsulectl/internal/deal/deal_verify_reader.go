@@ -202,7 +202,7 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 		}
 		core := c.RunE
 		c.Long = strings.TrimSpace(c.Long + "\n\n" + cardAnchorVerifyHelp + "\n\n" + sentVerifyHelp)
-		c.Example = strings.TrimSpace(c.Example + "\ncapsulectl deal verify --capsule offer.sent.json")
+		c.Example = strings.TrimRight(c.Example, "\n") + "\n  capsulectl deal verify --capsule offer.sent.json"
 		c.Flags().String(countersignDirectoryFlag, "", "With --bundle on an x-deal-v0 copy that carries countersignatures: the countersigner directory (HTTPS URL or file) that resolves who countersigned; the copy's x-deal-v0 entry reports countersign (each countersignature's state, as capsulectl countersign verify reports it), which never changes the verdict")
 		c.Flags().StringArray(producerKeyFlag, nil, "With --"+countersignDirectoryFlag+": a key of the copy's producer, as 64 lowercase hex characters (repeat for each); a countersignature by it is reported not independent")
 		c.Flags().String(stampProofFlag, "", "With --bundle on your own copy: the proof file deal checkpoint proof wrote for it; the copy's x-deal-v1 or x-deal-v0 entry reports witnessed (verified, failed, or withheld when no --witness-directory is given), which never changes the verdict")
@@ -303,7 +303,7 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 		}
 		sent, err := xdealv1.VerifySent(raw, nil)
 		if err != nil {
-			return true, cli.Hint(errSentFileInvalid, "the file does not verify: "+err.Error())
+			return true, cli.Hint(errSentFileInvalid, err.Error())
 		}
 		// An agree record of kind decline or cancellation reads "agree" as its
 		// record_type: sent names what the file is.

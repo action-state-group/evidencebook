@@ -40,7 +40,8 @@ func TestVerifyCapsuleRefusesATamperedSentPair(t *testing.T) {
 
 	_, err := invoke(t, "", "--profile", "deal", "verify", "--capsule", tampered)
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "does not verify")
+	assert.ErrorIs(t, err, errSentFileInvalid)
+	assert.ErrorContains(t, err, "agent_input is not the record the Capsule commits")
 	assert.Equal(t, 1, cli.ExitCode(err), "a file that does not verify is exit 1, the verdict")
 }
 
