@@ -176,3 +176,24 @@ func TestBookDoctorRefusesBadInput(t *testing.T) {
 	_, err = invoke(t, "", "doctor", "--profile", "node", "--policy", writeJSON(t, `{"history_segments":"everyone"}`))
 	assert.Error(t, err)
 }
+
+// `book doctor --probe` asks history_card/2 (Steven's simplification ruling,
+// Q3, retired history_card/1 as an asked form): the finding says which form
+// it asked, and the flag help names it.
+func TestBookDoctorProbeAsksHistoryCard2(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	bookClock(t, day0)
+	p, _ := bookProfile(t, "node")
+	appendHalves(t, p, half{"x1", "r1", "p1"}, half{"x2", "r2", "p2"})
+	checkpointProfile(t, p)
+
+	findings := runDoctor(t, "--profile", "node", "--probe")
+	f := findings[evidencebook.DoctorProbeHistoryCard]
+	assert.Equal(t, evidencebook.DoctorStateMatch, f.State, "%+v", f)
+	assert.Contains(t, f.Detail, "history_card/2 is answered")
+	assert.NotContains(t, f.Detail, "history_card/1")
+
+	help := doctorCommand().Flags().Lookup("probe").Usage
+	assert.Contains(t, help, "history_card/2")
+	assert.NotContains(t, help, "history_card/1")
+}
