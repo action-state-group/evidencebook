@@ -180,7 +180,7 @@ func dealCopyPageGate(value map[string]interface{}) error {
 const cardAnchorVerifyHelp = "On a History card bundle (deal standard-history card), reader_witnesses with receipts via card_anchor is the check of the card's anchor witness receipt (x-standard-history-anchor-witness/v0) against the card's signed anchor, under --witness-directory; the witnesses row beside it is about the card's own log, which no witness sees."
 
 // sentVerifyHelp is what verify adds to its help for a sent record.
-const sentVerifyHelp = "On a deal profile, --capsule also reads the file deal offer, deal offer decline and deal offer cancel write (a sent record: an offer, a decline or a cancellation) and checks it offline, as deal receive does before keeping it. With no input, verify names the commands that check a deal: a deal profile has no one store, each deal is its own log."
+const sentVerifyHelp = "With --capsule, verify also reads the file that `deal offer`, `deal offer decline` or `deal offer cancel` writes, and checks it offline, as `deal receive` does before keeping it: the signature, and that the record in the file is the one that was signed. With no input on a deal profile, verify says what to run: a deal profile keeps a separate log for each deal, so there is nothing to check as a whole."
 
 // WithDealVerify makes the tree's `verify --bundle` the plugin's reader verb
 // (evidencebook#735): `capsulectl deal verify --bundle FILE
@@ -205,17 +205,17 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 			proofPath, _ := c.Flags().GetString(stampProofFlag)
 			csDir, _ := c.Flags().GetString(countersignDirectoryFlag)
 			producerKeys, _ := c.Flags().GetStringArray(producerKeyFlag)
-			if bundle == "" {
-				if handled, err := dealVerifyOwnInput(c); handled {
-					return err
-				}
-			}
 			if bundle == "" || otherVerifyInput(c) {
 				switch {
 				case proofPath != "":
 					return cli.InputError("--" + stampProofFlag + " goes with --bundle")
 				case csDir != "" || len(producerKeys) > 0:
 					return cli.InputError("--" + countersignDirectoryFlag + " and --" + producerKeyFlag + " go with --bundle")
+				}
+				if bundle == "" {
+					if handled, err := dealVerifyOwnInput(c); handled {
+						return err
+					}
 				}
 				return core(c, args)
 			}
@@ -297,11 +297,19 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 		}
 		sent, err := xdealv1.VerifySent(raw, nil)
 		if err != nil {
-			return true, cli.InputError("the sent record does not verify: " + err.Error())
+			return true, cli.InputError("the file does not verify: " + err.Error())
+		}
+		// An agree record of kind decline or cancellation reads "agree" as its
+		// record_type: sent names what the file is.
+		kind := "offer"
+		if ag, ok := agreeOf(sent.Record); ok {
+			kind = ag.Kind
 		}
 		return true, cli.Output(c, map[string]any{
 			"verified":    true,
-			"shape":       "sent record (an offer, a decline or a cancellation, sent whole)",
+			"sent":        kind,
+			"shape":       "a file that `deal offer`, `deal offer decline` or `deal offer cancel` writes",
+			"note":        "the signature and the record match; this does not say the other side has seen or agreed to it",
 			"record_type": sent.Record.Block.RecordType,
 			"deal_id":     sent.Record.Block.DealID,
 			"capsule_id":  sent.CapsuleID,
@@ -311,7 +319,7 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 	}
 	if capsule == "" && history == "" {
 		if p, err := cli.Selected(c); err == nil && p.LogOwner() == Name {
-			return true, cli.InputError("this is a deal profile: each deal is its own log, so there is no one store to verify. Check a deal with `capsulectl --profile " + p.Name + " deal report --deal DEAL_ID --bundle FILE`, then `capsulectl deal verify --bundle FILE`; check a file you sent or were sent with `capsulectl deal verify --capsule FILE`")
+			return true, cli.InputError("to check the offer file you wrote or were sent: `capsulectl --profile " + p.Name + " deal verify --capsule FILE`. To check a whole deal, write its copy with `capsulectl --profile " + p.Name + " deal report --deal ID --bundle FILE`, then run `capsulectl --profile " + p.Name + " deal verify --bundle FILE`. A deal profile keeps a separate log for each deal, so there is nothing to check as a whole")
 		}
 	}
 	return false, nil
