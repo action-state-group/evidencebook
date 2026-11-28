@@ -139,20 +139,13 @@ func (s *dealSession) cadenceOf(ctx context.Context) (*evidencebook.Cadence, cli
 	if err != nil {
 		return nil, cli.Profile{}, err
 	}
-	switch {
-	case hostDir != "":
-		// A member's checkpoints are stamped through its host: none is queued
-		// for a witness of the profile's own, and a receipt is checked under
-		// the host's witness (evidencebook#1085).
-		hs, _, err := readHost(hostDir)
-		if err != nil {
-			return nil, cli.Profile{}, err
-		}
-		if cc.Witnesses, err = hs.directory(); err != nil {
-			return nil, cli.Profile{}, err
-		}
-	case service != "":
+	// A member's checkpoints are stamped through its host: none is queued for
+	// a witness of the profile's own, and a receipt is checked under the host's
+	// witness as well as the profile's (evidencebook#1085).
+	if hostDir == "" && service != "" {
 		cc.WitnessIDs = []string{service}
+	}
+	if hostDir != "" || service != "" {
 		if cc.Witnesses, err = pinnedWitnessDirectory(p); err != nil {
 			return nil, cli.Profile{}, err
 		}
@@ -428,19 +421,46 @@ func (s *dealSession) witnessNativeTicks(ctx context.Context, c *evidencebook.Ca
 // names, as a receipt's ts_url names it: a scrapi+https:// witness's
 // Receipt has SHA-256 of the checkpoint statement as its leaf, so it also
 // covers a History card's anchor (IP1 §6.2.2).
+//
+// A profile that joined a host (evidencebook#1085) also trusts the host's
+// witness, which its receipts are over; every reader asks this one function,
+// so a member's proofs, History and entry checks see it too. The profile's own
+// pin stays beside it, for receipts held from before it joined.
 func pinnedWitnessDirectory(p cli.Profile) (witness.Directory, error) {
-	if p.Checkpoint.Endpoint == "" || p.Checkpoint.PublicKey == "" {
+	var rows [][2]string
+	if p.Checkpoint.Endpoint != "" && p.Checkpoint.PublicKey != "" {
+		rows = append(rows, [2]string{p.Checkpoint.Endpoint, p.Checkpoint.PublicKey})
+	}
+	hostDir, err := joinedHost(p)
+	if err != nil {
+		return witness.Directory{}, err
+	}
+	if hostDir != "" {
+		hs, _, err := readHost(hostDir)
+		if err != nil {
+			return witness.Directory{}, err
+		}
+		rows = append(rows, [2]string{hs.Endpoint, hs.PublicKey})
+	}
+	return directoryOf(rows)
+}
+
+// directoryOf is a witness directory of pinned rows, each an endpoint and a key.
+func directoryOf(pins [][2]string) (witness.Directory, error) {
+	if len(pins) == 0 {
 		return witness.Directory{}, nil
 	}
-	row, err := json.Marshal(map[string]any{
-		"witnesses": []map[string]any{{
+	rows := make([]map[string]any, 0, len(pins))
+	for _, pin := range pins {
+		rows = append(rows, map[string]any{
 			"name":        "profile-pinned witness",
-			"endpoint":    witness.EndpointOf(p.Checkpoint.Endpoint),
-			"binding":     witness.BindingOf(p.Checkpoint.Endpoint),
-			"key_ids":     []string{strings.ToLower(p.Checkpoint.PublicKey)}, // a directory takes lowercase hex; a profile key may not be
+			"endpoint":    witness.EndpointOf(pin[0]),
+			"binding":     witness.BindingOf(pin[0]),
+			"key_ids":     []string{strings.ToLower(pin[1])}, // a directory takes lowercase hex; a profile key may not be
 			"public_keys": []string{},
-		}},
-	})
+		})
+	}
+	row, err := json.Marshal(map[string]any{"witnesses": rows})
 	if err != nil {
 		return witness.Directory{}, err
 	}

@@ -14,6 +14,7 @@ import (
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
 	"github.com/action-state-group/evidencebook"
 	"github.com/spf13/cobra"
@@ -53,7 +54,9 @@ type hostMember struct {
 
 // hostWords says what a profile gives up by joining, in every output that
 // names the host (HLW §4.3, §7).
-const hostWords = "This profile's checkpoints are stamped through a host: the witness registers the host's checkpoint, and this profile's proof shows its checkpoint is inside it. No witness checks this profile's own log for forks, and the stamp's time means something only when the host's witness is run separately from the host. Leave the host by not joining it: a profile that has not joined stamps its own log with its own witness."
+const hostGives = "This profile's checkpoints are stamped through a host: the witness registers the host's checkpoint, and this profile's proof shows its checkpoint is inside it. No witness checks this profile's own log for forks, and the stamp's time means something only when the host's witness is run separately from the host."
+
+const hostWords = hostGives + " A profile that has not joined stamps its own log with its own witness."
 
 func readHost(dir string) (hostSettings, ed25519.PrivateKey, error) {
 	var hs hostSettings
@@ -96,9 +99,7 @@ func joinedHost(p cli.Profile) (string, error) {
 }
 
 func (hs hostSettings) directory() (aacwitness.Directory, error) {
-	var q cli.Profile
-	q.Checkpoint.Endpoint, q.Checkpoint.PublicKey = hs.Endpoint, hs.PublicKey
-	return pinnedWitnessDirectory(q)
+	return directoryOf([][2]string{{hs.Endpoint, hs.PublicKey}})
 }
 
 func (hs hostSettings) cadence() (interval, jitter time.Duration, err error) {
@@ -136,11 +137,10 @@ var dealSendToHostWitness = sendToHostWitness
 func sendToHostWitness(ctx context.Context, hs hostSettings, statement []byte) (evidencebook.WitnessReceipt, error) {
 	token := ""
 	if hs.TokenFile != "" {
-		raw, err := os.ReadFile(hs.TokenFile)
-		if err != nil {
+		var err error
+		if token, err = readHostToken(hs.TokenFile); err != nil {
 			return evidencebook.WitnessReceipt{}, err
 		}
-		token = strings.TrimSpace(string(raw))
 	}
 	client, err := witness.NewClient(strings.TrimRight(hs.Endpoint, "/"), &http.Client{Transport: hostBearer{token: token}, Timeout: 30 * time.Second}, 0)
 	if err != nil {
@@ -156,6 +156,24 @@ func sendToHostWitness(ctx context.Context, hs hostSettings, statement []byte) (
 	}, nil
 }
 
+// readHostToken reads the host's bearer token as a profile's secret file is
+// read: an owner-protected regular file, never a link, and not empty.
+func readHostToken(path string) (string, error) {
+	raw, err := readSetting(path)
+	if err != nil {
+		return "", err
+	}
+	token := strings.TrimSpace(string(raw))
+	if token == "" {
+		return "", cli.InputError("the host's token file " + path + " is empty")
+	}
+	return token, nil
+}
+
+// hostTransportBase is the transport requests to the host's witness go
+// through: a test points it at a server it trusts.
+var hostTransportBase http.RoundTripper = http.DefaultTransport
+
 type hostBearer struct{ token string }
 
 func (b hostBearer) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -163,14 +181,14 @@ func (b hostBearer) RoundTrip(r *http.Request) (*http.Response, error) {
 	if b.token != "" {
 		c.Header.Set("Authorization", "Bearer "+b.token)
 	}
-	return http.DefaultTransport.RoundTrip(c)
+	return hostTransportBase.RoundTrip(c)
 }
 
 // hostStep is a member's tick through its host: it hands the host its newest
 // checkpoint, cuts the host's tick and makes the host's one request when they
 // are due, and takes the proofs the witness's receipts now give it. It never
 // sends a request of its own, and stamps nothing on its own witness.
-func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hostDir string, now time.Time, stampNow bool) (out map[string]any, err error) {
+func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hostDir string, now time.Time, stampNow bool, budget time.Duration) (out map[string]any, err error) {
 	out = map[string]any{"witness": "host", "witness_sees": hostWords}
 	keyID, logID, err := c.HostIdentity(ctx)
 	if errors.Is(err, evidencebook.ErrNotFound) {
@@ -192,9 +210,13 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 	if err := c.HandToHost(ctx, h); err != nil {
 		return nil, err
 	}
-	if _, err := h.Tick(ctx, now, stampNow); err != nil {
+	tickRes, err := h.Tick(ctx, now, stampNow)
+	if err != nil {
 		return nil, err
 	}
+	// The next run the host needs, beside the profile's own (the scheduler
+	// sleeps until the earliest).
+	out["host_due"] = tickRes.DueNext.UTC().Format(time.RFC3339)
 	requested := false
 	// An on-demand stamp may need a second request: the witness holds every
 	// later checkpoint until the outstanding one has a receipt, so that one is
@@ -203,7 +225,11 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 	if stampNow {
 		claims = 2
 	}
+	var deadline *time.Time
 	for i := 0; i < claims; i++ {
+		if deadline != nil && !dealDeliverNow().Before(*deadline) {
+			break
+		}
 		req, ok, err := h.Request(ctx, now, stampNow)
 		if err != nil {
 			return nil, err
@@ -213,8 +239,19 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 		}
 		requested = true
 		// A failed request is retried at the host's next interval; what the
-		// witness said is not kept beyond that.
-		receipt, err := dealSendToHostWitness(ctx, hs, req.Statement)
+		// witness said is not kept beyond that. One deadline, the run's
+		// delivery budget, bounds every request of the run; a receipt that
+		// comes back is recorded whatever the deadline did.
+		sendCtx, cancel := ctx, context.CancelFunc(func() {})
+		if budget > 0 {
+			if deadline == nil {
+				d := dealDeliverNow().Add(budget)
+				deadline = &d
+			}
+			sendCtx, cancel = context.WithDeadline(ctx, *deadline)
+		}
+		receipt, err := dealSendToHostWitness(sendCtx, hs, req.Statement)
+		cancel()
 		if err != nil {
 			out["host_receipt"] = "pending"
 			break
@@ -225,13 +262,24 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 		}
 	}
 	out["host_request"] = requested
-	proofs, err := h.MemberProofs(ctx, keyID, logID, 0)
-	if err != nil {
+	// Only what an unwitnessed checkpoint can need: nothing when there is
+	// none, else the host's ticks after the one that checkpoint was cut at, so
+	// a poll does not rebuild the host's history.
+	var adopted []uint64
+	if oldest, open, err := c.OldestUnwitnessed(ctx); err != nil {
 		return nil, err
-	}
-	adopted, err := c.AdoptHostProofs(ctx, proofs)
-	if err != nil {
-		return nil, err
+	} else if open {
+		after, err := h.TickBefore(ctx, oldest)
+		if err != nil {
+			return nil, err
+		}
+		proofs, err := h.MemberProofs(ctx, keyID, logID, after)
+		if err != nil {
+			return nil, err
+		}
+		if adopted, err = c.AdoptHostProofs(ctx, proofs); err != nil {
+			return nil, err
+		}
 	}
 	// The shape `deal tick` gives for a checkpoint delivered on its own
 	// witness (evidencebook#1083): the checkpoint's size and its tick.
@@ -264,6 +312,9 @@ func dealHostCommands() *cobra.Command {
 		}
 		var q cli.Profile
 		q.Checkpoint.Endpoint, q.Checkpoint.PublicKey = url, key
+		if strings.HasPrefix(url, "scrapi+") {
+			return cli.InputError("a host's witness is a Checkpointed Local Log witness at an HTTPS URL; a scrapi+https:// witness is not supported by a host")
+		}
 		if _, err := cli.ServiceID(q); err != nil {
 			return err
 		}
@@ -275,17 +326,37 @@ func dealHostCommands() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if tokenFile != "" {
+			// Kept as an absolute path, read the way a scheduler's run reads it,
+			// and checked now so a bad file is refused here.
+			if tokenFile, err = filepath.Abs(tokenFile); err != nil {
+				return err
+			}
+			if _, err := readHostToken(tokenFile); err != nil {
+				return err
+			}
+		}
 		if _, err := os.Lstat(filepath.Join(dir, hostSettingsFile)); err == nil {
 			return cli.InputError("a host already exists in " + dir)
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		seedKey, err := resolveKey("")
-		if err != nil {
+		// A seed left by an init that stopped before it wrote the settings is
+		// the host's key: it is read, never replaced.
+		seedPath := filepath.Join(dir, hostSeedFile)
+		if _, err := os.Lstat(seedPath); errors.Is(err, os.ErrNotExist) {
+			seedKey, err := resolveKey("")
+			if err != nil {
+				return err
+			}
+			if err := writeSeed(seedPath, seedKey); err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
-		if err := writeSeed(filepath.Join(dir, hostSeedFile), seedKey); err != nil {
+		if _, err := readSetting(seedPath); err != nil {
 			return err
 		}
 		suffix, err := randomHex(8)
@@ -324,11 +395,14 @@ func dealHostCommands() *cobra.Command {
 			return err
 		}
 		if strings.TrimRight(accept, "/") != hs.Endpoint {
-			return cli.InputError("this host names " + hs.Endpoint + " as its witness. Joining accepts it: run again with --accept-witness " + hs.Endpoint + ". " + hostWords)
+			return cli.InputError("this host names " + hs.Endpoint + " as its witness. Joining accepts it: run again with --accept-witness " + hs.Endpoint + ". " + hostGives)
 		}
 		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
 			p, err := s.cadenceProfile()
 			if err != nil {
+				return err
+			}
+			if err := s.refuseUnjoinable(ctx, p); err != nil {
 				return err
 			}
 			sdir, err := shDir(p)
@@ -349,4 +423,39 @@ func dealHostCommands() *cobra.Command {
 	join.Flags().String("accept-witness", "", "The witness the host names, as `deal host init` printed it: joining accepts it")
 	host.AddCommand(init, join)
 	return host
+}
+
+// refuseUnjoinable refuses to join a profile whose stamps a host cannot carry
+// yet, before any setting changes: one on the legacy x-deal-v0 layout (its
+// proof path reads receipts over its own checkpoint only), and one with
+// checkpoints still queued for its own witness (joining would leave them
+// undelivered, and a host's witness cannot replace one an agreement names).
+func (s *dealSession) refuseUnjoinable(ctx context.Context, p cli.Profile) error {
+	c, _, err := s.cadenceOf(ctx)
+	if err != nil {
+		return err
+	}
+	if migrated, err := c.Migrated(ctx); err != nil {
+		return err
+	} else if !migrated {
+		return cli.InputError("this profile's store is the legacy x-deal-v0 layout, whose proofs a host stamp does not carry: move it to x-deal-v1 first (`deal set-version x-deal-v1 --migrate`)")
+	}
+	service, err := cli.ServiceID(p)
+	if err != nil || service == "" {
+		return err
+	}
+	t, err := openOwnedTarget(ctx, p, cli.UseCLL, s)
+	if err != nil {
+		return err
+	}
+	waiting, err := t.Log.PendingWitnesses(ctx, cli.DealClock().Add(24*time.Hour), cll.MaxWitnesses)
+	if err = errors.Join(err, t.Close()); err != nil {
+		return err
+	}
+	for _, w := range waiting {
+		if w.WitnessID == service {
+			return cli.InputError("this profile still has checkpoints queued for its own witness: run `deal tick` until none is pending, then join")
+		}
+	}
+	return nil
 }
