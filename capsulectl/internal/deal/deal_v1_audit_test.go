@@ -280,10 +280,18 @@ func paidDeal(t *testing.T, offer func(string) string) *handshakeV1 {
 	h, check := buyerCheckedFor(t, offer, 6000, v1LnHash)
 	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
 	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "payer.json"))
-	noteDisclosure(t, h.dealID, auditNoted)
+	// Long values only: a short number held (a code, a locker) can occur by
+	// chance in the random digits of a signed record and refuse a copy that
+	// has nothing to refuse, which a paid deal's extra records make likelier.
+	noteDisclosure(t, h.dealID, paidNoted)
 	clockAt(t, cli.DealClock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	return h
+}
+
+var paidNoted = map[string]string{
+	"home_address": auditNoted["home_address"],
+	"address":      auditNoted["address"],
 }
 
 // A deal with a payment leg gets an audit copy (evidencebook#1120): the
@@ -297,7 +305,7 @@ func TestAnAuditCopyOfAPaidDealCarriesTheSignedLeg(t *testing.T) {
 	raw, err := os.ReadFile(file)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), v1LnHash, "the signed settle record travels whole, as in the counterparty copy")
-	for class, v := range auditNoted {
+	for class, v := range paidNoted {
 		assert.NotContains(t, strings.ToLower(string(raw)), strings.ToLower(v), "the %s the holder holds", class)
 	}
 	res, err := verifyBundleOutput(t, file)
