@@ -340,6 +340,16 @@ jobs:
         env:
           EVIDENCEBOOK_CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: go test -count=1 -v -run '^(TestContractReportDrawsAClaimReason|TestTheBrowserOpensACarriedReceiptAndReadsAHeldOne)$' ./internal/book
+      # The Chrome half of the x-deal-v1 receipt page tests returns early when
+      # CAPSULECTL_CHROME is empty, so a viewer pin that broke the witness
+      # sentences (capsule-viewer#513, own_witness) would pass without it
+      # (evidencebook#1117). Text assertions only: no pinned fonts needed.
+      - name: The x-deal-v1 receipt page's drawn witness sentences
+        env:
+          CAPSULECTL_CHROME: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          test -n "$CAPSULECTL_CHROME"
+          go test -count=1 -v -run '^TestV1ReportPage' ./internal/deal
       - name: Install the pinned fonts
         # Linux only (apt-get, the fonts fonts.conf names); scripts/ci-local.sh skips it.
         if: env.ACT != 'true'
