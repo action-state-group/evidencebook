@@ -120,6 +120,12 @@ type WitnessReceipt struct {
 	Receipt   []byte `json:"receipt"`
 	LeafIndex uint64 `json:"leaf_index"`
 	TreeSize  uint64 `json:"tree_size"`
+	// HostChain is present when the witness registered a host's checkpoint,
+	// not the holder's: the receipt is then over the host checkpoint, and the
+	// chain shows the holder's checkpoint is inside it (evidencebook#1085,
+	// HLW). A receipt without one is over the checkpoint it is checked
+	// against, as before.
+	HostChain *HostChain `json:"host_chain,omitempty"`
 }
 
 // The states of a receipt's check (Cadence.Witnessed): it verified under
@@ -165,6 +171,19 @@ type verifiedReceipt struct {
 // verifyWitnessReceipt is checkWitnessReceipt with what a verified receipt
 // gives (verifiedReceipt).
 func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aacwitness.Directory) (WitnessCheck, verifiedReceipt, error) {
+	if receipt.HostChain != nil {
+		// Through a host: the chain must take the covered statement to the
+		// host checkpoint, and the receipt is checked over that one (HLW §4).
+		covered, err := checkpointFromStatement(statement)
+		if err != nil {
+			return WitnessCheck{}, verifiedReceipt{}, fmt.Errorf("the cadence checkpoint statement does not verify: %v", err)
+		}
+		host, finding, reason := verifyHostChain(covered, receipt.HostChain)
+		if finding != "" {
+			return WitnessCheck{State: WitnessInvalid, Reason: string(finding) + ": " + reason}, verifiedReceipt{}, nil
+		}
+		statement = host
+	}
 	signed, err := aacwitness.ParseSignedCheckpoint(statement)
 	if err != nil {
 		return WitnessCheck{}, verifiedReceipt{}, fmt.Errorf("the cadence checkpoint statement does not verify: %v", err)
