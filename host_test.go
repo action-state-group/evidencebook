@@ -5,10 +5,12 @@ package evidencebook
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -623,4 +625,48 @@ func TestAMalformedHostKeyLeavesTheStoreUsable(t *testing.T) {
 	h, err := OpenStampHost(ctx, cfg)
 	require.NoError(t, err)
 	require.NoError(t, h.Close())
+}
+
+// A slot collision redraws the tick salt, so no member is left out: the salt
+// source is injected, its first draw collides two members, its second does not.
+func TestASlotCollisionRedrawsTheTickSalt(t *testing.T) {
+	ctx := context.Background()
+	first, second := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	// Two member ids that share a slot under the first salt (a birthday search
+	// over 2^32 slots: a few tens of thousands of ids).
+	const keyID = "key-collide"
+	seen := map[uint64]string{}
+	var a, b string
+	for i := 0; ; i++ {
+		id := fmt.Sprintf("deal-cadence/%d", i)
+		slot := hostSlot(first, keyID, id)
+		if other, ok := seen[slot]; ok {
+			a, b = other, id
+			break
+		}
+		seen[slot] = id
+	}
+	require.NotEqual(t, hostSlot(second, keyID, a), hostSlot(second, keyID, b), "the second salt separates them")
+
+	h, err := OpenStampHost(ctx, StampHostConfig{
+		Path: filepath.Join(t.TempDir(), "host.db"), LogID: "host-stamp/0123456789abcdef", Key: seededKey(160),
+		Witnesses: testWitnesses(t), Random: io.MultiReader(bytes.NewReader(append(append([]byte(nil), first...), second...)), rand.Reader),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = h.Close() })
+	for _, id := range []string{a, b} {
+		require.NoError(t, h.Join(ctx, keyID, id))
+		_, err := h.db.Exec(`INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, 1, x'00')`, keyID, id)
+		require.NoError(t, err)
+	}
+	res, err := h.Tick(ctx, tickTime, true)
+	require.NoError(t, err)
+	require.True(t, res.Ticked)
+	var salt, leaves string
+	require.NoError(t, h.db.QueryRow(`SELECT tick_salt, leaves FROM host_ticks WHERE tick = ?`, res.Tick).Scan(&salt, &leaves))
+	assert.Equal(t, hex.EncodeToString(second), salt, "the colliding salt was drawn again")
+	var rows []hostLeafRow
+	require.NoError(t, json.Unmarshal([]byte(leaves), &rows))
+	require.Len(t, rows, 2, "no member is left out")
+	assert.NotEqual(t, rows[0].Slot, rows[1].Slot)
 }
