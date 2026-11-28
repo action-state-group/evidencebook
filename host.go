@@ -649,5 +649,16 @@ func (h *StampHost) receiptedCheckpoints(ctx context.Context) ([]receiptedCheckp
 	return out, errors.Join(rows.Err(), rows.Close())
 }
 
+// TickBefore is the newest host tick cut before t, 0 for none: a member whose
+// oldest unwitnessed checkpoint was cut at t (Cadence.OldestUnwitnessed) asks
+// MemberProofs only after it, so a poll does not rebuild the host's history.
+func (h *StampHost) TickBefore(ctx context.Context, t time.Time) (uint64, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var n uint64
+	err := h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM host_ticks WHERE at < ?`, t.UTC().Format(time.RFC3339)).Scan(&n)
+	return n, err
+}
+
 // Interval is the host's tick interval and Jitter its jitter, defaults filled.
 func (h *StampHost) Interval() time.Duration { return h.cfg.Interval }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"time"
 )
 
 // A holder that joined a host (evidencebook#1085, HLW) does not send its
@@ -179,4 +180,20 @@ func (c *Cadence) hostReceiptFor(ctx context.Context, n uint64, proofs []HostMem
 		return receipt, true, nil
 	}
 	return WitnessReceipt{}, false, nil
+}
+
+// OldestUnwitnessed is the time of the oldest finished tick of the shelf that
+// no witness has registered, false when there is none.
+func (c *Cadence) OldestUnwitnessed(ctx context.Context) (time.Time, bool, error) {
+	c.shelf.mu.Lock()
+	defer c.shelf.mu.Unlock()
+	if c.shelf.released {
+		return time.Time{}, false, ErrReleased
+	}
+	var n uint64
+	if err := c.shelf.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(tick), 0) FROM cadence_ticks WHERE witnessed = 0 AND checkpoint_size > 0`).Scan(&n); err != nil || n == 0 {
+		return time.Time{}, false, err
+	}
+	tick, err := c.tickLocked(ctx, n)
+	return tick.At, err == nil, err
 }

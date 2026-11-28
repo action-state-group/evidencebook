@@ -670,3 +670,43 @@ func TestASlotCollisionRedrawsTheTickSalt(t *testing.T) {
 	require.Len(t, rows, 2, "no member is left out")
 	assert.NotEqual(t, rows[0].Slot, rows[1].Slot)
 }
+
+// A member asks the host only for ticks after its oldest unwitnessed checkpoint.
+func TestAMemberAsksOnlyForTicksAfterItsOldestUnwitnessedCheckpoint(t *testing.T) {
+	ctx := context.Background()
+	h := openTestHost(t)
+	p := newHostParty(t, 145)
+	p.join(t, h)
+	// Nothing finished is unwitnessed yet, apart from the migration's own ticks.
+	now := tickTime.Add(10 * time.Minute)
+	n := 0
+	for i := 0; i < 3; i++ {
+		p.stamp(t, now)
+		require.NoError(t, p.c.HandToHost(ctx, h))
+		_, err := h.Tick(ctx, now, true)
+		require.NoError(t, err)
+		req, ok, err := h.Request(ctx, now, true)
+		require.NoError(t, err)
+		require.True(t, ok)
+		witnessHostRequest(t, h, req, &n, now)
+		p.adopt(t, h)
+		now = now.Add(6 * time.Minute)
+	}
+	_, ok, err := p.c.OldestUnwitnessed(ctx)
+	require.NoError(t, err)
+	assert.False(t, ok, "every stamp was adopted")
+	before, err := h.TickBefore(ctx, now)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(3), before)
+	none, err := h.TickBefore(ctx, tickTime)
+	require.NoError(t, err)
+	assert.Zero(t, none)
+	// An unwitnessed stamp: its time is after the ticks already cut.
+	p.stamp(t, now)
+	at, ok, err := p.c.OldestUnwitnessed(ctx)
+	require.NoError(t, err)
+	require.True(t, ok)
+	after, err := h.TickBefore(ctx, at)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(3), after, "the ticks already cut are not asked for")
+}
