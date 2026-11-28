@@ -9,7 +9,10 @@
 #    own changes job picks its jobs from that merge, as on GitHub). It names
 #    what it cannot run on this machine.
 # 2. internal/deal's race pass (capsulectl/scripts/test.sh, queued over
-#    PRE_PUSH_SHARDS processes, default the gate's CPU bound): when the change
+#    PRE_PUSH_SHARDS processes, default the gate's CPU bound), run as
+#    PRE_PUSH_DEAL_SHARDS shards one after another (default 4, evidencebook#1079:
+#    the whole pass took 13 to 23 minutes on a loaded host, a shard of it well
+#    under ten; the shards together run every test once): when the change
 #    reaches that package (.github/scripts/race-packages.sh with
 #    RACE_PACKAGES_LOCAL=1, evidencebook#973). Pull requests never run it; push
 #    to main and the nightly do.
@@ -49,6 +52,11 @@ else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
   git diff --no-renames --name-only "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
 fi
+deal_shards=${PRE_PUSH_DEAL_SHARDS:-4}
+if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PRE_PUSH_DEAL_SHARDS must be a positive number, not $deal_shards" >&2
+  exit 2
+fi
 race=$(RACE_PACKAGES_LOCAL=1 bash .github/scripts/race-packages.sh capsulectl < "$changed") || { echo "race-packages.sh capsulectl failed" >&2; exit 2; }
 deal=0
 grep -qx ./internal/deal <<<"$race" && deal=1
@@ -71,13 +79,14 @@ step() { # name, command...
   ((st == 0)) || status=1
 }
 
-# internal/deal's race pass in PRE_PUSH_SHARDS processes; the queue prints
-# only failing batches in full, so a failed pass prints all of its output.
+# One shard ($1, i/n) of internal/deal's race pass in PRE_PUSH_SHARDS
+# processes; the queue prints only failing batches in full, so a failed shard
+# prints all of its output.
 # shellcheck disable=SC2329 # runs through step()
 deal_race() {
-  local n=${PRE_PUSH_SHARDS:-${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}} st=0
+  local shard=$1 n=${PRE_PUSH_SHARDS:-${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}} st=0
   ((n >= 1)) || n=1
-  (cd capsulectl && CAPSULE_TEST_PASS=race CAPSULE_TEST_SHARD=1/1 CAPSULE_TEST_JOBS=$n CAPSULE_TEST_PKGS=./internal/deal \
+  (cd capsulectl && CAPSULE_TEST_PASS=race CAPSULE_TEST_SHARD=$shard CAPSULE_TEST_JOBS=$n CAPSULE_TEST_PKGS=./internal/deal \
     CAPSULE_TEST_RACE_TIMEOUT=60m bash scripts/test.sh > "$log/deal-race.log" 2>&1) || st=1
   if ((st)); then cat "$log/deal-race.log"; else grep -E '^== .* (over [0-9]+ processes|tests reported)' "$log/deal-race.log" || true; fi
   return "$st"
@@ -85,7 +94,9 @@ deal_race() {
 
 # shellcheck disable=SC2086 # PRE_PUSH_CI_LOCAL is a command line
 step ci-local ${PRE_PUSH_CI_LOCAL:-bash scripts/ci-local.sh}
-if ((deal)); then step "internal/deal race" deal_race; else
+if ((deal)); then
+  for ((i = 1; i <= deal_shards; i++)); do step "internal/deal race $i/$deal_shards" deal_race "$i/$deal_shards"; done
+else
   results+=("$(printf '%-20s %s' "internal/deal race" 'skipped (the change does not reach it)')")
 fi
 
