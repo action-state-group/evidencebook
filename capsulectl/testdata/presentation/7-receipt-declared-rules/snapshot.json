@@ -20,12 +20,12 @@
   },
   "evidence_ids": [
     "16f66dc8298b950e04eaa45f4dcb16f80c0320c1112918a09a0af60f51a80625",
+    "21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6",
     "275aa76b0710dc593d5cbb774e9759d129c21e6a46d13d0f2192b13df01b9103",
     "5743bc4e9ec214398fe36d544117279944caefd4a5e8ab59dfa34b6d0f4b7a4e",
     "71ed5fef137ba0605f3e75be840ccb96b636ac8249b575f80c878c7a0764e0a8",
     "97296499fb08c09bcc4661c11efef414fa3c45bb4d1925923fc01eb76485b5be",
     "af3c1753c654c0af3f084d6bf2bcf6ce3bc12eed7ef01fed6885e29f3cca6a47",
-    "b157e57eaa3f8d6bc3829177ec4250793ceda876a1df465eb232290d1fcb267f",
     "de39f93a86fa9bd4ca7ccca248c2629545b2589f0930f58255d0ffdc63c18b06",
     "ec00e44287e0eb9178763207af2eb4978c4435f2b64e9a87c31c7be3d19c0e26"
   ],
@@ -237,8 +237,6 @@
     "\"16f66dc8298b950e04eaa45f4dcb16f80c0320c1112918a09a0af60f51a80625\"",
     "checkpoint size",
     "10",
-    "Receipts",
-    "no receipts disclosed",
     "self-witnessed: no transparency-service receipt",
     "Checkpoint coverage",
     "0 records uncheckpointed of 6 records supplied",
@@ -433,6 +431,6 @@
     "Who sealed these records",
     "Produced by capsulectl 0.1.0-dev (unknown).",
     "Which skill instructions were present was not recorded (the deal was opened without --skill).",
-    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 b157e57eaa3f8d6bc3829177ec4250793ceda876a1df465eb232290d1fcb267f."
+    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6."
   ]
 }
