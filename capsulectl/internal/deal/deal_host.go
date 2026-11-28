@@ -196,20 +196,32 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 		return nil, err
 	}
 	requested := false
-	req, ok, err := h.Request(ctx, now, stampNow)
-	if err != nil {
-		return nil, err
+	// An on-demand stamp may need a second request: the witness holds every
+	// later checkpoint until the outstanding one has a receipt, so that one is
+	// sent first and, once answered, the one over the new tick (HLW §2.3).
+	claims := 1
+	if stampNow {
+		claims = 2
 	}
-	if ok {
+	for i := 0; i < claims; i++ {
+		req, ok, err := h.Request(ctx, now, stampNow)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
 		requested = true
 		// A failed request is retried at the host's next interval; what the
 		// witness said is not kept beyond that.
-		if receipt, err := dealSendToHostWitness(ctx, hs, req.Statement); err == nil {
-			if check, err := h.RecordReceipt(ctx, req.Size, receipt); err != nil || check.State != evidencebook.WitnessVerified {
-				out["host_receipt"] = "not_verified"
-			}
-		} else {
+		receipt, err := dealSendToHostWitness(ctx, hs, req.Statement)
+		if err != nil {
 			out["host_receipt"] = "pending"
+			break
+		}
+		if check, err := h.RecordReceipt(ctx, req.Size, receipt); err != nil || check.State != evidencebook.WitnessVerified {
+			out["host_receipt"] = "not_verified"
+			break
 		}
 	}
 	out["host_request"] = requested

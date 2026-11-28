@@ -82,6 +82,10 @@ func v1Witnessed(value map[string]interface{}, proof *entryProof, dir *witness.D
 		// with the earliest time, else the first that does not verify, else
 		// the first of a witness dir lists.
 		best, badRow, listed string
+		// viaHost and prefixOnly say how the earliest verified receipt covers
+		// the checkpoint: through a host's checkpoint, and then perhaps only
+		// the log entries up to it (HLW §4.3).
+		viaHost, prefixOnly bool
 	)
 	for _, rc := range proof.WitnessReceipts {
 		check, _, when, ok, err := evidencebook.VerifyWitnessReceiptTime(proof.StampProof.ShelfCheckpoint, rc, *dir)
@@ -91,6 +95,7 @@ func v1Witnessed(value map[string]interface{}, proof *entryProof, dir *witness.D
 		case check.State == evidencebook.WitnessVerified && ok:
 			if !verified || when.Before(at) {
 				best, at, verified = rc.TSURL, when, true
+				viaHost, prefixOnly = check.ViaHost, check.PrefixOnly
 			}
 		case check.State == evidencebook.WitnessVerified:
 			// A receipt that verifies but carries no time: no time is guessed.
@@ -103,6 +108,15 @@ func v1Witnessed(value map[string]interface{}, proof *entryProof, dir *witness.D
 	case verified:
 		member := rows.withRow(map[string]any{"status": "verified"}, dir, best)
 		member["at"] = at.Format(time.RFC3339)
+		if viaHost {
+			// Not a receipt over this checkpoint, and no witness checked this
+			// holder's log for forks (HLW §4.3, §7).
+			member["via"] = "host log"
+			member["fork_detection"] = "none: the host's own check, which is not independent"
+			if prefixOnly {
+				member["at_bounds"] = "the log entries up to this checkpoint, not the checkpoint itself"
+			}
+		}
 		return member
 	case bad:
 		return rows.withRow(failed("a witness receipt does not verify under the witness directory"), dir, badRow)
