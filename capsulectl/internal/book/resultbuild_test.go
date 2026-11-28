@@ -162,11 +162,11 @@ func TestResultSchemaIsPinned(t *testing.T) {
 	// commits testdata/result/UPSTREAM names: every vector from the first,
 	// from the second only the plan_ref/dataset_ref vectors, and from the
 	// third only the calibration vectors, and from the fourth only the
-	// reason vectors, as the schema takes only those hunks from them.
+	// reason vectors, and from the fifth only the subject_bundle vectors, as the schema takes only those hunks from them.
 	upstream, err := os.ReadFile(filepath.Join("testdata", "result", "UPSTREAM"))
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(upstream)), "\n")
-	require.Len(t, lines, 4)
+	require.Len(t, lines, 5)
 	commit := func(line string) (string, string) {
 		fields := strings.Fields(line)
 		require.GreaterOrEqual(t, len(fields), 3)
@@ -176,7 +176,8 @@ func TestResultSchemaIsPinned(t *testing.T) {
 	_, hunk := commit(lines[1])
 	_, calibration := commit(lines[2])
 	_, reason := commit(lines[3])
-	assert.Equal(t, repo+" "+base+" schemas/evidence-result-v0.json, with "+hunk+"'s plan_ref and dataset_ref and "+calibration+"'s calibration claim type (aac #552) and "+reason+"'s optional claim member reason (aac #657, #658; spec section 4.4)", cli.ResultSchemaSource, "ResultSchemaSource must name the commits the vectors were vendored from")
+	_, subjectBundle := commit(lines[4])
+	assert.Equal(t, repo+" "+base+" schemas/evidence-result-v0.json, with "+hunk+"'s plan_ref and dataset_ref and "+calibration+"'s calibration claim type (aac #552) and "+reason+"'s optional claim member reason (aac #657, #658; spec section 4.4) and "+subjectBundle+"'s optional claim member subject_bundle (aac #673, #674; spec section 4.5)", cli.ResultSchemaSource, "ResultSchemaSource must name the commits the vectors were vendored from")
 }
 
 // walkNegatives are the upstream close vectors that SATISFY the schema by

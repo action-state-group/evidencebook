@@ -5,10 +5,13 @@ package deal
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
+	"errors"
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/spf13/cobra"
 )
 
@@ -177,6 +180,14 @@ func dealCopyPageGate(value map[string]interface{}) error {
 // cardAnchorVerifyHelp is what verify adds to its help for a History card.
 const cardAnchorVerifyHelp = "On a History card bundle (deal standard-history card), reader_witnesses with receipts via card_anchor is the check of the card's anchor witness receipt (x-standard-history-anchor-witness/v0) against the card's signed anchor, under --witness-directory; the witnesses row beside it is about the card's own log, which no witness sees."
 
+// errSentFileInvalid is the class of a sent file that does not verify: exit 1,
+// the verdict, as verify --bundle gives, not exit 2, which is for input that
+// cannot be read.
+var errSentFileInvalid = errors.New("sent file verification failed")
+
+// sentVerifyHelp is what verify adds to its help for a sent record.
+const sentVerifyHelp = "With --capsule, verify also reads the file that `deal offer`, `deal offer decline` or `deal offer cancel` writes, and checks it offline, as `deal receive` does before keeping it: the signature, and that the record in the file is the one that was signed. With no input on a deal profile, verify says what to run: a deal profile keeps a separate log for each deal, so there is nothing to check as a whole."
+
 // WithDealVerify makes the tree's `verify --bundle` the plugin's reader verb
 // (evidencebook#735): `capsulectl deal verify --bundle FILE
 // [--witness-directory FILE]` reaches the plugin's tree, where it is the
@@ -190,7 +201,8 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 			continue
 		}
 		core := c.RunE
-		c.Long = strings.TrimSpace(c.Long + "\n\n" + cardAnchorVerifyHelp)
+		c.Long = strings.TrimSpace(c.Long + "\n\n" + cardAnchorVerifyHelp + "\n\n" + sentVerifyHelp)
+		c.Example = strings.TrimRight(c.Example, "\n") + "\n  capsulectl deal verify --capsule offer.sent.json"
 		c.Flags().String(countersignDirectoryFlag, "", "With --bundle on an x-deal-v0 copy that carries countersignatures: the countersigner directory (HTTPS URL or file) that resolves who countersigned; the copy's x-deal-v0 entry reports countersign (each countersignature's state, as capsulectl countersign verify reports it), which never changes the verdict")
 		c.Flags().StringArray(producerKeyFlag, nil, "With --"+countersignDirectoryFlag+": a key of the copy's producer, as 64 lowercase hex characters (repeat for each); a countersignature by it is reported not independent")
 		c.Flags().String(stampProofFlag, "", "With --bundle on your own copy: the proof file deal checkpoint proof wrote for it; the copy's x-deal-v1 or x-deal-v0 entry reports witnessed (verified, failed, or withheld when no --witness-directory is given), which never changes the verdict")
@@ -205,6 +217,11 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 					return cli.InputError("--" + stampProofFlag + " goes with --bundle")
 				case csDir != "" || len(producerKeys) > 0:
 					return cli.InputError("--" + countersignDirectoryFlag + " and --" + producerKeyFlag + " go with --bundle")
+				}
+				if bundle == "" {
+					if handled, err := dealVerifyOwnInput(c); handled {
+						return err
+					}
 				}
 				return core(c, args)
 			}
@@ -261,4 +278,55 @@ func otherVerifyInput(c *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+// dealVerifyOwnInput answers the two uses of verify the core cannot (evidencebook#1128).
+// A sent pair ({record, agent_input}, what deal offer, decline and cancel
+// write) given as --capsule is checked as deal receive checks it (VerifySent);
+// the core reads only an artifact.Record or a bare Capsule, so it called the
+// file "neither shape". And verify with no input on a deal profile has nothing
+// for the core's store check to read: the profile's log is the cadence log,
+// which holds no artifact records (each deal is its own log), so the core
+// failed every entry. It says what checks a deal instead. Every other use is
+// the core's (handled is false).
+func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
+	capsule, _ := c.Flags().GetString("capsule")
+	history, _ := c.Flags().GetString("history")
+	if capsule != "" && history == "" {
+		raw, err := cli.ReadInput(capsule)
+		if err != nil {
+			return false, nil
+		}
+		var members map[string]json.RawMessage
+		if json.Unmarshal(raw, &members) != nil || members["agent_input"] == nil || members["record"] == nil {
+			return false, nil
+		}
+		sent, err := xdealv1.VerifySent(raw, nil)
+		if err != nil {
+			return true, cli.Hint(errSentFileInvalid, err.Error())
+		}
+		// An agree record of kind decline or cancellation reads "agree" as its
+		// record_type: sent names what the file is.
+		kind := "offer"
+		if ag, ok := agreeOf(sent.Record); ok {
+			kind = ag.Kind
+		}
+		return true, cli.Output(c, map[string]any{
+			"verified":    true,
+			"sent":        kind,
+			"shape":       "a file that `deal offer`, `deal offer decline` or `deal offer cancel` writes",
+			"note":        "the signature and the record match; this does not say the other side has seen or agreed to it",
+			"record_type": sent.Record.Block.RecordType,
+			"deal_id":     sent.Record.Block.DealID,
+			"capsule_id":  sent.CapsuleID,
+			"signer":      sent.KeyID,
+			"digest":      sent.Digest,
+		})
+	}
+	if capsule == "" && history == "" {
+		if p, err := cli.Selected(c); err == nil && p.LogOwner() == Name {
+			return true, cli.InputError("to check a file that `deal offer`, `deal offer decline` or `deal offer cancel` wrote (yours or one you were sent): `capsulectl --profile " + p.Name + " deal verify --capsule FILE`. To check a whole deal, write its copy with `capsulectl --profile " + p.Name + " deal report --deal ID --bundle FILE`, then run `capsulectl --profile " + p.Name + " deal verify --bundle FILE`. A deal profile keeps a separate log for each deal, so there is nothing to check as a whole.")
+		}
+	}
+	return false, nil
 }
