@@ -24,8 +24,15 @@ func TestPresentationPass(t *testing.T) {
 	passIsolate(t)
 	chrome := passChrome(t)
 	update := os.Getenv("CAPSULECTL_UPDATE_PRESENTATION_PASS") == "1"
-	for _, f := range passFixtures {
+	for i, f := range passFixtures {
 		t.Run(f.dir, func(t *testing.T) {
+			// One fixture in raceStride under the race detector: each
+			// builds and checks its own bundle in turn, in one goroutine,
+			// through code that starts none (presentation, bundle
+			// verification and canonical JSON hold no go statement, lock or
+			// channel), so the detector has nothing more to find in the rest.
+			// Every fixture runs without the detector.
+			raceSample(t, i)
 			dir := filepath.Join(presentationDir, f.dir)
 			bundlePath := filepath.Join(dir, "bundle.json")
 			raw, err := os.ReadFile(bundlePath)
@@ -397,8 +404,15 @@ func TestPresentationPassFlipsLeaveTheEvidence(t *testing.T) {
 		{"depth L1", "", []string{"--depth", "L1"}, "depth L0"},
 		{"depth L2", "", []string{"--depth", "L2"}, "depth L1"},
 	}
-	for _, f := range passFixtures {
+	for i, f := range passFixtures {
 		t.Run(f.dir, func(t *testing.T) {
+			// One fixture in raceStride under the race detector: each
+			// builds and checks its own bundle in turn, in one goroutine,
+			// through code that starts none (presentation, bundle
+			// verification and canonical JSON hold no go statement, lock or
+			// channel), so the detector has nothing more to find in the rest.
+			// Every fixture runs without the detector.
+			raceSample(t, i)
 			bundle := filepath.Join(presentationDir, f.dir, "bundle.json")
 			pages := map[string]string{}
 			_, pages[""], _ = passBuild(t, bundle)

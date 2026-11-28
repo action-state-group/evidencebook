@@ -28,7 +28,26 @@ import (
 //   - november: opened in November.
 type statementDeals struct{ spans, bought, calledOff, refunded, sale, thread, notChosen, late, november string }
 
+// statementTemplate is the store built once per test binary and copied into
+// each test that reads it (under the race detector, building it was most of
+// those tests' time); each test gets its own copy.
+var (
+	statementTemplate      storeTemplate
+	statementTemplateDeals statementDeals
+)
+
+// statementEnd is the clock the store's last step left set: tests read the
+// store as of then.
+var statementEnd = time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+
 func statementStore(t *testing.T) statementDeals {
+	t.Helper()
+	statementTemplate.use(t, func(t *testing.T, _ string) { statementTemplateDeals = buildStatementStore(t) })
+	cli.DealClock = func() time.Time { return statementEnd }
+	return statementTemplateDeals
+}
+
+func buildStatementStore(t *testing.T) statementDeals {
 	t.Helper()
 	dealFixture(t)
 	now := time.Date(2026, 9, 25, 10, 0, 0, 0, time.UTC)
