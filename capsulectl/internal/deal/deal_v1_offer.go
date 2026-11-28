@@ -16,13 +16,30 @@ import (
 // plugin has no transport; the host sends the file. `deal offer cancel`
 // withdraws an offer before the deal starts.
 
-func dealOfferCommand() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "offer",
-		Short: "Write an x-deal-v1 offer and the file to send it in (--input FILE --out FILE); `offer cancel` withdraws one",
-		Long: `Write an x-deal-v1 offer from --input, a JSON file of the offer's members
-(role, to, terms, pack_digest, agree_by, terms_rows, adjudicator, forums,
-witnesses, and optionally counter_to, pack_url, ask, profiles, listing_digest),
+// offerInputExample is the minimal offer the help shows: an offer to a party
+// that keeps no signed records of its own (to is null), which a person can seal
+// and check alone. A test runs it through the real command, so the help cannot
+// drift from what the command accepts.
+const offerInputExample = `{
+  "role": "buyer",
+  "to": null,
+  "terms": {"item": "desk lamp", "currency": "USD"},
+  "pack_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "agree_by": "2099-11-30T00:00:00Z",
+  "terms_rows": {
+    "rows": [
+      {"id": "paid_as_agreed", "owed_by": "buyer", "owed": {"amount_minor": 6000, "currency": "USD"},
+       "due": {"at": "2099-12-01T00:00:00Z"}, "window_end": {"at": "2099-12-05T00:00:00Z"}}
+    ],
+    "named": {}
+  },
+  "adjudicator": null,
+  "forums": [],
+  "witnesses": []
+}`
+
+// offerLong is the help text of `deal offer`.
+const offerLong = `Write an x-deal-v1 offer from --input, a JSON file of the offer's members,
 seal it in your journal, and write the Capsule that carries it whole to --out
 (standard output with none): send that file to the other side. The offer's
 time is taken from the clock, never from the input. Re-running the same
@@ -30,14 +47,42 @@ command after a failure finds the offer it left and writes the file again; it
 never seals the same offer twice. Once it has succeeded, running it again
 writes a new offer under a new deal id.
 
+The members of --input (a member this list does not name is refused):
+  role         your side: "buyer" or "seller"
+  to           the other side's key, or null when it keeps no signed records
+  terms        what is offered; only these members: item, quantity, price_minor,
+               deposit_minor (amounts in cents), currency, when, place, conditions
+               (an object of strings), handover; for example {"item": "desk lamp", "currency": "USD"}
+  pack_digest  the digest (64 hex characters) of the admission pack you ask the other side to meet
+  agree_by     the time the offer lapses, as UTC, such as "2099-11-30T00:00:00Z"
+  terms_rows   the rows each side owes: {"rows": [...], "named": {}}; a row has an id,
+               owed_by, owed ({"amount_minor": cents, "currency": "USD"}), due and
+               window_end (each {"at": time}), and "recomputed": true on a payment row
+  adjudicator  who referees a dispute ({"key_id", "rules_digest", "rules_url"}), or null
+  forums       the forums both sides accept for a dispute: a list, empty with no adjudicator
+  witnesses    witnesses to the deal: a list of {"key_id": ...}, possibly empty
+  Optional: counter_to, pack_url, ask, profiles, listing_digest.
+
+A minimal offer, to a party that keeps no signed records of its own (save it as
+offer.json, put your own pack_digest in it, and run
+'capsulectl --profile deal deal offer --input offer.json --out offer.sent.json'):
+
+` + offerInputExample + `
+
 An offer whose to is null is to a party that keeps no signed records of its own (a
 shop that runs no deal tool, say): it stays with you, there is nothing to
 send, and you agree to it yourself (deal agree).
 
 x-deal-v1 is the default. A profile set to the legacy x-deal-v0 needs
 'deal set-version x-deal-v1' first, and a deal store in an older layout
-needs 'deal set-version x-deal-v1 --migrate' once.`,
-		Args: cli.NoArgs,
+needs 'deal set-version x-deal-v1 --migrate' once.`
+
+func dealOfferCommand() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "offer",
+		Short: "Write an x-deal-v1 offer and the file to send it in (--input FILE --out FILE); `offer cancel` withdraws one",
+		Long:  offerLong,
+		Args:  cli.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			path, _ := c.Flags().GetString("input")
 			raw, err := cli.ReadInput(path)
@@ -87,7 +132,7 @@ needs 'deal set-version x-deal-v1 --migrate' once.`,
 			})
 		},
 	}
-	cmd.Flags().String("input", "", "The offer's members, as a JSON file")
+	cmd.Flags().String("input", "", "The offer's members, as a JSON file (see the example in this help)")
 	cmd.Flags().String("counter-to", "", "Make this a counter-offer to the offer with this digest")
 	cmd.Flags().StringArray("forum", nil, "A forum both sides accept for a dispute (repeatable); added to the input's forums")
 	cmd.Flags().String("out", "", "Where to write the Capsule that carries the offer (default: standard output)")
