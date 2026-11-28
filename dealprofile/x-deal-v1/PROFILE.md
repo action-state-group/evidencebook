@@ -575,7 +575,13 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   ruling on evidencebook#1058). `xdealv1.VerifyReportBundle` refuses an audit copy that carries
   such an offer. The parties' keys, the agreement's `rules_url` (the adjudicator's published
   rules) and the witnesses' URLs in the signed agreement stay: they are not personal, and the
-  keys let a reader link a party across copies, which the copy does not prevent.
+  keys let a reader link a party across copies, which the copy does not prevent. A payment leg's
+  `payment_ref` (a rail reference such as a payment hash, or a merchant order number and its origin)
+  is a member of the signed settle record, which travels whole as in the counterparty's copy, so an
+  audit copy of a paid deal carries it too; it is not a personal detail, and like the keys it lets a
+  reader link the payment across copies. The host's share gate scans the copy with it blanked by
+  structure, so a card number there, or a held value elsewhere, still refuses the copy
+  (evidencebook#1120; the owner's ruling, 2026-11-28).
 - **Verifying a report.** `xdealv1.VerifyReport` reads a report against its deal's first record,
   the agreement at seq 1 of the holder's deal book. Among its checks (design note §9, "Verifying a
   report"), it refuses a report not signed by the key that signed that record, and a row whose

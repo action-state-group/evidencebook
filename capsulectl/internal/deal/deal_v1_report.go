@@ -304,17 +304,12 @@ func runV1Report(c *cobra.Command) (err error) {
 			// A leg's payment reference (and a merchant order's origin)
 			// travels whole with the leg, so the gate scans the copy with
 			// them blanked by structure (evidencebook#771); the file
-			// written is the copy as it is.
+			// written is the copy as it is. An audit copy is gated the same
+			// way: a signed settle record cannot be cut, and the reference
+			// is a rail reference, not a personal detail (evidencebook#1120).
 			// The deal's own id is taken out as for a v0 deal: a v1 deal may
 			// have no journey event to carry it (evidencebook#787).
-			gate := v1GateScrubbed
-			if share == dealprofile.AudienceAudit {
-				// An audit copy is for a reader who is not a party: the
-				// gate reads its exact bytes, payment references included
-				// (evidencebook#1058), so a private value in one refuses it.
-				gate = v1ShareGate
-			}
-			if err := gate(file, events, share, v1OwnIDs(dealID, snap.Book)...); err != nil {
+			if err := v1GateScrubbed(file, events, share, v1OwnIDs(dealID, snap.Book)...); err != nil {
 				if share == dealprofile.AudienceAudit && strings.Contains(err.Error(), "would carry a private value") {
 					// A signed record cannot be cut: when one the copy must
 					// carry holds a personal detail, no audit copy of this
