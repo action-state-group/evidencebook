@@ -57,11 +57,13 @@ The members of --input (a member this list does not name is refused):
                text values whose names are lower-case words such as delivery_date), handover
                ("in_person" or "shipped", a seller's term)
   pack_digest  the digest (64 lower-case hex characters) of the admission pack you ask the other
-               side to meet; 'capsule-engine packs evaluate --pack DIR' prints it as pack.digest
+               side to meet; 'capsule-engine packs evaluate --pack DIR --input actions.json' (actions.json
+               holds {"actions": [...]}, at least one action) prints it as pack.digest
   agree_by     the time the offer lapses, as UTC, such as "2099-11-30T00:00:00Z"
   terms_rows   what each side owes, and when: {"rows": [...], "named": {...}}. A row has an id,
-               owed_by ("buyer" or "seller"), owed (what is owed: {"amount_minor": a whole
-               amount in minor units, "currency": "USD"}, or {}), due (when it falls due) and
+               owed_by ("buyer" or "seller"), owed (a JSON object for what is owed: a payment
+               is {"amount_minor": a whole amount in minor units, "currency": "USD"}; another
+               row holds its own parameters, or {}), due (when it falls due) and
                window_end (when the time to contest it ends), each either {"at": a UTC time} or
                {"after": a name in named, "seconds": N}. Optional on a row: "recomputed": true on
                the row that carries a payment amount, which puts the amount in the file you send
