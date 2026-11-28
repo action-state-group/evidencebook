@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,9 +25,15 @@ func TestDealOfferHelpExampleSealsAnOffer(t *testing.T) {
 
 	v1Fixture(t)
 	dealRun(t, "set-version", "x-deal-v1", "--migrate")
-	res := dealRun(t, "offer", "--input", writeJSON(t, example), "--out", t.TempDir()+"/offer.sent.json")
+	out := t.TempDir() + "/offer.sent.json"
+	res := dealRun(t, "offer", "--input", writeJSON(t, example), "--out", out)
 	assert.NotEmpty(t, res["deal_id"])
 	assert.NotEmpty(t, res["offer"])
+	// The example's payment row is marked recomputed, as the help says: the
+	// file to send then carries the terms leg.
+	sent, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(sent), `"leg":"terms"`)
 }
 
 // A field the command does not accept is refused with a pointer to --help, and

@@ -23,12 +23,12 @@ import (
 const offerInputExample = `{
   "role": "buyer",
   "to": null,
-  "terms": {"item": "desk lamp", "currency": "USD"},
+  "terms": {"item": "desk lamp", "price_minor": 6000, "currency": "USD"},
   "pack_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "agree_by": "2099-11-30T00:00:00Z",
   "terms_rows": {
     "rows": [
-      {"id": "paid_as_agreed", "owed_by": "buyer", "owed": {"amount_minor": 6000, "currency": "USD"},
+      {"id": "paid_as_agreed", "owed_by": "buyer", "owed": {"amount_minor": 6000, "currency": "USD"}, "recomputed": true,
        "due": {"at": "2099-12-01T00:00:00Z"}, "window_end": {"at": "2099-12-05T00:00:00Z"}}
     ],
     "named": {}
@@ -49,29 +49,38 @@ writes a new offer under a new deal id.
 
 The members of --input (a member this list does not name is refused):
   role         your side: "buyer" or "seller"
-  to           the other side's key, or null when it keeps no signed records
+  to           the other side's key (the public_key its 'deal init' printed), or null when it
+               keeps no signed records
   terms        what is offered, with at least one of these members: item (text), quantity
-               (a whole number, 1 or more), price_minor and deposit_minor (whole amounts in the
-               currency's smallest unit, such as cents for USD), currency, when, place,
-               conditions (an object of text values whose names are lower-case words such as
-               delivery_date), handover ("in_person" or "shipped", a seller's term);
-               for example {"item": "desk lamp", "currency": "USD"}
-  pack_digest  the digest (64 lower-case hex characters) of the admission pack you ask the other side to meet
+               (a whole number, 1 or more), price_minor and deposit_minor (whole amounts in
+               minor units: cents for USD), currency, when, place, conditions (an object of
+               text values whose names are lower-case words such as delivery_date), handover
+               ("in_person" or "shipped", a seller's term)
+  pack_digest  the digest (64 lower-case hex characters) of the admission pack you ask the other
+               side to meet; 'capsule-engine packs evaluate --pack DIR' prints it as pack.digest
   agree_by     the time the offer lapses, as UTC, such as "2099-11-30T00:00:00Z"
-  terms_rows   the rows each side owes: {"rows": [...], "named": {}}; a row has an id,
-               owed_by, owed ({"amount_minor": a whole amount in the currency's smallest
-               unit, "currency": "USD"}), due and window_end (each {"at": time}), and
-               "recomputed": true on a payment row
-  adjudicator  who referees a dispute ({"key_id", "rules_digest", "rules_url"}), or null
+  terms_rows   what each side owes, and when: {"rows": [...], "named": {...}}. A row has an id,
+               owed_by ("buyer" or "seller"), owed (what is owed: {"amount_minor": a whole
+               amount in minor units, "currency": "USD"}, or {}), due (when it falls due) and
+               window_end (when the time to contest it ends), each either {"at": a UTC time} or
+               {"after": a name in named, "seconds": N}. Optional on a row: "recomputed": true on
+               the row that carries a payment amount, which puts the amount in the file you send
+               so the other side can check the payment against it, and remedies, a list of
+               {"id": "refund", "within_seconds": N}. named records a date that hangs on an
+               event, such as {"paid": {"side": "buyer", "latest": "2099-12-04T00:00:00Z"}}
+  adjudicator  who referees a dispute, {"key_id": ..., "rules_digest": ..., "rules_url": ...}, or null
   forums       the forums both sides accept for a dispute: a list, empty with no adjudicator
   witnesses    witnesses to the deal: a list of {"key_id": ...}, possibly empty
-Optional members: pack_url (where the pack can be read, text), ask ({"url", "digest"}: where to ask
-you for evidence), profiles (a list such as ["x-deal-v1"]) and listing_digest (64 lower-case hex
-characters). A counter-offer names the offer it answers with --counter-to, not in the file.
+Optional members: pack_url (where the pack can be read, text), ask ({"url": ..., "digest": ...}:
+where to ask you for evidence), profiles (a list such as ["x-deal-v1"]) and listing_digest
+(64 lower-case hex characters). A counter-offer names the offer it answers with --counter-to,
+not in the file.
 
-A minimal offer, to a party that keeps no signed records of its own (save it as
-offer.json, put your own pack_digest in it, and run
-'capsulectl --profile deal deal offer --input offer.json --out offer.sent.json'):
+A minimal offer, to a party that keeps no signed records of its own. Save it as offer.json and
+run it with your deal profile (create one once with 'capsulectl --profile deal deal init --dir
+DIR'): 'capsulectl --profile deal deal offer --input offer.json --out offer.sent.json'. The
+pack_digest below is a placeholder: the offer seals with it, but no real pack matches it, so
+put in your own pack's digest before the other side relies on the offer.
 
 ` + offerInputExample + `
 
