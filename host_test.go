@@ -671,13 +671,16 @@ func TestASlotCollisionRedrawsTheTickSalt(t *testing.T) {
 	assert.NotEqual(t, rows[0].Slot, rows[1].Slot)
 }
 
-// A member asks the host only for ticks after its oldest unwitnessed checkpoint.
+// A member asks the host only for ticks after the one cut before the host took
+// a head that covers its oldest unwitnessed checkpoint, and the cursor does not
+// depend on any clock.
 func TestAMemberAsksOnlyForTicksAfterItsOldestUnwitnessedCheckpoint(t *testing.T) {
 	ctx := context.Background()
 	h := openTestHost(t)
 	p := newHostParty(t, 145)
 	p.join(t, h)
-	// Nothing finished is unwitnessed yet, apart from the migration's own ticks.
+	keyID, logID, err := p.c.HostIdentity(ctx)
+	require.NoError(t, err)
 	now := tickTime.Add(10 * time.Minute)
 	n := 0
 	for i := 0; i < 3; i++ {
@@ -695,18 +698,23 @@ func TestAMemberAsksOnlyForTicksAfterItsOldestUnwitnessedCheckpoint(t *testing.T
 	_, ok, err := p.c.OldestUnwitnessed(ctx)
 	require.NoError(t, err)
 	assert.False(t, ok, "every stamp was adopted")
-	before, err := h.TickBefore(ctx, now)
-	require.NoError(t, err)
-	assert.Equal(t, uint64(3), before)
-	none, err := h.TickBefore(ctx, tickTime)
-	require.NoError(t, err)
-	assert.Zero(t, none)
-	// An unwitnessed stamp: its time is after the ticks already cut.
-	p.stamp(t, now)
-	at, ok, err := p.c.OldestUnwitnessed(ctx)
+	// A new stamp, handed over before the host ticks, with the clock stepped
+	// back: the host has 3 ticks, and the head is taken after all of them.
+	p.stamp(t, tickTime)
+	size, ok, err := p.c.OldestUnwitnessed(ctx)
 	require.NoError(t, err)
 	require.True(t, ok)
-	after, err := h.TickBefore(ctx, at)
+	_, ok, err = h.TickBeforeHead(ctx, keyID, logID, size)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(3), after, "the ticks already cut are not asked for")
+	assert.False(t, ok, "no head that covers it is held yet")
+	require.NoError(t, p.c.HandToHost(ctx, h))
+	after, ok, err := h.TickBeforeHead(ctx, keyID, logID, size)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, uint64(3), after, "the ticks already cut are not asked for, whatever the clock says")
+	_, err = h.Tick(ctx, tickTime, true)
+	require.NoError(t, err)
+	proofs, err := h.MemberProofs(ctx, keyID, logID, after)
+	require.NoError(t, err)
+	assert.Empty(t, proofs, "the new tick is not witnessed yet")
 }

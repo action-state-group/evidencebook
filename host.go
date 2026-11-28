@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS host_ticks (
 CREATE TABLE IF NOT EXISTS host_checkpoints (size INTEGER PRIMARY KEY, statement BLOB NOT NULL, receipt TEXT);
 CREATE TABLE IF NOT EXISTS host_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS host_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+-- Each head taken, with the newest tick cut when it was: the tick that covers
+-- it is a later one, so a member asks for proofs after that number (a
+-- sequence, never a clock).
+CREATE TABLE IF NOT EXISTS host_hands (key_id TEXT NOT NULL, log_id TEXT NOT NULL, size INTEGER NOT NULL, after_tick INTEGER NOT NULL, PRIMARY KEY (key_id, log_id, size));
 `
 
 // OpenStampHost opens (creating when absent) the host store and takes its
@@ -230,9 +234,18 @@ func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *Con
 			return err
 		}
 	}
-	_, err = h.db.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
-ON CONFLICT (key_id, log_id) DO UPDATE SET size = excluded.size, statement = excluded.statement`, cp.KeyID, cp.LogID, cp.TreeSize, statement)
-	return err
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
+ON CONFLICT (key_id, log_id) DO UPDATE SET size = excluded.size, statement = excluded.statement`, cp.KeyID, cp.LogID, cp.TreeSize, statement); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO host_hands (key_id, log_id, size, after_tick) VALUES (?, ?, ?, (SELECT COALESCE(MAX(tick), 0) FROM host_ticks))`, cp.KeyID, cp.LogID, cp.TreeSize); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
 }
 
 // hostLeafRow is one member's leaf in a stored tick.
@@ -649,15 +662,19 @@ func (h *StampHost) receiptedCheckpoints(ctx context.Context) ([]receiptedCheckp
 	return out, errors.Join(rows.Err(), rows.Close())
 }
 
-// TickBefore is the newest host tick cut before t, 0 for none: a member whose
-// oldest unwitnessed checkpoint was cut at t (Cadence.OldestUnwitnessed) asks
-// MemberProofs only after it, so a poll does not rebuild the host's history.
-func (h *StampHost) TickBefore(ctx context.Context, t time.Time) (uint64, error) {
+// TickBeforeHead is the newest host tick cut before the host took a head of
+// the member at least as large as size (a member's oldest unwitnessed
+// checkpoint, Cadence.OldestUnwitnessed): a tick that covers that checkpoint is
+// a later one, so MemberProofs is asked only after it and a poll does not
+// rebuild the host's history. ok is false when the host holds no such head yet.
+func (h *StampHost) TickBeforeHead(ctx context.Context, keyID, logID string, size uint64) (after uint64, ok bool, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var n uint64
-	err := h.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM host_ticks WHERE at < ?`, t.UTC().Format(time.RFC3339)).Scan(&n)
-	return n, err
+	err = h.db.QueryRowContext(ctx, `SELECT after_tick FROM host_hands WHERE key_id = ? AND log_id = ? AND size >= ? ORDER BY size LIMIT 1`, keyID, logID, size).Scan(&after)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return after, err == nil, err
 }
 
 // Interval is the host's tick interval and Jitter its jitter, defaults filled.
