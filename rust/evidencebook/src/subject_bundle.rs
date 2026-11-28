@@ -313,7 +313,7 @@ fn str_of<'a>(h: &'a Map<String, Value>, name: &str) -> &'a str {
 }
 
 /// The statement of an `index_root` record (Go `committedIndexRoot`, read
-/// with `json.Unmarshal`: case-insensitive names, other members ignored).
+/// with `decodeStrict`: exact names, any other member refused).
 struct CommittedIndexRoot {
     root: IndexRoot,
     as_of_seq: u64,
@@ -333,7 +333,7 @@ fn read_index_root(h: &Map<String, Value>) -> Option<CommittedIndexRoot> {
         for (at, e) in gojson::fields(
             o,
             &["index", "root", "size", "as_of_seq"],
-            false,
+            true,
             "index_root",
         )
         .ok()?
@@ -382,7 +382,11 @@ pub fn verify_subject_bundle(data: &[u8]) -> Result<VerifiedSubject, SubjectBund
             && derivation == DERIVATION_SUBJECT_BUNDLE
             && form == SUBJECT_BUNDLE_PROJECTION
         {
-            return verify_projection(&probe);
+            // The projection itself is read with decodeStrict, from its text.
+            let Ok(Value::Object(p)) = gojson::strict_text(data) else {
+                return invalid("subject bundle projection: not strict JSON");
+            };
+            return verify_projection(&p);
         }
     }
     let verified = verify_bundle(data).map_err(|e| SubjectBundleError(e.0))?;

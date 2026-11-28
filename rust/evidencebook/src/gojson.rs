@@ -1,18 +1,26 @@
-//! Go's `encoding/json` decoding of a JSON value into a struct, as the Go
-//! reference reads statements, a subject bundle's extension and a bundle's
-//! disclosed headers (`decodeStrict`, `strictDecode`): the parts whose
-//! behaviour a reader in another language must match to accept and refuse
-//! the same input.
+//! Go's decoding of a JSON value into a struct, as the Go reference reads
+//! statements, a subject bundle's extension and projection, an index root's
+//! statement and a bundle's disclosed headers: the parts whose behaviour a
+//! reader in another language must match to accept and refuse the same
+//! input.
 //!
-//! - A member names a field exactly or by Go's case folding (an exact name
-//!   is preferred); with `DisallowUnknownFields` any other member is an
-//!   error. Members are read in the order given, a later one replacing an
-//!   earlier one (a struct member is decoded into the struct already there).
-//! - `null` leaves a string, number, boolean or struct field as it is, and
-//!   sets a slice, map or pointer field to nil (`None` here).
+//! Go's `decodeStrict` and `strictDecode` are `encoding/json/v2` with unknown
+//! members rejected (evidencebook#1072):
+//!
+//! - A member names a field exactly; any other member, a member in another
+//!   case included, is an error, and so is a name repeated in one object at
+//!   any depth of the text ([`strict_text`]).
+//! - `null` zeroes its field: a string is "", a number 0, a struct its zero
+//!   value, and a slice, map or pointer nil (`None` here).
 //! - A string field takes a string; an integer field a number written as an
 //!   integer in its range, with no fraction or exponent; a boolean field a
-//!   boolean. Anything else is an error.
+//!   boolean; a time an RFC 3339 string; a byte slice padded standard base64.
+//!   Text that is not valid UTF-8, or a lone surrogate escape, is an error.
+//!
+//! Go's plain `json.Unmarshal` (v1), which reads a bundle's probe, matches a
+//! name in another case too and ignores unknown members ([`fields`] with
+//! `strict` false), and its `decodeJSON` replaces invalid UTF-8 and lone
+//! surrogates ([`v1_text`]).
 
 use serde_json::{Map, Value};
 
@@ -58,8 +66,10 @@ pub(crate) fn name_matches(key: &str, field: &str) -> bool {
 }
 
 /// The members of `object`, in order, each with the index of the field of
-/// `fields` it names (exact first, then by folding); an unknown member is an
-/// error when `strict` and skipped otherwise.
+/// `fields` it names. `strict` is v2's `decodeStrict`: an exact name only,
+/// and any other member an error. Otherwise it is v1's `json.Unmarshal`: an
+/// exact name first, then one in another case (Go's folding), and any other
+/// member skipped.
 pub(crate) fn fields<'a>(
     object: &'a Map<String, Value>,
     names: &[&str],
@@ -68,17 +78,75 @@ pub(crate) fn fields<'a>(
 ) -> Result<Vec<(usize, &'a Value)>, String> {
     let mut out = Vec::new();
     for (key, value) in object {
-        let at = names
-            .iter()
-            .position(|n| n == key)
-            .or_else(|| names.iter().position(|n| name_matches(key, n)));
+        let exact = names.iter().position(|n| n == key);
+        let at = if strict {
+            exact
+        } else {
+            exact.or_else(|| names.iter().position(|n| name_matches(key, n)))
+        };
         match at {
             Some(at) => out.push((at, value)),
-            None if strict => return Err(format!("{what}: json: unknown field {key:?}")),
+            None if strict => return Err(format!("{what}: unknown object member name {key:?}")),
             None => {}
         }
     }
     Ok(out)
+}
+
+/// JSON text as v2's `decodeStrict` reads it: valid UTF-8 with no lone
+/// surrogate escape (serde_json refuses both), and no object naming a member
+/// twice, at any depth.
+pub(crate) fn strict_text(data: &[u8]) -> Result<Value, String> {
+    use serde::de::{Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
+    struct NoRepeats;
+    impl<'de> Deserialize<'de> for NoRepeats {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+            struct V;
+            impl<'de> Visitor<'de> for V {
+                type Value = NoRepeats;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("JSON")
+                }
+                fn visit_bool<E>(self, _: bool) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_i64<E>(self, _: i64) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_u64<E>(self, _: u64) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_f64<E>(self, _: f64) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_str<E>(self, _: &str) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_unit<E>(self) -> Result<NoRepeats, E> {
+                    Ok(NoRepeats)
+                }
+                fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<NoRepeats, A::Error> {
+                    while seq.next_element::<NoRepeats>()?.is_some() {}
+                    Ok(NoRepeats)
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<NoRepeats, A::Error> {
+                    let mut seen = std::collections::BTreeSet::new();
+                    while let Some(key) = map.next_key::<String>()? {
+                        if !seen.insert(key.clone()) {
+                            return Err(serde::de::Error::custom(format!(
+                                "duplicate object member name {key:?}"
+                            )));
+                        }
+                        map.next_value::<NoRepeats>()?;
+                    }
+                    Ok(NoRepeats)
+                }
+            }
+            d.deserialize_any(V)
+        }
+    }
+    serde_json::from_slice::<NoRepeats>(data).map_err(|e| e.to_string())?;
+    serde_json::from_slice(data).map_err(|e| e.to_string())
 }
 
 /// A struct's JSON: an object, or `null` (`None`: the struct is left as it
@@ -176,8 +244,8 @@ pub(crate) fn strings(v: &Value, into: &mut Option<Vec<String>>, what: &str) -> 
     }
 }
 
-/// A `time.Time` field (`UnmarshalJSON`): `null` leaves it; otherwise a
-/// string in RFC 3339 as Go's `time.Parse(time.RFC3339, ...)` reads it.
+/// A `time.Time` field under v2: `null` is the zero time; otherwise a string
+/// in strict RFC 3339 ([`rfc3339`]).
 pub(crate) fn time(v: &Value, into: &mut String, what: &str) -> Result<(), String> {
     match v {
         Value::Null => Ok(()),
@@ -189,10 +257,10 @@ pub(crate) fn time(v: &Value, into: &mut String, what: &str) -> Result<(), Strin
     }
 }
 
-/// Go's `time.Parse(time.RFC3339, s)`: `YYYY-MM-DDTHH:MM:SS`, an optional
-/// fraction of seconds (`.` or `,` and digits), then `Z` or `±HH:MM`, each
-/// field in range (a day valid for its month, hour under 24, offset hour
-/// under 24 and minute under 60).
+/// Go's strict RFC 3339 (`time.RFC3339Nano` as v2 reads a `time.Time`):
+/// `YYYY-MM-DDTHH:MM:SS`, an optional fraction of seconds (`.` and digits),
+/// then `Z` or `+HH:MM` / `-HH:MM`, each field in range (a day valid for its
+/// month, hour under 24, offset hour under 24 and minute under 60).
 pub(crate) fn rfc3339(s: &str) -> bool {
     let b = s.as_bytes();
     let digits = |at: usize, n: usize| -> Option<u32> {
@@ -232,7 +300,7 @@ pub(crate) fn rfc3339(s: &str) -> bool {
         return false;
     }
     let mut at = 19;
-    if matches!(b.get(at), Some(b'.' | b',')) {
+    if b.get(at) == Some(&b'.') {
         let start = at + 1;
         at = start;
         while b.get(at).is_some_and(u8::is_ascii_digit) {
@@ -254,9 +322,8 @@ pub(crate) fn rfc3339(s: &str) -> bool {
     }
 }
 
-/// A `[]byte` field: `null` is nil; a string in padded standard base64 as
-/// Go's `base64.StdEncoding` decodes it (carriage returns and newlines
-/// skipped); or an array of byte values.
+/// A `[]byte` field under v2: `null` is nil; otherwise a string in padded
+/// standard base64 (an array is an error).
 pub(crate) fn bytes(v: &Value, into: &mut Option<Vec<u8>>, what: &str) -> Result<(), String> {
     match v {
         Value::Null => {
@@ -270,26 +337,14 @@ pub(crate) fn bytes(v: &Value, into: &mut Option<Vec<u8>>, what: &str) -> Result
             }
             None => Err(format!("{what}: not base64")),
         },
-        // Go also decodes a []byte from an array of byte values, element by
-        // element (a null element is 0).
-        Value::Array(items) => {
-            let mut out = Vec::with_capacity(items.len());
-            for item in items {
-                let mut n = 0u64;
-                uint(item, &mut n, what)?;
-                out.push(u8::try_from(n).map_err(|_| format!("{what}: not a byte"))?);
-            }
-            *into = Some(out);
-            Ok(())
-        }
         _ => Err(format!("{what}: not a string")),
     }
 }
 
-/// Go's `base64.StdEncoding.DecodeString` (not strict: the unused bits of a
-/// final quantum may be set).
+/// Padded standard base64 as v2 decodes a byte slice: the standard alphabet
+/// and padding only, nothing skipped.
 fn std_base64(s: &str) -> Option<Vec<u8>> {
-    let text: Vec<u8> = s.bytes().filter(|&c| c != b'\r' && c != b'\n').collect();
+    let text: Vec<u8> = s.bytes().collect();
     if !text.len().is_multiple_of(4) {
         return None;
     }
@@ -328,14 +383,14 @@ mod tests {
 
     #[test]
     fn times_as_go_parses_them() {
-        for good in [
-            "2026-11-27T00:00:00Z",
-            "2024-02-29T23:59:59.123+05:30",
-            "2026-01-01T00:00:00,5-00:00",
-        ] {
+        for good in ["2026-11-27T00:00:00Z", "2024-02-29T23:59:59.123+05:30"] {
             assert!(rfc3339(good), "{good}");
         }
         for bad in [
+            "2026-01-01T00:00:00,5Z",
+            "2026-01-01T0:00:00Z",
+            "2026-01-01T00:00:00+24:00",
+            "2026-01-01T00:00:00+00:60",
             "",
             "x",
             "2026-11-27",
@@ -354,7 +409,7 @@ mod tests {
     #[test]
     fn base64_as_go_decodes_it() {
         assert_eq!(std_base64("aGk="), Some(b"hi".to_vec()));
-        assert_eq!(std_base64("aG\nk="), Some(b"hi".to_vec()));
+        assert_eq!(std_base64("aG\nk="), None, "v2 skips nothing");
         assert_eq!(std_base64("full"), Some(vec![0x7e, 0xe9, 0x65]));
         assert_eq!(std_base64(""), Some(Vec::new()));
         for bad in ["x", "aGk", "aG=k", "a===", "aGk=aGk=", "a-b_"] {

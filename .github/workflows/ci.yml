@@ -546,9 +546,8 @@ jobs:
         # members, closes and checkpoints (testdata/shelf/subject.json) on a
         # shelf written and continued by one language, every outcome the
         # vector's and every dump equal to testdata/shelf/after-subject.json.
-        # Python joins once it runs the phase (#1013).
         run: |
-          langs="go rs"
+          langs="go py rs"
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           for writer in $langs; do
@@ -557,7 +556,7 @@ jobs:
               "$RUNNER_TEMP/shelf-$writer" write "$dir" < /dev/null
               "$RUNNER_TEMP/shelf-$writer" continue "$dir" < /dev/null
               "$RUNNER_TEMP/shelf-$runner" subject "$dir" < /dev/null
-              for reader in go py rs; do
+              for reader in $langs; do
                 "$RUNNER_TEMP/shelf-$reader" dump "$dir" > "$dir/after-subject.$reader.json" < /dev/null
                 cmp testdata/shelf/after-subject.json "$dir/after-subject.$reader.json"
               done
@@ -798,10 +797,9 @@ jobs:
 
   subject-diff:
     # The subject bundle differential check (evidencebook#1012, #1013):
-    # Go and Rust verify each bundle of testdata/subject, unchanged or
-    # mutated, with the same verdict, level, members and held digests, on
+    # Go, Rust and Python verify each bundle of testdata/subject, unchanged
+    # or mutated, with the same verdict, level, members and held digests, on
     # 20,000 random inputs; the shared vectors pin subject_bundle/0 by hand.
-    # Python joins with --python once it verifies them (#1013).
     name: Subject bundle differential
     needs: [changes]
     if: needs.changes.outputs.root == 'true'
@@ -828,10 +826,12 @@ jobs:
           go build -o "$RUNNER_TEMP/subject-go" ./test/interop/subject
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin subject
           cp rust/target/debug/subject "$RUNNER_TEMP/subject-rs"
+      - name: Install the Python side
+        run: python -m pip install ./python "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
       - name: Compare on random inputs
         run: |
           for seed in 1 2 3 4 5; do
-            python test/interop/subject/diff.py "$RUNNER_TEMP/subject-go" --rust "$RUNNER_TEMP/subject-rs" --n 4000 --seed "$seed"
+            python test/interop/subject/diff.py "$RUNNER_TEMP/subject-go" --rust "$RUNNER_TEMP/subject-rs" --python python --n 4000 --seed "$seed"
           done
 
   goose:

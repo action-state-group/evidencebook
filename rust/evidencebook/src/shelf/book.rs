@@ -671,8 +671,15 @@ impl BookCore {
         }
         // The subject convention's admission (Go `checkSubjectEntryLocked`),
         // on the header as the book is about to commit it.
-        let header_value = serde_json::to_value(&header)
-            .map_err(|e| ShelfError::Invalid(format!("header: {e}")))?;
+        // The header is checked in its canonical form, the one the book
+        // stores and tracks its subjects from (on admit and on reopen), so a
+        // statement is read one way only, whatever order its caller gave its
+        // members in.
+        let header_value: Value = serde_json::to_value(&header)
+            .ok()
+            .and_then(|v| canonical::jcs(&v).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .ok_or_else(|| ShelfError::Invalid("header has no canonical form".into()))?;
         #[cfg(test)]
         let forge = state.forge_subjects;
         #[cfg(not(test))]

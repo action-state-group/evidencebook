@@ -85,12 +85,12 @@ go build -o /tmp/dv1-go ./test/interop/deal-v1 && (cd rust && cargo build --lock
 EB_WRITE_TYPES_TABLE=1 go test -run TestTypesTable ./dealprofile/xdealv1
 
 # The subject convention v0 (subject.go, rust subject and subject_bundle; evidencebook#1012):
-# Go and Rust verify the bundles of testdata/subject, unchanged and mutated, the same way
+# Go, Rust and Python verify the bundles of testdata/subject, unchanged and mutated, the same way
 # (CI: subject-diff in ci.yml), and the subject phase of the shelf script on a shelf
 # another language wrote (CI: shelf-interlock); regenerate the vectors only for an intended change
 EB_WRITE_SUBJECT_VECTORS=1 go test -run 'TestSubjectVectors|TestSubjectAdmissionVectors' .
 go build -o /tmp/subject-go ./test/interop/subject && (cd rust && cargo build --locked -p evidencebook-interop --bin subject) \
-  && python3 test/interop/subject/diff.py /tmp/subject-go --rust rust/target/debug/subject --n 4000 --seed 1
+  && python3 test/interop/subject/diff.py /tmp/subject-go --rust rust/target/debug/subject --python python/.venv/bin/python --n 4000 --seed 1
 (cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
   && rust/target/debug/shelf subject "$dir/s" && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-subject.json -
 

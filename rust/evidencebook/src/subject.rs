@@ -176,7 +176,7 @@ enum GoField<'a> {
     U64(&'a mut u64),
 }
 
-/// Go's `decodeStrict` (`json.Decoder` with `DisallowUnknownFields`) of a
+/// Go's `decodeStrict` (`encoding/json/v2`, unknown members rejected) of a
 /// statement into a struct of string and `uint64` fields ([`crate::gojson`]).
 /// A statement that is absent is refused, as Go refuses empty input; Go
 /// reads a `null` statement into the zero struct.
@@ -629,8 +629,12 @@ mod tests {
             read(json!({"subject_kind":"k","subject_id":"i","membership":"log","extra":1}))
                 .is_err()
         );
-        let s = read(json!({"Subject_Kind":"k","subject_id":"i","membership":"log"})).unwrap();
-        assert_eq!(s.subject_kind, "k", "Go matches a member in another case");
+        assert!(
+            read(json!({"Subject_Kind":"k","subject_id":"i","membership":"log"})).is_err(),
+            "a member in another case is unknown (encoding/json/v2)"
+        );
+        let s = read(json!({"subject_kind":"k","subject_id":"i","membership":"log"})).unwrap();
+        assert_eq!(s.subject_kind, "k");
         assert!(read(json!({"subject_kind":"k","subject_id":1,"membership":"log"})).is_err());
         assert!(SubjectRootStatement::read(None).is_err());
         let close = |v: Value| SubjectCloseStatement::read(Some(&v));
