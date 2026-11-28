@@ -478,10 +478,12 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // gateSecretsFor is gateSecrets; forRef leaves out the sources a checkout
 // order number legitimately repeats (evidencebook#1123): the payment
 // references themselves, and a merchant email's order id, tracking number,
-// subject, body and items, and a held object's text. What is left is what a
-// payment reference must never equal or contain.
+// subject, body and items, and a held object's text, as sources of numbers
+// and letter-and-digit runs. Their email addresses still count, so a held
+// address that only a merchant email's body holds is caught. What is left is
+// what a payment reference must never equal or contain.
 func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
-	var places, ids, texts, names []string
+	var places, ids, texts, names, addressTexts []string
 	shown := wrappedShownAmounts(events)
 	whoValues := func(w *dealWho) {
 		if w != nil {
@@ -539,7 +541,9 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 				// The merchant's email: its order id, the addresses in its
 				// headers, its subject, its text and its items.
 				msg, body := emailText(m.Raw)
-				if !forRef {
+				if forRef {
+					addressTexts = append(addressTexts, body, m.Parsed.Subject)
+				} else {
 					ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
 					texts = append(texts, body, m.Parsed.Subject)
 				}
@@ -561,14 +565,18 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 					}
 				}
 				for _, it := range m.Parsed.Items {
-					if !forRef {
+					if forRef {
+						addressTexts = append(addressTexts, it.Text)
+					} else {
 						texts = append(texts, it.Text)
 					}
 				}
 			}
 			if w := e.Evidence.Wrapped; w != nil {
 				// A held object: its text and its carrier headers' values.
-				if !forRef {
+				if forRef {
+					addressTexts = append(addressTexts, wrappedTexts(w, shown)...)
+				} else {
 					texts = append(texts, wrappedTexts(w, shown)...)
 				}
 				ids = append(ids, wrappedHeaderValues(w)...)
@@ -662,6 +670,11 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 			}
 		}
 		for _, m := range gateEmail.FindAllString(t, -1) {
+			add(m)
+		}
+	}
+	for _, t := range addressTexts {
+		for _, m := range gateEmail.FindAllString(foldText(t), -1) {
 			add(m)
 		}
 	}

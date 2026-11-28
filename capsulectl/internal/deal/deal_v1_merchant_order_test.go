@@ -411,4 +411,27 @@ func TestAHeldValueAsTheOrderNumberWritesNoCounterpartyCopy(t *testing.T) {
 	assert.Contains(t, v1Err(t, "report", "--deal", dealID, "--share", "counterparty", "--to", "Kettle Shop", "--bundle", bundle), "private value")
 	_, err := os.Stat(bundle)
 	assert.True(t, os.IsNotExist(err), "no copy is written")
+	// The withheld bundle, the countersigner's copy, is gated the same way.
+	withheld := filepath.Join(t.TempDir(), "withheld.json")
+	assert.Contains(t, v1Err(t, "report", "--deal", dealID, "--bundle", withheld, "--withheld"), "private value")
+	_, err = os.Stat(withheld)
+	assert.True(t, os.IsNotExist(err), "no withheld bundle is written")
+}
+
+// A held address that only a merchant email's body holds is still refused as
+// an order number: the body is left out as a source of numbers, not of
+// addresses (evidencebook#1123 review).
+func TestAnAddressOnlyAnEmailsBodyHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142. Questions? Write to private-person@example.test.\r\n"
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}},
+		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142"}}}}},
+	}
+	leg := func(value string) []byte {
+		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `}}`)
+	}
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
+		assert.ErrorContains(t, v1GateScrubbed(leg("private-person@example.test"), events, audience), "private value", audience)
+		assert.NoError(t, v1GateScrubbed(leg("739142"), events, audience), audience)
+	}
 }
