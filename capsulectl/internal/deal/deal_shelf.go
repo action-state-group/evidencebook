@@ -135,7 +135,23 @@ func (s *dealSession) cadenceOf(ctx context.Context) (*evidencebook.Cadence, cli
 		return nil, cli.Profile{}, err
 	}
 	cc := evidencebook.CadenceConfig{LogID: p.LogID, Interval: cfg.Interval, Jitter: cfg.Jitter, NoJitter: cfg.Jitter == 0, PadBucket: cfg.PadBucket, Ended: s.ended}
-	if service != "" {
+	hostDir, err := joinedHost(p)
+	if err != nil {
+		return nil, cli.Profile{}, err
+	}
+	switch {
+	case hostDir != "":
+		// A member's checkpoints are stamped through its host: none is queued
+		// for a witness of the profile's own, and a receipt is checked under
+		// the host's witness (evidencebook#1085).
+		hs, _, err := readHost(hostDir)
+		if err != nil {
+			return nil, cli.Profile{}, err
+		}
+		if cc.Witnesses, err = hs.directory(); err != nil {
+			return nil, cli.Profile{}, err
+		}
+	case service != "":
 		cc.WitnessIDs = []string{service}
 		if cc.Witnesses, err = pinnedWitnessDirectory(p); err != nil {
 			return nil, cli.Profile{}, err

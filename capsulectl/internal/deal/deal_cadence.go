@@ -140,6 +140,20 @@ func (s *dealSession) tick(ctx context.Context, stampNow, asked bool, budget tim
 	} else {
 		out["state"], out["due"] = "not_due", result.DueNext.Format(time.RFC3339)
 	}
+	if hostDir, err := joinedHost(p); err != nil {
+		return nil, err
+	} else if hostDir != "" {
+		// A member never sends a request of its own: the host makes the one
+		// request of the interval (evidencebook#1085).
+		hostOut, err := s.hostStep(ctx, c, hostDir, now, stampNow)
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range hostOut {
+			out[k] = v
+		}
+		return out, nil
+	}
 	if service == "" {
 		out["witness"] = "not_configured"
 		return out, nil
