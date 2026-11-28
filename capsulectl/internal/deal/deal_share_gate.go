@@ -482,7 +482,7 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // texts hold, a phone or a code in the email's body included, still counts,
 // so what is left is what a payment reference must never equal or contain.
 func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
-	var places, ids, texts, names, orderIDs []string
+	var places, ids, texts, names, emailTexts, orderIDs []string
 	shown := wrappedShownAmounts(events)
 	whoValues := func(w *dealWho) {
 		if w != nil {
@@ -545,9 +545,13 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 				} else {
 					ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
 				}
-				texts = append(texts, body, m.Parsed.Subject)
+				emailTexts = append(emailTexts, body, m.Parsed.Subject)
 				if msg != nil {
 					for _, h := range []string{"From", "To", "Cc", "Reply-To", "Sender", "Subject", "Delivered-To", "Return-Path"} {
+						if h == "Subject" {
+							emailTexts = append(emailTexts, msg.Header.Get(h))
+							continue
+						}
 						texts = append(texts, msg.Header.Get(h))
 					}
 					// The customer's own name, as the recipient headers
@@ -561,7 +565,7 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 					}
 				}
 				for _, it := range m.Parsed.Items {
-					texts = append(texts, it.Text)
+					emailTexts = append(emailTexts, it.Text)
 				}
 			}
 			if w := e.Evidence.Wrapped; w != nil {
@@ -633,32 +637,51 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 	if dealRole(events) == dealRoleSeller {
 		public = dealPublicAmounts(events)
 	}
-	for _, t := range texts {
-		t = foldText(t)
-		// Every number of four digits or more, as written and digits only,
-		// and every letter-and-digit run holding four digits.
-		kept := gateKept.FindAllStringIndex(t, -1)
-		for _, loc := range gateNumber.FindAllStringIndex(t, -1) {
-			m := t[loc[0]:loc[1]]
-			inKept := false
-			for _, k := range kept {
-				inKept = inKept || loc[0] >= k[0] && loc[1] <= k[1]
-			}
-			// A date, a time or a money amount is not a secret; a shared
-			// copy shows them. Nor is a number that is an amount the deal
-			// states in the clear ("ask 1900" for a 1900.00 offer).
-			if !inKept && !gateDate.MatchString(m) && !gateAmount.MatchString(m) && !public[m] {
-				add(m)
-				add(nonDigit.ReplaceAllString(m, ""))
+	// The merchant email's own text repeats its order id and tracking number;
+	// for a payment reference only those needles are left out of it, so an
+	// independent value that happens to equal one is still found elsewhere.
+	isOrderID := func(n string) bool {
+		for _, id := range orderIDs {
+			if id = strings.TrimSpace(foldText(id)); id != "" && (n == id || n == nonDigit.ReplaceAllString(id, "")) {
+				return true
 			}
 		}
-		for _, m := range gateRun.FindAllString(t, -1) {
-			if len(nonDigit.ReplaceAllString(m, "")) >= 4 && !isDigits(m) {
-				add(m)
+		return false
+	}
+	for src, list := range [][]string{texts, emailTexts} {
+		skipOrder := forRef && src == 1
+		addText := func(v string) {
+			if !(skipOrder && isOrderID(strings.TrimSpace(v))) {
+				add(v)
 			}
 		}
-		for _, m := range gateEmail.FindAllString(t, -1) {
-			add(m)
+		for _, t := range list {
+			t = foldText(t)
+			// Every number of four digits or more, as written and digits only,
+			// and every letter-and-digit run holding four digits.
+			kept := gateKept.FindAllStringIndex(t, -1)
+			for _, loc := range gateNumber.FindAllStringIndex(t, -1) {
+				m := t[loc[0]:loc[1]]
+				inKept := false
+				for _, k := range kept {
+					inKept = inKept || loc[0] >= k[0] && loc[1] <= k[1]
+				}
+				// A date, a time or a money amount is not a secret; a shared
+				// copy shows them. Nor is a number that is an amount the deal
+				// states in the clear ("ask 1900" for a 1900.00 offer).
+				if !inKept && !gateDate.MatchString(m) && !gateAmount.MatchString(m) && !public[m] {
+					addText(m)
+					addText(nonDigit.ReplaceAllString(m, ""))
+				}
+			}
+			for _, m := range gateRun.FindAllString(t, -1) {
+				if len(nonDigit.ReplaceAllString(m, "")) >= 4 && !isDigits(m) {
+					addText(m)
+				}
+			}
+			for _, m := range gateEmail.FindAllString(t, -1) {
+				addText(m)
+			}
 		}
 	}
 	// The customer's display names: a role ("Customer", "Sales Team") is not
@@ -677,19 +700,6 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 			// is never a needle.
 			words = append(words, name)
 		}
-	}
-	if forRef {
-		kept := out[:0]
-	needles:
-		for _, n := range out {
-			for _, id := range orderIDs {
-				if id = strings.TrimSpace(foldText(id)); id != "" && (n == id || n == nonDigit.ReplaceAllString(id, "")) {
-					continue needles
-				}
-			}
-			kept = append(kept, n)
-		}
-		out = kept
 	}
 	return out, words, placeWords
 }

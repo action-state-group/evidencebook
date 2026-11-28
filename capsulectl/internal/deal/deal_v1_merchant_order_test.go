@@ -438,3 +438,18 @@ func TestAValueOnlyAnEmailsTextHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
 		assert.NoError(t, v1GateScrubbed(leg("#739142"), events, audience), audience)
 	}
 }
+
+// The order number is left out only where the merchant email repeats it: the
+// same digits held independently (a code a message holds) are still found
+// (evidencebook#1123 review).
+func TestAnIndependentValueEqualToTheOrderIDIsStillRefused(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142.\r\n"
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}},
+		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142"}}}}},
+	}
+	leg := []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"739142"}}`)
+	assert.NoError(t, v1GateScrubbed(leg, events, dealprofile.AudienceAdjudicator))
+	events = append(events, sealedEvent{Event: dealEvent{Kind: "message", Message: &dealMessage{From: "agent", Text: "the bank sent me the code 739142"}}})
+	assert.ErrorContains(t, v1GateScrubbed(leg, events, dealprofile.AudienceAdjudicator), "private value")
+}
