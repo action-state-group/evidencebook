@@ -72,6 +72,8 @@ func TestProfilesOnOneHostMakeOneRequestPerInterval(t *testing.T) {
 				for _, name := range names {
 					out, err := invoke(t, "", "--profile", name, "deal", "tick")
 					require.NoError(t, err, out)
+					assert.Contains(t, out, `"witness":"host"`)
+					assert.Contains(t, out, `"delivered_ticks":[`, "a list, as a tick on the profile's own witness gives")
 				}
 			}
 			assert.LessOrEqual(t, requests.Load(), int64(intervals), "at most one request per host interval, whatever the number of profiles")

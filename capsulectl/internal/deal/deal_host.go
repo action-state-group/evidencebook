@@ -233,7 +233,17 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 	if err != nil {
 		return nil, err
 	}
-	out["delivered_ticks"] = adopted
+	// The shape `deal tick` gives for a checkpoint delivered on its own
+	// witness (evidencebook#1083): the checkpoint's size and its tick.
+	delivered := []map[string]any{}
+	for _, n := range adopted {
+		tick, err := c.Get(ctx, n)
+		if err != nil {
+			return nil, err
+		}
+		delivered = append(delivered, map[string]any{"checkpoint": tick.CheckpointSize, "tick": n})
+	}
+	out["delivered_ticks"] = delivered
 	return out, nil
 }
 
