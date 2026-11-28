@@ -1,9 +1,11 @@
 package deal
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,9 +40,21 @@ func TestDealOfferRefusalPointsAtTheHelpThatNamesTheMembers(t *testing.T) {
 
 	help, err := invoke(t, "", "--profile", "deal", "deal", "offer", "--help")
 	require.NoError(t, err)
-	for _, member := range []string{"role", "to", "terms", "pack_digest", "agree_by", "terms_rows",
-		"adjudicator", "forums", "witnesses", "counter_to", "pack_url", "ask", "profiles", "listing_digest",
-		"price_minor"} {
-		assert.Contains(t, help, member)
+	// Every member the input takes is named in the help; counter_to is set by
+	// --counter-to instead, which the help says.
+	typ := reflect.TypeFor[xdealv1.ProposeBody]()
+	for i := range typ.NumField() {
+		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+		if name == "stated_at" { // the store sets it from the clock (deal/open.go)
+			continue
+		}
+		if name == "counter_to" {
+			assert.Contains(t, help, "--counter-to")
+			continue
+		}
+		assert.Contains(t, help, name, "the help names every member of the offer input")
+	}
+	for _, member := range []string{"price_minor", "deposit_minor", "handover", "conditions", "quantity"} {
+		assert.Contains(t, help, member, "the help names every member of terms")
 	}
 }
