@@ -5,10 +5,12 @@ package deal
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/spf13/cobra"
 )
 
@@ -177,6 +179,9 @@ func dealCopyPageGate(value map[string]interface{}) error {
 // cardAnchorVerifyHelp is what verify adds to its help for a History card.
 const cardAnchorVerifyHelp = "On a History card bundle (deal standard-history card), reader_witnesses with receipts via card_anchor is the check of the card's anchor witness receipt (x-standard-history-anchor-witness/v0) against the card's signed anchor, under --witness-directory; the witnesses row beside it is about the card's own log, which no witness sees."
 
+// sentVerifyHelp is what verify adds to its help for a sent record.
+const sentVerifyHelp = "On a deal profile, --capsule also reads the file deal offer, deal offer decline and deal offer cancel write (a sent record: an offer, a decline or a cancellation) and checks it offline, as deal receive does before keeping it. With no input, verify names the commands that check a deal: a deal profile has no one store, each deal is its own log."
+
 // WithDealVerify makes the tree's `verify --bundle` the plugin's reader verb
 // (evidencebook#735): `capsulectl deal verify --bundle FILE
 // [--witness-directory FILE]` reaches the plugin's tree, where it is the
@@ -190,7 +195,8 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 			continue
 		}
 		core := c.RunE
-		c.Long = strings.TrimSpace(c.Long + "\n\n" + cardAnchorVerifyHelp)
+		c.Long = strings.TrimSpace(c.Long + "\n\n" + cardAnchorVerifyHelp + "\n\n" + sentVerifyHelp)
+		c.Example = strings.TrimSpace(c.Example + "\ncapsulectl deal verify --capsule offer.sent.json")
 		c.Flags().String(countersignDirectoryFlag, "", "With --bundle on an x-deal-v0 copy that carries countersignatures: the countersigner directory (HTTPS URL or file) that resolves who countersigned; the copy's x-deal-v0 entry reports countersign (each countersignature's state, as capsulectl countersign verify reports it), which never changes the verdict")
 		c.Flags().StringArray(producerKeyFlag, nil, "With --"+countersignDirectoryFlag+": a key of the copy's producer, as 64 lowercase hex characters (repeat for each); a countersignature by it is reported not independent")
 		c.Flags().String(stampProofFlag, "", "With --bundle on your own copy: the proof file deal checkpoint proof wrote for it; the copy's x-deal-v1 or x-deal-v0 entry reports witnessed (verified, failed, or withheld when no --witness-directory is given), which never changes the verdict")
@@ -199,6 +205,11 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 			proofPath, _ := c.Flags().GetString(stampProofFlag)
 			csDir, _ := c.Flags().GetString(countersignDirectoryFlag)
 			producerKeys, _ := c.Flags().GetStringArray(producerKeyFlag)
+			if bundle == "" {
+				if handled, err := dealVerifyOwnInput(c); handled {
+					return err
+				}
+			}
 			if bundle == "" || otherVerifyInput(c) {
 				switch {
 				case proofPath != "":
@@ -261,4 +272,47 @@ func otherVerifyInput(c *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+// dealVerifyOwnInput answers the two uses of verify the core cannot (evidencebook#1128).
+// A sent pair ({record, agent_input}, what deal offer, decline and cancel
+// write) given as --capsule is checked as deal receive checks it (VerifySent);
+// the core reads only an artifact.Record or a bare Capsule, so it called the
+// file "neither shape". And verify with no input on a deal profile has nothing
+// for the core's store check to read: the profile's log is the cadence log,
+// which holds no artifact records (each deal is its own log), so the core
+// failed every entry. It says what checks a deal instead. Every other use is
+// the core's (handled is false).
+func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
+	capsule, _ := c.Flags().GetString("capsule")
+	history, _ := c.Flags().GetString("history")
+	if capsule != "" && history == "" {
+		raw, err := cli.ReadInput(capsule)
+		if err != nil {
+			return false, nil
+		}
+		var members map[string]json.RawMessage
+		if json.Unmarshal(raw, &members) != nil || members["agent_input"] == nil || members["record"] == nil {
+			return false, nil
+		}
+		sent, err := xdealv1.VerifySent(raw, nil)
+		if err != nil {
+			return true, cli.InputError("the sent record does not verify: " + err.Error())
+		}
+		return true, cli.Output(c, map[string]any{
+			"verified":    true,
+			"shape":       "sent record (an offer, a decline or a cancellation, sent whole)",
+			"record_type": sent.Record.Block.RecordType,
+			"deal_id":     sent.Record.Block.DealID,
+			"capsule_id":  sent.CapsuleID,
+			"signer":      sent.KeyID,
+			"digest":      sent.Digest,
+		})
+	}
+	if capsule == "" && history == "" {
+		if p, err := cli.Selected(c); err == nil && p.LogOwner() == Name {
+			return true, cli.InputError("this is a deal profile: each deal is its own log, so there is no one store to verify. Check a deal with `capsulectl --profile " + p.Name + " deal report --deal DEAL_ID --bundle FILE`, then `capsulectl deal verify --bundle FILE`; check a file you sent or were sent with `capsulectl deal verify --capsule FILE`")
+		}
+	}
+	return false, nil
 }
