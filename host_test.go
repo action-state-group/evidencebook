@@ -7,8 +7,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -260,6 +263,8 @@ func TestACheckpointBeforeTheHeadHasItsOwnChain(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, WitnessVerified, check.State, check.Reason)
 		assert.Equal(t, tick.N == first.N, receipts[0].HostChain.Head != nil, "only the earlier checkpoint goes through the head")
+		assert.True(t, check.ViaHost, "a host-stamped checkpoint is never reported as a direct stamp")
+		assert.Equal(t, tick.N == first.N, check.PrefixOnly, "through a head the time bounds the log prefix only")
 	}
 }
 
@@ -382,6 +387,9 @@ func TestAHostTickStoredBeforeACrashIsFinished(t *testing.T) {
 	size, err := h.log.Size(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, uint64(1), size, "the entry is in the log once")
+	var ticks int
+	require.NoError(t, h.db.QueryRow(`SELECT COUNT(*) FROM host_ticks`).Scan(&ticks))
+	assert.Equal(t, 1, ticks, "the tick's next deadline was stored with it, so no second tick is cut at once")
 }
 
 // The tree: every leaf's path folds to the root, and the root and paths hide
@@ -402,4 +410,193 @@ func TestAHostTreeFoldsEveryPathToItsRoot(t *testing.T) {
 	assert.NotEqual(t, root, single.root())
 	// Two seeds give two roots for the same leaves.
 	assert.NotEqual(t, root, newHostTree(bytes.Repeat([]byte{1}, 32), leaves).root())
+}
+
+// readyHost is a host with one joined party that has a tick cut, and the clock.
+func readyHost(t *testing.T, seed byte) (*StampHost, *hostParty, time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	h := openTestHost(t)
+	p := newHostParty(t, seed)
+	p.join(t, h)
+	now := tickTime.Add(10 * time.Minute)
+	p.stamp(t, now)
+	require.NoError(t, p.c.HandToHost(ctx, h))
+	_, err := h.Tick(ctx, now, false)
+	require.NoError(t, err)
+	return h, p, now
+}
+
+// A crash after a host checkpoint is cut and before it is recorded does not
+// strand it: the next claim sends that checkpoint, which the next one names as
+// its predecessor.
+func TestACheckpointCutBeforeACrashIsSentBeforeAnotherIsCut(t *testing.T) {
+	ctx := context.Background()
+	h, p, now := readyHost(t, 140)
+	first, ok, err := h.Request(ctx, now, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	_, err = h.db.Exec(`DELETE FROM host_checkpoints`)
+	require.NoError(t, err)
+	// More happens after the lost record.
+	later := now.Add(6 * time.Minute)
+	p.stamp(t, later)
+	require.NoError(t, p.c.HandToHost(ctx, h))
+	_, err = h.Tick(ctx, later, false)
+	require.NoError(t, err)
+	again, ok, err := h.Request(ctx, later, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, first.Size, again.Size, "the checkpoint that was cut is sent first")
+}
+
+// Requests claimed at once from one host are one.
+func TestConcurrentClaimsOnOneHostAreOneRequest(t *testing.T) {
+	ctx := context.Background()
+	h, _, now := readyHost(t, 141)
+	var wg sync.WaitGroup
+	var granted atomic.Int32
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, ok, err := h.Request(ctx, now, false); err != nil {
+				t.Error(err)
+			} else if ok {
+				granted.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, int32(1), granted.Load())
+}
+
+// An unanswered request is tried again with the host's next tick, not before:
+// one request per host interval.
+func TestARetryWaitsForTheHostsNextTick(t *testing.T) {
+	ctx := context.Background()
+	h, _, now := readyHost(t, 142)
+	_, ok, err := h.Request(ctx, now, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	due, err := h.state(ctx, "next_tick")
+	require.NoError(t, err)
+	require.True(t, due.After(now))
+	_, ok, err = h.Request(ctx, due.Add(-time.Second), false)
+	require.NoError(t, err)
+	assert.False(t, ok, "no retry before the next tick is due")
+	_, ok, err = h.Request(ctx, due, false)
+	require.NoError(t, err)
+	assert.True(t, ok)
+}
+
+// An on-demand claim with a checkpoint outstanding sends that one (the
+// witness holds every later one until it has a receipt); once it is answered
+// the next on-demand claim carries the new tick.
+func TestAnOnDemandStampReachesTheNewTickAfterTheOutstandingOne(t *testing.T) {
+	ctx := context.Background()
+	h, p, now := readyHost(t, 143)
+	outstanding, ok, err := h.Request(ctx, now, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	p.stamp(t, now.Add(time.Minute))
+	require.NoError(t, p.c.HandToHost(ctx, h))
+	res, err := h.Tick(ctx, now.Add(time.Minute), true)
+	require.NoError(t, err)
+	require.True(t, res.Ticked)
+	same, ok, err := h.Request(ctx, now.Add(time.Minute), true)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, outstanding.Size, same.Size)
+	n := 0
+	witnessHostRequest(t, h, same, &n, now)
+	next, ok, err := h.Request(ctx, now.Add(time.Minute), true)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Greater(t, next.Size, outstanding.Size)
+	cp, err := checkpointFromStatement(next.Statement)
+	require.NoError(t, err)
+	var seq uint64
+	require.NoError(t, h.db.QueryRow(`SELECT entry_seq FROM host_ticks WHERE tick = ?`, res.Tick).Scan(&seq))
+	assert.True(t, cp.Covers(seq), "the on-demand tick is under the checkpoint sent")
+}
+
+// A store belongs to one host.
+func TestAHostStoreRefusesAnotherLogIDOrKey(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "host.db")
+	cfg := StampHostConfig{Path: path, LogID: "host-stamp/aaaaaaaaaaaaaaaa", Key: seededKey(150), Witnesses: testWitnesses(t)}
+	h, err := OpenStampHost(ctx, cfg)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+	other := cfg
+	other.LogID = "host-stamp/bbbbbbbbbbbbbbbb"
+	_, err = OpenStampHost(ctx, other)
+	assert.ErrorIs(t, err, ErrInvalid)
+	other = cfg
+	other.Key = seededKey(151)
+	_, err = OpenStampHost(ctx, other)
+	assert.ErrorIs(t, err, ErrInvalid)
+	h, err = OpenStampHost(ctx, cfg)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
+}
+
+// Joining twice is a no-op even at capacity; a new member is refused there.
+func TestJoinIsIdempotentAtCapacity(t *testing.T) {
+	ctx := context.Background()
+	h := openTestHost(t)
+	require.NoError(t, h.Join(ctx, "key-0", "deal-cadence/0"))
+	tx, err := h.db.Begin()
+	require.NoError(t, err)
+	for i := 1; i < HostMaxMembers; i++ {
+		_, err := tx.Exec(`INSERT INTO host_members (key_id, log_id) VALUES (?, ?)`, "key-0", fmt.Sprintf("deal-cadence/%d", i))
+		require.NoError(t, err)
+	}
+	require.NoError(t, tx.Commit())
+	assert.NoError(t, h.Join(ctx, "key-0", "deal-cadence/0"), "an existing member joins again")
+	assert.ErrorIs(t, h.Join(ctx, "key-0", "deal-cadence/new"), ErrInvalid, "a new one is refused at capacity")
+}
+
+// A host chain is read strictly: a member left out, null, or added is refused.
+func TestAHostChainIsReadStrictly(t *testing.T) {
+	ctx := context.Background()
+	h, p, _ := readyHost(t, 144)
+	req, ok, err := h.Request(ctx, tickTime.Add(10*time.Minute), false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	n := 0
+	witnessHostRequest(t, h, req, &n, tickTime)
+	keyID, logID, err := p.c.HostIdentity(ctx)
+	require.NoError(t, err)
+	proofs, err := h.MemberProofs(ctx, keyID, logID, 0)
+	require.NoError(t, err)
+	require.Len(t, proofs, 1)
+	raw, err := json.Marshal(proofs[0].Chain)
+	require.NoError(t, err)
+	var back HostChain
+	require.NoError(t, json.Unmarshal(raw, &back))
+	assert.Equal(t, proofs[0].Chain, back)
+
+	var asMap map[string]any
+	require.NoError(t, json.Unmarshal(raw, &asMap))
+	mutate := map[string]func(m map[string]any){
+		"no kind":              func(m map[string]any) { delete(m, "kind") },
+		"no index":             func(m map[string]any) { delete(m, "index") },
+		"null salt":            func(m map[string]any) { m["salt"] = nil },
+		"unknown member":       func(m map[string]any) { m["extra"] = 1 },
+		"no entry index":       func(m map[string]any) { delete(m["parent"].(map[string]any), "entry_index") },
+		"no parent":            func(m map[string]any) { delete(m, "parent") },
+		"unknown parent field": func(m map[string]any) { m["parent"].(map[string]any)["extra"] = 1 },
+		"head without proof":   func(m map[string]any) { m["head"] = map[string]any{"checkpoint": map[string]any{"cose": "x"}} },
+	}
+	for name, f := range mutate {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(raw, &m))
+		f(m)
+		bad, err := json.Marshal(m)
+		require.NoError(t, err)
+		var c HostChain
+		assert.ErrorIs(t, json.Unmarshal(bad, &c), ErrInvalid, name)
+	}
 }

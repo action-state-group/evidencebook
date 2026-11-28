@@ -3,6 +3,7 @@
 package evidencebook
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -172,4 +173,51 @@ func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.R
 		return false
 	}
 	return mmr.VerifyInclusion(root, cp.TreeSize, index, value, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r})
+}
+
+// UnmarshalJSON reads a host chain strictly (HLW §3): exactly the declared
+// members, every required one present and not null, so a chain with a member
+// left out or added is refused rather than read with a zero value.
+func (c *HostChain) UnmarshalJSON(data []byte) error {
+	type chainCOSE struct {
+		COSE *string `json:"cose"`
+	}
+	var aux struct {
+		Kind     *string   `json:"kind"`
+		LogID    *string   `json:"log_id"`
+		Size     *uint64   `json:"size"`
+		Salt     *string   `json:"salt"`
+		Index    *uint64   `json:"index"`
+		Path     *[]string `json:"path"`
+		TickSalt *string   `json:"tick_salt"`
+		Head     *struct {
+			Checkpoint       *chainCOSE       `json:"checkpoint"`
+			ConsistencyProof *json.RawMessage `json:"consistency_proof"`
+		} `json:"head"`
+		Parent *struct {
+			LogID          *string          `json:"log_id"`
+			Checkpoint     *chainCOSE       `json:"checkpoint"`
+			EntryIndex     *uint64          `json:"entry_index"`
+			InclusionProof *json.RawMessage `json:"inclusion_proof"`
+		} `json:"parent"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&aux); err != nil {
+		return fmt.Errorf("%w: host chain: %v", ErrInvalid, err)
+	}
+	bad := aux.Kind == nil || aux.LogID == nil || aux.Size == nil || aux.Salt == nil || aux.Index == nil || aux.Path == nil || aux.TickSalt == nil || aux.Parent == nil ||
+		aux.Parent.LogID == nil || aux.Parent.Checkpoint == nil || aux.Parent.Checkpoint.COSE == nil || aux.Parent.EntryIndex == nil || aux.Parent.InclusionProof == nil
+	if aux.Head != nil && (aux.Head.Checkpoint == nil || aux.Head.Checkpoint.COSE == nil || aux.Head.ConsistencyProof == nil) {
+		bad = true
+	}
+	if bad {
+		return fmt.Errorf("%w: host chain: a required member is missing or null", ErrInvalid)
+	}
+	*c = HostChain{Kind: *aux.Kind, LogID: *aux.LogID, Size: *aux.Size, Salt: *aux.Salt, Index: *aux.Index, Path: *aux.Path, TickSalt: *aux.TickSalt,
+		Parent: HostChainParent{LogID: *aux.Parent.LogID, Checkpoint: HostChainCOSE{COSE: *aux.Parent.Checkpoint.COSE}, EntryIndex: *aux.Parent.EntryIndex, InclusionProof: *aux.Parent.InclusionProof}}
+	if aux.Head != nil {
+		c.Head = &HostChainHead{Checkpoint: HostChainCOSE{COSE: *aux.Head.Checkpoint.COSE}, ConsistencyProof: *aux.Head.ConsistencyProof}
+	}
+	return nil
 }

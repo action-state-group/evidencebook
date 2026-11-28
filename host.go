@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/url"
 	"path/filepath"
+	"sync"
 	"time"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
@@ -29,6 +30,9 @@ import (
 // processes of the holders it runs take turns, and a request to the witness
 // is made by whichever holds the lock when one is due (Request).
 type StampHost struct {
+	// mu serializes the methods: the file lock keeps other processes out, and
+	// every method reads then writes.
+	mu     sync.Mutex
 	cfg    StampHostConfig
 	db     *sql.DB
 	unlock func() error
@@ -63,6 +67,7 @@ CREATE TABLE IF NOT EXISTS host_ticks (
 	entry_value TEXT NOT NULL, entry_seq INTEGER NOT NULL, leaves TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS host_checkpoints (size INTEGER PRIMARY KEY, statement BLOB NOT NULL, receipt TEXT);
 CREATE TABLE IF NOT EXISTS host_state (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS host_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `
 
 // OpenStampHost opens (creating when absent) the host store and takes its
@@ -94,6 +99,22 @@ func OpenStampHost(ctx context.Context, cfg StampHostConfig) (*StampHost, error)
 	}
 	if _, err := db.ExecContext(ctx, stampHostSchema); err != nil {
 		return nil, errors.Join(err, db.Close(), unlock())
+	}
+	// The store belongs to one host: another log id or key is a mistaken
+	// configuration, which would mix two hosts' ticks and requests.
+	pub := hex.EncodeToString(cfg.Key.Public().(ed25519.PublicKey))
+	for k, v := range map[string]string{"log_id": cfg.LogID, "key": pub} {
+		var held string
+		switch err := db.QueryRowContext(ctx, `SELECT v FROM host_meta WHERE k = ?`, k).Scan(&held); {
+		case errors.Is(err, sql.ErrNoRows):
+			if _, err := db.ExecContext(ctx, `INSERT INTO host_meta (k, v) VALUES (?, ?)`, k, v); err != nil {
+				return nil, errors.Join(err, db.Close(), unlock())
+			}
+		case err != nil:
+			return nil, errors.Join(err, db.Close(), unlock())
+		case held != v:
+			return nil, errors.Join(fmt.Errorf("%w: this store is another host's (its %s is %s)", ErrInvalid, k, held), db.Close(), unlock())
+		}
 	}
 	log, err := openCLLSQLiteOn(db, absolute, cfg.LogID, cfg.Key, nil)
 	if err != nil {
@@ -128,11 +149,17 @@ func (h *StampHost) setState(ctx context.Context, k string, t time.Time) error {
 // the host takes only checkpoints of that log signed by that key (HLW §2.2).
 // Joining twice is a no-op.
 func (h *StampHost) Join(ctx context.Context, keyID, logID string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if keyID == "" {
 		return fmt.Errorf("%w: a member needs its checkpoint key id", ErrInvalid)
 	}
 	if err := cll.ValidateIdentifier(logID); err != nil {
 		return fmt.Errorf("%w: member log id: %v", ErrInvalid, err)
+	}
+	var already int
+	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_members WHERE key_id = ? AND log_id = ?`, keyID, logID).Scan(&already); err != nil || already > 0 {
+		return err
 	}
 	var n int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_members`).Scan(&n); err != nil {
@@ -147,6 +174,12 @@ func (h *StampHost) Join(ctx context.Context, keyID, logID string) error {
 
 // LastHead is the newest shelf checkpoint the host took for a member.
 func (h *StampHost) LastHead(ctx context.Context, keyID, logID string) ([]byte, bool, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.lastHead(ctx, keyID, logID)
+}
+
+func (h *StampHost) lastHead(ctx context.Context, keyID, logID string) ([]byte, bool, error) {
 	var statement []byte
 	err := h.db.QueryRowContext(ctx, `SELECT statement FROM host_heads WHERE key_id = ? AND log_id = ?`, keyID, logID).Scan(&statement)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -160,6 +193,8 @@ func (h *StampHost) LastHead(ctx context.Context, keyID, logID string) ([]byte, 
 // host took, shown by consistency (nil for the first). It is the host's own
 // continuity check; no witness makes it for a member (HLW §2.2, §7).
 func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *ConsistencyEvidence) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	cp, err := checkpointFromStatement(statement)
 	if err != nil {
 		return err
@@ -171,7 +206,7 @@ func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *Con
 	if member == 0 {
 		return fmt.Errorf("%w: %s under key %s has not joined this host", ErrInvalid, cp.LogID, cp.KeyID)
 	}
-	last, ok, err := h.LastHead(ctx, cp.KeyID, cp.LogID)
+	last, ok, err := h.lastHead(ctx, cp.KeyID, cp.LogID)
 	if err != nil {
 		return err
 	}
@@ -229,6 +264,8 @@ type HostTickResult struct {
 // and appends the tick value to the host log. A tick with no member holding a
 // head is not cut. A tick stored but not appended (a crash) is finished first.
 func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTickResult, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if err := h.finishTick(ctx); err != nil {
 		return HostTickResult{}, err
 	}
@@ -303,18 +340,27 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 		return HostTickResult{}, err
 	}
 	n++
-	// Stored before anything is appended, so a crash resumes this tick.
-	if _, err := h.db.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-		n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
-		return HostTickResult{}, err
-	}
 	next := now.UTC()
 	spread, err := h.random.uniform(uint64(2*h.cfg.Jitter/time.Second) + 1)
 	if err != nil {
 		return HostTickResult{}, err
 	}
 	next = next.Add(h.cfg.Interval - h.cfg.Jitter + time.Duration(spread)*time.Second)
-	if err := h.setState(ctx, "next_tick", next); err != nil {
+	// The tick and the time of the next one are stored together, before
+	// anything is appended, so a crash resumes this tick and never makes
+	// another at once.
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return HostTickResult{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+		n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
+		return HostTickResult{}, errors.Join(err, tx.Rollback())
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO host_state (k, v) VALUES ('next_tick', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, next.Format(time.RFC3339)); err != nil {
+		return HostTickResult{}, errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
 		return HostTickResult{}, err
 	}
 	if err := h.finishTick(ctx); err != nil {
@@ -380,6 +426,11 @@ type HostRequest struct {
 // when there is nothing to send or the claim is not yet due. No backlog is
 // ever sent: one request carries the newest checkpoint.
 func (h *StampHost) Request(ctx context.Context, now time.Time, onDemand bool) (req HostRequest, ok bool, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.recoverCheckpoint(ctx); err != nil {
+		return HostRequest{}, false, err
+	}
 	next, err := h.state(ctx, "next_request")
 	if err != nil {
 		return HostRequest{}, false, err
@@ -411,15 +462,40 @@ func (h *StampHost) Request(ctx context.Context, now time.Time, onDemand bool) (
 			return HostRequest{}, false, err
 		}
 	}
-	if err := h.setState(ctx, "next_request", now.UTC().Add(h.cfg.Interval-h.cfg.Jitter)); err != nil {
+	// The next claim is due when the next tick is, so a retry and a request
+	// are one per host interval; with no tick scheduled, the least interval.
+	later := now.UTC().Add(h.cfg.Interval - h.cfg.Jitter)
+	if tick, err := h.state(ctx, "next_tick"); err != nil {
+		return HostRequest{}, false, err
+	} else if tick.After(later) {
+		later = tick
+	}
+	if err := h.setState(ctx, "next_request", later); err != nil {
 		return HostRequest{}, false, err
 	}
 	return HostRequest{Statement: statement, Size: size}, true, nil
 }
 
+// recoverCheckpoint records the log's newest checkpoint as a host checkpoint
+// when a crash left it cut but not recorded: the next one names it as its
+// predecessor, so it must be sent (again) before another is cut.
+func (h *StampHost) recoverCheckpoint(ctx context.Context) error {
+	latest, err := h.log.Latest(ctx)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = h.db.ExecContext(ctx, `INSERT OR IGNORE INTO host_checkpoints (size, statement) VALUES (?, ?)`, latest.TreeSize, latest.Statement)
+	return err
+}
+
 // RecordReceipt keeps the witness's receipt over the host checkpoint of the
 // given size when it verifies under the host's witness directory.
 func (h *StampHost) RecordReceipt(ctx context.Context, size uint64, receipt WitnessReceipt) (WitnessCheck, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	receipt.HostChain = nil
 	var statement []byte
 	if err := h.db.QueryRowContext(ctx, `SELECT statement FROM host_checkpoints WHERE size = ?`, size).Scan(&statement); err != nil {
@@ -454,6 +530,8 @@ type HostMemberProof struct {
 // proof. The host checkpoint is the oldest with a receipt that covers the
 // tick's entry, which is the earliest time a witness gave.
 func (h *StampHost) MemberProofs(ctx context.Context, keyID, logID string, afterTick uint64) ([]HostMemberProof, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	cps, err := h.receiptedCheckpoints(ctx)
 	if err != nil || len(cps) == 0 {
 		return nil, err

@@ -146,6 +146,13 @@ const (
 type WitnessCheck struct {
 	State  string
 	Reason string
+	// ViaHost is set when the receipt verified through a host chain: the
+	// witness registered the host's checkpoint, never the holder's, and no
+	// witness checked the holder's log for forks (HLW §4.3). PrefixOnly is set
+	// then when the chain goes through a later head: the time bounds the
+	// holder's log entries up to the covered checkpoint, not the covered
+	// checkpoint itself.
+	ViaHost, PrefixOnly bool
 }
 
 // checkWitnessReceipt verifies receipt for the signed cadence checkpoint
@@ -171,6 +178,7 @@ type verifiedReceipt struct {
 // verifyWitnessReceipt is checkWitnessReceipt with what a verified receipt
 // gives (verifiedReceipt).
 func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aacwitness.Directory) (WitnessCheck, verifiedReceipt, error) {
+	viaHost, prefixOnly := false, false
 	if receipt.HostChain != nil {
 		// Through a host: the chain must take the covered statement to the
 		// host checkpoint, and the receipt is checked over that one (HLW §4).
@@ -183,6 +191,7 @@ func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 			return WitnessCheck{State: WitnessInvalid, Reason: string(finding) + ": " + reason}, verifiedReceipt{}, nil
 		}
 		statement = host
+		viaHost, prefixOnly = true, receipt.HostChain.Head != nil
 	}
 	signed, err := aacwitness.ParseSignedCheckpoint(statement)
 	if err != nil {
@@ -214,7 +223,7 @@ func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 			// A pass always names the directory key it verified under.
 			return WitnessCheck{}, verifiedReceipt{}, fmt.Errorf("a passing receipt named no directory key")
 		}
-		return WitnessCheck{State: WitnessVerified, Reason: reason}, v, nil
+		return WitnessCheck{State: WitnessVerified, Reason: reason, ViaHost: viaHost, PrefixOnly: prefixOnly}, v, nil
 	case aacwitness.StatusWithheld:
 		return WitnessCheck{State: WitnessNotChecked, Reason: reason}, verifiedReceipt{}, nil
 	}
