@@ -146,7 +146,6 @@ func (s *dealSession) v1PaymentRowNotes(ctx context.Context, d *v1Deal, rows []s
 	return out, nil
 }
 
-<<<<<<< HEAD
 // v1GateScrubbed is the share gate for an x-deal-v1 copy that carries the
 // legs' payment references whole: the gate reads the copy with every
 // reference blanked (scrubPaymentRefs), then reads each reference's own text
@@ -201,11 +200,15 @@ func paymentRefValues(data []byte) []string {
 	walk(v)
 	return out
 }
-=======
+
 // holdsCardData reports whether the gate's generic patterns (a card number,
 // a code word and number) find card data in a reference, labelled or not.
-func holdsCardData(ref string) bool { return dealPageGate([]byte(ref), nil) != nil }
->>>>>>> e3b318b4 (fix(capsulectl): the gate refuses a payment reference that holds a labelled card number (#1120))
+//
+// The reference is read as plain text, never as a page, so markup in it (a
+// <style> block) hides nothing from the check.
+func holdsCardData(ref string) bool {
+	return gateCheck([]byte(foldText(ref)), nil, nil, nil, nil, 0) != nil
+}
 
 // scrubPaymentRefs is the copy the share gate scans: data with the value and
 // the origin of every payment_ref object blanked, by structure (evidencebook
