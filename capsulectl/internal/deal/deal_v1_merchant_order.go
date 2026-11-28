@@ -146,6 +146,7 @@ func (s *dealSession) v1PaymentRowNotes(ctx context.Context, d *v1Deal, rows []s
 	return out, nil
 }
 
+<<<<<<< HEAD
 // v1GateScrubbed is the share gate for an x-deal-v1 copy that carries the
 // legs' payment references whole: the gate reads the copy with every
 // reference blanked (scrubPaymentRefs), then reads each reference's own text
@@ -200,6 +201,11 @@ func paymentRefValues(data []byte) []string {
 	walk(v)
 	return out
 }
+=======
+// holdsCardData reports whether the gate's generic patterns (a card number,
+// a code word and number) find card data in a reference, labelled or not.
+func holdsCardData(ref string) bool { return dealPageGate([]byte(ref), nil) != nil }
+>>>>>>> e3b318b4 (fix(capsulectl): the gate refuses a payment reference that holds a labelled card number (#1120))
 
 // scrubPaymentRefs is the copy the share gate scans: data with the value and
 // the origin of every payment_ref object blanked, by structure (evidencebook
@@ -207,7 +213,8 @@ func paymentRefValues(data []byte) []string {
 // from a shared copy; blanking it in the scanned text removes exactly the
 // leg's own reference and nothing else, where cutting the value out as text
 // would also cut it out of a private value elsewhere ("1234" out of a phone).
-// A value that is a card number is left for the gate's own check to refuse.
+// A value that is a card number, or holds one the gate's own generic check
+// finds ("visa-4111..."), is left for that check to refuse.
 // Data that is not JSON, or holds no payment_ref, is returned as it is;
 // numbers keep their text and nothing is HTML-escaped.
 func scrubPaymentRefs(data []byte) []byte {
@@ -223,7 +230,7 @@ func scrubPaymentRefs(data []byte) []byte {
 		switch t := x.(type) {
 		case map[string]any:
 			if ref, ok := t["payment_ref"].(map[string]any); ok {
-				if s, ok := ref["value"].(string); ok && !cardLike(s) {
+				if s, ok := ref["value"].(string); ok && !cardLike(s) && !holdsCardData(s) {
 					ref["value"], changed = "", true
 				}
 				if _, ok := ref["origin"].(string); ok {

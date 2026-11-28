@@ -358,6 +358,7 @@ func TestTheGateScansTheCopyWithReferencesBlanked(t *testing.T) {
 	}
 	assert.ErrorContains(t, gate(`{"note":"https://kettle.example"}`, "counterparty"), "private value", "an origin outside a payment_ref is not blanked")
 	assert.ErrorContains(t, gate(`{"payment_ref":{"type":"acp.order_id","value":"4111 1111 1111 1111"}}`, "counterparty"), "card number", "a card-number reference is refused")
+	assert.ErrorContains(t, gate(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"visa-4111-1111-1111-1111"}}`, "audit"), "card number", "a labelled card number in a reference is refused, for the audit copy too")
 	unchanged := []byte(`{"amount": 12345678901234567890, "note": "<b>"}`)
 	assert.Equal(t, unchanged, scrubPaymentRefs(unchanged), "a copy with no payment_ref is scanned as it is")
 	assert.Equal(t, []byte("not json"), scrubPaymentRefs([]byte("not json")))
