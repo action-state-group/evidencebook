@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
 
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -359,4 +361,110 @@ func TestTheGateScansTheCopyWithReferencesBlanked(t *testing.T) {
 	unchanged := []byte(`{"amount": 12345678901234567890, "note": "<b>"}`)
 	assert.Equal(t, unchanged, scrubPaymentRefs(unchanged), "a copy with no payment_ref is scanned as it is")
 	assert.Equal(t, []byte("not json"), scrubPaymentRefs([]byte("not json")))
+}
+
+// A held private value typed as the order number is refused in every shared
+// copy that carries the leg whole (evidencebook#1123): the gate reads the
+// reference's own text against the deal's private values, with the case and
+// containment forms its matcher already handles. The audience's copy is
+// gated the way its command gates it: the counterparty's and the
+// adjudicator's scrubbed, the audit copy's as exact bytes.
+func TestAHeldValueTypedAsTheOrderNumberRefusesTheCopy(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nThanks. Order 739142 ships soon.\r\n"
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example", Email: "alice@example.test", Phone: "512 555 0187"}}}},
+		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142", Subject: "Your order 739142"}}}}},
+	}
+	leg := func(value string) []byte {
+		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `}}`)
+	}
+	gate := func(copy []byte, audience string) error {
+		if audience == dealprofile.AudienceAudit {
+			return dealShareGate(copy, events, audience)
+		}
+		return v1GateScrubbed(copy, events, audience)
+	}
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator, dealprofile.AudienceAudit} {
+		for _, held := range []string{"alice@example.test", "ALICE@Example.test", "order-alice@example.test", "512 555 0187", "5125550187"} {
+			assert.ErrorContains(t, gate(leg(held), audience), "private value", "%s: %q", audience, held)
+		}
+		for _, fine := range []string{"K-12", "A-77"} {
+			assert.NoError(t, gate(leg(fine), audience), "%s: %q", audience, fine)
+		}
+	}
+	// The merchant email's own order number is what a checkout types: it
+	// passes in the parties' copies, in its text and in its subject.
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
+		assert.NoError(t, gate(leg("739142"), audience), audience)
+	}
+}
+
+// The same refusal end to end: a counterparty copy whose leg carries a held
+// value as the order number is not written (evidencebook#1123).
+func TestAHeldValueAsTheOrderNumberWritesNoCounterpartyCopy(t *testing.T) {
+	dealID := noLayerAgreed(t)
+	check := merchantPayCheck(t, dealID, `,"payment_ref_after_payment":true`)
+	dealRun(t, "settle", "--deal", dealID, "--check", check, "--sent", "--payment-ref-type", merchantOrderType, "--payment-ref-origin", "https://kettle.example")
+	dealRun(t, "settle", "--deal", dealID, "--check", check, "--status", "settled", "--payment-ref", "Kettle Shop", "--out", filepath.Join(t.TempDir(), "paid.json"))
+	tickCovering(t)
+	bundle := filepath.Join(t.TempDir(), "shared.json")
+	assert.Contains(t, v1Err(t, "report", "--deal", dealID, "--share", "counterparty", "--to", "Kettle Shop", "--bundle", bundle), "private value")
+	_, err := os.Stat(bundle)
+	assert.True(t, os.IsNotExist(err), "no copy is written")
+	// The withheld bundle, the countersigner's copy, is gated the same way.
+	withheld := filepath.Join(t.TempDir(), "withheld.json")
+	assert.Contains(t, v1Err(t, "report", "--deal", dealID, "--bundle", withheld, "--withheld"), "private value")
+	_, err = os.Stat(withheld)
+	assert.True(t, os.IsNotExist(err), "no withheld bundle is written")
+}
+
+// A held value that only a merchant email's text holds (an address, a phone,
+// a code) is still refused as an order number: only the email's own order id
+// and tracking number are left out of the read (evidencebook#1123 review).
+func TestAValueOnlyAnEmailsTextHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142. Questions? Write to private-person@example.test or call 512 555 0187. Your code is OTP 481516.\r\n"
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}},
+		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142"}}}}},
+	}
+	leg := func(value string) []byte {
+		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `}}`)
+	}
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
+		for _, held := range []string{"private-person@example.test", "512 555 0187", "481516"} {
+			assert.ErrorContains(t, v1GateScrubbed(leg(held), events, audience), "private value", "%s: %s", audience, held)
+		}
+		assert.NoError(t, v1GateScrubbed(leg("739142"), events, audience), audience)
+		assert.NoError(t, v1GateScrubbed(leg("#739142"), events, audience), audience)
+	}
+}
+
+// The order number is left out only where the merchant email repeats it: the
+// same digits held independently (a code a message holds) are still found
+// (evidencebook#1123 review).
+func TestAnIndependentValueEqualToTheOrderIDIsStillRefused(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142.\r\n"
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}},
+		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142"}}}}},
+	}
+	leg := []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"739142"}}`)
+	assert.NoError(t, v1GateScrubbed(leg, events, dealprofile.AudienceAdjudicator))
+	events = append(events, sealedEvent{Event: dealEvent{Kind: "message", Message: &dealMessage{From: "agent", Text: "the bank sent me the code 739142"}}})
+	assert.ErrorContains(t, v1GateScrubbed(leg, events, dealprofile.AudienceAdjudicator), "private value")
+}
+
+// Each email's order id is left out only of that email's own text: a code in
+// a second email that equals the first email's order id is still found
+// (evidencebook#1123 review).
+func TestAnotherEmailsValueEqualToAnOrderIDIsStillRefused(t *testing.T) {
+	first := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142.\r\n"
+	second := "From: bank@bank.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your code\r\n\r\nOTP 739142.\r\n"
+	open := sealedEvent{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}}
+	mail := func(raw, orderID string) sealedEvent {
+		return sealedEvent{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: orderID}}}}}
+	}
+	leg := []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"739142"}}`)
+	assert.NoError(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142")}, dealprofile.AudienceAdjudicator))
+	assert.ErrorContains(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142"), mail(second, "")}, dealprofile.AudienceAdjudicator), "private value")
 }
