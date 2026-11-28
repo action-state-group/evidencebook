@@ -482,7 +482,11 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // texts hold, a phone or a code in the email's body included, still counts,
 // so what is left is what a payment reference must never equal or contain.
 func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
-	var places, ids, texts, names, emailTexts, orderIDs []string
+	var places, ids, texts, names []string
+	// Each merchant email's own texts, with the order id and tracking number
+	// it repeats (read only when forRef).
+	type emailSource struct{ texts, orderIDs []string }
+	var emails []*emailSource
 	shown := wrappedShownAmounts(events)
 	whoValues := func(w *dealWho) {
 		if w != nil {
@@ -540,16 +544,17 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 				// The merchant's email: its order id, the addresses in its
 				// headers, its subject, its text and its items.
 				msg, body := emailText(m.Raw)
+				src := &emailSource{texts: []string{body, m.Parsed.Subject}}
+				emails = append(emails, src)
 				if forRef {
-					orderIDs = append(orderIDs, m.Parsed.OrderID, m.Parsed.Tracking)
+					src.orderIDs = []string{m.Parsed.OrderID, m.Parsed.Tracking}
 				} else {
 					ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
 				}
-				emailTexts = append(emailTexts, body, m.Parsed.Subject)
 				if msg != nil {
 					for _, h := range []string{"From", "To", "Cc", "Reply-To", "Sender", "Subject", "Delivered-To", "Return-Path"} {
 						if h == "Subject" {
-							emailTexts = append(emailTexts, msg.Header.Get(h))
+							src.texts = append(src.texts, msg.Header.Get(h))
 							continue
 						}
 						texts = append(texts, msg.Header.Get(h))
@@ -565,7 +570,7 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 					}
 				}
 				for _, it := range m.Parsed.Items {
-					emailTexts = append(emailTexts, it.Text)
+					src.texts = append(src.texts, it.Text)
 				}
 			}
 			if w := e.Evidence.Wrapped; w != nil {
@@ -637,23 +642,28 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 	if dealRole(events) == dealRoleSeller {
 		public = dealPublicAmounts(events)
 	}
-	// The merchant email's own text repeats its order id and tracking number;
-	// for a payment reference only those needles are left out of it, so an
-	// independent value that happens to equal one is still found elsewhere.
-	isOrderID := func(n string) bool {
-		for _, id := range orderIDs {
-			if id = strings.TrimSpace(foldText(id)); id != "" && (n == id || n == nonDigit.ReplaceAllString(id, "")) {
-				return true
-			}
-		}
-		return false
+	// A merchant email's own text repeats its order id and tracking number;
+	// for a payment reference only those needles are left out of that email's
+	// text, so an independent value that happens to equal one is still found
+	// in any other source, another email included.
+	type textSource struct {
+		list     []string
+		orderIDs []string
 	}
-	for src, list := range [][]string{texts, emailTexts} {
-		skipOrder := forRef && src == 1
+	sources := []textSource{{list: texts}}
+	for _, e := range emails {
+		sources = append(sources, textSource{e.texts, e.orderIDs})
+	}
+	for _, src := range sources {
+		list := src.list
 		addText := func(v string) {
-			if !(skipOrder && isOrderID(strings.TrimSpace(v))) {
-				add(v)
+			v = strings.TrimSpace(v)
+			for _, id := range src.orderIDs {
+				if id = strings.TrimSpace(foldText(id)); id != "" && (v == id || v == nonDigit.ReplaceAllString(id, "")) {
+					return
+				}
 			}
+			add(v)
 		}
 		for _, t := range list {
 			t = foldText(t)

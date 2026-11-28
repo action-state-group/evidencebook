@@ -453,3 +453,18 @@ func TestAnIndependentValueEqualToTheOrderIDIsStillRefused(t *testing.T) {
 	events = append(events, sealedEvent{Event: dealEvent{Kind: "message", Message: &dealMessage{From: "agent", Text: "the bank sent me the code 739142"}}})
 	assert.ErrorContains(t, v1GateScrubbed(leg, events, dealprofile.AudienceAdjudicator), "private value")
 }
+
+// Each email's order id is left out only of that email's own text: a code in
+// a second email that equals the first email's order id is still found
+// (evidencebook#1123 review).
+func TestAnotherEmailsValueEqualToAnOrderIDIsStillRefused(t *testing.T) {
+	first := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142.\r\n"
+	second := "From: bank@bank.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your code\r\n\r\nOTP 739142.\r\n"
+	open := sealedEvent{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}}
+	mail := func(raw, orderID string) sealedEvent {
+		return sealedEvent{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: orderID}}}}}
+	}
+	leg := []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"739142"}}`)
+	assert.NoError(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142")}, dealprofile.AudienceAdjudicator))
+	assert.ErrorContains(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142"), mail(second, "")}, dealprofile.AudienceAdjudicator), "private value")
+}
