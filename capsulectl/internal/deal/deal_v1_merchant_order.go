@@ -146,6 +146,61 @@ func (s *dealSession) v1PaymentRowNotes(ctx context.Context, d *v1Deal, rows []s
 	return out, nil
 }
 
+// v1GateScrubbed is the share gate for an x-deal-v1 copy that carries the
+// legs' payment references whole: the gate reads the copy with every
+// reference blanked (scrubPaymentRefs), then reads each reference's own text
+// against the deal's private values a checkout order number does not repeat
+// (gateSecretsFor), so a held email or phone typed as the order number
+// refuses the copy as it would anywhere else on the page (evidencebook#1123).
+func v1GateScrubbed(data []byte, events []sealedEvent, audience string, own ...string) error {
+	if err := v1ShareGate(scrubPaymentRefs(data), events, audience, own...); err != nil {
+		return err
+	}
+	own = append(dealOwnIDs(events), own...)
+	allowed := append(dealShareableIDs(events, audience), own...)
+	secrets, words, placeWords := gateSecretsFor(events, true)
+	for _, ref := range paymentRefValues(data) {
+		text := removeAllowed([]byte(foldText(ref)), allowed)
+		if err := gateCheck(text, secrets, words, placeWords, allowed, 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// paymentRefValues are the non-empty payment_ref values of data, found by the
+// same structure scrubPaymentRefs blanks; a card number is left to the gate's
+// own check.
+func paymentRefValues(data []byte) []string {
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return nil
+	}
+	var out []string
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case map[string]any:
+			if ref, ok := t["payment_ref"].(map[string]any); ok {
+				if s, ok := ref["value"].(string); ok && s != "" && !cardLike(s) {
+					out = append(out, s)
+				}
+			}
+			for _, v := range t {
+				walk(v)
+			}
+		case []any:
+			for _, v := range t {
+				walk(v)
+			}
+		}
+	}
+	walk(v)
+	return out
+}
+
 // scrubPaymentRefs is the copy the share gate scans: data with the value and
 // the origin of every payment_ref object blanked, by structure (evidencebook
 // #771). A leg is sealed and sent whole, so its reference cannot be withheld

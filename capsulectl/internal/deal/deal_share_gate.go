@@ -472,6 +472,15 @@ func gateEvidenceDetail(ev *dealEvidence) string {
 }
 
 func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
+	return gateSecretsFor(events, false)
+}
+
+// gateSecretsFor is gateSecrets; forRef leaves out the sources a checkout
+// order number legitimately repeats (evidencebook#1123): the payment
+// references themselves, and a merchant email's order id, tracking number,
+// subject, body and items, and a held object's text. What is left is what a
+// payment reference must never equal or contain.
+func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
 	var places, ids, texts, names []string
 	shown := wrappedShownAmounts(events)
 	whoValues := func(w *dealWho) {
@@ -529,11 +538,16 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 			if m := e.Evidence.Email; m != nil {
 				// The merchant's email: its order id, the addresses in its
 				// headers, its subject, its text and its items.
-				ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
 				msg, body := emailText(m.Raw)
-				texts = append(texts, body, m.Parsed.Subject)
+				if !forRef {
+					ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
+					texts = append(texts, body, m.Parsed.Subject)
+				}
 				if msg != nil {
 					for _, h := range []string{"From", "To", "Cc", "Reply-To", "Sender", "Subject", "Delivered-To", "Return-Path"} {
+						if forRef && h == "Subject" {
+							continue
+						}
 						texts = append(texts, msg.Header.Get(h))
 					}
 					// The customer's own name, as the recipient headers
@@ -547,12 +561,16 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 					}
 				}
 				for _, it := range m.Parsed.Items {
-					texts = append(texts, it.Text)
+					if !forRef {
+						texts = append(texts, it.Text)
+					}
 				}
 			}
 			if w := e.Evidence.Wrapped; w != nil {
 				// A held object: its text and its carrier headers' values.
-				texts = append(texts, wrappedTexts(w, shown)...)
+				if !forRef {
+					texts = append(texts, wrappedTexts(w, shown)...)
+				}
 				ids = append(ids, wrappedHeaderValues(w)...)
 			}
 		}
@@ -569,7 +587,10 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 			texts = append(texts, e.Approval.Said)
 		}
 		if e.Act != nil {
-			ids = append(ids, e.Act.Payee, e.Act.Reference)
+			ids = append(ids, e.Act.Payee)
+			if !forRef {
+				ids = append(ids, e.Act.Reference)
+			}
 			texts = append(texts, e.Act.Description)
 		}
 		if e.Outcome != nil {
