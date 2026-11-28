@@ -6,7 +6,7 @@ require (
 	github.com/action-state-group/agent-action-capsule/go v0.25.0
 	github.com/action-state-group/capsule-cli v0.1.0-rc50
 	github.com/action-state-group/capsule-engine/go v0.3.0
-	github.com/action-state-group/capsule-viewer/go v0.28.1-0.20261128191300-79b4f9cd98a6
+	github.com/action-state-group/capsule-viewer/go v0.28.1-0.20261128200915-2556f26ff91c
 	github.com/action-state-group/evidencebook v0.26.1-0.20261127020945-c201d503da3d
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.59.0
