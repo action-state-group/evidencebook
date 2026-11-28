@@ -325,7 +325,7 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 	}
 	if capsule == "" && history == "" {
 		if p, err := cli.Selected(c); err == nil && p.LogOwner() == Name {
-			return true, cli.InputError("to check the offer file you wrote or were sent: `capsulectl --profile " + p.Name + " deal verify --capsule FILE`. To check a whole deal, write its copy with `capsulectl --profile " + p.Name + " deal report --deal ID --bundle FILE`, then run `capsulectl --profile " + p.Name + " deal verify --bundle FILE`. A deal profile keeps a separate log for each deal, so there is nothing to check as a whole")
+			return true, cli.InputError("to check a file that `deal offer`, `deal offer decline` or `deal offer cancel` wrote (yours or one you were sent): `capsulectl --profile " + p.Name + " deal verify --capsule FILE`. To check a whole deal, write its copy with `capsulectl --profile " + p.Name + " deal report --deal ID --bundle FILE`, then run `capsulectl --profile " + p.Name + " deal verify --bundle FILE`. A deal profile keeps a separate log for each deal, so there is nothing to check as a whole.")
 		}
 	}
 	return false, nil
