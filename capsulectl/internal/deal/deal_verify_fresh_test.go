@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,6 +41,7 @@ func TestVerifyCapsuleRefusesATamperedSentPair(t *testing.T) {
 	_, err := invoke(t, "", "--profile", "deal", "verify", "--capsule", tampered)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "does not verify")
+	assert.Equal(t, 1, cli.ExitCode(err), "a file that does not verify is exit 1, the verdict")
 }
 
 // On a deal profile the core's store check has nothing to read: the cadence

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -179,6 +180,11 @@ func dealCopyPageGate(value map[string]interface{}) error {
 // cardAnchorVerifyHelp is what verify adds to its help for a History card.
 const cardAnchorVerifyHelp = "On a History card bundle (deal standard-history card), reader_witnesses with receipts via card_anchor is the check of the card's anchor witness receipt (x-standard-history-anchor-witness/v0) against the card's signed anchor, under --witness-directory; the witnesses row beside it is about the card's own log, which no witness sees."
 
+// errSentFileInvalid is the class of a sent file that does not verify: exit 1,
+// the verdict, as verify --bundle gives, not exit 2, which is for input that
+// cannot be read.
+var errSentFileInvalid = errors.New("sent file verification failed")
+
 // sentVerifyHelp is what verify adds to its help for a sent record.
 const sentVerifyHelp = "With --capsule, verify also reads the file that `deal offer`, `deal offer decline` or `deal offer cancel` writes, and checks it offline, as `deal receive` does before keeping it: the signature, and that the record in the file is the one that was signed. With no input on a deal profile, verify says what to run: a deal profile keeps a separate log for each deal, so there is nothing to check as a whole."
 
@@ -297,7 +303,7 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 		}
 		sent, err := xdealv1.VerifySent(raw, nil)
 		if err != nil {
-			return true, cli.InputError("the file does not verify: " + err.Error())
+			return true, cli.Hint(errSentFileInvalid, "the file does not verify: "+err.Error())
 		}
 		// An agree record of kind decline or cancellation reads "agree" as its
 		// record_type: sent names what the file is.
