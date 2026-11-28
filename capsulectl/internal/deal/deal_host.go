@@ -225,9 +225,16 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 	if stampNow {
 		claims = 2
 	}
+	// One deadline for the run's requests; none starts with less than the
+	// delivery floor left (as a tick on a profile's own witness), and then
+	// nothing is claimed, so the interval's request is not spent.
 	var deadline *time.Time
+	if budget > 0 {
+		d := dealDeliverNow().Add(budget)
+		deadline = &d
+	}
 	for i := 0; i < claims; i++ {
-		if deadline != nil && !dealDeliverNow().Before(*deadline) {
+		if deadline != nil && deadline.Sub(dealDeliverNow()) < deliverFloor {
 			break
 		}
 		req, ok, err := h.Request(ctx, now, stampNow)
@@ -243,11 +250,7 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 		// delivery budget, bounds every request of the run; a receipt that
 		// comes back is recorded whatever the deadline did.
 		sendCtx, cancel := ctx, context.CancelFunc(func() {})
-		if budget > 0 {
-			if deadline == nil {
-				d := dealDeliverNow().Add(budget)
-				deadline = &d
-			}
+		if deadline != nil {
 			sendCtx, cancel = context.WithDeadline(ctx, *deadline)
 		}
 		receipt, err := dealSendToHostWitness(sendCtx, hs, req.Statement)
@@ -269,16 +272,18 @@ func (s *dealSession) hostStep(ctx context.Context, c *evidencebook.Cadence, hos
 	if oldest, open, err := c.OldestUnwitnessed(ctx); err != nil {
 		return nil, err
 	} else if open {
-		after, err := h.TickBefore(ctx, oldest)
+		after, held, err := h.TickBeforeHead(ctx, keyID, logID, oldest)
 		if err != nil {
 			return nil, err
 		}
-		proofs, err := h.MemberProofs(ctx, keyID, logID, after)
-		if err != nil {
-			return nil, err
-		}
-		if adopted, err = c.AdoptHostProofs(ctx, proofs); err != nil {
-			return nil, err
+		if held {
+			proofs, err := h.MemberProofs(ctx, keyID, logID, after)
+			if err != nil {
+				return nil, err
+			}
+			if adopted, err = c.AdoptHostProofs(ctx, proofs); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// The shape `deal tick` gives for a checkpoint delivered on its own
@@ -350,14 +355,17 @@ func dealHostCommands() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := writeSeed(seedPath, seedKey); err != nil {
+			// Published whole, never half written.
+			if err := cli.AtomicFile(seedPath, []byte(hex.EncodeToString(seedKey.Seed())), false); err != nil {
 				return err
 			}
 		} else if err != nil {
 			return err
 		}
-		if _, err := readSetting(seedPath); err != nil {
+		if raw, err := readSetting(seedPath); err != nil {
 			return err
+		} else if _, err := parseKeyFile(raw); err != nil {
+			return cli.InputError("the host's key " + seedPath + " is not a readable key: remove it and run `deal host init` again")
 		}
 		suffix, err := randomHex(8)
 		if err != nil {
@@ -448,7 +456,12 @@ func (s *dealSession) refuseUnjoinable(ctx context.Context, p cli.Profile) error
 	if err != nil {
 		return err
 	}
+	// Every row still outstanding, as a tick's delivery sees them: the ones
+	// waiting, and the ones a retryable refusal marked for a re-anchor.
 	waiting, err := t.Log.PendingWitnesses(ctx, cli.DealClock().Add(24*time.Hour), cll.MaxWitnesses)
+	if err == nil {
+		waiting, err = withReanchorDue(ctx, t.Log, waiting, p, service)
+	}
 	if err = errors.Join(err, t.Close()); err != nil {
 		return err
 	}

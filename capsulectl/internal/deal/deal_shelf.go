@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -445,19 +446,31 @@ func pinnedWitnessDirectory(p cli.Profile) (witness.Directory, error) {
 	return directoryOf(rows)
 }
 
-// directoryOf is a witness directory of pinned rows, each an endpoint and a key.
+// directoryOf is a witness directory of pinned rows, each an endpoint and a
+// key. Keys at one endpoint and binding share one row, so an old key never
+// shadows a newer one at the same URL (a directory finds a row by its
+// endpoint).
 func directoryOf(pins [][2]string) (witness.Directory, error) {
 	if len(pins) == 0 {
 		return witness.Directory{}, nil
 	}
-	rows := make([]map[string]any, 0, len(pins))
+	type site struct{ endpoint, binding string }
+	var order []site
+	keys := map[site][]string{}
 	for _, pin := range pins {
+		s := site{witness.EndpointOf(pin[0]), witness.BindingOf(pin[0])}
+		if _, ok := keys[s]; !ok {
+			order = append(order, s)
+		}
+		if k := strings.ToLower(pin[1]); !slices.Contains(keys[s], k) { // a directory takes lowercase hex; a profile key may not be
+			keys[s] = append(keys[s], k)
+		}
+	}
+	rows := make([]map[string]any, 0, len(order))
+	for _, s := range order {
 		rows = append(rows, map[string]any{
-			"name":        "profile-pinned witness",
-			"endpoint":    witness.EndpointOf(pin[0]),
-			"binding":     witness.BindingOf(pin[0]),
-			"key_ids":     []string{strings.ToLower(pin[1])}, // a directory takes lowercase hex; a profile key may not be
-			"public_keys": []string{},
+			"name": "profile-pinned witness", "endpoint": s.endpoint, "binding": s.binding,
+			"key_ids": keys[s], "public_keys": []string{},
 		})
 	}
 	row, err := json.Marshal(map[string]any{"witnesses": rows})

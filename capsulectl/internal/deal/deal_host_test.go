@@ -290,27 +290,47 @@ func TestAMembersDueIsTheEarlierOfItsOwnAndTheHosts(t *testing.T) {
 	assert.False(t, due.After(hostDue), "the host's 1m cadence is served, not the profile's 5m")
 }
 
-// A run's delivery budget bounds its requests to the host's witness.
+// A run's delivery budget bounds its requests to the host's witness, and with
+// less than the delivery floor left nothing is claimed or sent.
 func TestAMembersTickKeepsToItsDeliveryBudget(t *testing.T) {
-	dealTestEnv(t, t.TempDir())
-	clockAt(t, time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
-	hostDir, _, _ := hostWith(t)
-	joinedProfile(t, "member", hostDir)
-	old := dealSendToHostWitness
-	dealSendToHostWitness = func(ctx context.Context, _ hostSettings, _ []byte) (evidencebook.WitnessReceipt, error) {
-		select {
-		case <-ctx.Done():
-			return evidencebook.WitnessReceipt{}, ctx.Err()
-		case <-time.After(30 * time.Second):
-			return evidencebook.WitnessReceipt{}, nil
-		}
+	for name, c := range map[string]struct {
+		budget   string
+		sends    bool
+		receipt  string
+		maxTotal time.Duration
+	}{
+		"under the floor": {"1s", false, "", 5 * time.Second},
+		"over the floor":  {"3s", true, "pending", 15 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dealTestEnv(t, t.TempDir())
+			clockAt(t, time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
+			hostDir, _, _ := hostWith(t)
+			joinedProfile(t, "member", hostDir)
+			old := dealSendToHostWitness
+			var sent atomic.Int32
+			dealSendToHostWitness = func(ctx context.Context, _ hostSettings, _ []byte) (evidencebook.WitnessReceipt, error) {
+				sent.Add(1)
+				select {
+				case <-ctx.Done():
+					return evidencebook.WitnessReceipt{}, ctx.Err()
+				case <-time.After(30 * time.Second):
+					return evidencebook.WitnessReceipt{}, nil
+				}
+			}
+			t.Cleanup(func() { dealSendToHostWitness = old })
+			start := time.Now()
+			out, err := invoke(t, "", "--profile", "member", "deal", "tick", "--deliver-for", c.budget)
+			require.NoError(t, err, out)
+			assert.Less(t, time.Since(start), c.maxTotal)
+			m := lastJSON(t, out)
+			assert.Equal(t, c.sends, sent.Load() > 0)
+			assert.Equal(t, c.sends, m["host_request"])
+			if c.sends {
+				assert.Equal(t, c.receipt, m["host_receipt"])
+			}
+		})
 	}
-	t.Cleanup(func() { dealSendToHostWitness = old })
-	start := time.Now()
-	out, err := invoke(t, "", "--profile", "member", "deal", "tick", "--deliver-for", "1s")
-	require.NoError(t, err, out)
-	assert.Less(t, time.Since(start), 15*time.Second)
-	assert.Equal(t, "pending", lastJSON(t, out)["host_receipt"])
 }
 
 // The host's token file is kept as an absolute path and must be an
@@ -408,4 +428,74 @@ func TestTheHostsRequestReachesAWitnessOverHTTPS(t *testing.T) {
 	assert.Equal(t, srv.URL, got.TSURL)
 	assert.NotEmpty(t, got.Receipt)
 	assert.Equal(t, "Bearer s3cret", auth.Load())
+}
+
+// Keys at one witness URL are one row, so an old key does not hide a newer one.
+func TestKeysAtOneWitnessURLShareARow(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(witnessedVectors, "proof.json"))
+	require.NoError(t, err)
+	var vector entryProof
+	require.NoError(t, json.Unmarshal(raw, &vector))
+	record, err := checkpoint.ParseRecord(vector.StampProof.ShelfCheckpoint)
+	require.NoError(t, err)
+	entry, err := record.EntryHash()
+	require.NoError(t, err)
+	oldPub, oldKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	newPub, newKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	dir, err := directoryOf([][2]string{{hostTestWitness, hex.EncodeToString(oldPub)}, {hostTestWitness + "/", hex.EncodeToString(newPub)}})
+	require.NoError(t, err)
+	for name, key := range map[string]ed25519.PrivateKey{"old": oldKey, "new": newKey} {
+		rc := evidencebook.WitnessReceipt{TSURL: hostTestWitness, EntryHash: hex.EncodeToString(entry), Receipt: mintReceiptAt(t, entry, key, time.Time{}), TreeSize: 1}
+		check, _, err := evidencebook.VerifyWitnessReceipt(vector.StampProof.ShelfCheckpoint, rc, dir)
+		require.NoError(t, err, name)
+		assert.Equal(t, evidencebook.WitnessVerified, check.State, "%s: %s", name, check.Reason)
+	}
+}
+
+// A refused delivery marked for a re-anchor is outstanding work too: a profile
+// with one cannot join.
+func TestAProfileWithAReanchorDueCannotJoinAHost(t *testing.T) {
+	dealTestEnv(t, t.TempDir())
+	now := clockAt(t, time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC))
+	hostDir, _, _ := hostWith(t)
+	endpoint, _ := countingWitness(t)
+	out, err := invoke(t, "", "deal", "init", "--profile", "solo", "--dir", filepath.Join(t.TempDir(), "solo"), "--no-witness")
+	require.NoError(t, err, out)
+	p, err := cli.LoadProfile("solo")
+	require.NoError(t, err)
+	p.Checkpoint.Endpoint, p.Checkpoint.PublicKey = endpoint, hex.EncodeToString(make([]byte, 32))
+	require.NoError(t, cli.SaveProfile(p, true))
+	*now = now.Add(6 * time.Minute)
+	tick, err := invoke(t, "", "--profile", "solo", "deal", "tick", "--deliver-for", "2s")
+	require.NoError(t, err, tick)
+	size := uint64(lastJSON(t, tick)["checkpoint"].(float64))
+	service, err := cli.ServiceID(p)
+	require.NoError(t, err)
+	target, err := openOwnedTarget(t.Context(), p, cli.UseCLL, &dealStoreLock{held: true})
+	require.NoError(t, err)
+	state, err := target.Log.GetWitness(t.Context(), service, size)
+	require.NoError(t, err)
+	refused := state
+	refused.Permanent = true
+	refused.LastError = "witness returned HTTP 400: checkpoint submission failed (the witness answered HTTP 403); response details suppressed"
+	require.NoError(t, target.Log.CommitWitness(t.Context(), state.Attempts, refused))
+	require.NoError(t, target.Close())
+	out, err = invoke(t, "", "--profile", "solo", "deal", "host", "join", "--host-dir", hostDir, "--accept-witness", hostTestWitness)
+	require.Error(t, err)
+	assert.Contains(t, out+err.Error(), "queued for its own witness")
+}
+
+// A seed that is not a readable key is not taken for the host's key.
+func TestAnUnreadableHostSeedIsRefused(t *testing.T) {
+	dealTestEnv(t, t.TempDir())
+	witnessKey, _ := hostWitness(t)
+	dir := filepath.Join(t.TempDir(), "h")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, hostSeedFile), nil, 0o600))
+	_, err := invoke(t, "", "deal", "host", "init", "--dir", dir, "--witness-url", hostTestWitness, "--witness-key", hex.EncodeToString(witnessKey))
+	require.Error(t, err)
+	_, statErr := os.Lstat(filepath.Join(dir, hostSettingsFile))
+	assert.True(t, os.IsNotExist(statErr), "no settings are written over a bad key")
 }
