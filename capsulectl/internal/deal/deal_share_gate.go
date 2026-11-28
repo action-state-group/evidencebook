@@ -475,15 +475,14 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 	return gateSecretsFor(events, false)
 }
 
-// gateSecretsFor is gateSecrets; forRef leaves out the sources a checkout
-// order number legitimately repeats (evidencebook#1123): the payment
-// references themselves, and a merchant email's order id, tracking number,
-// subject, body and items, and a held object's text, as sources of numbers
-// and letter-and-digit runs. Their email addresses still count, so a held
-// address that only a merchant email's body holds is caught. What is left is
-// what a payment reference must never equal or contain.
+// gateSecretsFor is gateSecrets; forRef leaves out what a checkout order
+// number legitimately repeats (evidencebook#1123): the payment references
+// themselves, and the merchant email's order id and tracking number wherever
+// the deal's texts repeat them (its subject, its body). Every other value the
+// texts hold, a phone or a code in the email's body included, still counts,
+// so what is left is what a payment reference must never equal or contain.
 func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
-	var places, ids, texts, names, addressTexts []string
+	var places, ids, texts, names, orderIDs []string
 	shown := wrappedShownAmounts(events)
 	whoValues := func(w *dealWho) {
 		if w != nil {
@@ -542,16 +541,13 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 				// headers, its subject, its text and its items.
 				msg, body := emailText(m.Raw)
 				if forRef {
-					addressTexts = append(addressTexts, body, m.Parsed.Subject)
+					orderIDs = append(orderIDs, m.Parsed.OrderID, m.Parsed.Tracking)
 				} else {
 					ids = append(ids, m.Parsed.OrderID, m.Parsed.Tracking)
-					texts = append(texts, body, m.Parsed.Subject)
 				}
+				texts = append(texts, body, m.Parsed.Subject)
 				if msg != nil {
 					for _, h := range []string{"From", "To", "Cc", "Reply-To", "Sender", "Subject", "Delivered-To", "Return-Path"} {
-						if forRef && h == "Subject" {
-							continue
-						}
 						texts = append(texts, msg.Header.Get(h))
 					}
 					// The customer's own name, as the recipient headers
@@ -565,20 +561,12 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 					}
 				}
 				for _, it := range m.Parsed.Items {
-					if forRef {
-						addressTexts = append(addressTexts, it.Text)
-					} else {
-						texts = append(texts, it.Text)
-					}
+					texts = append(texts, it.Text)
 				}
 			}
 			if w := e.Evidence.Wrapped; w != nil {
 				// A held object: its text and its carrier headers' values.
-				if forRef {
-					addressTexts = append(addressTexts, wrappedTexts(w, shown)...)
-				} else {
-					texts = append(texts, wrappedTexts(w, shown)...)
-				}
+				texts = append(texts, wrappedTexts(w, shown)...)
 				ids = append(ids, wrappedHeaderValues(w)...)
 			}
 		}
@@ -673,11 +661,6 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 			add(m)
 		}
 	}
-	for _, t := range addressTexts {
-		for _, m := range gateEmail.FindAllString(foldText(t), -1) {
-			add(m)
-		}
-	}
 	// The customer's display names: a role ("Customer", "Sales Team") is not
 	// a name; a name of several words is a needle like any other; a one-word
 	// name of three letters or more is read only as a whole word, and a
@@ -694,6 +677,19 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 			// is never a needle.
 			words = append(words, name)
 		}
+	}
+	if forRef {
+		kept := out[:0]
+	needles:
+		for _, n := range out {
+			for _, id := range orderIDs {
+				if id = strings.TrimSpace(foldText(id)); id != "" && (n == id || n == nonDigit.ReplaceAllString(id, "")) {
+					continue needles
+				}
+			}
+			kept = append(kept, n)
+		}
+		out = kept
 	}
 	return out, words, placeWords
 }

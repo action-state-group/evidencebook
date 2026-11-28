@@ -418,11 +418,11 @@ func TestAHeldValueAsTheOrderNumberWritesNoCounterpartyCopy(t *testing.T) {
 	assert.True(t, os.IsNotExist(err), "no withheld bundle is written")
 }
 
-// A held address that only a merchant email's body holds is still refused as
-// an order number: the body is left out as a source of numbers, not of
-// addresses (evidencebook#1123 review).
-func TestAnAddressOnlyAnEmailsBodyHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
-	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142. Questions? Write to private-person@example.test.\r\n"
+// A held value that only a merchant email's text holds (an address, a phone,
+// a code) is still refused as an order number: only the email's own order id
+// and tracking number are left out of the read (evidencebook#1123 review).
+func TestAValueOnlyAnEmailsTextHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
+	raw := "From: orders@kettle.example\r\nTo: Pat <pat@home.test>\r\nSubject: Your order 739142\r\n\r\nOrder 739142. Questions? Write to private-person@example.test or call 512 555 0187. Your code is OTP 481516.\r\n"
 	events := []sealedEvent{
 		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Kettle Shop", Domain: "kettle.example"}}}},
 		{Event: dealEvent{Kind: "evidence", Evidence: &dealEvidence{Email: &merchantEmail{Raw: []byte(raw), Parsed: merchantEmailParsed{OrderID: "739142"}}}}},
@@ -431,7 +431,10 @@ func TestAnAddressOnlyAnEmailsBodyHoldsIsRefusedAsTheOrderNumber(t *testing.T) {
 		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `}}`)
 	}
 	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
-		assert.ErrorContains(t, v1GateScrubbed(leg("private-person@example.test"), events, audience), "private value", audience)
+		for _, held := range []string{"private-person@example.test", "512 555 0187", "481516"} {
+			assert.ErrorContains(t, v1GateScrubbed(leg(held), events, audience), "private value", "%s: %s", audience, held)
+		}
 		assert.NoError(t, v1GateScrubbed(leg("739142"), events, audience), audience)
+		assert.NoError(t, v1GateScrubbed(leg("#739142"), events, audience), audience)
 	}
 }
