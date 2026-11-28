@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
@@ -201,6 +202,14 @@ func (c *HostChain) UnmarshalJSON(data []byte) error {
 			InclusionProof *json.RawMessage `json:"inclusion_proof"`
 		} `json:"parent"`
 	}
+	// Member names are exact (the decoder below matches them without case),
+	// and an optional object is absent or an object, never null.
+	if err := exactMembers(data, map[string][]string{
+		"":     {"kind", "log_id", "size", "salt", "index", "path", "tick_salt", "head", "parent"},
+		"head": {"checkpoint", "consistency_proof"}, "parent": {"log_id", "checkpoint", "entry_index", "inclusion_proof"},
+	}); err != nil {
+		return fmt.Errorf("%w: host chain: %v", ErrInvalid, err)
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&aux); err != nil {
@@ -218,6 +227,50 @@ func (c *HostChain) UnmarshalJSON(data []byte) error {
 		Parent: HostChainParent{LogID: *aux.Parent.LogID, Checkpoint: HostChainCOSE{COSE: *aux.Parent.Checkpoint.COSE}, EntryIndex: *aux.Parent.EntryIndex, InclusionProof: *aux.Parent.InclusionProof}}
 	if aux.Head != nil {
 		c.Head = &HostChainHead{Checkpoint: HostChainCOSE{COSE: *aux.Head.Checkpoint.COSE}, ConsistencyProof: *aux.Head.ConsistencyProof}
+	}
+	return nil
+}
+
+// exactMembers checks that data is an object whose member names are among
+// allowed[""] exactly, that "head" is not null, and that each nested object
+// named in allowed (and its "checkpoint") has exact names too.
+func exactMembers(data []byte, allowed map[string][]string) error {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(data, &top); err != nil {
+		return err
+	}
+	check := func(obj map[string]json.RawMessage, names []string, where string) error {
+		for k := range obj {
+			if !slices.Contains(names, k) {
+				return fmt.Errorf("%s: unknown member %q", where, k)
+			}
+		}
+		return nil
+	}
+	if err := check(top, allowed[""], "chain"); err != nil {
+		return err
+	}
+	for _, name := range []string{"head", "parent"} {
+		raw, ok := top[name]
+		if !ok {
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+			return fmt.Errorf("%s is not an object", name)
+		}
+		if err := check(obj, allowed[name], name); err != nil {
+			return err
+		}
+		if cp, ok := obj["checkpoint"]; ok {
+			var c map[string]json.RawMessage
+			if err := json.Unmarshal(cp, &c); err != nil || c == nil {
+				return fmt.Errorf("%s.checkpoint is not an object", name)
+			}
+			if err := check(c, []string{"cose"}, name+".checkpoint"); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

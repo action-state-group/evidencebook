@@ -588,7 +588,14 @@ func TestAHostChainIsReadStrictly(t *testing.T) {
 		"no entry index":       func(m map[string]any) { delete(m["parent"].(map[string]any), "entry_index") },
 		"no parent":            func(m map[string]any) { delete(m, "parent") },
 		"unknown parent field": func(m map[string]any) { m["parent"].(map[string]any)["extra"] = 1 },
-		"head without proof":   func(m map[string]any) { m["head"] = map[string]any{"checkpoint": map[string]any{"cose": "x"}} },
+		"null head":            func(m map[string]any) { m["head"] = nil },
+		"wrong case":           func(m map[string]any) { m["Kind"] = m["kind"]; delete(m, "kind") },
+		"wrong case nested": func(m map[string]any) {
+			p := m["parent"].(map[string]any)
+			p["Log_ID"] = p["log_id"]
+			delete(p, "log_id")
+		},
+		"head without proof": func(m map[string]any) { m["head"] = map[string]any{"checkpoint": map[string]any{"cose": "x"}} },
 	}
 	for name, f := range mutate {
 		var m map[string]any
@@ -599,4 +606,21 @@ func TestAHostChainIsReadStrictly(t *testing.T) {
 		var c HostChain
 		assert.ErrorIs(t, json.Unmarshal(bad, &c), ErrInvalid, name)
 	}
+}
+
+// A malformed key is refused before the store is written, and a valid one then
+// opens the same path.
+func TestAMalformedHostKeyLeavesTheStoreUsable(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "host.db")
+	cfg := StampHostConfig{Path: path, LogID: "host-stamp/cccccccccccccccc", Witnesses: testWitnesses(t)}
+	for _, key := range [][]byte{nil, make([]byte, 16), make([]byte, 32)} {
+		cfg.Key = key
+		_, err := OpenStampHost(ctx, cfg)
+		assert.Error(t, err)
+	}
+	cfg.Key = seededKey(152)
+	h, err := OpenStampHost(ctx, cfg)
+	require.NoError(t, err)
+	require.NoError(t, h.Close())
 }

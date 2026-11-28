@@ -76,6 +76,9 @@ func OpenStampHost(ctx context.Context, cfg StampHostConfig) (*StampHost, error)
 	if cfg.Path == "" || cfg.LogID == "" || len(cfg.Key) == 0 {
 		return nil, fmt.Errorf("%w: a host needs its path, log id and checkpoint key", ErrInvalid)
 	}
+	if len(cfg.Key) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("%w: the host's checkpoint key is not an Ed25519 private key", ErrInvalid)
+	}
 	if err := cll.ValidateIdentifier(cfg.LogID); err != nil {
 		return nil, fmt.Errorf("%w: host log id: %v", ErrInvalid, err)
 	}
