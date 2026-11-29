@@ -8,7 +8,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
+	"os"
 	"path/filepath"
+	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -65,17 +70,36 @@ func newAdjudicator(t *testing.T, name string) *party {
 func newPartyKeyed(t *testing.T, name string, checkpointKey ed25519.PrivateKey) *party {
 	t.Helper()
 	dir := t.TempDir()
+	tpl := partyTemplateFor(t, name, checkpointKey)
+	for file, b := range tpl.files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, file), b, 0o644))
+	}
+	p, random := configureParty(t, name, checkpointKey, dir)
+	// The template's open consumed tpl.randomBytes of the party's random
+	// stream, less what opening a migrated shelf consumes again below.
+	_, err := io.CopyN(io.Discard, random, int64(tpl.randomBytes))
+	require.NoError(t, err)
+	p.now = tpl.now
+	recordStep(txOp{Op: "party", Party: name})
+	p.open()
+	return p
+}
+
+// configureParty is a party over the files in dir, not yet opened; random is
+// its random stream, which counts the bytes read from it.
+func configureParty(t *testing.T, name string, checkpointKey ed25519.PrivateKey, dir string) (*party, *countingReader) {
+	t.Helper()
 	signer, err := evidencebook.NewEd25519Signer(seed(name + " record key"))
 	require.NoError(t, err)
 	originals, err := evidencebook.OpenOriginalsFile(context.Background(), filepath.Join(dir, "originals.jsonl"), "x-deal-v1", signer.PublicKey())
 	require.NoError(t, err)
 	p := &party{t: t, name: name, dir: dir, profile: &ReceiveProfile{}, now: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)}
-	recordStep(txOp{Op: "party", Party: name})
+	random := &countingReader{r: detrand.New("xdealv1 receive tests\x00" + name + " random")}
 	p.cfg = evidencebook.ShelfConfig{Path: filepath.Join(dir, "shelf.db"), Operator: name, Signer: signer,
 		CheckpointKey: checkpointKey, Originals: originals, Now: func() time.Time { return p.now },
 		// A fixed random stream: the transcripts (holder_vectors_test.go)
 		// are the same on every run, and Python replays them.
-		Random:  detrand.New("xdealv1 receive tests\x00" + name + " random"),
+		Random:  random,
 		Receive: evidencebook.ReceiveConfig{Profile: p.profile},
 		// A deal book's log holds its own records only, so the counterparty
 		// can recompute its checkpoints from the records it receives.
@@ -84,8 +108,75 @@ func newPartyKeyed(t *testing.T, name string, checkpointKey ed25519.PrivateKey) 
 		policy := *partyWindow
 		p.cfg.Window = &policy
 	}
+	return p, random
+}
+
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.n += n
+	return n, err
+}
+
+// partyTemplate is a party's files after its first open, which migrates the
+// shelf's cadence: dozens of SQLite transactions that every party of a name
+// repeats identically (keys, clock and random stream are all fixed by the
+// name). Copying the files gives the same shelf in a fraction of the time
+// under -race (evidencebook#1079).
+type partyTemplate struct {
+	files       map[string][]byte
+	now         time.Time
+	randomBytes int
+}
+
+var (
+	partyTemplatesMu sync.Mutex
+	partyTemplates   = map[string]*partyTemplate{}
+)
+
+func partyTemplateFor(t *testing.T, name string, checkpointKey ed25519.PrivateKey) *partyTemplate {
+	t.Helper()
+	// A cadence with witnesses may behave differently at open: not cached.
+	cacheable := reflect.DeepEqual(partyWitnesses, aacwitness.Directory{})
+	key := fmt.Sprintf("%s\x00%x\x00%+v", name, []byte(checkpointKey), partyWindow)
+	if partyWindow != nil {
+		key = fmt.Sprintf("%s\x00%x\x00%+v", name, []byte(checkpointKey), *partyWindow)
+	}
+	partyTemplatesMu.Lock()
+	defer partyTemplatesMu.Unlock()
+	if tpl, ok := partyTemplates[key]; ok && cacheable {
+		return tpl
+	}
+	dir, err := os.MkdirTemp("", "xdealv1-party-template-")
+	require.NoError(t, err)
+	defer os.RemoveAll(dir)
+	p, random := configureParty(t, name, checkpointKey, dir)
 	p.open()
-	return p
+	opened := random.n
+	require.NoError(t, p.shelf.Release())
+	// Reopening a migrated shelf may draw from the stream too; the copy's
+	// own open does that, so it is not part of what the copy must skip.
+	before := random.n
+	p.open()
+	reopened := random.n - before
+	require.NoError(t, p.shelf.Release())
+	require.GreaterOrEqual(t, opened, reopened)
+	tpl := &partyTemplate{files: map[string][]byte{}, now: p.now, randomBytes: opened - reopened}
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		require.NoError(t, err)
+		tpl.files[e.Name()] = b
+	}
+	if cacheable {
+		partyTemplates[key] = tpl
+	}
+	return tpl
 }
 
 // partyWindow, when set, makes each new party's shelf one whose windows are
@@ -779,4 +870,23 @@ func caseLogOf(t *testing.T, h *handshake, adjudicator *party) string {
 	od, err := Digest(h.offer)
 	require.NoError(t, err)
 	return CaseLogID(od, adjudicator.key())
+}
+
+// TestPartyTemplateMatchesAFreshOpen: a party built from the cached template
+// is the party a first open makes: same clock, same place in its random
+// stream, a migrated cadence.
+func TestPartyTemplateMatchesAFreshOpen(t *testing.T) {
+	cached := newParty(t, "template check")
+	fresh, freshRandom := configureParty(t, "template check", seed("template check checkpoint key"), t.TempDir())
+	fresh.open()
+	assert.Equal(t, fresh.now, cached.now)
+	migrated, err := cached.cadence.Migrated(context.Background())
+	require.NoError(t, err)
+	assert.True(t, migrated)
+	want, got := make([]byte, 64), make([]byte, 64)
+	_, err = io.ReadFull(freshRandom, want)
+	require.NoError(t, err)
+	_, err = io.ReadFull(cached.cfg.Random, got)
+	require.NoError(t, err)
+	assert.Equal(t, want, got, "the cached party's random stream is at another place")
 }
