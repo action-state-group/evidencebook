@@ -138,7 +138,7 @@ func TestNoReceiptsLeavesThePageUnchanged(t *testing.T) {
 	bundle := mustRead(t, settlementBundle)
 	plain, err := Build(bundle, View{Card: "settlement", ContractReport: true})
 	require.NoError(t, err)
-	assert.Contains(t, string(plain.HTML), `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"))`, "no options: the default bootstrap")
+	assert.NotContains(t, optionsOf(t, string(plain.HTML)), "receipts", "no receipts: the page passes none")
 	assert.NotContains(t, string(plain.HTML), "receipt module stand-in")
 	empty, err := Build(bundle, View{Card: "settlement", ContractReport: true, Receipts: nil})
 	require.NoError(t, err)

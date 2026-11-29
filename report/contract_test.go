@@ -46,7 +46,7 @@ func TestBuildReadsTiersFromThePinnedContract(t *testing.T) {
 
 	// The contract reaches the page's runtime as its contract setting, bound
 	// to its digest.
-	options, err := canonical.JCS(map[string]interface{}{"audience": "*", "format": "html", "contract": map[string]interface{}{"text": contract.Text, "sha256": contract.SHA256}})
+	options, err := canonical.JCS(map[string]interface{}{"audience": "*", "format": "html", "trust": map[string]interface{}{"copy": "shared"}, "contract": map[string]interface{}{"text": contract.Text, "sha256": contract.SHA256}})
 	require.NoError(t, err)
 	assert.Contains(t, string(page.HTML), `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, `+strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(options))+`);`)
 

@@ -79,7 +79,7 @@ func TestBuildRendersABookFormResultRoot(t *testing.T) {
 	assert.Equal(t, []string{"ec:airline-week:2026-09-14@1"}, page.ContractRefs)
 
 	html := string(page.HTML)
-	assert.Contains(t, html, `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"))`)
+	assert.Contains(t, html, `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, {"audience":"*","format":"html","trust":{"copy":"shared"}});`, "a report page is a sent copy: its times print in UTC")
 	assert.Contains(t, html, "globalThis.renderEvidenceGraph", "the runtime is inline")
 	assertLoadsNothing(t, html)
 	embedded, err := embeddedBundle(page.HTML)
@@ -419,7 +419,7 @@ func TestBuildCarriesAWordingPackAndTheContractReport(t *testing.T) {
 	assert.Equal(t, "VALID", page.Verdict)
 	html := string(page.HTML)
 	assert.Contains(t, html, "<title>Monthly outcomes</title>")
-	options, err := canonical.JCS(map[string]interface{}{"audience": "*", "format": "html", "wording": map[string]interface{}{"pack": wording.Pack, "sha256": wording.SHA256}})
+	options, err := canonical.JCS(map[string]interface{}{"audience": "*", "format": "html", "trust": map[string]interface{}{"copy": "shared"}, "wording": map[string]interface{}{"pack": wording.Pack, "sha256": wording.SHA256}})
 	require.NoError(t, err)
 	assert.Contains(t, html, `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, `+strings.NewReplacer("<", `\u003c`, ">", `\u003e`, "&", `\u0026`).Replace(string(options))+`);`)
 	embedded, err := embeddedBundle(page.HTML)
