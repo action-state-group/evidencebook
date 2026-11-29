@@ -1050,11 +1050,10 @@ jobs:
           set -euo pipefail
           # Under each profile the book answers, against that profile's vectors.
           for profile in evidence-interop/0 evidence-interop/1; do
-          aac=agent-action-capsule
           work=$(mktemp -d)
           mkdir "$work/py" "$work/go"
           python evidencebook/test/interop/python-evidencebook/responder.py --profile "$profile" "$work/py" "$work/py/responder.json"
-          python evidencebook/test/interop/python-profile/verify_responder.py "$aac" "$work/py/responder.json"
+          python evidencebook/test/interop/python-profile/verify_responder.py agent-action-capsule "$work/py/responder.json"
           go -C evidencebook run ./test/interop/responder -profile "$profile" "$work/go" "$work/go/responder.json"
           python - "$work/py/responder.json" "$work/go/responder.json" <<'PY'
           import json, sys
