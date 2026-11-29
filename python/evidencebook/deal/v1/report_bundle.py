@@ -125,6 +125,10 @@ def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | Non
         why = exact.exact_object(rawjson.unmarshal_map(text) or {}, _EXTENSION, False, "the extension")
         if not why and book is not None:
             why = exact.exact_object(rawjson.unmarshal_map(book) or {}, _BOOK, False, "the extension.book")
+        if not why and opening is not None:
+            # The opening's members are read as parsed values, so a member in
+            # another case is refused as Go's exactObject refuses it.
+            why = exact.exact_object(json.loads(opening), _OPENING, False, "the extension.book.opening")
     except rawjson.GoJSONError as exc:
         raise _bad(str(exc)) from None
     if why:

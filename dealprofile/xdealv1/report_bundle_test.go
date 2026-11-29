@@ -804,6 +804,11 @@ func openingBundleCases(t *testing.T) []bundleCase {
 	shaped("an opening whose name is a list", func(op map[string]any) { op["seller"].(map[string]any)["name"] = []any{hx('1'), ""} }, "cannot unmarshal")
 	shaped("an opening whose nonce is a number", func(op map[string]any) { name(op)["nonce"] = 1 }, "cannot unmarshal")
 	shaped("an opening whose text is a number", func(op map[string]any) { name(op)["text"] = 1 }, "cannot unmarshal")
+	shaped("an opening whose nonce is spelled in another case", func(op map[string]any) {
+		n := name(op)
+		n["Nonce"] = n["nonce"]
+		delete(n, "nonce")
+	}, "spelled otherwise")
 	shaped("an opening that is a string", func(op map[string]any) { op["seller"] = "x" }, "cannot unmarshal")
 
 	// An agreement that cites an intent naming another seller key than its
