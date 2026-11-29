@@ -76,6 +76,77 @@ def value_for(rng, b):
                        rng.choice(STRINGS), rng.choice(ids), [rng.choice(ids)]])
 
 
+# Values that sit on the edges of Go's decoding (encoding/json): times its
+# RFC 3339 reader accepts or refuses, byte strings, numbers written as floats
+# or in exponent form, and member names in another case (U+017F and U+212A
+# fold to s and k).
+TIMES = ["2026-01-01T00:00:00Z", "2026-01-01T0:00:00Z", "2026-01-01T00:0:00Z", "2026-01-01T00:00:00+24:00",
+         "2026-01-01T00:00:00+00:60", "2026-01-01T00:00:00+99:99", "2026-01-01T00:00:00,5Z", "2026-01-01T00:00:00.Z",
+         "2026-02-29T00:00:00Z", "2024-02-29T00:00:00Z", "2026-01-01t00:00:00Z", "0000-01-01T00:00:00Z", "", None, 0]
+BYTES = ["", "full", "aGk=", "aGk", "a===", [], [1, 2], [256], [None], ["1"], None, 7]
+NUMBERS = [1.0, 1e0, -0, 0, 2 ** 63, -1, "1", None, True]
+
+
+def case_variant(rng, name):
+    """name in another case, or with s or k spelled as U+017F or U+212A."""
+    choices = [name.upper(), name.capitalize(), name.swapcase()]
+    if "s" in name:
+        choices.append(name.replace("s", "\u017f", 1).encode().decode("unicode_escape"))
+    if "k" in name:
+        choices.append(name.replace("k", "\u212a", 1).encode().decode("unicode_escape"))
+    return rng.choice(choices)
+
+
+def rename_member(rng, obj):
+    """Spell one member of obj in another case, beside it or in its place."""
+    if not isinstance(obj, dict) or not obj:
+        return
+    name = rng.choice(sorted(obj))
+    other = case_variant(rng, name)
+    if rng.random() < 0.5:
+        obj[other] = obj.pop(name)
+    else:
+        obj[other] = value_for(rng, {}) if rng.random() < 0.5 else copy.deepcopy(obj[name])
+
+
+def mutate_decoding(rng, b):
+    """Reach the edges of Go's decoding in the subject extension or a
+    projection."""
+    target = b.get("extensions", {}).get(EXT) if b.get("form") != "projection" else b
+    if not isinstance(target, dict):
+        return
+    op = rng.randrange(5)
+    kr = target.get("key_range") if isinstance(target.get("key_range"), dict) else None
+    anchor = kr.get("anchor") if kr and isinstance(kr.get("anchor"), dict) else None
+    if op == 0 and anchor is not None:
+        anchor["issued_at"] = rng.choice(TIMES)
+    elif op == 1 and anchor is not None:
+        anchor["statement"] = rng.choice(BYTES)
+    elif op == 2:
+        holder = rng.choice([o for o in (target, target.get("subject"), kr, anchor, (kr or {}).get("root")) if isinstance(o, dict)])
+        rename_member(rng, holder)
+    elif op == 3:
+        holder = rng.choice([o for o in (target, kr, anchor, (kr or {}).get("root")) if isinstance(o, dict)])
+        name = rng.choice(["closure_depth", "size", "first", "entries", "tree_size", "index"])
+        if name in holder:
+            holder[name] = rng.choice(NUMBERS)
+    else:
+        target[rng.choice(["subject", "root", "members"])] = rng.choice([None, {}, [], "", 0])
+
+
+def duplicate_member(rng, text):
+    """The bundle text with one top-level or extension member written twice,
+    the first copy carrying another value: a reader that keeps the first or
+    refuses duplicates reads it differently from one that keeps the last."""
+    name = rng.choice(["subject_id", "form", "completeness", "members", "root", "derivation", "level", "closed",
+                       "extensions", "records"])
+    at = text.find('"' + name + '":')
+    if at < 0:
+        return text
+    first = json.dumps(rng.choice([1, None, "x", [], {}]))
+    return text[:at] + '"' + name + '":' + first + "," + text[at:]
+
+
 def mutate_extension(rng, b):
     ext = b.get("extensions", {}).get(EXT)
     if not isinstance(ext, dict):
@@ -179,16 +250,18 @@ def requests(rng, n):
         b = copy.deepcopy(base[rng.choice(names)])
         for _ in range(rng.choice([1, 1, 1, 2, 3])):
             if b.get("form") == "projection":
-                mutation = rng.choice([mutate_projection, mutate_projection, mutate_anywhere])
+                mutation = rng.choice([mutate_projection, mutate_projection, mutate_decoding, mutate_anywhere])
             else:
-                mutation = rng.choice([mutate_extension] * 6 + [mutate_records, mutate_anywhere])
+                mutation = rng.choice([mutate_extension] * 6 + [mutate_decoding] * 2 + [mutate_records, mutate_anywhere])
             try:
                 mutation(rng, b)
             except (AttributeError, IndexError, KeyError, TypeError):
                 # An earlier mutation changed the shape this one walks; the
                 # input stays as the earlier ones left it.
                 pass
-        text = json.dumps(b, separators=(",", ":"))
+        text = json.dumps(b, separators=(",", ":"), ensure_ascii=rng.random() < 0.5)
+        if rng.random() < 0.1:
+            text = duplicate_member(rng, text)
         if rng.random() < 0.05:
             text = rng.choice([text[: rng.randrange(len(text))], text + " ", "[" + text + "]", "null"])
         out.append({"kind": "verify", "bundle": text})
