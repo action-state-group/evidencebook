@@ -166,8 +166,8 @@ func TestAV1AuditCopy(t *testing.T) {
 	assert.NotNil(t, book["offer"])
 }
 
-// The audit copy's gate reads the exact bytes written, payment references
-// not blanked, and refuses a copy that would carry any of the personal values
+// The audit copy's gate reads the bytes written with payment references
+// blanked by structure, as the counterparty's gate does, and refuses a copy that would carry any of the personal values
 // the holder holds; a refused copy is neither written nor recorded.
 func TestTheAuditGateReadsTheWholeCopy(t *testing.T) {
 	h := auditDeal(t)
@@ -183,7 +183,7 @@ func TestTheAuditGateReadsTheWholeCopy(t *testing.T) {
 	dealRun(t, "report", "--deal", h.dealID, "--share", "audit", "--to", "Outside Auditor", "--bundle", file)
 	written, err := os.ReadFile(file)
 	require.NoError(t, err)
-	assert.Equal(t, written, gotBytes, "the gate read the bytes written, nothing blanked")
+	assert.Equal(t, scrubPaymentRefs(written), gotBytes, "the gate read the bytes written, payment references blanked")
 	for _, held := range []map[string]string{auditPersonal, auditNoted} {
 		for class, v := range held {
 			leaked := []byte(`{"note":"` + v + `"}`)
@@ -270,4 +270,62 @@ func TestAV1AuditCopyNeedsAFileAndAReader(t *testing.T) {
 	legacyV0(t)
 	v0 := dealRun(t, "open", "--input", writeJSON(t, v0BuyerOpen))["deal_id"].(string)
 	assert.Contains(t, v1Err(t, "report", "--deal", v0, "--share", "audit", "--to", "x", "--html", filepath.Join(t.TempDir(), "a.html")), "--share audit is for an x-deal-v1 deal; this deal is x-deal-v0")
+}
+
+// paidDeal is a deal with a settled payment leg (the payment reference is
+// v1LnHash), the holder's own disclosed values noted, and a checkpoint over
+// it, so a report can be made.
+func paidDeal(t *testing.T, offer func(string) string) *handshakeV1 {
+	t.Helper()
+	h, check := buyerCheckedFor(t, offer, 6000, v1LnHash)
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "payer.json"))
+	// Long values only: a short number held (a code, a locker) can occur by
+	// chance in the random digits of a signed record and refuse a copy that
+	// has nothing to refuse, which a paid deal's extra records make likelier.
+	noteDisclosure(t, h.dealID, paidNoted)
+	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	return h
+}
+
+var paidNoted = map[string]string{
+	"home_address": auditNoted["home_address"],
+	"address":      auditNoted["address"],
+}
+
+// A deal with a payment leg gets an audit copy (evidencebook#1120): the
+// leg's payment_ref sits in the signed settle record, which travels whole as
+// in the counterparty's copy, so the gate scans it blanked by structure. The
+// copy verifies and carries none of the holder's personal values.
+func TestAnAuditCopyOfAPaidDealCarriesTheSignedLeg(t *testing.T) {
+	h := paidDeal(t, paymentOffer)
+	file := filepath.Join(t.TempDir(), "audit.json")
+	dealRun(t, "report", "--deal", h.dealID, "--share", "audit", "--to", "Outside Auditor", "--bundle", file)
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), v1LnHash, "the signed settle record travels whole, as in the counterparty copy")
+	for class, v := range paidNoted {
+		assert.NotContains(t, strings.ToLower(string(raw)), strings.ToLower(v), "the %s the holder holds", class)
+	}
+	res, err := verifyBundleOutput(t, file)
+	require.NoError(t, err, "%v", res)
+
+	cp := filepath.Join(t.TempDir(), "cp.json")
+	dealRun(t, "report", "--deal", h.dealID, "--share", "counterparty", "--to", "Kettle Shop", "--bundle", cp)
+	cpRaw, err := os.ReadFile(cp)
+	require.NoError(t, err)
+	assert.Contains(t, string(cpRaw), v1LnHash, "the counterparty's copy carries the same leg")
+}
+
+// Paying does not loosen the gate: a held value in a signed record the audit
+// copy must carry (the offer's item) still refuses it, and nothing is written.
+func TestAnAuditCopyOfAPaidDealStillRefusesAHeldValue(t *testing.T) {
+	h := paidDeal(t, paymentOffer)
+	// The holder keeps "lamp" as a name; the signed offer carries it as its item.
+	noteDisclosure(t, h.dealID, map[string]string{"name": "lamp"})
+	file := filepath.Join(t.TempDir(), "audit.json")
+	assert.Contains(t, v1Err(t, "report", "--deal", h.dealID, "--share", "audit", "--to", "Outside Auditor", "--bundle", file), "no audit copy of this deal can be written")
+	_, err := os.Lstat(file)
+	assert.ErrorIs(t, err, os.ErrNotExist, "nothing written")
 }

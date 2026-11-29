@@ -9,6 +9,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 )
 
@@ -164,6 +165,15 @@ func v1GateScrubbed(data []byte, events []sealedEvent, audience string, own ...s
 		if err := gateCheck(text, secrets, words, placeWords, allowed, 0); err != nil {
 			return err
 		}
+		// An audit copy also refuses the short identifiers (a first name)
+		// the generic check leaves alone, in a reference as on the page.
+		if audience == dealprofile.AudienceAudit {
+			if words := auditShortWords(events); len(words) > 0 {
+				if err := gateCheck(text, nil, words, nil, allowed, 0); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -187,6 +197,11 @@ func paymentRefValues(data []byte) []string {
 				if s, ok := ref["value"].(string); ok && s != "" && !cardLike(s) {
 					out = append(out, s)
 				}
+				// The origin is the merchant's own domain, a held value by
+				// design, so it is read for card data only.
+				if s, ok := ref["origin"].(string); ok && holdsCardData(s) {
+					out = append(out, s)
+				}
 			}
 			for _, v := range t {
 				walk(v)
@@ -201,13 +216,23 @@ func paymentRefValues(data []byte) []string {
 	return out
 }
 
+// holdsCardData reports whether the gate's generic patterns (a card number,
+// a code word and number) find card data in a reference, labelled or not.
+//
+// The reference is read as plain text, never as a page, so markup in it (a
+// <style> block) hides nothing from the check.
+func holdsCardData(ref string) bool {
+	return gateCheck([]byte(foldText(ref)), nil, nil, nil, nil, 0) != nil
+}
+
 // scrubPaymentRefs is the copy the share gate scans: data with the value and
 // the origin of every payment_ref object blanked, by structure (evidencebook
 // #771). A leg is sealed and sent whole, so its reference cannot be withheld
 // from a shared copy; blanking it in the scanned text removes exactly the
 // leg's own reference and nothing else, where cutting the value out as text
 // would also cut it out of a private value elsewhere ("1234" out of a phone).
-// A value that is a card number is left for the gate's own check to refuse.
+// A value that is a card number, or holds one the gate's own generic check
+// finds ("visa-4111..."), is left for that check to refuse.
 // Data that is not JSON, or holds no payment_ref, is returned as it is;
 // numbers keep their text and nothing is HTML-escaped.
 func scrubPaymentRefs(data []byte) []byte {
@@ -223,7 +248,7 @@ func scrubPaymentRefs(data []byte) []byte {
 		switch t := x.(type) {
 		case map[string]any:
 			if ref, ok := t["payment_ref"].(map[string]any); ok {
-				if s, ok := ref["value"].(string); ok && !cardLike(s) {
+				if s, ok := ref["value"].(string); ok && !cardLike(s) && !holdsCardData(s) {
 					ref["value"], changed = "", true
 				}
 				if _, ok := ref["origin"].(string); ok {

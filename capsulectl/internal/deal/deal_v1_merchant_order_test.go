@@ -358,6 +358,8 @@ func TestTheGateScansTheCopyWithReferencesBlanked(t *testing.T) {
 	}
 	assert.ErrorContains(t, gate(`{"note":"https://kettle.example"}`, "counterparty"), "private value", "an origin outside a payment_ref is not blanked")
 	assert.ErrorContains(t, gate(`{"payment_ref":{"type":"acp.order_id","value":"4111 1111 1111 1111"}}`, "counterparty"), "card number", "a card-number reference is refused")
+	assert.ErrorContains(t, gate(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"visa-4111-1111-1111-1111"}}`, "audit"), "card number", "a labelled card number in a reference is refused, for the audit copy too")
+	assert.ErrorContains(t, gate(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"<style>visa-4111-1111-1111-1111</style>"}}`, "audit"), "card number", "markup in a reference hides no card number from the scan")
 	unchanged := []byte(`{"amount": 12345678901234567890, "note": "<b>"}`)
 	assert.Equal(t, unchanged, scrubPaymentRefs(unchanged), "a copy with no payment_ref is scanned as it is")
 	assert.Equal(t, []byte("not json"), scrubPaymentRefs([]byte("not json")))
@@ -467,4 +469,22 @@ func TestAnotherEmailsValueEqualToAnOrderIDIsStillRefused(t *testing.T) {
 	leg := []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":"739142"}}`)
 	assert.NoError(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142")}, dealprofile.AudienceAdjudicator))
 	assert.ErrorContains(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142"), mail(second, "")}, dealprofile.AudienceAdjudicator), "private value")
+}
+
+// A payment reference's value and origin are read by the gate although they
+// are blanked from the scanned copy: a card number in an origin, and (for an
+// audit copy) a held short name as the reference, refuse the copy, while an
+// ordinary checkout origin passes (evidencebook#1120 review).
+func TestAPaymentRefsOriginAndShortNameAreReadByTheGate(t *testing.T) {
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Amy Quill", Domain: "kettle.example"}}}},
+	}
+	leg := func(value, origin string) []byte {
+		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `,"origin":` + strconv.Quote(origin) + `}}`)
+	}
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator, dealprofile.AudienceAudit} {
+		assert.NoError(t, v1GateScrubbed(leg("K-12", "https://shop.example"), events, audience), audience)
+		assert.Error(t, v1GateScrubbed(leg("K-12", "https://4111111111111111.example"), events, audience), "%s: card number in origin", audience)
+	}
+	assert.ErrorContains(t, v1GateScrubbed(leg("Amy", "https://shop.example"), events, dealprofile.AudienceAudit), "private value")
 }
