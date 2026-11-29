@@ -231,6 +231,23 @@ func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "carries the buyer's opening")
 	assert.ErrorContains(t, err, "not carried in a settlement report")
+	// An opening in a member the decoded value drops is still in the text the
+	// page carries: a repeated member is refused.
+	raw := string(mustRead(t, settlementReceipt))
+	dup := Receipt{Exchange: exchange(t), Bundle: strings.Replace(raw, "{", `{"extensions":{"x-deal-v1":{"book":{"opening":{"intent":{}}}}},`, 1)}
+	err = checkReceiptBundle("d1", dup, modules)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "repeats a member")
+	for text, want := range map[string]string{
+		`{"a":1,"b":{"c":[{"d":1,"d":2}]}}`:   "d",
+		`{"a":1,"a":2}`:                       "a",
+		`{"a":[{"x":1},{"x":2}],"b":{"x":1}}`: "",
+		`[{"k":1},{"k":2}]`:                   "",
+	} {
+		got, err := duplicateMember([]byte(text))
+		require.NoError(t, err, text)
+		assert.Equal(t, want, got, text)
+	}
 	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{"opening": nil}}}}), "a null member is no opening")
 	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{}}}}))
 	assert.False(t, carriesOpening(map[string]interface{}{}))

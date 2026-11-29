@@ -3,7 +3,9 @@
 package report
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -310,6 +312,12 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 	if err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not decode: %s", deal, cli.SafeError(err))
 	}
+	if dup, err := duplicateMember([]byte(r.Bundle)); err != nil || dup != "" {
+		// The decoded value keeps the last of two members of one name, and the
+		// page carries the text as written: a check on the value alone could
+		// not see the first (evidencebook#1174).
+		return refusef("receipts: the receipt bundle of deal %q repeats a member (%q), so what the page carries could differ from what was checked", deal, dup)
+	}
 	if carriesOpening(value) {
 		return refusef("receipts: the receipt bundle of deal %q carries the buyer's opening (the seller's name and the buyer's own limits), which only the holder's own keep copy may carry, so it is not carried in a settlement report", deal)
 	}
@@ -327,6 +335,56 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 		ids = append(ids, module.ID)
 	}
 	return refusef("receipts: the receipt bundle of deal %q is not one the page's receipt modules (%s) draw (its kind, extensions or root profile do not meet their requires and forbids)", deal, strings.Join(ids, ", "))
+}
+
+// duplicateMember is the name of the first member given twice in one object
+// of the JSON text, or "". Go's decoder keeps the last of two, so a check of
+// the decoded value does not see the first.
+func duplicateMember(raw []byte) (string, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	type frame struct {
+		object bool
+		keys   map[string]bool
+		key    bool // the next token of an object is a member name
+	}
+	var stack []*frame
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		top := (*frame)(nil)
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if d, ok := tok.(json.Delim); ok {
+			switch d {
+			case '{', '[':
+				if top != nil && top.object {
+					top.key = true // the value of a member is read; the next token after it is a name
+				}
+				stack = append(stack, &frame{object: d == '{', keys: map[string]bool{}, key: d == '{'})
+			default:
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		}
+		if top != nil && top.object {
+			if top.key {
+				name, _ := tok.(string)
+				if top.keys[name] {
+					return name, nil
+				}
+				top.keys[name] = true
+				top.key = false
+			} else {
+				top.key = true
+			}
+		}
+	}
 }
 
 // carriesOpening says whether a bundle's x-deal-v1 extension carries
