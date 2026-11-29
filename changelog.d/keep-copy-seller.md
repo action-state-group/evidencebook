@@ -1,0 +1,5 @@
+### Added: the keep copy's `book.opening` carries the buyer's opening intent and the seller's name openings (#1174)
+
+- `ReportBook.Opening` (`ReportOpening`, `OpeningTexts`, `Opened`) is a new optional member of the x-deal-v1 bundle extension, on a holder's stand-alone keep copy of a buyer whose agreement cites an intent that names the seller (Steven's u561 item 3). It holds that intent record and the `{nonce, text}` openings of its `seller.name_commitment` and, when the intent has one, its `seller.domain_commitment`. A copy for anyone else never carries it (u499).
+- `VerifyReportBundle` refuses an `opening` on any copy but a keep copy, one whose agreement is not the buyer's, whose intent the agreement does not cite by digest, whose seller is not the agreement's counterparty (`SellerMatches`), or whose openings do not open the intent's commitments.
+- A reader from before this member refuses a keep copy that carries it, as it refuses any unknown book member. Rust and Python read it from the same release.

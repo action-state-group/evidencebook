@@ -28,9 +28,20 @@ type paymentDeal struct {
 	sellerAgPair           []byte
 	buyerLast, sellerLast  Record
 	buyerSeq, sellerSeq    int64
+	// intent is the intent record the buyer's agreement cites, when the
+	// deal was made with newPaymentDealCiting.
+	intent Record
 }
 
 func newPaymentDeal(t *testing.T, edit func(*ProposeBody), terms bool) *paymentDeal {
+	t.Helper()
+	return newPaymentDealCiting(t, edit, terms, nil)
+}
+
+// newPaymentDealCiting is newPaymentDeal whose buyer's agreement cites the
+// intent record intent gives, from the seller's key (nil: a digest that
+// names no record).
+func newPaymentDealCiting(t *testing.T, edit func(*ProposeBody), terms bool, intent func(sellerKey string) Record) *paymentDeal {
 	t.Helper()
 	d := &paymentDeal{buyer: newParty(t, "buyer"), seller: newParty(t, "seller"),
 		buyerLog: "deal/" + hex.EncodeToString(seed("buyer log")[:16]), sellerLog: "deal/" + hex.EncodeToString(seed("seller log")[:16])}
@@ -59,7 +70,13 @@ func newPaymentDeal(t *testing.T, edit func(*ProposeBody), terms bool) *paymentD
 	d.sellerAg = Record{Block: sb, Body: sa}
 	d.sellerAgID, d.sellerAgPair = d.seller.seal(d.sellerLog, d.sellerAg)
 
-	ba := fxAgreement(&od, ref('e'), ref('f'), SideOfferer, RoleBuyer, d.seller.key())
+	intentRef := ref('f')
+	if intent != nil {
+		d.intent = intent(d.seller.key())
+		r := RefTo(mustDigest(t, d.intent))
+		intentRef = &r
+	}
+	ba := fxAgreement(&od, ref('e'), intentRef, SideOfferer, RoleBuyer, d.seller.key())
 	ba.CheckpointKey, ba.ShelfLogID = d.buyer.checkpointKey(), testCadenceLog
 	bb := journalBlock(TypeAgree, "2026-11-01T10:00:00Z", true)
 	bb.Seq, bb.Seen = 1, Some(d.sellerAgID)

@@ -11,13 +11,16 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::book::verify_book;
-use super::check::{check_text, stage_err};
+use super::check::{check, check_text, record_digest, stage_err};
 use super::exact::{exact_object, Spec};
 use super::names::*;
+use super::record::{decode, Body};
 use super::report::{ROWS_LISTED, ROWS_NOT_STARTED, ROWS_WITHHELD, SIDE_ADJUDICATOR};
 use super::report_verify::{verify_report, ReportRead, STAGE_REPORT};
 use super::sent::verify_sent;
 use super::start::STATE_STARTED;
+use super::types::{AgreeBody, Null, Seller};
+use crate::deal::keys::commit_text;
 use crate::deal::names::{
     AUDIENCE_ADJUDICATOR, AUDIENCE_AUDIT, AUDIENCE_COUNTERPARTY, AUDIENCE_KEEP,
 };
@@ -53,6 +56,39 @@ pub struct ReportBook {
         skip_serializing_if = "Option::is_none"
     )]
     pub offer: Option<Value>,
+    /// A keep copy's opening (Go `ReportBook.Opening`; evidencebook#1174).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening: Option<ReportOpening>,
+}
+
+/// The member only a holder's stand-alone keep copy may carry (Go
+/// `ReportOpening`; evidencebook#1174, Steven's u561 item 3, ops u565): the
+/// buyer's opening intent record as the journal holds it, bound to the
+/// agreement by its digest, and the openings of the seller's name (and
+/// domain) commitments that intent holds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportOpening {
+    pub intent: Value,
+    pub seller: OpeningTexts,
+}
+
+/// The openings of an intent's seller commitments (Go `OpeningTexts`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpeningTexts {
+    pub name: Opened,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain: Option<Opened>,
+}
+
+/// An opening `{nonce, text}` of a sha256-jcs-nonce256 commitment (Go
+/// `Opened`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opened {
+    pub nonce: String,
+    pub text: String,
 }
 
 /// The x-deal-v1 bundle extension (Go `ReportBundle`): the sealed report's
@@ -74,6 +110,25 @@ const EXTENSION: Spec = Spec::Obj(&[
             ("agreement", Spec::Leaf),
             ("relied_on", Spec::Leaf),
             ("offer", Spec::Leaf),
+            (
+                "opening",
+                Spec::Obj(&[
+                    ("intent", Spec::Leaf),
+                    (
+                        "seller",
+                        Spec::Obj(&[
+                            (
+                                "name",
+                                Spec::Obj(&[("nonce", Spec::Leaf), ("text", Spec::Leaf)]),
+                            ),
+                            (
+                                "domain",
+                                Spec::Obj(&[("nonce", Spec::Leaf), ("text", Spec::Leaf)]),
+                            ),
+                        ]),
+                    ),
+                ]),
+            ),
         ]),
     ),
 ]);
@@ -195,6 +250,9 @@ pub fn verify_report_bundle(report: &[u8], ext: &[u8]) -> Result<ReportRead, Err
     } else {
         ROLE_BUYER
     };
+    if let Some(op) = &book.opening {
+        verify_opening(op, &r.audience, &ag).map_err(bad)?;
+    }
     let mut side_of: BTreeMap<String, &str> = BTreeMap::new();
     side_of.insert(first.key_id.clone(), ag.role.as_str());
     if let Some(k) = ag.counterparty_key.value() {
@@ -327,4 +385,81 @@ pub fn verify_report_bundle(report: &[u8], ext: &[u8]) -> Result<ReportRead, Err
 
 fn to_bytes(v: &Value) -> Result<Vec<u8>, Error> {
     serde_json::to_vec(v).map_err(|e| bad(e.to_string()))
+}
+
+/// Whether the seller an intent names is the counterparty the agreement
+/// citing it names: the same key or, with no layer, both null (Go
+/// `SellerMatches`).
+fn seller_matches(s: &Seller, counterparty_key: &Null<String>) -> bool {
+    if s.key.is_null() != counterparty_key.is_null() {
+        return false;
+    }
+    counterparty_key.is_null() || s.key.value() == counterparty_key.value()
+}
+
+fn nonce_hex(n: &str) -> bool {
+    n.len() == 64
+        && n.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The checks of a keep copy's opening member (Go `verifyOpening`): the copy
+/// is a keep copy, the agreement is the buyer's and cites the intent by its
+/// digest, the intent is a buyer's that names a seller the agreement binds,
+/// and each opening hashes to its commitment, the domain's present exactly
+/// when the intent commits to one.
+fn verify_opening(op: &ReportOpening, audience: &str, ag: &AgreeBody) -> Result<(), String> {
+    if audience != AUDIENCE_KEEP {
+        return Err(format!(
+            "the opening is carried on a keep copy only, not a {audience} copy"
+        ));
+    }
+    if ag.role != ROLE_BUYER {
+        return Err("the opening is the buyer's: this agreement is the seller's".into());
+    }
+    let raw = serde_json::to_vec(&op.intent).map_err(|e| e.to_string())?;
+    check(&raw).map_err(|e| format!("the opening's intent: {e}"))?;
+    let rec = decode(&raw).map_err(|e| format!("the opening's intent: {e}"))?;
+    let Body::Intent(body) = &rec.body else {
+        return Err("the opening's intent names no seller".into());
+    };
+    let Some(seller) = &body.seller else {
+        return Err("the opening's intent names no seller".into());
+    };
+    let digest = record_digest(&rec).map_err(|e| e.to_string())?;
+    if ag.intent.as_ref().is_none_or(|i| i.digest != digest) {
+        return Err(format!(
+            "the opening's intent {digest} is not the intent the agreement cites"
+        ));
+    }
+    if !seller_matches(seller, &ag.counterparty_key) {
+        return Err(
+            "the opening's intent names a seller by another key than the agreement's counterparty"
+                .into(),
+        );
+    }
+    let open = |what: &str, o: &Opened, commitment: &str| -> Result<(), String> {
+        if !nonce_hex(&o.nonce) {
+            return Err(format!(
+                "the {what} opening's nonce is not 64 lowercase hex"
+            ));
+        }
+        if commit_text(&o.nonce, &o.text) != commitment {
+            return Err(format!(
+                "the {what} opening does not open the intent's {what} commitment"
+            ));
+        }
+        Ok(())
+    };
+    open("name", &op.seller.name, &seller.name_commitment)?;
+    match (seller.domain_commitment.as_str(), &op.seller.domain) {
+        ("", Some(_)) => {
+            Err("a domain opening is carried, and the intent commits to no domain".into())
+        }
+        (_, None) if !seller.domain_commitment.is_empty() => {
+            Err("the intent commits to a domain and its opening is not carried".into())
+        }
+        (c, Some(d)) => open("domain", d, c),
+        _ => Ok(()),
+    }
 }

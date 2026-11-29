@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"regexp"
 	"slices"
 
 	"github.com/action-state-group/evidencebook"
@@ -45,6 +46,33 @@ type ReportBook struct {
 	Offer     json.RawMessage            `json:"offer,omitempty"`
 	Records   map[string]json.RawMessage `json:"records,omitempty"`
 	Received  *ReportReceived            `json:"received,omitempty"`
+	Opening   *ReportOpening             `json:"opening,omitempty"`
+}
+
+// ReportOpening is the member only a holder's stand-alone keep copy may carry
+// (evidencebook#1174; Steven's u561 item 3, door confirmed by Sherlock2, ops
+// u565): the buyer's opening intent record, as the journal holds it, and the
+// openings of the seller's name (and domain, when the intent commits to one)
+// that the intent's commitments name. The intent is a journal record, so it
+// is bound to the agreement by its digest only: the agreement's intent ref
+// cites it. It holds the buyer's own limits in the clear, which is why no
+// copy for another reader, and no keep copy a settlement report carries,
+// has it (u499, evidencebook#1058).
+type ReportOpening struct {
+	Intent json.RawMessage `json:"intent"`
+	Seller OpeningTexts    `json:"seller"`
+}
+
+// OpeningTexts are the openings of an intent's seller commitments.
+type OpeningTexts struct {
+	Name   Opened  `json:"name"`
+	Domain *Opened `json:"domain,omitempty"`
+}
+
+// Opened is an opening {nonce, text} of a sha256-jcs-nonce256 commitment.
+type Opened struct {
+	Nonce string `json:"nonce"`
+	Text  string `json:"text"`
 }
 
 // ReportBundle is the x-deal-v1 bundle extension: the sealed report's
@@ -232,6 +260,11 @@ func verifyReportBundle(report, ext []byte) (ReportRead, *FullCopy, error) {
 	if ag.Role == RoleBuyer {
 		other = RoleSeller
 	}
+	if x.Book.Opening != nil {
+		if err := verifyOpening(*x.Book.Opening, r.Audience, ag); err != nil {
+			return bad("%v", err)
+		}
+	}
 	sideOf := map[string]string{first.KeyID: ag.Role}
 	if ag.CounterpartyKey.V != nil {
 		sideOf[*ag.CounterpartyKey.V] = other
@@ -335,4 +368,75 @@ func verifyReportBundle(report, ext []byte) (ReportRead, *FullCopy, error) {
 		}
 	}
 	return read, full, nil
+}
+
+// SellerMatches says whether a seller an intent names is the counterparty an
+// agreement citing it names: the same key or, with no layer, both null.
+func SellerMatches(s Seller, counterpartyKey Null[string]) bool {
+	if s.Key.IsNull() != counterpartyKey.IsNull() {
+		return false
+	}
+	return counterpartyKey.IsNull() || *s.Key.V == *counterpartyKey.V
+}
+
+var nonceHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// verifyOpening is the checks of a keep copy's opening member: the copy is
+// a keep copy, the agreement is the buyer's and cites the intent by its
+// digest, the intent is a buyer's that names a seller the agreement
+// binds (SellerMatches), and each opening hashes to its commitment, the
+// domain's present exactly when the intent commits to one.
+func verifyOpening(op ReportOpening, audience string, ag AgreeBody) error {
+	if audience != dealprofile.AudienceKeep {
+		return fmt.Errorf("the opening is carried on a keep copy only, not a %s copy", audience)
+	}
+	if ag.Role != RoleBuyer {
+		return fmt.Errorf("the opening is the buyer's: this agreement is the seller's")
+	}
+	if err := Check(op.Intent); err != nil {
+		return fmt.Errorf("the opening's intent: %w", err)
+	}
+	rec, err := Decode(op.Intent)
+	if err != nil {
+		return fmt.Errorf("the opening's intent: %w", err)
+	}
+	body, ok := rec.Body.(*IntentBody)
+	if !ok || body.Seller == nil {
+		return fmt.Errorf("the opening's intent names no seller")
+	}
+	digest, err := Digest(op.Intent)
+	if err != nil {
+		return err
+	}
+	if ag.Intent == nil || ag.Intent.Digest != digest {
+		return fmt.Errorf("the opening's intent %s is not the intent the agreement cites", digest)
+	}
+	if !SellerMatches(*body.Seller, ag.CounterpartyKey) {
+		return fmt.Errorf("the opening's intent names a seller by another key than the agreement's counterparty")
+	}
+	open := func(what string, o Opened, commitment string) error {
+		if !nonceHex.MatchString(o.Nonce) {
+			return fmt.Errorf("the %s opening's nonce is not 64 lowercase hex", what)
+		}
+		got, err := dealprofile.CommitText(o.Nonce, o.Text)
+		if err != nil {
+			return err
+		}
+		if got != commitment {
+			return fmt.Errorf("the %s opening does not open the intent's %s commitment", what, what)
+		}
+		return nil
+	}
+	if err := open("name", op.Seller.Name, body.Seller.NameCommitment); err != nil {
+		return err
+	}
+	switch c, d := body.Seller.DomainCommitment, op.Seller.Domain; {
+	case c == "" && d != nil:
+		return fmt.Errorf("a domain opening is carried, and the intent commits to no domain")
+	case c != "" && d == nil:
+		return fmt.Errorf("the intent commits to a domain and its opening is not carried")
+	case d != nil:
+		return open("domain", *d, c)
+	}
+	return nil
 }

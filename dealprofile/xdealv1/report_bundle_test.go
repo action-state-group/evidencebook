@@ -36,12 +36,19 @@ func newBundleDeal(t *testing.T) bundleDeal {
 // newBundleDealWith is newBundleDeal with edit applied to its offer too.
 func newBundleDealWith(t *testing.T, edit func(*ProposeBody)) bundleDeal {
 	t.Helper()
-	d := newPaymentDeal(t, func(o *ProposeBody) {
+	return newBundleDealCiting(t, edit, nil)
+}
+
+// newBundleDealCiting is newBundleDealWith whose buyer's agreement cites the
+// intent record intent gives (newPaymentDealCiting).
+func newBundleDealCiting(t *testing.T, edit func(*ProposeBody), intent func(sellerKey string) Record) bundleDeal {
+	t.Helper()
+	d := newPaymentDealCiting(t, func(o *ProposeBody) {
 		o.Witnesses = []Witness{}
 		if edit != nil {
 			edit(o)
 		}
-	}, true)
+	}, true, intent)
 	d.leg(t, true, payerBody(), d.payerMember("settled", "6000"))
 	payee := d.leg(t, false, &SettleBody{Leg: LegPayee, Statements: statements()}, d.payeeMember("settled", "6000"))
 	// A payee leg whose member names the payer's role: the check excludes
@@ -471,6 +478,11 @@ func TestReportBundleVectors(t *testing.T) {
 	rp, rx = auditResealed(refereed)
 	refuse("an audit copy naming a referee", rx, rp, "an audit copy names no referee")
 
+	// The opening member (evidencebook#1174): a keep copy of a buyer whose
+	// agreement cites an intent that names the seller carries the intent and
+	// the openings of its commitments, and no other copy does.
+	cases = append(cases, openingBundleCases(t)...)
+
 	writeOrCompare(t, reportBundleVectors, map[string]any{
 		"description": "x-deal-v1 bundle extension (evidencebook#588, docs/design/461-deal-profile.md §9, PROFILE §10): VerifyReportBundle(report, extension) gives want: the report's signing key, or a refusal at stage with error in its text. report is the report pair's hex; extension is the x-deal-v1 extension as a bundle carries it. Written by dealprofile/xdealv1's TestReportBundleVectors (EB_WRITE_DEAL_V1_VECTORS=1).",
 		"cases":       cases,
@@ -606,4 +618,159 @@ func TestReportWithBookRulingAndNotStarted(t *testing.T) {
 		_, err := VerifyReportBundle(pair, extJSON(t, x))
 		require.NoError(t, err, audience)
 	}
+}
+
+const (
+	openingName   = "Alder Goods"
+	openingDomain = "alder.example"
+)
+
+// openingIntent is a buyer's opening intent naming the seller, with the
+// name's and, when domain is true, the domain's commitment under fixed nonces.
+func openingIntent(t *testing.T, sellerKey string, domain bool) Record {
+	t.Helper()
+	nameCommit, err := dealprofile.CommitText(hx('1'), openingName)
+	require.NoError(t, err)
+	seller := &Seller{Key: Some(sellerKey), NameCommitment: nameCommit}
+	if domain {
+		seller.DomainCommitment, err = dealprofile.CommitText(hx('2'), openingDomain)
+		require.NoError(t, err)
+	}
+	max := int64(6000)
+	r := Record{Block: journalBlock(TypeIntent, "2026-11-01T09:00:00Z", false), Body: &IntentBody{
+		IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("opening verbatim"), PartyRole: RoleBuyer, MaxTotalMinor: &max, Allowed: []string{"pay"}},
+		Seller:     seller,
+	}}
+	require.NoError(t, Check(r))
+	return r
+}
+
+// openingOf is the opening member for intent, with the domain's opening
+// when withDomain.
+func openingOf(t *testing.T, intent Record, withDomain bool) *ReportOpening {
+	t.Helper()
+	op := &ReportOpening{Intent: extJSON(t, intent), Seller: OpeningTexts{Name: Opened{Nonce: hx('1'), Text: openingName}}}
+	if withDomain {
+		op.Seller.Domain = &Opened{Nonce: hx('2'), Text: openingDomain}
+	}
+	return op
+}
+
+// openingBundleCases are the vectors of the opening member: the keep copies
+// that carry it verify; a copy for another reader that carries it, an
+// opening that does not open its commitment, an intent the agreement does
+// not cite, a seller the agreement does not bind and an agreement that is
+// not the buyer's are refused.
+func openingBundleCases(t *testing.T) []bundleCase {
+	t.Helper()
+	var cases []bundleCase
+	check := func(name string, report []byte, x ReportBundle, want string) {
+		t.Helper()
+		ext := extJSON(t, x)
+		_, err := VerifyReportBundle(report, ext)
+		bc := bundleCase{Name: name, Report: hex.EncodeToString(report), Extension: ext}
+		if want == "" {
+			require.NoError(t, err, name)
+			read, _ := VerifyReportBundle(report, ext)
+			bc.Want.KeyID = read.KeyID
+		} else {
+			require.ErrorContains(t, err, want, name)
+			var se *StageError
+			require.ErrorAs(t, err, &se, name)
+			bc.Want.Stage, bc.Want.Error = se.Stage, want
+		}
+		cases = append(cases, bc)
+	}
+	for _, withDomain := range []bool{false, true} {
+		var intent Record
+		d := newBundleDealCiting(t, nil, func(sellerKey string) Record {
+			intent = openingIntent(t, sellerKey, withDomain)
+			return intent
+		})
+		_, pair, x := d.bundle(t, keepCopy(d.at))
+		name := "keep-copy-opening"
+		if withDomain {
+			name += "-with-domain"
+		}
+		without := x
+		x.Book.Opening = openingOf(t, intent, withDomain)
+		check(name, pair, x, "")
+		if !withDomain {
+			check("keep-copy-citing-an-intent-without-opening", pair, without, "")
+		}
+
+		mutate := func(label string, edit func(op *ReportOpening), want string) {
+			t.Helper()
+			m := x
+			op := *x.Book.Opening
+			edit(&op)
+			m.Book.Opening = &op
+			check(label, pair, m, want)
+		}
+		if withDomain {
+			mutate("an opening whose domain text is wrong", func(op *ReportOpening) {
+				op.Seller.Domain = &Opened{Nonce: hx('2'), Text: "other.example"}
+			}, "the domain opening does not open the intent's domain commitment")
+			mutate("an opening with the name's nonce on the domain", func(op *ReportOpening) {
+				op.Seller.Domain = &Opened{Nonce: hx('1'), Text: openingDomain}
+			}, "the domain opening does not open")
+			continue
+		}
+		mutate("an opening whose name text is wrong", func(op *ReportOpening) {
+			op.Seller.Name.Text = "Other Goods"
+		}, "the name opening does not open the intent's name commitment")
+		mutate("an opening whose nonce is not 64 hex", func(op *ReportOpening) {
+			op.Seller.Name.Nonce = "AA"
+		}, "nonce is not 64 lowercase hex")
+		mutate("a domain opening the intent has no commitment for", func(op *ReportOpening) {
+			op.Seller.Domain = &Opened{Nonce: hx('2'), Text: openingDomain}
+		}, "the intent commits to no domain")
+		other := openingIntent(t, d.seller.key(), true)
+		mutate("an intent the agreement does not cite", func(op *ReportOpening) {
+			op.Intent = extJSON(t, other)
+			op.Seller.Domain = &Opened{Nonce: hx('2'), Text: openingDomain}
+		}, "is not the intent the agreement cites")
+		mutate("an intent that is no record", func(op *ReportOpening) {
+			op.Intent = json.RawMessage(`{"x-deal-v1":{}}`)
+		}, "the opening's intent")
+
+		// A copy for another reader never carries the member.
+		for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
+			c := keepCopy(d.at)
+			c.Audience = audience
+			if audience == dealprofile.AudienceAdjudicator {
+				c.Referee = "Lamp Court"
+			}
+			_, p, bx := d.bundle(t, c)
+			bx.Book.Opening = openingOf(t, intent, false)
+			check("a "+audience+" copy carrying an opening", p, bx, "the opening is carried on a keep copy only")
+		}
+		// An unknown member of the opening is refused.
+		raw := extJSON(t, x)
+		var generic map[string]any
+		require.NoError(t, json.Unmarshal(raw, &generic))
+		generic["book"].(map[string]any)["opening"].(map[string]any)["extra"] = true
+		ext, err := json.Marshal(generic)
+		require.NoError(t, err)
+		_, err = VerifyReportBundle(pair, ext)
+		require.Error(t, err)
+		var se *StageError
+		require.ErrorAs(t, err, &se)
+		bc := bundleCase{Name: "an unknown member of the opening", Report: hex.EncodeToString(pair), Extension: ext}
+		bc.Want.Stage, bc.Want.Error = se.Stage, "unknown field"
+		require.ErrorContains(t, err, "unknown field")
+		cases = append(cases, bc)
+	}
+	// An agreement that cites an intent naming another seller key than its
+	// counterparty is not one deal.Store.Agree would seal; a reader still
+	// refuses the copy.
+	var wrong Record
+	dw := newBundleDealCiting(t, nil, func(string) Record {
+		wrong = openingIntent(t, hx('9'), false)
+		return wrong
+	})
+	_, pw, xw := dw.bundle(t, keepCopy(dw.at))
+	xw.Book.Opening = openingOf(t, wrong, false)
+	check("an intent naming another seller than the agreement's counterparty", pw, xw, "another key than the agreement's counterparty")
+	return cases
 }
