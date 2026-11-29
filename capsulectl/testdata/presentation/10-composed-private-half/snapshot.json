@@ -265,6 +265,7 @@
     "Not checked on this page",
     "Each bundle this file composes, and the digest over the composition.",
     "To run these checks, verify the bundle with a full verifier.",
+    "capsulectl deal verify --bundle page.html",
     "None of these checks says who produced the records, or that this file is the most recent copy.",
     "verify independently at verify.agentactioncapsule.org or with a full verifier"
   ]

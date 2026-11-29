@@ -227,7 +227,7 @@ func TestV0PageDrawsTheHoldersWitnessTime(t *testing.T) {
 	// The page's core draws capsulectl's witness line under the banner
 	// (capsule-viewer#489); the module's ladder no longer has a witness rung.
 	assert.Contains(t, with.WitnessNotice["book-witnessed"], "test witness")
-	assert.Contains(t, with.WitnessNotice["book-witnessed"], "as capsulectl verify reported on your own book")
+	assert.Contains(t, with.WitnessNotice["book-witnessed"], "as the verifier reported on your own book")
 	assert.NotContains(t, with.WitnessNotice, "not-witnessed")
 	assert.NotContains(t, with.WitnessNotice, "file-no-receipt")
 	// A v0 copy carries no witness receipt by design (u225), so the page says

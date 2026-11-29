@@ -1,0 +1,3 @@
+### Changed: the deal pages capsulectl draws pass capsule-viewer `verifierHint`, so their Verification section names the command that re-checks the file (#1144)
+
+- `deal report --html` (x-deal-v0 and x-deal-v1) and the composed receipt page pass their own re-check command (`capsulectl deal verify --bundle <file>`, the one their receipt already names) as `verifierHint` (capsule-viewer#532), so a reader of the page sees the command that runs the checks the page does not run. It shows once the pinned capsule-viewer runtime draws a host's hint whether or not a check was left unchecked (capsule-viewer#583).
