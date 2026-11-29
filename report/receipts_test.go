@@ -238,19 +238,23 @@ func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 	err = checkReceiptBundle("d1", dup, modules)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "repeats a member")
-	for text, want := range map[string]string{
-		`{"a":1,"b":{"c":[{"d":1,"d":2}]}}`:   "d",
-		`{"a":1,"a":2}`:                       "a",
-		`{"a":[{"x":1},{"x":2}],"b":{"x":1}}`: "",
-		`[{"k":1},{"k":2}]`:                   "",
+	for text, want := range map[string]receiptScan{
+		`{"a":1,"b":{"c":[{"d":1,"d":2}]}}`:                                           {Repeated: "d", HasRepeat: true},
+		`{"a":1,"a":2}`:                                                               {Repeated: "a", HasRepeat: true},
+		`{"":0,"":1}`:                                                                 {Repeated: "", HasRepeat: true},
+		`{"a":[{"x":1},{"x":2}],"b":{"x":1}}`:                                         {},
+		`[{"k":1},{"k":2}]`:                                                           {},
+		`{"extensions":{"x-deal-v1":{"book":{"opening":{}}}}}`:                        {Opening: true},
+		`{"Extensions":{"X-Deal-V1":{"Book":{"Opening":null}}}}`:                      {Opening: true},
+		`{"extensions":{"x-deal-v1":{"book":{"\u006fpening":1}}}}`:                    {Opening: true},
+		`{"extensions":{"x-deal-v1":{"book":{"offer":{"opening":1}}}}}`:               {},
+		`{"extensions":{"x-deal-v0":{"book":{"opening":1}}}}`:                         {},
+		`{"extensions":{"x-deal-v1":{"book":{"agreement":1}},"other":{"opening":1}}}`: {},
 	} {
-		got, err := duplicateMember([]byte(text))
+		got, err := scanReceipt([]byte(text))
 		require.NoError(t, err, text)
 		assert.Equal(t, want, got, text)
 	}
-	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{"opening": nil}}}}), "a null member is no opening")
-	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{}}}}))
-	assert.False(t, carriesOpening(map[string]interface{}{}))
 }
 
 // The caller's Gate runs on each carried receipt, after the page gate, and
