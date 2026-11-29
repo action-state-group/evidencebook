@@ -99,8 +99,11 @@ into its host log" (`mesh:chain_store.rs:596-597`). Foreign evidence is held bes
 | A reply to this node's own ask | the file `ask-replies/<sha256>`, the bytes as read (`mesh:ask_book.rs:398-399`, `:426-450`) | the SHA-256 of those bytes, sealed as `response_digest` (`mesh:ask_book.rs:398`, `:411`) | the file name, read back checked against the digest (`mesh:ask_book.rs:480-526`) |
 
 So the **key change from `capsule_id` to digest** is none in value: for a record the `capsule_id`
-is the digest, and for every other item the line already holds the digest its citing record
-commits. Nothing is re-keyed.
+is the digest, and for every other cited item the line already holds the digest its citing record
+commits. Nothing is re-keyed. The exceptions are section 4's uncited items: a Goose checkpoint
+statement is found by the statement itself and no record commits a digest of it, and the
+equivocation evidence and later inclusion proofs are held with no record committing them;
+section 10's question 3 covers them.
 
 Two more files hold foreign material and are not in the item's six: `checkpoint-equivocations.jsonl`
 keeps two contradicting signed checkpoints from one sender as evidence, with no citing record
