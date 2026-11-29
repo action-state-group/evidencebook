@@ -797,3 +797,26 @@ fn report_bundle_refuses_the_shapes_go_refuses() {
         assert_eq!(err.stage().map(|s| s.stage), Some(stage), "{name}: {err}");
     }
 }
+
+/// The opening member's types are public (evidencebook#1174): a host builds
+/// one from outside the crate and it serializes as the member the vectors use.
+#[test]
+fn report_opening_is_buildable_from_outside() {
+    let op = v1::ReportOpening {
+        intent: serde_json::json!({"x-deal-v1": {}, "body": {}}),
+        seller: v1::OpeningTexts {
+            name: v1::Opened {
+                nonce: "1".repeat(64),
+                text: "Alder Goods".into(),
+            },
+            domain: None,
+        },
+    };
+    let book = v1::ReportBook {
+        opening: Some(op),
+        ..Default::default()
+    };
+    let text = serde_json::to_string(&book).unwrap();
+    assert!(text.contains(r#""opening":{"intent":"#), "{text}");
+    assert!(!text.contains("domain"), "{text}");
+}
