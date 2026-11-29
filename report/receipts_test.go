@@ -249,7 +249,8 @@ func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 		`{"extensions":{"x-deal-v1":{"book":{"\u006fpening":1}}}}`:                    {Opening: true},
 		`{"extensions":{"x-deal-v0":{"book":{"opening":1}}}}`:                         {},
 		`{"extensions":{"x-deal-v1":{"book":{"agreement":1}},"other":{"opening":1}}}`: {},
-		`{"x-deal-v1":1,"b":{"opening":1}}`:                                           {},
+		`{"extensions":{"x-deal-v1":{"book":{"note":"opening","list":["opening",{"k":"opening"}]}}}}`: {},
+		`{"x-deal-v1":1,"b":{"opening":1}}`: {},
 	} {
 		got, err := scanReceipt([]byte(text))
 		require.NoError(t, err, text)
