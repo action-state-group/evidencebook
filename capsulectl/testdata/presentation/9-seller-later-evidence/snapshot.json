@@ -19,7 +19,6 @@
     "section": []
   },
   "evidence_ids": [
-    "071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86",
     "0b53764e20cc2856c5b167138a4ca6bdbeb27840f863f7aaf6f628aa3dfa76b1",
     "2171d6c453ae8201b8f564caf42eb3fd73f28d65effdb9a25df1564f06e28b0b",
     "21ba5d29a68a6a6701a2e7be401cc27397ad8969d49c4bfbd2c5d2682808f12d",
@@ -49,6 +48,7 @@
     "cc35bf2d1eaaa9f0329b575af30b230c4e651f01485afec65abe788bec299e81",
     "cc40714b854d126c43fb34394dfc77ad244bfc6e1ebc19ceafe72eef75b64d0d",
     "cd3e76da74d88b616a103d72f2caf740d9811403bca1fbbdd48ab262c780e36d",
+    "cd754a6a699f403dc261f1b6272586ac73d17083e85cee79c0e0e48569132c1b",
     "cdd3bf1fea5d2d666b425776480760259938e5968422e86b05e7fcdca92bed2f",
     "d3f66ec5516831cd63ac6abbd7730133ceb80eb2e77f4abf9d93da6cd60f7623",
     "d4fe6056880921d3ae54d82e618e6e69400e3ca594dd96ebad7eaf2b18da9bd3",
@@ -673,7 +673,7 @@
     "11",
     "Countersign",
     "a countersigner's signature over this file",
-    "A countersigner also signed this file's records; the COUNTERSIGNED stamp names it, and says so when the directory does not list it as independent of the parties. Not: that it checked any term.",
+    "A countersigner signed this file's records; the COUNTERSIGNED stamp names it, and says so when the directory does not list it as independent of the parties. Not: that it checked any term.",
     "NOT_PRESENT",
     "23 of 23 records",
     "capsulectl countersign verify --profile NAME --directory URL_OR_FILE bundle.json",
@@ -845,7 +845,7 @@
     "Who sealed these records",
     "Produced by capsulectl 0.1.0-dev (unknown).",
     "Which skill instructions were present was not recorded (the exchange began without --skill).",
-    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86.",
+    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 cd754a6a699f403dc261f1b6272586ac73d17083e85cee79c0e0e48569132c1b.",
     "Offers and what they replaced",
     "Step",
     "Record digest",

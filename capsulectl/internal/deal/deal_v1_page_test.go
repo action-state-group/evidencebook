@@ -315,7 +315,7 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// The sample's directory marks the witness as its own (u655), so the page
 	// draws no capsule-viewer#513 sentence for it; a row without the mark
 	// still does (TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed).
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as capsulectl verify reported on your own book. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. This file carries no witness receipt, so this page did not check it itself.")
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
@@ -357,7 +357,7 @@ func TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed(t *testing.T) {
 	opened := chrome.open(t, "file://"+file, presentationViews[1])
 	var text string
 	opened.eval(t, `document.getElementById("app").textContent`, &text)
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as capsulectl verify reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. This file carries no witness receipt, so this page did not check it itself.")
 }
 
 // The receipt design (capsule-viewer#442, Steven 2026-11-26: "we had these
@@ -414,7 +414,10 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
     not_proven: (l0.querySelector('[data-surface="not-proven"]') || {}).textContent || "",
     l1: l2.textContent,
     records: l2.querySelectorAll("[data-inventory-record]").length,
-    l2_rungs: all(l2, "[data-rung]", "data-rung"),
+    // The page core's own check ladder (rungs 1 to 11) now sits in
+    // Technical details too (capsule-viewer#549); the module's rungs are the
+    // named ones.
+    l2_rungs: all(l2, "[data-rung]", "data-rung").filter((r) => !/^[0-9]+$/.test(r)),
     upper_rungs: l0.querySelectorAll("[data-rung]").length + l1.querySelectorAll("[data-rung]").length,
     l2: l2.textContent,
     errors: window.__renderErrors || [],
@@ -426,7 +429,7 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 	assert.Contains(t, got.Header, "Download proof file")
 	assert.Equal(t, "settled", got.TopLine)
 	assert.Equal(t, []string{"done"}, got.Seals)
-	assert.Equal(t, []string{"paid", "status", "window", "other"}, got.Cards)
+	assert.Equal(t, []string{"paid", "other", "status", "window"}, got.Cards)
 	// The copy carries the agreement and the buyer's payer leg in its book,
 	// and the seller's payee leg in book.relied_on: the receipt model draws
 	// each once (the receipt view-model note, section 2, steps[]).
