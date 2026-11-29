@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OrFPBglJHMf3+HTCWoszaU8noRQjBdFZlACsMHzi6gY=' 'sha256-hAYhEYs8GRWuhPMLgBZqBkGd66IyzWc1+CsaF6fvo+k=' 'sha256-CwcEqcn+cajp2ZdJcqBjLn1MoGrK6WGpEfVeExheMbY=' 'sha256-i0AA9EzOBC0UTJxShEg35oUJ/I5dFri+rkeetMc1jps=' 'sha256-CAe9hXMxQLlu3XwyypLJuEDFA3go4dZeUi3nEqeTG6M='; style-src 'sha256-U9UbCPvy2QLM7aHKw620JQWRtvFEimSOpTxo1ReNTEI=' 'sha256-OvFajC9liMWF/BSOZHNxvh2l1sQ2aAZql11wyZX6bms=' 'sha256-o3xyZKNcW0aq/Fx46LLLTR1qjdmowtmKh83SotcfwYU=' 'sha256-wqrPNZ/3WISSwcxQO/f0nKJOmOys6/NkmuWMApy2Ejk=' 'sha256-cncT4OYMoss7phrDXOY4dpINPZZ9vGmepBpESuOrcC8=' 'sha256-n9uvQ0qkdQ13DBClqOk/tdvYVZR7W4Tp5yl6Td2Hd/8=' 'sha256-RuO4TmjSxyTX5mOP1pm1P82iXcTuhv9kumWRUpFDekY=' 'sha256-5T0/4+LXKtBXbiQ1pNehS9ztTdGpSWdp72GVPltyhxU=' 'sha256-9XVagwzRCQjejTg6rQrF5gvDz4JNsa2rLsvqiZTCMEw=' 'sha256-WsajKpB2o51xLatB8Y3jbr/iK3MoJQRsJc1X/P9a32A=' 'sha256-G2AM5oR0U75j/SYT29B6n27cnsn+OsY4b/7OKExexzw=' 'sha256-E5Oz/8jCcC95qdJWUgFQlWC8YAjTTTJd6JlLjZ7MdJs=' 'sha256-NFjCI4vOPW9vIYCdQQZEWJBLDsCL2byIBEgydvAUHQQ='; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OrFPBglJHMf3+HTCWoszaU8noRQjBdFZlACsMHzi6gY=' 'sha256-hAYhEYs8GRWuhPMLgBZqBkGd66IyzWc1+CsaF6fvo+k=' 'sha256-JzBNZ7Uw5kaXPA69/0q+0bdorE57m/Xg90C3+dehST4=' 'sha256-ra6NdSpE7PzY3uEccCKxE3MN0Pg1W+XW61cNrZ5RxYg=' 'sha256-CAe9hXMxQLlu3XwyypLJuEDFA3go4dZeUi3nEqeTG6M='; style-src 'sha256-U9UbCPvy2QLM7aHKw620JQWRtvFEimSOpTxo1ReNTEI=' 'sha256-OvFajC9liMWF/BSOZHNxvh2l1sQ2aAZql11wyZX6bms=' 'sha256-o3xyZKNcW0aq/Fx46LLLTR1qjdmowtmKh83SotcfwYU=' 'sha256-wqrPNZ/3WISSwcxQO/f0nKJOmOys6/NkmuWMApy2Ejk=' 'sha256-cncT4OYMoss7phrDXOY4dpINPZZ9vGmepBpESuOrcC8=' 'sha256-n9uvQ0qkdQ13DBClqOk/tdvYVZR7W4Tp5yl6Td2Hd/8=' 'sha256-RuO4TmjSxyTX5mOP1pm1P82iXcTuhv9kumWRUpFDekY=' 'sha256-5T0/4+LXKtBXbiQ1pNehS9ztTdGpSWdp72GVPltyhxU=' 'sha256-9XVagwzRCQjejTg6rQrF5gvDz4JNsa2rLsvqiZTCMEw=' 'sha256-WsajKpB2o51xLatB8Y3jbr/iK3MoJQRsJc1X/P9a32A=' 'sha256-G2AM5oR0U75j/SYT29B6n27cnsn+OsY4b/7OKExexzw=' 'sha256-E5Oz/8jCcC95qdJWUgFQlWC8YAjTTTJd6JlLjZ7MdJs=' 'sha256-NFjCI4vOPW9vIYCdQQZEWJBLDsCL2byIBEgydvAUHQQ='; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Receipt report: “Order the cat sticker in my cart at Example Stickers”</title>
     <style>
@@ -40420,6 +40420,9 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
   // and capsulectl's witness line once; this receipt points at them and does not repeat them. A receipt drawn on
   // its own (renderReceipt) has none and keeps its own lists.
   var drawCore = null;
+  // Whether this draw is of a copy its builder made to send (host.trust.copy "shared", #618): every time is said in
+  // UTC, whatever the page's audience, so its reader sees the times its sender saw (evidencebook#1156).
+  var drawShared = false;
 
   // ---- the witness's name, once per page (#607) ----------------------------------------------------------------
   //
@@ -42591,7 +42594,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
   function drawDealTagged(dr, depth, model) {
     var d = dr.d;
     // D1 (ruled u660): only the holder's own private page says its times in the reader's zone; anything made to send is UTC.
-    dr.utcTimes = !dr.ownPage(model);
+    dr.utcTimes = drawShared || !dr.ownPage(model);
     var verdict = dealVerdict(model);
     var checks = dr.checkList(model);
     var warnings = checks.filter(function (c) { return c.state === "failed"; }).map(function (c) { return { question: c.key, text: c.text }; });
@@ -43266,6 +43269,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
         drawCarrier = mark === "report" || mark === "page" ? mark : null;
         var core = host.L2.previousElementSibling;
         drawCore = core && core.getAttribute("data-region") === "L2-core" ? core.getAttribute("data-checked-id") || null : null;
+        drawShared = !!(host.trust && host.trust.copy === "shared");
         var levels;
         try {
           levels = model && model.cannot_check === true ? cannotCheckLevels(doc, model.reason) : DRAW[kind](doc, depth, model);
@@ -43273,6 +43277,9 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
           drawCarrier = null;
           drawCore = null;
         }
+        // A shared copy keeps the UTC the drawing wrote; only an own copy says its times in the reader's zone.
+        var inReadersZone = e.localTime && !drawShared;
+        drawShared = false;
         // One text node per run of text, as the Python twin's HTML parses: the
         // browser shapes each text node on its own, so a run built from several
         // would lay out a fraction of a pixel differently.
@@ -43283,7 +43290,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
           wrap.setAttribute("data-receipt-module", moduleId(kind));
           wrap.appendChild(levels[i]);
           region.appendChild(wrap);
-          if (e.localTime) localTimes(wrap);
+          if (inReadersZone) localTimes(wrap);
         });
       },
     };
@@ -47025,6 +47032,9 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
   // and capsulectl's witness line once; this receipt points at them and does not repeat them. A receipt drawn on
   // its own (renderReceipt) has none and keeps its own lists.
   var drawCore = null;
+  // Whether this draw is of a copy its builder made to send (host.trust.copy "shared", #618): every time is said in
+  // UTC, whatever the page's audience, so its reader sees the times its sender saw (evidencebook#1156).
+  var drawShared = false;
 
   // ---- the witness's name, once per page (#607) ----------------------------------------------------------------
   //
@@ -49196,7 +49206,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
   function drawDealTagged(dr, depth, model) {
     var d = dr.d;
     // D1 (ruled u660): only the holder's own private page says its times in the reader's zone; anything made to send is UTC.
-    dr.utcTimes = !dr.ownPage(model);
+    dr.utcTimes = drawShared || !dr.ownPage(model);
     var verdict = dealVerdict(model);
     var checks = dr.checkList(model);
     var warnings = checks.filter(function (c) { return c.state === "failed"; }).map(function (c) { return { question: c.key, text: c.text }; });
@@ -49871,6 +49881,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
         drawCarrier = mark === "report" || mark === "page" ? mark : null;
         var core = host.L2.previousElementSibling;
         drawCore = core && core.getAttribute("data-region") === "L2-core" ? core.getAttribute("data-checked-id") || null : null;
+        drawShared = !!(host.trust && host.trust.copy === "shared");
         var levels;
         try {
           levels = model && model.cannot_check === true ? cannotCheckLevels(doc, model.reason) : DRAW[kind](doc, depth, model);
@@ -49878,6 +49889,9 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
           drawCarrier = null;
           drawCore = null;
         }
+        // A shared copy keeps the UTC the drawing wrote; only an own copy says its times in the reader's zone.
+        var inReadersZone = e.localTime && !drawShared;
+        drawShared = false;
         // One text node per run of text, as the Python twin's HTML parses: the
         // browser shapes each text node on its own, so a run built from several
         // would lay out a fraction of a pixel differently.
@@ -49888,7 +49902,7 @@ globalThis.renderEvidenceGraph = EvidenceGraph.renderEvidenceGraph;
           wrap.setAttribute("data-receipt-module", moduleId(kind));
           wrap.appendChild(levels[i]);
           region.appendChild(wrap);
-          if (e.localTime) localTimes(wrap);
+          if (inReadersZone) localTimes(wrap);
         });
       },
     };

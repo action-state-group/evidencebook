@@ -475,7 +475,7 @@ func journeyPageWords(w cli.Wording) map[string]string {
 // before (dealPageOpenings refuses an asked-words, card or statement opening
 // that does not recompute), and a countersignature capsulectl found invalid,
 // or could not check against the directory asked for, refuses the page.
-func dealReportHTML(ctx context.Context, b map[string]interface{}, countersign *v0PageCountersign, pageWitness *v0PageWitness, verifyCommand string) (string, error) {
+func dealReportHTML(ctx context.Context, b map[string]interface{}, countersign *v0PageCountersign, pageWitness *v0PageWitness, verifyCommand string, shared bool) (string, error) {
 	if err := dealCopyPageGate(b); err != nil {
 		return "", err
 	}
@@ -531,8 +531,16 @@ func dealReportHTML(ctx context.Context, b map[string]interface{}, countersign *
 	if err != nil {
 		return "", err
 	}
+	// A copy handed to another party says so (`trust.copy`): the page then
+	// prints times in UTC, as the sender's own page does for them, rather
+	// than in the recipient's zone (evidencebook#1156). The runtime never
+	// infers it.
+	trust := ""
+	if shared {
+		trust = `, trust: { copy: "shared" }`
+	}
 	bootstrap := `globalThis.capsulectlDealPage = Object.freeze(` + string(data) + `);
-renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command });`
+renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command` + trust + ` });`
 	return emitter.EmitEvidenceGraphHTMLWithOptions(b, pageruntime.IIFE, emitter.Options{
 		Title:             dealPageTitle(b, openings),
 		ThemeCSS:          dealThemeCSS,
