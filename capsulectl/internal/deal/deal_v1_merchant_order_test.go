@@ -470,3 +470,21 @@ func TestAnotherEmailsValueEqualToAnOrderIDIsStillRefused(t *testing.T) {
 	assert.NoError(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142")}, dealprofile.AudienceAdjudicator))
 	assert.ErrorContains(t, v1GateScrubbed(leg, []sealedEvent{open, mail(first, "739142"), mail(second, "")}, dealprofile.AudienceAdjudicator), "private value")
 }
+
+// A payment reference's value and origin are read by the gate although they
+// are blanked from the scanned copy: a card number in an origin, and (for an
+// audit copy) a held short name as the reference, refuse the copy, while an
+// ordinary checkout origin passes (evidencebook#1120 review).
+func TestAPaymentRefsOriginAndShortNameAreReadByTheGate(t *testing.T) {
+	events := []sealedEvent{
+		{Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "Amy Quill", Domain: "kettle.example"}}}},
+	}
+	leg := func(value, origin string) []byte {
+		return []byte(`{"payment_ref":{"type":"x-deal-v1.merchant_order","value":` + strconv.Quote(value) + `,"origin":` + strconv.Quote(origin) + `}}`)
+	}
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator, dealprofile.AudienceAudit} {
+		assert.NoError(t, v1GateScrubbed(leg("K-12", "https://shop.example"), events, audience), audience)
+		assert.Error(t, v1GateScrubbed(leg("K-12", "https://4111111111111111.example"), events, audience), "%s: card number in origin", audience)
+	}
+	assert.ErrorContains(t, v1GateScrubbed(leg("Amy", "https://shop.example"), events, dealprofile.AudienceAudit), "private value")
+}

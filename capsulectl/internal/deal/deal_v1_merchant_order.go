@@ -9,6 +9,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 )
 
@@ -164,6 +165,15 @@ func v1GateScrubbed(data []byte, events []sealedEvent, audience string, own ...s
 		if err := gateCheck(text, secrets, words, placeWords, allowed, 0); err != nil {
 			return err
 		}
+		// An audit copy also refuses the short identifiers (a first name)
+		// the generic check leaves alone, in a reference as on the page.
+		if audience == dealprofile.AudienceAudit {
+			if words := auditShortWords(events); len(words) > 0 {
+				if err := gateCheck(text, nil, words, nil, allowed, 0); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -185,6 +195,11 @@ func paymentRefValues(data []byte) []string {
 		case map[string]any:
 			if ref, ok := t["payment_ref"].(map[string]any); ok {
 				if s, ok := ref["value"].(string); ok && s != "" && !cardLike(s) {
+					out = append(out, s)
+				}
+				// The origin is blanked from the scanned copy too, so it is
+				// read here; a card number in a host name is refused.
+				if s, ok := ref["origin"].(string); ok && s != "" {
 					out = append(out, s)
 				}
 			}
