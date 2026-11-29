@@ -131,6 +131,12 @@ type View struct {
 	Card         string
 	Presentation *Presentation
 	Draft        bool
+	// VerifierHint is the host's own re-check command, as plain text (for
+	// example `capsulectl verify --bundle report.html`): the page's check
+	// lists show it, since the viewer core names no command itself
+	// (capsule-viewer#532). Empty shows none. Like Wording, it lives in the
+	// page, not in the bundle.
+	VerifierHint string
 	// Wording is the wording layer over the viewer's own base pack (SDK
 	// SURFACE `report`: base plus the pack's): its entries replace the
 	// base's for the same keys, and the entries the viewer locks stay
@@ -540,6 +546,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 		options.Contract = &emitter.Contract{Text: view.Contract.Text, SHA256: view.Contract.SHA256}
 	}
 	options.Charts = charts
+	options.VerifierHint = view.VerifierHint
 	if view.Receipts != nil {
 		options.Modules = append([]emitter.Module(nil), view.Receipts.Modules...)
 		options.Receipts, options.ReceiptsWithheld, options.ReceiptsNotClosed = receipts.texts, receipts.withheld, receipts.notClosed

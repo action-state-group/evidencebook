@@ -509,3 +509,16 @@ func TestBuildRefusesAnXDealV1Bundle(t *testing.T) {
 	assert.Nil(t, page)
 	assert.Contains(t, err.Error(), "v1 deal report")
 }
+
+// A host's re-check command reaches the page as the render options'
+// verifierHint, so the viewer core names it (capsule-viewer#532); a view with
+// none passes none.
+func TestBuildCarriesTheHostsVerifierHint(t *testing.T) {
+	raw := mustRead(t, bookFormBundle)
+	with, err := Build(raw, View{Card: "human_role", VerifierHint: "capsulectl verify --bundle report.html"})
+	require.NoError(t, err)
+	assert.Equal(t, "capsulectl verify --bundle report.html", optionsOf(t, string(with.HTML))["verifierHint"])
+	without, err := Build(raw, View{Card: "human_role"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(without.HTML), `"verifierHint":`, "no host hint, none in the options")
+}
