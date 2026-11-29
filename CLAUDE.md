@@ -61,7 +61,7 @@ WORK=$(mktemp -d) EB_DIR=$PWD test/cleanroom/run.sh
 # Shelf vectors (testdata/shelf) and the storage interlock (CI: shelf-interlock in ci.yml);
 # regenerate the vectors only for an intended change
 EB_WRITE_SHELF_VECTORS=1 go test -run 'TestShelfTreeVectors|TestShelfVectors|TestShelfCorrelationVectors|TestShelfFactVectors' . ./internal/shelfscript
-dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
+(cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
   && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-continue.json -
 # The migrate phase (evidencebook#461): any language migrates a shelf another wrote
 go run ./test/interop/shelf migrate "$dir/s" && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-migrate.json -
@@ -85,6 +85,16 @@ go build -o /tmp/dv1-go ./test/interop/deal-v1 && (cd rust && cargo build --lock
   && python3 test/interop/deal-v1/diff.py /tmp/dv1-go rust/target/debug/deal-v1 --python python/.venv/bin/python --n 4000 --seed 1
 # The Go types Python reads x-deal-v1 records into; regenerate only for an intended change
 EB_WRITE_TYPES_TABLE=1 go test -run TestTypesTable ./dealprofile/xdealv1
+
+# The subject convention v0 (subject.go, rust subject and subject_bundle; evidencebook#1012):
+# Go, Rust and Python verify the bundles of testdata/subject, unchanged and mutated, the same way
+# (CI: subject-diff in ci.yml), and the subject phase of the shelf script on a shelf
+# another language wrote (CI: shelf-interlock); regenerate the vectors only for an intended change
+EB_WRITE_SUBJECT_VECTORS=1 go test -run 'TestSubjectVectors|TestSubjectAdmissionVectors' .
+go build -o /tmp/subject-go ./test/interop/subject && (cd rust && cargo build --locked -p evidencebook-interop --bin subject) \
+  && python3 test/interop/subject/diff.py /tmp/subject-go --rust rust/target/debug/subject --python python/.venv/bin/python --n 4000 --seed 1
+(cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
+  && rust/target/debug/shelf subject "$dir/s" && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-subject.json -
 
 # The Goose loop reference (python/examples/goose; CI: the goose job in ci.yml): its node is a
 # capsulectl-deal profile. Needs the plugin built from this checkout and capsule-engine's `capsule-engine`

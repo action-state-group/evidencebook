@@ -13,6 +13,8 @@
 
 use serde_json::Value;
 
+use crate::gojson::CORRELATION_NAMES;
+
 /// A type as the rule reads it: a value read as it is, an object of named
 /// members, or a list of a type.
 pub(crate) enum Spec {
@@ -135,31 +137,6 @@ pub(crate) const HEADER: Spec = Spec::Obj(&[
     ("reproduction", Spec::Obj(&[("clock", Spec::Leaf)])),
     ("statement", Spec::Leaf),
 ]);
-
-/// SHA-256 of each member `record-header.schema.json` lists for a header's
-/// correlation; the digests of the schema's three names, in its order. A test
-/// holds them to the schema.
-const CORRELATION_NAMES: [[u8; 32]; 3] = [
-    hex_digest(*b"78fa58ebf33f1392b50ce2fbe95a73a7588a0beaf4a007559517addc8912b355"),
-    hex_digest(*b"50d465f4b00c1260e0b44e9449fc8e3fc9105959fa0c783c915c052af18e00ec"),
-    hex_digest(*b"cf86218a8f3fc33a72b58976e2229b783f8a2ad4db1f33582347f88e587ff32b"),
-];
-
-const fn hex_digest(h: [u8; 64]) -> [u8; 32] {
-    const fn nib(c: u8) -> u8 {
-        match c {
-            b'0'..=b'9' => c - b'0',
-            _ => c - b'a' + 10,
-        }
-    }
-    let mut out = [0u8; 32];
-    let mut i = 0;
-    while i < 32 {
-        out[i] = nib(h[2 * i]) << 4 | nib(h[2 * i + 1]);
-        i += 1;
-    }
-    out
-}
 
 /// A pair's own members, closed.
 pub(crate) const SENT_PAIR: Spec =
