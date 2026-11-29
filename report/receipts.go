@@ -310,6 +310,9 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 	if err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not decode: %s", deal, cli.SafeError(err))
 	}
+	if carriesOpening(value) {
+		return refusef("receipts: the receipt bundle of deal %q carries the buyer's opening (the seller's name and the buyer's own limits), which only the holder's own keep copy may carry, so it is not carried in a settlement report", deal)
+	}
 	if err := receiptPageGate(value); err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not pass the page gate, so it is not carried: %s", deal, cli.SafeError(err))
 	}
@@ -324,6 +327,20 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 		ids = append(ids, module.ID)
 	}
 	return refusef("receipts: the receipt bundle of deal %q is not one the page's receipt modules (%s) draw (its kind, extensions or root profile do not meet their requires and forbids)", deal, strings.Join(ids, ", "))
+}
+
+// carriesOpening says whether a bundle's x-deal-v1 extension carries
+// book.opening (evidencebook#1174; Steven's u561 item 3, ops u565 and u553).
+// The member holds the buyer's own limits in the clear, so it is the
+// holder's stand-alone keep copy's alone: a settlement report is a page for
+// another reader, and its receipt names no seller. The check is on the member
+// as written, whatever the deal plugin's verify says of it.
+func carriesOpening(value map[string]interface{}) bool {
+	extensions, _ := value["extensions"].(map[string]interface{})
+	ext, _ := extensions["x-deal-v1"].(map[string]interface{})
+	book, _ := ext["book"].(map[string]interface{})
+	opening, present := book["opening"]
+	return present && opening != nil
 }
 
 // receiptPageGate is the verdict of the page that opens a carried receipt:

@@ -204,6 +204,38 @@ func TestAReceiptTheModuleDoesNotTakeIsRefused(t *testing.T) {
 	require.NoError(t, checkReceiptBundle("d1", carried(t), append(real, moduleManifest{ID: receiptModuleIDs[0]})))
 }
 
+// A keep copy carries the buyer's opening, with the buyer's own limits in the
+// clear, for its holder alone: a settlement report refuses a receipt that
+// carries book.opening, before any other check (evidencebook#1174, ops u565
+// and u553). A receipt with no opening, or a null one, is not refused by it.
+func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
+	with := func(opening any) Receipt {
+		var b map[string]any
+		require.NoError(t, json.Unmarshal(mustRead(t, settlementReceipt), &b))
+		exts, _ := b["extensions"].(map[string]any)
+		if exts == nil {
+			exts = map[string]any{}
+			b["extensions"] = exts
+		}
+		book := map[string]any{}
+		if opening != nil {
+			book["opening"] = opening
+		}
+		exts["x-deal-v1"] = map[string]any{"book": book}
+		raw, err := json.Marshal(b)
+		require.NoError(t, err)
+		return Receipt{Exchange: exchange(t), Bundle: string(raw)}
+	}
+	modules := []moduleManifest{{ID: receiptModuleIDs[0]}}
+	err := checkReceiptBundle("d1", with(map[string]any{"intent": map[string]any{}, "seller": map[string]any{}}), modules)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "carries the buyer's opening")
+	assert.ErrorContains(t, err, "not carried in a settlement report")
+	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{"opening": nil}}}}), "a null member is no opening")
+	assert.False(t, carriesOpening(map[string]interface{}{"extensions": map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{}}}}))
+	assert.False(t, carriesOpening(map[string]interface{}{}))
+}
+
 // The caller's Gate runs on each carried receipt, after the page gate, and
 // its refusal refuses the receipt; held and not-closed receipts carry no
 // bundle and are not handed to it (evidencebook#735).

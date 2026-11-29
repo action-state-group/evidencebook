@@ -350,7 +350,8 @@ the digest could try each likely content against it.
   adjudicator copy never carry either (u499, extended to x-deal-v1 by u561 item 5), and a copy
   for anyone else follows the no-PII preset (evidencebook#1058). A keep copy carried inside a
   settlement report (u553) is a copy for another reader of the same kind: it carries no
-  `opening`, and its receipt reads "not named in this copy".
+  `opening`, so its receipt names no seller. The report package refuses a receipt that carries
+  one (`report.checkReceiptBundle`), whatever a verifier says of the member.
 - `xdealv1.CheckAuthorizations` refuses a journal in which two records share a nonce or a
   `verbatim_commitment`.
 - A record sent whole (an offer, a decline, a cancellation; section 7) is exempt. Its content
