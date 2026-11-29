@@ -3,6 +3,7 @@
 package deal
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,4 +104,21 @@ func TestAV1NoOtherCopyCarriesTheOpening(t *testing.T) {
 		dealRun(t, "report", "--deal", d.dealID, "--bundle", file)
 		assert.Nil(t, openingOf(t, file), name)
 	}
+}
+
+// The opening is the one the agreement cites, matched by digest, not the
+// latest intent: a later intent step (which names no seller) leaves the keep
+// copy's opening as it was, and the bundle still verifies.
+func TestAV1OpeningIsTheCitedIntentsNotTheLatest(t *testing.T) {
+	h := namedStarted(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, `{"verbatim":"buy the lamp, at most 40 dollars","max_total_minor":4000}`))
+	file := filepath.Join(t.TempDir(), "keep.json")
+	dealRun(t, "report", "--deal", h.dealID, "--bundle", file)
+	op := openingOf(t, file)
+	require.NotNil(t, op)
+	assert.Equal(t, "Kettle Shop", op["seller"].(map[string]any)["name"].(map[string]any)["text"])
+	body := op["intent"].(map[string]any)["body"].(map[string]any)
+	assert.Equal(t, "5000", fmt.Sprint(body["max_total_minor"]), "the cited intent's own limit, not the later one's")
+	res, err := verifyBundleOutput(t, file)
+	require.NoError(t, err, "%v", res)
 }
