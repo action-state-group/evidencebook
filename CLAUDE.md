@@ -98,7 +98,7 @@ go build -o /tmp/subject-go ./test/interop/subject && (cd rust && cargo build --
 
 # The Goose loop reference (python/examples/goose; CI: the goose job in ci.yml): its node is a
 # capsulectl-deal profile. Needs the plugin built from this checkout and capsule-engine's `capsule-engine`
-# command (capsule-engine go/v0.6.0), the scripted two-node run over MCP stdio (about six minutes:
+# command (capsule-engine's default branch, as CI checks it out), the scripted two-node run over MCP stdio (about six minutes:
 # reports rest on cadence ticks), Go's check of every bundle and of the model-call Capsule, and the
 # loop's commitment checker (each check skips when its variable is unset)
 (cd python && python -m venv .venv && .venv/bin/pip install pytest cryptography "mcp==2.3.0" "websockets==17.4")
@@ -111,7 +111,8 @@ python -m pytest -q .github/test_release.py
 
 # Interoperability (test/interop/): Go programs that write or read files, and
 # Python checks from the other implementations. Each needs a sibling checkout
-# or package pinned in ci.yml; for example, with `agent-action-capsule`,
+# or package: ci.yml checks the sibling repositories out at their default branch head and
+# pins the PyPI packages; for example, with `agent-action-capsule`,
 # `checkpointed-local-log` and `capsule-emit` installed at their pinned versions:
 dir=$(mktemp -d)
 go run ./test/interop/bundle "$dir/book" "$dir/bundle.json" "$dir/refusal.json"
@@ -120,8 +121,10 @@ python test/interop/python-cll/verify_bundle.py "$dir/bundle.json"
 ```
 
 CI (`ci.yml`) also runs the evidence interop profile, personal-history and
-registry conformance jobs against pinned agent-action-capsule commits; read
-the job for the exact pins and steps before changing what they cover.
+registry conformance jobs against agent-action-capsule's default branch head,
+checked out at run time with the resolved commit printed in the job log and step
+summary (the released PyPI packages stay at their pinned versions); read the job
+for the exact steps before changing what they cover.
 `rust.yml`'s jobs run only when a path in its `on.push.paths` list changes
 (`rust/`, the shared vectors under `testdata/`, `rowstatus/`, `dealprofile/`,
 the Go and Python interop programs it compares with, and the root Go package's
