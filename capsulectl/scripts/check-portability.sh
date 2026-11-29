@@ -139,15 +139,21 @@ portable_checks() {
   # is the one the typed record of that step implies.
   check "the page lists as many records as were exported" \
     contains page.html.dom "<h5>Records in this bundle: $(jq length records.json) records, by capsule id</h5>"
+  # step_line_present DOM LINE: a step-line paragraph reads "The receipt's
+  # line: LINE" once its sourced spans are stripped (capsule-viewer#589).
+  step_line_present() {
+    perl -ne 'while (/<p data-sealed-text="step-line">(.*?)<\/p>/g) { ($t = $1) =~ s/<[^>]*>//g; print "$t\n" }' "$1" | grep -qxF "The receipt's line: $2"
+  }
   local line
   line=$(record_line records.json proposed-action/v0 '"About to \(.action) \(money)"')
-  check "the page shows what the proposed action says ($line)" contains page.html.dom "<p data-sealed-text=\"step-line\">The receipt's line: $line</p>"
+  check "the page shows what the proposed action says ($line)" step_line_present page.html.dom "$line"
   line=$(record_line records.json action-evaluation/v0 'if .disposition == "DO" and .findings == [] then "Check: no differences" else "(evaluated \(.disposition))" end')
-  check "the page shows what the evaluation says ($line)" contains page.html.dom "<p data-sealed-text=\"step-line\">The receipt's line: $line</p>"
+  check "the page shows what the evaluation says ($line)" step_line_present page.html.dom "$line"
   # An act is its own item: the page says it once, as the item's line
   # (capsule-cli#341), and that line says what the action record says.
   local did
-  did=$(grep -o '<p data-sealed-text="item"><span data-time="[^"]*">[^<]*</span> · Did: [^<]*</p>' page.html.dom | sed 's/.* · //; s/<\/p>$//')
+  # The receipt's modules draw each value as a sourced span (capsule-viewer#589).
+  did=$(grep -o '<p data-sealed-text="item"><span [^>]*>[^<]*</span> · <span [^>]*>Did: [^<]*</span></p>' page.html.dom | sed 's/<[^>]*>//g; s/.* · //')
   line=$(record_line records.json action-record/v0 '"Did: \(.action) \(money)"')
   check "the page's line for the act says what the action record says ($line)" contains_text "$did" "$line "
   line=$(record_line records.json action-record/v0 '" by \(.rail)"')
