@@ -229,7 +229,7 @@ func TestReportBuildRendersABookFormResultRoot(t *testing.T) {
 	raw, err := os.ReadFile(out)
 	require.NoError(t, err)
 	html := string(raw)
-	assert.Contains(t, html, `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"))`)
+	assert.Contains(t, html, `"verifierHint":"capsulectl verify --bundle report.html"`, "the page names the command that re-checks it (capsule-viewer#532)")
 	assert.Contains(t, html, "globalThis.renderEvidenceGraph", "the runtime is inline")
 	assert.False(t, remoteLoad.MatchString(html), "the page loads nothing from the network")
 	embedded := reportEmbeddedBundle(t, html)

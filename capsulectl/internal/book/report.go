@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -154,7 +156,7 @@ func reportCommands() *cobra.Command {
 		if bundlePath == "" || out == "" {
 			return cli.InputError("--bundle and --out are required")
 		}
-		view := report.View{Card: card, Draft: dryRun, Diagnostic: diagnostic}
+		view := report.View{Card: card, Draft: dryRun, Diagnostic: diagnostic, VerifierHint: reportVerifyCommand(out)}
 		wordingPath, _ := c.Flags().GetString("wording")
 		wordingDigest, _ := c.Flags().GetString("wording-digest")
 		if wordingPath != "" && permalink {
@@ -260,4 +262,17 @@ func reportCommands() *cobra.Command {
 	build.Flags().Bool("seal", false, "Also seal the written page's SHA-256 in the book of --profile, with the bundle digest and the Result root, and checkpoint it; `report check` checks a page against it. A --dry-run page is never sealed")
 	group.AddCommand(build, reportCheckCommand(), reportDeriveCommand(), reportCoverageCommand())
 	return group
+}
+
+// reportVerifyCommand is the one command a reader runs to re-check the page
+// offline, with nothing but the file and capsulectl: the page is the Evidence
+// Bundle, so the core verb reads it (capsule-viewer#532: the viewer core names
+// no command, the host passes it as verifierHint). A name with a character the
+// shell would read is quoted.
+func reportVerifyCommand(out string) string {
+	name := filepath.Base(out)
+	if !regexp.MustCompile(`^[A-Za-z0-9._-]+$`).MatchString(name) {
+		name = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
+	}
+	return "capsulectl verify --bundle " + name
 }

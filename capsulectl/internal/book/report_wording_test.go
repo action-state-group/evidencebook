@@ -41,7 +41,7 @@ func TestReportBuildWordingMatchesTheSDK(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, out, err := runReportBuild(t, bundlePath, append([]string{"--card", "outcome"}, tc.args...)...)
 			require.NoError(t, err)
-			want, err := report.Build(raw, report.View{Card: "outcome", Wording: tc.wording})
+			want, err := report.Build(raw, report.View{Card: "outcome", Wording: tc.wording, VerifierHint: "capsulectl verify --bundle report.html"})
 			require.NoError(t, err)
 			assert.Equal(t, string(want.HTML), string(mustRead(t, out)))
 		})

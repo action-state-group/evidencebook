@@ -30,7 +30,7 @@ func TestReportBuildContractMatchesTheSDK(t *testing.T) {
 
 	result, out, err := runReportBuild(t, bundlePath, "--card", "outcome", "--contract", path, "--contract-digest", digest)
 	require.NoError(t, err)
-	want, err := report.Build(raw, report.View{Card: "outcome", Contract: &report.Contract{Text: outcomeContractJSON, SHA256: digest}})
+	want, err := report.Build(raw, report.View{Card: "outcome", Contract: &report.Contract{Text: outcomeContractJSON, SHA256: digest}, VerifierHint: "capsulectl verify --bundle report.html"})
 	require.NoError(t, err)
 	assert.Equal(t, string(want.HTML), string(mustRead(t, out)))
 	assert.Equal(t, "example-support-outcomes/v1@1", result.ContractRef)
