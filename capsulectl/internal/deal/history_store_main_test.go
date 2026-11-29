@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	removeInstalled()
 	_ = os.RemoveAll(home)
-	for _, s := range []*storeTemplate{&dealsTemplate, &historiesTemplate} {
+	for _, s := range []*storeTemplate{&dealsTemplate, &historiesTemplate, &statementTemplate} {
 		if s.dir != "" {
 			_ = os.RemoveAll(s.dir)
 		}

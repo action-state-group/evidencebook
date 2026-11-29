@@ -8,8 +8,10 @@ Guidance for coding agents working on this repository.
 through `asg-local-check --heavy --cpus 8` where that gate is installed. It runs what a
 pull request runs in CI, here, with `scripts/ci-local.sh` (below), plus the one
 check no pull request runs: `capsulectl/internal/deal`'s race pass when the
-change reaches that package (`.github/scripts/race-packages.sh` with
-`RACE_PACKAGES_LOCAL=1`, evidencebook#973; push to main and the nightly race
+change reaches that package, as `PRE_PUSH_DEAL_SHARDS` shards (default 4) run one after
+another, each reported with its own time and none over ten minutes, which together run every
+test once (`.github/scripts/race-packages.sh` with
+`RACE_PACKAGES_LOCAL=1`, evidencebook#973, evidencebook#1079; push to main and the nightly race
 every package). `--plan` prints what it would run. It prints each step's time
 and exits nonzero if any failed; push only when it passes.
 

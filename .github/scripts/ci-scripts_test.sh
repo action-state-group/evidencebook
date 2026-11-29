@@ -211,6 +211,12 @@ cat > "$gofake/go" <<FAKE
 echo "\$*" >> "\$GO_LOG"
 case "\$1" in
   test)
+    if [[ "\$2" == -list ]]; then
+      # What a shard (CAPSULE_TEST_SHARD=i/n above 1) lists to pick its names.
+      [[ -z "\${FAIL_LIST:-}" ]] || exit 1
+      printf '%s\n' \$TEST_NAMES
+      exit 0
+    fi
     if [[ "\$2" == -c ]]; then
       kind=plain out=""
       shift 2
@@ -258,7 +264,7 @@ prepush_run() {
   shift 4
   printf '%s\n' "$path" > "$gofake/changed"
   : > "$gofake/log"
-  env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=4 \
+  env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=4 PRE_PUSH_DEAL_SHARDS=2 \
     PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" "$@" bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
   ((st == want_exit)) || bad+=" exit $st (want $want_exit)"
   [[ "$(grep -c '^ci-local ran$' "$gofake/log")" == 1 ]] || bad+=" ci-local did not run once"

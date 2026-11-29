@@ -260,7 +260,7 @@ func (s *dealSession) fullAnswer(ctx context.Context, p cli.Profile, d *v1Deal, 
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := v1ShareGate(scrubPaymentRefs(file), events, dealprofile.AudienceAdjudicator, v1OwnIDs(d.DealID, snap.Book)...); err != nil {
+	if err := v1GateScrubbed(file, events, dealprofile.AudienceAdjudicator, v1OwnIDs(d.DealID, snap.Book)...); err != nil {
 		return nil, nil, err
 	}
 	record := func() error {

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -28,11 +29,27 @@ import (
 var encodedRun = regexp.MustCompile(`[0-9A-Za-z+/_=-]{40,}`)
 
 // assertNoPrivateValue fails when v appears in s outside a long encoded run,
-// case-insensitively.
+// case-insensitively. Tests call it for several values on one page, so the
+// last page's lowered, run-free text is kept: under the race detector
+// rewriting a large page for each value was a measurable part of the pass.
 func assertNoPrivateValue(t *testing.T, s, v string, msgAndArgs ...any) {
 	t.Helper()
-	text := strings.ToLower(encodedRun.ReplaceAllString(s, " "))
-	assert.NotContains(t, text, strings.ToLower(v), msgAndArgs...)
+	assert.NotContains(t, withoutEncodedRuns(s), strings.ToLower(v), msgAndArgs...)
+}
+
+var lastWithoutRuns struct {
+	sync.Mutex
+	in, out string
+}
+
+func withoutEncodedRuns(s string) string {
+	lastWithoutRuns.Lock()
+	defer lastWithoutRuns.Unlock()
+	if lastWithoutRuns.in != s || lastWithoutRuns.out == "" {
+		lastWithoutRuns.in = s
+		lastWithoutRuns.out = strings.ToLower(encodedRun.ReplaceAllString(s, " "))
+	}
+	return lastWithoutRuns.out
 }
 
 // The private values a shared copy must never carry, all present in the
@@ -91,11 +108,10 @@ func openPrivateDeal(t *testing.T) string {
 	return dealID
 }
 
-// assertCarriesNone asserts the page carries none of the prohibited values,
-// as written or in an obvious encoding.
-func assertCarriesNone(t *testing.T, page string) {
-	t.Helper()
-	low := strings.ToLower(page)
+// carriesNoneNeedles are the prohibited values and their encodings, lowered:
+// built once, as every page checked uses the same list.
+var carriesNoneNeedles = sync.OnceValue(func() []string {
+	var out []string
 	for _, v := range []string{homeAddress, "Larkspur", "Springfield", cardNumber, "4111-1111-1111-1111", "4111111111111111", shopEmail, shopPhone, "5550107788", shopName, "texted me",
 		"G" + verifyCode, "code" + verifyCode, "739 142", "739-142",
 		"L\u0430rkspur", "Springfi\u0435ld", "\uff17\uff13\uff19\uff11\uff14\uff12", "739\u200b142", "order_ref=G739142", "ABCDEFGHIJ739142"} {
@@ -103,13 +119,27 @@ func assertCarriesNone(t *testing.T, page string) {
 			if len(enc) < 6 {
 				continue
 			}
-			assert.NotContains(t, low, strings.ToLower(enc), "the shared copy carries %q (as %q)", v, enc)
+			out = append(out, strings.ToLower(enc))
+		}
+	}
+	return out
+})
+
+var verifyCodeRun = regexp.MustCompile(`(^|[^0-9A-Za-z+/_-])` + verifyCode + `([^0-9A-Za-z+/_-]|$)`)
+
+// assertCarriesNone asserts the page carries none of the prohibited values,
+// as written or in an obvious encoding.
+func assertCarriesNone(t *testing.T, page string) {
+	t.Helper()
+	low := strings.ToLower(page)
+	for _, enc := range carriesNoneNeedles() {
+		if strings.Contains(low, enc) {
+			assert.Fail(t, "the shared copy carries a prohibited value", "found %q", enc)
 		}
 	}
 	// The code is six digits: hex digests and base64 signatures can hold that
 	// run by chance, so it must not stand alone (bounded by non-token characters).
-	code := regexp.MustCompile(`(^|[^0-9A-Za-z+/_-])` + verifyCode + `([^0-9A-Za-z+/_-]|$)`)
-	assert.False(t, code.MatchString(page), "the shared copy carries the verification code")
+	assert.False(t, verifyCodeRun.MatchString(page), "the shared copy carries the verification code")
 	for _, enc := range []string{hex.EncodeToString([]byte(verifyCode)), base64.StdEncoding.EncodeToString([]byte(verifyCode))} {
 		assert.NotContains(t, page, enc)
 	}
