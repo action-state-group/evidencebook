@@ -539,8 +539,6 @@ func Build(bundle []byte, view View) (*Page, error) {
 		page.Verification = VerificationFailed
 	}
 	page.failure = failure
-	// With no wording and no contract, BuildOfflineHTML's default settings write exactly
-	// EmitEvidenceGraphHTML's page.
 	options := emitter.OfflineOptions{Audience: "*", Wording: wording, CoreRuntimeSHA256: pageruntime.SHA256}
 	if view.Contract != nil {
 		options.Contract = &emitter.Contract{Text: view.Contract.Text, SHA256: view.Contract.SHA256}
