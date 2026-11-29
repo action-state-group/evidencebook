@@ -336,25 +336,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: evidencebook
-      # The profile's reference verifier (AAC #238) and its conformance
-      # vectors (AAC #237, regenerated in #263), pinned to an AAC main commit
-      # that carries both: the one that regenerated the personal-history
-      # corpus for the CLL -02 bare `sub` (agent-action-capsule#623).
+      # The profile's reference verifier (AAC #238), its conformance vectors
+      # (AAC #237) and evidence-interop/1's vectors, at AAC's default branch
+      # head at run time; the step after records the commit.
       - name: Check out the profile's reference verifier and vectors
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
-          ref: f143a18edb42f499a8837beeef1588fd70f71835
           path: agent-action-capsule
-      # evidence-interop/1's vectors (vectors/interop-profile-v1/) and the
-      # reference verifier that checks /1, at an AAC main commit that
-      # carries both; the /0 checks above stay on their own pin.
-      - name: Check out the evidence-interop/1 vectors and verifier
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: action-state-group/agent-action-capsule
-          ref: f409c43ac2d02b84622414a05881bdf2c8899d0a
-          path: agent-action-capsule-v1
+      - name: Record the resolved action-state-group/agent-action-capsule commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
+          echo "action-state-group/agent-action-capsule at $sha"
+          echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -386,7 +380,7 @@ jobs:
           trap 'rm -rf "$interop_dir"' EXIT
           mkdir "$interop_dir/v0" "$interop_dir/v1"
           go -C evidencebook run ./test/interop/responder -profile evidence-interop/1 "$interop_dir/v1" "$interop_dir/v1/responder.json"
-          python evidencebook/test/interop/python-profile/verify_responder.py agent-action-capsule-v1 "$interop_dir/v1/responder.json"
+          python evidencebook/test/interop/python-profile/verify_responder.py agent-action-capsule "$interop_dir/v1/responder.json"
           cmp "$interop_dir/v1/artifact-native-cbor.bin" "$interop_dir/v1/artifact-mcp-cbor.bin"
           cmp "$interop_dir/v1/artifact-native-cbor.bin" "$interop_dir/v1/artifact-a2a-cbor.bin"
           # The profile governs the envelope, never the artifact (v1 §3.3 step 3).
@@ -411,8 +405,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
-          ref: f143a18edb42f499a8837beeef1588fd70f71835
           path: agent-action-capsule
+      - name: Record the resolved action-state-group/agent-action-capsule commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
+          echo "action-state-group/agent-action-capsule at $sha"
+          echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -862,13 +860,17 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
           go -C capsulectl build -o "$RUNNER_TEMP/bin/capsulectl-deal" ./cmd/capsulectl-deal
-      - name: Check out capsule-engine at go/v0.6.0 (the admission command a deal's agreement cites)
+      - name: Check out capsule-engine (the admission command a deal's agreement cites)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/capsule-engine
-          ref: c9e72572a020d2b22a44d20f0aad7345033598da
           path: capsule-engine
           persist-credentials: false
+      - name: Record the resolved action-state-group/capsule-engine commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/capsule-engine" rev-parse HEAD)
+          echo "action-state-group/capsule-engine at $sha"
+          echo "- action-state-group/capsule-engine at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Build capsule-engine
         run: GOWORK=off go -C capsule-engine/go build -o "$RUNNER_TEMP/bin/capsule-engine" ./cmd/capsule-engine
       - name: Install the example's Python dependencies
@@ -877,10 +879,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: evidence-network/loop
-          # A commit that accepts a commitment stapling history_card/2 (loop#467).
-          ref: b3b0617c3e6249c96c866bea39c0f94d39bba110
           path: loop-checkout
           persist-credentials: false
+      - name: Record the resolved evidence-network/loop commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/loop-checkout" rev-parse HEAD)
+          echo "evidence-network/loop at $sha"
+          echo "- evidence-network/loop at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Test the reference, run it, and have Go and the loop's checker check what it wrote
         env:
           GOOSE_CAPSULECTL_DEAL: ${{ runner.temp }}/bin/capsulectl-deal
@@ -901,14 +906,18 @@ jobs:
         with:
           path: evidencebook
       # The producer-side registry conformance check
-      # (agent_action_capsule.registry_conformance), pinned to the AAC main
-      # commit that merged it (#241).
+      # (agent_action_capsule.registry_conformance), at AAC's default branch head
+      # at run time (#241 merged it).
       - name: Check out the registry conformance check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
-          ref: 7fabe9a5c3fe2efbeb45ac4b222f0021455acf7f
           path: agent-action-capsule
+      - name: Record the resolved action-state-group/agent-action-capsule commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
+          echo "action-state-group/agent-action-capsule at $sha"
+          echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -955,22 +964,17 @@ jobs:
         with:
           path: evidencebook
       # The profile's reference verifier and vectors and the History corpus,
-      # at the commit the interop-profile and personal-history jobs pin.
+      # at AAC's default branch head at run time.
       - name: Check out the profile's reference verifier and the History vectors
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
-          ref: f143a18edb42f499a8837beeef1588fd70f71835
           path: agent-action-capsule
-      # evidence-interop/1's vectors (vectors/interop-profile-v1/) and the
-      # reference verifier that checks /1, at an AAC main commit that
-      # carries both; the /0 checks stay on the pin above.
-      - name: Check out the evidence-interop/1 vectors and verifier
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: action-state-group/agent-action-capsule
-          ref: f409c43ac2d02b84622414a05881bdf2c8899d0a
-          path: agent-action-capsule-v1
+      - name: Record the resolved action-state-group/agent-action-capsule commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
+          echo "action-state-group/agent-action-capsule at $sha"
+          echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -984,14 +988,18 @@ jobs:
       # profile's negative fixtures quote (the deal-profile job pins it too).
       - name: Install the package and its pinned dependencies
         run: python -m pip install "./evidencebook/python[test]" "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5" "jsonschema==4.23.0"
-      # evidence.evaluate runs capsule-engine go/v0.3.0's `admission evaluate`
+      # evidence.evaluate runs capsule-engine's `admission evaluate`
       # (capsule-engine#278); build it and hold it to the shared admission vectors.
-      - name: Check out capsule-engine at go/v0.3.0
+      - name: Check out capsule-engine
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/capsule-engine
-          ref: ebc0e4949e35a89ede9c0116411ff355103b65e6
           path: capsule-engine
+      - name: Record the resolved action-state-group/capsule-engine commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/capsule-engine" rev-parse HEAD)
+          echo "action-state-group/capsule-engine at $sha"
+          echo "- action-state-group/capsule-engine at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the admission evaluate command
         run: GOWORK=off go -C capsule-engine/go build -o "$RUNNER_TEMP/capsule-engine" ./cmd/capsule-engine
       - name: Unit tests and testdata/evidence-request
@@ -1043,7 +1051,6 @@ jobs:
           # Under each profile the book answers, against that profile's vectors.
           for profile in evidence-interop/0 evidence-interop/1; do
           aac=agent-action-capsule
-          if [ "$profile" = evidence-interop/1 ]; then aac=agent-action-capsule-v1; fi
           work=$(mktemp -d)
           mkdir "$work/py" "$work/go"
           python evidencebook/test/interop/python-evidencebook/responder.py --profile "$profile" "$work/py" "$work/py/responder.json"
