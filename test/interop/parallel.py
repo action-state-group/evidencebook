@@ -35,6 +35,8 @@ def run_all(sides, lines, jobs):
     sides maps a name to a command; the work is cut into `jobs` chunks per
     side, and all chunks of all sides share `jobs` worker threads, each
     running one process at a time."""
+    if not lines:
+        sys.exit("no inputs: nothing would be compared")
     jobs = max(1, jobs)
     size = max(1, -(-len(lines) // jobs))
     starts = range(0, len(lines), size)
