@@ -345,8 +345,8 @@ type receiptScan struct {
 	// see the first), and HasRepeat says there was one (the name may be "").
 	Repeated  string
 	HasRepeat bool
-	// Opening says an x-deal-v1 extension has a member named opening in its
-	// book, in any case, however its characters are escaped.
+	// Opening says a member named opening, in any case and however its
+	// characters are escaped, sits anywhere under a member named x-deal-v1.
 	Opening bool
 }
 
@@ -365,6 +365,7 @@ func scanReceipt(raw []byte) (receiptScan, error) {
 		keys   map[string]bool
 		expect bool   // an object frame: the next token is a member name
 		name   string // an object frame: the member whose value is being read
+		v1     bool   // under a member named x-deal-v1, at any depth
 	}
 	var stack []*frame
 	for {
@@ -384,10 +385,14 @@ func scanReceipt(raw []byte) (receiptScan, error) {
 				stack = stack[:len(stack)-1]
 				continue
 			}
-			if top != nil && top.object {
-				top.expect = true
+			v1 := false
+			if top != nil {
+				v1 = top.v1 || top.object && strings.EqualFold(top.name, "x-deal-v1")
+				if top.object {
+					top.expect = true
+				}
 			}
-			stack = append(stack, &frame{object: d == '{', keys: map[string]bool{}, expect: d == '{'})
+			stack = append(stack, &frame{object: d == '{', keys: map[string]bool{}, expect: d == '{', v1: v1})
 			continue
 		}
 		if top == nil || !top.object {
@@ -402,11 +407,7 @@ func scanReceipt(raw []byte) (receiptScan, error) {
 			out.Repeated, out.HasRepeat = name, true
 		}
 		top.keys[name], top.expect, top.name = true, false, name
-		// This member is the opening when its object sits at
-		// extensions.<x-deal-v1>.book, which the stack's member names say.
-		if len(stack) == 4 && strings.EqualFold(name, "opening") &&
-			strings.EqualFold(stack[0].name, "extensions") && strings.EqualFold(stack[1].name, "x-deal-v1") &&
-			strings.EqualFold(stack[2].name, "book") {
+		if top.v1 && strings.EqualFold(name, "opening") {
 			out.Opening = true
 		}
 	}

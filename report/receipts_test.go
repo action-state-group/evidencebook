@@ -207,7 +207,7 @@ func TestAReceiptTheModuleDoesNotTakeIsRefused(t *testing.T) {
 // A keep copy carries the buyer's opening, with the buyer's own limits in the
 // clear, for its holder alone: a settlement report refuses a receipt that
 // carries book.opening, before any other check (evidencebook#1174, ops u565
-// and u553). A receipt with no opening, or a null one, is not refused by it.
+// and u553). A receipt with no opening is not refused by it; a null opening is, as is one anywhere under an x-deal-v1 member.
 func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 	with := func(opening any) Receipt {
 		var b map[string]any
@@ -247,9 +247,9 @@ func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 		`{"extensions":{"x-deal-v1":{"book":{"opening":{}}}}}`:                        {Opening: true},
 		`{"Extensions":{"X-Deal-V1":{"Book":{"Opening":null}}}}`:                      {Opening: true},
 		`{"extensions":{"x-deal-v1":{"book":{"\u006fpening":1}}}}`:                    {Opening: true},
-		`{"extensions":{"x-deal-v1":{"book":{"offer":{"opening":1}}}}}`:               {},
 		`{"extensions":{"x-deal-v0":{"book":{"opening":1}}}}`:                         {},
 		`{"extensions":{"x-deal-v1":{"book":{"agreement":1}},"other":{"opening":1}}}`: {},
+		`{"x-deal-v1":1,"b":{"opening":1}}`:                                           {},
 	} {
 		got, err := scanReceipt([]byte(text))
 		require.NoError(t, err, text)
