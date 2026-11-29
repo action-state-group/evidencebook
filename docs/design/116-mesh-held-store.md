@@ -1,0 +1,243 @@
+# evidencebook#116 item 8: Mesh's held store
+
+Design note for [evidencebook#116](https://github.com/action-state-group/evidencebook/issues/116),
+section 7 item 8 of its [design note](https://github.com/action-state-group/evidencebook/issues/116#issuecomment-7202305315)
+(the custody and record-kind profile v0): "Mesh's held files onto the shelf". Written 2026-11-29
+CST. Code references are to Mesh-LLM/capsules-plugin `419128a2` (`mesh:`, under
+`crates/evidence-plugin/src/` unless the path starts with `docs/`, `web-ui/`, `vectors/` or is
+`INSTALL.md`), evidencebook `4b215ae` (bare paths), capsule-emit 0.0.15 and capsule-emit-artifact
+0.0.4 (the versions the plugin pins, capsules-plugin `crates/evidence-plugin/Cargo.toml:156-164`), and
+evidence-network/loop `1d0f2b1` (`loop:`). This note builds nothing; section 9 lists the one
+follow-up PR.
+
+## 1. Resolution: the files are not moved
+
+**Item 8 is resolved as "not moved".** Mesh's held files stay where they are, beside the chain in
+`ledger/`, and are the Mesh profile's one held store. This note adds what the contract (#116
+section 2) found missing, a retention rule, and states the mapping, citing records, crash and
+replay behaviour that the contract asks every implementation to state. No migration runs, no
+sealed record changes and peers see no change. The reasons, each checked in code:
+
+1. **The shelf's received store cannot take Mesh's records without inventing positions.** It
+   takes a record whose own bytes give, through the profile's `Read`, an authenticated log id,
+   position and predecessor, and counts a prefix per sender log (`shelf_receive.go:89-110`; Rust
+   `rust/evidencebook/src/shelf/receive.rs:95`). A Mesh half is one sparse leaf of its sender's
+   whole chain. A bare push carries no position at all; a bundle's `leaf_index` comes from a CLL
+   proof carried beside the record, not from the record (`mesh:record_push_receive.rs:388-412`,
+   `:735-808`), and `Read` sees only the record.
+2. **The citing record's originals cannot take the items already held.** A Mesh record is a
+   capsule-emit `Record` in the shelf's artifact store (`docs/design/254-shelf.md` §2.5), appended
+   with its signed statement as its only artifact (capsule-emit `src/ledger.rs:381-386`), and a
+   stored record is immutable (capsule-emit-artifact `src/store.rs:15-16`). The citing records a
+   running node has already sealed cannot gain an original. Holding only new items as originals
+   would need a new capsule-emit append call and would leave every existing item in the files:
+   two held stores in one profile, against item 24.
+3. **A third store on the shelf (a host table in `ledger/shelf.db`) is not needed for custody and
+   costs a risky migration.** The plan review (round 0, section 10) showed what that move must
+   keep: every file's exact lines and their order, duplicates and unparseable lines included,
+   because four files are checkpointed line by line; lookups by the digests citing records
+   commit, which are not line digests; a cutover in which no write is lost; and a reader change
+   in the plugin and in loop before any file is archived (section 8 lists them). Item 24 asks
+   for one store per profile keyed by digest, which the files already are (reason 4). The move
+   is kept as a later option tied to a named need (section 8).
+4. **The files already meet "keyed by digest" and "cited by a record the holder signed".** A
+   record (a pushed half, a Goose step, a stage record, a delivered verdict) is held only after
+   its `capsule_id` recomputes from its bytes (`mesh:record_push_receive.rs:620-631`), so the
+   `capsule_id` is a SHA-256 content digest; it is also the record's leaf in its sender's chain
+   (`mesh:record_push_receive.rs:776-779` verifies the inclusion proof with the `capsule_id` as
+   the leaf body digest), which is what the received store means by a record's digest
+   (`shelf_receive.go:90-93`). Every other held item is stored with, or named by, the SHA-256
+   digest its citing record commits (section 3). Each kind has its citing record (section 4).
+
+What the move would have fixed besides custody is cost, not correctness: each receive scans the
+whole provenance file for a duplicate (`mesh:record_push_receive.rs:577-581`), and a crash can
+leave a torn fragment, which every reader already skips (`:550-576`) and the next append ends
+(`:583-606`). These are the named needs section 8 ties the later option to.
+
+## 2. The bar and the rulings
+
+- **The bar.** Roadmap 3.7: "Custody and record-kind profile v0 (pre-I-D): the held store, the
+  citing purposes, the decision record kinds; one table for all three implementations"
+  (company-internal-all `architecture/Action_State_Evidence_Roadmap_2026-10-25.md:76`).
+- **The rulings.** D-27, the custody invariant: "nothing in a chain is anyone else's word; foreign
+  evidence is held by digest and cited by a record the holder signed". Item 24: "One held store
+  per profile, keyed by digest; peer bundles held in full when a reconcile relied on them, by
+  digest otherwise" (company-internal-all `architecture/ARCHITECTURE.md` §13, Steven's commit
+  `a8180c9`; confirmed by Sherlock2 on
+  [#116](https://github.com/action-state-group/evidencebook/issues/116#issuecomment-6491944115)).
+  The later #116 rulings (DECISION u647, u661, u662, u663 and u666, action-state-ops
+  `company-oss/inbox.md`) settle subjects and disclosure, not held storage. No ruling on how Mesh
+  stores held items was found (searched the eight ops lanes for "held store",
+  "received-capsules", "ask-replies", "retention" and "#116").
+- **Status when this note is accepted:** the custody profile's held store has an accepted design
+  for all three implementations; the #116 section 2 table's "Mesh: none defined" retention cell
+  is filled (section 5). The one build step left is the capsules-plugin docs PR (section 9).
+- **What it supersedes.** #116 section 7 item 8 ("Maps each of Mesh's held files and
+  `ask-replies/` onto the received store and originals ... then the Mesh PR") is replaced by this
+  note. `docs/design/254-shelf.md` §7.1 ("the plugin's own files ... stay where they are") stands.
+
+## 3. The mapping: what is held, under which digest
+
+The node's chain is one host log on its shelf, `ledger/shelf.db` (`mesh:chain_store.rs:1-38`;
+`docs/design/254-shelf.md` §7.1), opened with no receive profile: "This node receives nothing
+into its host log" (`mesh:chain_store.rs:596-597`). Foreign evidence is held beside it:
+
+| Held item | Where | Its digest, as the citing record commits it | How it is found by that digest |
+|---|---|---|---|
+| A received record: a pushed half (`via` `push` or `ask`), a Goose deal step (`via` `operator`), a record a referee pushed | one line of `received-capsules.jsonl`, the record re-serialized from the parsed body (`mesh:record_push_receive.rs:419-420`) | its `capsule_id` (`counterparty_half`'s reference, `mesh:producer/capsule.rs:937-942`) | the line's own `capsule_id` (`mesh:evidence_panes.rs:425-445`) |
+| Its receipt facts: sender, carrier, time, signature verdict | one line of `received-provenance.jsonl`, `{capsule_id, received_from, via, received_at, signature_ok}` (`mesh:record_push_receive.rs:421-431`) | Mesh bookkeeping, not foreign evidence; the citing record's `received_half` block seals the same facts, `received_at` floored to the minute (`mesh:producer/capsule.rs:883-892`) | the line's `capsule_id` |
+| A bundle's inclusion proof and the sender's signed checkpoint for a held half | one line of `received-inclusion.jsonl` per distinct checkpoint, holding both objects and `half_capsule_id` (`mesh:record_push_receive.rs:442-453`) | `inclusion_proof_digest`, the SHA-256 of the proof's RFC 8785 form, and `checkpoint_digest`, the checkpoint's signing digest (`mesh:record_push_receive.rs:790-805`), both stored on the line | the line's two digest members, as `received_reply` reads them (`mesh:record_push_receive.rs:471-484`) |
+| A split's stage record | one line of `received-split-stage-records.jsonl`, `{main_capsule_id, received_at, capsule}` (`mesh:record_push_receive.rs:432-438`) | its `capsule_id`, which the main record's coordinator receipt names (`mesh:record_push_receive.rs:1061-1080`) | the nested record's `capsule_id` |
+| A Goose half's checkpoint statement | one line of `received-deal-halves.jsonl` per distinct statement, with the deal, keys and step ids (`mesh:deal_half_receive.rs:665-705`) | no citing record commits it; each step is a received record above | the line's `statement` and `step_capsule_ids` |
+| A referee's delivered verdict | one line of `received-adjudications.jsonl`, the verdict's facts, `hold_key`, sender, time and the verdict record (`mesh:referee/hold.rs:296-308`) | the verdict's `capsule_id` (`adjudication_received`'s reference, `mesh:producer/capsule.rs:1693-1696`) | the line's `verdict_capsule_id` (`mesh:adjudication_records.rs:103-122`) |
+| A reply to this node's own ask | the file `ask-replies/<sha256>`, the bytes as read (`mesh:ask_book.rs:398-399`, `:426-450`) | the SHA-256 of those bytes, sealed as `response_digest` (`mesh:ask_book.rs:398`, `:411`) | the file name, read back checked against the digest (`mesh:ask_book.rs:480-526`) |
+
+So the **key change from `capsule_id` to digest** is none in value: for a record the `capsule_id`
+is the digest, and for every other item the line already holds the digest its citing record
+commits. Nothing is re-keyed.
+
+Two more files hold foreign material and are not in the item's six: `checkpoint-equivocations.jsonl`
+keeps two contradicting signed checkpoints from one sender as evidence
+(`mesh:record_push_receive.rs:397-408`), and `rejected-record-pushes.jsonl` keeps this node's own
+refusals, capped at 4 MiB (`:150-160`). The first is held under the same retention rule (section
+5); the second is this node's own record. `issued-adjudications.jsonl` and
+`requested-adjudications.jsonl` hold this node's own verdicts and asks, not foreign evidence.
+
+## 4. The citing records Mesh keeps
+
+Unchanged. Each is sealed on the chain through the one writer path, after the held write and
+before the sender is acknowledged (seal before ack, `mesh:record_push_bridge.rs:545-548`):
+
+| Citing record (profile purpose) | Cites | Sealed by | At most |
+|---|---|---|---|
+| `counterparty_half` | a received record, by `capsule_id` | `mesh:capsule_emit.rs:1897-1980` | one per foreign `capsule_id`, whichever sender or carrier (`Ledger::cites_counterparty_half`) |
+| `counterparty_inclusion` | a held proof and checkpoint, by their two digests | `mesh:capsule_emit.rs:1981-2019`, `mesh:producer/capsule.rs:1203-1275` | one per held half (`cites_counterparty_inclusion`) |
+| `adjudication_received` | a delivered verdict, by `capsule_id` | `mesh:record_push_bridge.rs:402-450` (`seal_received_verdict`) | one per verdict |
+| `evidence_response` | a reply, by `response_digest` | `mesh:ask_book.rs:357-416` | one per request (the crate refuses a second outcome) |
+
+Three held items are cited only indirectly today, and this note keeps that: a stage record
+(cited through the main record whose receipt names it), a Goose half's checkpoint statement (its
+steps are cited one by one), and a second or later inclusion proof for a half already covered (held
+on its line; the first proof's `counterparty_inclusion` is the half's only one). Section 10 asks
+Sherlock2 whether D-27 needs a record for any of them.
+
+## 5. Retention
+
+**One rule for every held item: it is kept for the life of the node history that received it.**
+Nothing in `received-*.jsonl`, `checkpoint-equivocations.jsonl` or `ask-replies/` is deleted or
+rewritten by the plugin (the writers only append, `mesh:record_push_receive.rs:583-606`,
+`mesh:referee/hold.rs:414-430`, `mesh:ask_book.rs:426-450`). Starting a new history moves the
+whole `ledger/` directory, these files with it, to `archive/<n>/`, where they are kept whole
+(`mesh:owner_maintenance.rs:16-20`, `:325-337`); the archived files keep their old log ids, and a
+reader of an archived record answers "archived", never "not found" (`:263-265`). This is what the
+plugin does today, written down as the profile's rule; it matches the received store's default,
+"the life of the shelf, so nothing is ever deleted" (`shelf_receive.go:116-121`).
+
+No deletion path is built. Deleting a counterparty's data before its history ends would be a
+retention question for Steven, as the #116
+[correction](https://github.com/action-state-group/evidencebook/issues/116#issuecomment-7203858786)
+says of evidencebook's peer bundles.
+
+## 6. Migration of existing node files
+
+None. The files stay, in their format, under their names; the retention rule describes what every
+node already does, so it applies to existing files unchanged.
+
+## 7. Crash and replay
+
+As the plugin behaves today, stated here so the contract has it for Mesh:
+
+- **One receive at a time.** The receiver holds a process mutex (`mesh:record_push_receive.rs:133`,
+  `:229`) under the data directory's writer lock; each line is appended and `fsync`ed
+  (`:583-606`).
+- **Replay.** A record already held is not written again, whichever sender id it comes under
+  (`:415-420`, `already_held` over the provenance file, `:577-581`); a proof already held for the
+  same checkpoint is answered from its line (`:393-396`); a checkpoint that contradicts a held one
+  is refused and its evidence kept (`:397-408`). A delivered verdict already held is answered from
+  its line (`mesh:referee/hold.rs:236-242`), and a Goose statement already held adds no line
+  (`mesh:deal_half_receive.rs:680-684`). Each citing record dedups on what it cites (section 4),
+  so a replay seals nothing new.
+- **A crash between the held write and the citing seal** leaves the item held and uncited, and
+  the sender unacknowledged, so the sender pushes again and the replay seals it
+  (`mesh:record_push_bridge.rs:545-548`, `:258-268`); a verdict whose record fails to seal is
+  refused instead of acknowledged (`:338-350`). If the sender's retry queue expires first, the
+  item stays held and uncited; a payer's terms legs are pushed again at the next start
+  (`mesh:leg_catch_up.rs:1-40`), other halves are not. A crash between a half's line and its
+  provenance line lets a later replay append the half again (the duplicate test reads only the
+  provenance file); the duplicate line is kept, since the file's checkpoints count it.
+- **A torn line** (a crash mid-append) is skipped and counted by every reader, and the next append
+  starts on its own line (`mesh:record_push_receive.rs:550-576`, `:583-606`); a fragment is a
+  checkpoint leaf only once a newline ends it (`mesh:ledger_checkpoints.rs:12-17`).
+- **An ask reply** is written to a temporary file and hard-linked into place before its digest
+  is sealed (`mesh:ask_book.rs:420-450`), so a sealed `response_digest` always has its bytes; a node
+  that stopped inside an ask window closes it at the next start (`mesh:ask_book.rs:546-585`).
+
+## 8. The later option: a held store in `shelf.db`
+
+Moving the files into a host table on the node's shelf is worth its migration only for a named
+need: the duplicate scan on each receive (`mesh:record_push_receive.rs:577-581`) measured as a
+cost on a real node, or a reader that must find held items through the shelf. A lane that takes it
+up starts from these requirements, from the plan review of this item (section 10):
+
+1. **Keep the cited digests as lookup keys.** Citing records commit `capsule_id`s, the proof's
+   RFC 8785 digest and the checkpoint's signing digest, and the verdict and stage records sit
+   inside wrapper lines. The store indexes those, not only line digests, and no citation is
+   rewritten.
+2. **Keep each stream's lines exactly.** Four files are checkpointed line by line, every complete
+   line a leaf, duplicates and unparseable lines included (`mesh:ledger_checkpoints.rs:12-17`,
+   `mesh:docs/LEDGER-CHECKPOINTS.md`). The store keeps file identity, line order and exact bytes
+   apart from digest lookup, keeps historical duplicates, and leaves an unterminated tail out of
+   the stream.
+3. **Recover only what can be rebuilt.** A citing record needs facts the receiving call had
+   (the key acceptance, a controller binding, the request a reply answers;
+   `mesh:record_push_bridge.rs:603-647`, `mesh:ask_book.rs:398-425`). A start-time repair of an
+   uncited item seals only from context committed with the held write, recovers replies before
+   `resume_asks` can seal an absence, and never rebuilds admission facts from current settings.
+4. **Validate every stream before archiving it.** Two of the files and `ask-replies/` have no
+   checkpoint; a checkpointed file may have an uncheckpointed suffix. Validation covers both
+   (prefix against the newest cut, suffix kept, file names against reply digests), and the cutover
+   fixes where writes go while an import runs, so no append between the last copied line and the
+   archive is lost.
+5. **Convert every reader first.** The plugin's readers treat a missing file as no evidence
+   (`mesh:evidence_panes.rs:425-445`, `mesh:adjudication_records.rs:103-122`,
+   `mesh:ask_book.rs:480-526`, `mesh:leg_catch_up.rs:425-450`,
+   `mesh:evidence_key_acceptance.rs:149`, `mesh:referee/live.rs:112`, `:186`), the parity harness
+   compares appended lines with the Python reference (`mesh:record_push_parity.rs:62-100`), and
+   loop reads the files by name (`loop:lab/lab.sh:330`, `:1529`, `:1562`;
+   `loop:steps/05-deal:988-990`, `:1148`; `loop:steps/07-ask:1114-1127`;
+   `loop:steps/09-dispute:127-128`). A read path that serves today's line format (as `capsules
+   chain-lines` does for the chain) and every one of those readers land before any file moves.
+
+## 9. Implementation PRs
+
+| Order | Repository | Change | Owner |
+|---|---|---|---|
+| 1 | Mesh-LLM/capsules-plugin | Docs only: state the retention rule (section 5) and the mapping (section 3) where an operator reads about the ledger files (`INSTALL.md`, `docs/LEDGER-CHECKPOINTS.md`), linking this note | a lane the coordinator starts; merged under asg-rules review.md (Non-author approvals) |
+
+mesh-llm needs no change: it reads none of these files (searched Mesh-LLM/mesh-llm for
+`received-capsules`, no hit). evidencebook needs no change beyond this note: Mesh does not call
+`Shelf.Held` or `HeldBy`, so [#1007](https://github.com/action-state-group/evidencebook/issues/1007)
+(their Rust port) does not block it. loop needs no change while the files stay.
+
+When this note merges, a comment on #116 records that item 8 is resolved as "not moved" and fills
+the section 2 table's Mesh retention cell with section 5's rule.
+
+## 10. Review and questions
+
+**Plan review, round 0** (Codex `gpt-6-astra`, session `01a225d0-29e0-7f51-8e27-b8701f51c798`)
+reviewed the How ack's first plan, a move into a host table on the shelf: five P1 and two P2,
+all accepted. The P1s are section 8's five requirements. The P2s asked for a test matrix for the
+move (kept with section 8's option, since nothing is built now) and for this note to justify a
+move over a retention rule alone; that justification failed, which is section 1. The coordinator
+accepted the change of approach on 2026-11-29.
+
+**Questions for Sherlock2** (the twin first, as asg-rules steven.md says):
+
+1. Does item 8 close as "not moved": Mesh's files as the Mesh profile's one held store, keyed by
+   digest as section 3 shows, with section 5's retention rule? If this reading of item 24 ("one
+   held store per profile, keyed by digest") needs Steven, say so.
+2. Section 5's rule keeps what a counterparty's data gets today and adds no deletion path. Is that
+   engineering's to write down, or a retention ruling for Steven?
+3. Section 4's three indirectly cited items: does D-27 ("cited by a record the holder signed")
+   need a citing record of their own for any of them? If so, each is a capsules-plugin change of
+   its own, not this item.
