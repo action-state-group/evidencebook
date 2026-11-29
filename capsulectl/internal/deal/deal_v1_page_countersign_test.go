@@ -178,8 +178,8 @@ func TestPresentationV1ReceiptCountersigned(t *testing.T) {
 	clockAt(t, cli.DealClock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	state, text = stamp("later.html")
-	assert.Equal(t, "filled", state)
-	assert.Regexp(t, `^Countersigned by Example Countersigner at .+, through record 1 of 2\. Its directory entry does not list it as independent of the parties\.$`, text)
+	assert.Equal(t, "partial", state)
+	assert.Regexp(t, `^Countersigned by Example Countersigner at .+, through record 1 of 2 only\. Its directory entry does not list it as independent of the parties\.$`, text)
 }
 
 // With more than one stored countersigned copy, the page carries the copy

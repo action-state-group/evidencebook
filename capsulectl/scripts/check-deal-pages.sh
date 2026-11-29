@@ -87,7 +87,10 @@ capsulectl verify --bundle receipt.html >receipt-verify.json && verdict=0 || ver
 check "deal-receipt: verify --bundle: VALID, exit 0" test "$verdict" -eq 0
 page_bundle receipt.html >receipt.json
 did_line=$(jq -r '.extensions["x-deal-report/v0"].agent_input.report.did_line' receipt.json)
-check "deal-receipt: the page renders its sealed summary line" contains receipt.html.dom "<p class=\"cv-muted\" data-sealed-text=\"did-line\">$did_line</p>"
+# The line sits in a sourced field span (data-ptr names the record and the
+# pointer, data-fmt the format): the viewer's receipt modules draw every
+# sealed value that way (capsule-viewer#589).
+check "deal-receipt: the page renders its sealed summary line" contains receipt.html.dom "#/agent_input/report/did_line\" data-fmt=\"token\">$did_line</span></p>"
 
 # deal-receipt-rebuilt: the receipt's bundle built into a page by the host
 # capsulectl's own presentation build, so the page and its runtime are the

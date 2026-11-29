@@ -141,6 +141,10 @@ func passWithoutCard(t *testing.T, dir string, value map[string]interface{}, met
 	require.Contains(t, words, withCard, "the golden shows the carded bundle's digest")
 	require.Equal(t, 1, strings.Count(words, passVerifierHint), "the golden shows the re-check command once")
 	words = strings.Replace(words, passVerifierHint+" ", "", 1)
+	// With the hint, For checkers also says which tool the command belongs
+	// to (capsule-viewer#562, #612); a page built with no hint says neither.
+	require.Equal(t, 1, strings.Count(words, passVerifierSentence), "the golden names the verifier once")
+	words = strings.Replace(words, passVerifierSentence+" ", "", 1)
 	words = strings.ReplaceAll(strings.Replace(words, passCardRow+" ", "", 1), withCard, own)
 	golden.Text = []string{words}
 	for i, id := range golden.EvidenceIDs {
@@ -339,6 +343,10 @@ func passChrome(t *testing.T) *headlessChrome {
 // passVerifierHint is the command `report build` names in For checkers for a page
 // written to page.html (the goldens' file name).
 const passVerifierHint = "capsulectl verify --bundle page.html"
+
+// passVerifierSentence is what For checkers says of the tool when the page is
+// given a re-check command (capsule-viewer#562, #612).
+const passVerifierSentence = "The verifier is capsulectl, the command that checks this file."
 
 const passCardRow = presentation.CardExtension + " covered Covered by the file's fingerprint; not interpreted by this page's checks"
 
