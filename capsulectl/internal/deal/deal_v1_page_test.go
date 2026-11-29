@@ -315,7 +315,7 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// The sample's directory marks the witness as its own (u655), so the page
 	// draws no capsule-viewer#513 sentence for it; a row without the mark
 	// still does (TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed).
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
@@ -357,7 +357,7 @@ func TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed(t *testing.T) {
 	opened := chrome.open(t, "file://"+file, presentationViews[1])
 	var text string
 	opened.eval(t, `document.getElementById("app").textContent`, &text)
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
 }
 
 // The receipt design (capsule-viewer#442, Steven 2026-11-26: "we had these
