@@ -106,6 +106,14 @@ SKIP_PREFIX = {
                              "responder's canonical Artifacts are its own AAC records and carry none",
     "capacity-exceeded-under-v0": "verifier-side: capacity_exceeded answering an evidence-interop/0 request; this "
                                   "responder refuses a limit policy_declined under /0",
+    "envelope-small-order-key": "verifier-side: an envelope signed by a small-order key (strict Ed25519, §5.2); "
+                                "this responder signs only with its own key",
+    "envelope-identity-r": "verifier-side: an envelope whose signature R is the identity point (strict Ed25519, "
+                           "§5.2); this responder signs only with its own key",
+    "forged-refusal-small-order-key": "verifier-side: a refusal signed by a small-order key (strict Ed25519, "
+                                      "§5.2); this responder signs only with its own key",
+    "forged-refusal-identity-r": "verifier-side: a refusal whose signature R is the identity point (strict "
+                                 "Ed25519, §5.2); this responder signs only with its own key",
     "request-unauthenticated": "this responder defines no requester authentication, so no request of it fails "
                                "to verify",
     "acceptance-": "§11.1 acceptance records and receipts: not responder output, and not in this item",
