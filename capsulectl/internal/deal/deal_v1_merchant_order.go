@@ -197,9 +197,9 @@ func paymentRefValues(data []byte) []string {
 				if s, ok := ref["value"].(string); ok && s != "" && !cardLike(s) {
 					out = append(out, s)
 				}
-				// The origin is blanked from the scanned copy too, so it is
-				// read here; a card number in a host name is refused.
-				if s, ok := ref["origin"].(string); ok && s != "" {
+				// The origin is the merchant's own domain, a held value by
+				// design, so it is read for card data only.
+				if s, ok := ref["origin"].(string); ok && holdsCardData(s) {
 					out = append(out, s)
 				}
 			}
