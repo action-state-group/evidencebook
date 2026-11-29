@@ -392,6 +392,8 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 		Steps     []string `json:"steps"`
 		Proof     string   `json:"proof"`
 		NotProven string   `json:"not_proven"`
+		Action    string   `json:"action"`
+		Download  string   `json:"download"`
 		L1        string   `json:"l1"`
 		Records   int      `json:"records"`
 		L2Rungs   []string `json:"l2_rungs"`
@@ -413,6 +415,8 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
     steps: all(l0, "[data-step-record]", "data-step-kind"),
     proof: attr(l0, "[data-proof]", "data-proof"),
     not_proven: (l0.querySelector('[data-surface="payment-note"]') || {}).textContent || "",
+    action: (l0.querySelector('[data-surface="action"]') || {}).textContent || "",
+    download: attr(l0, "[data-proof-download]", "data-proof-download"),
     l1: l2.textContent,
     records: l2.querySelectorAll("[data-inventory-record]").length,
     // The page core's own check ladder (rungs 1 to 11) now sits in
@@ -436,6 +440,10 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 	assert.Equal(t, []string{"agree", "settle", "settle"}, got.Steps, "one step per record the copy carries")
 	assert.Equal(t, "passed", got.Proof)
 	assert.Contains(t, got.NotProven, "This page does not show that the payment was made")
+	// The proof file's download action is the "Save proof" surface now
+	// (capsule-viewer#598); it names the file it saves.
+	assert.Contains(t, got.Action, "Save proof")
+	assert.Regexp(t, `^deal-[0-9a-f]+\.bundle\.json$`, got.Download)
 	// For checkers: every sealed record once, and the producer's lines.
 	assert.Contains(t, got.L1, "For checkers: every sealed record")
 	assert.Equal(t, 3, got.Records)
