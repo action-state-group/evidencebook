@@ -125,9 +125,11 @@ history-free manifest.
 
 A protected subject is answered only to a requester the transport has
 authenticated: set `RespondOptions.AuthenticatedRequester` from that
-authentication. With it empty, only `checkpoints` and the `history_card/1`
-derivation are answered and every other subject gets a signed refusal:
-`policy_declined` under the default uniform refusal policy, `not_authorized`
+authentication. With it empty, only the `checkpoints` subject (and a `checkpoint_range`) and
+the `history_card/1` and `history_card/2` derivations pass the authorization
+gate (a request that passes can still be refused for its subject, its coverage
+or the operator's unsigned-ask limit), and every other subject gets a signed
+refusal: `policy_declined` under the default uniform refusal policy, `not_authorized`
 only if the operator opts into `RefusalPolicySpecific`. To see the reason the
 gate decided under the uniform policy, set `RespondOptions.OnRefusal`, a
 local callback that is never sealed, replied or served. A declared requester
