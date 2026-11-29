@@ -343,10 +343,17 @@ func sameViewer(page []byte) bool {
 // goldens compare it as a placeholder.
 var openedToday = regexp.MustCompile(`(worked out by this page when you opened it: )[^.]*\.( The expected close, [^,]+, [^,]+, has passed as of today\.)?|(this date has passed as of today, )[^.]*\.`)
 
+// checkedNow is the time a report page says it checked the records, from the
+// clock it is opened on ("Checked by this page Nov 29, 2026, 1:09 PM UTC:",
+// capsule-viewer#612): it changes with every open, so the goldens compare it
+// as a placeholder too.
+var checkedNow = regexp.MustCompile(`(Checked by this page )[A-Z][a-z]{2} \d+, \d{4}, \d+:\d{2} [AP]M UTC(:)`)
+
 func assertSameWords(t *testing.T, want, got []string) {
 	t.Helper()
 	norm := func(text []string) []string {
-		return strings.Fields(openedToday.ReplaceAllString(strings.Join(text, " "), "${1}${3}[today]."))
+		words := openedToday.ReplaceAllString(strings.Join(text, " "), "${1}${3}[today].")
+		return strings.Fields(checkedNow.ReplaceAllString(words, "${1}[now]${2}"))
 	}
 	w, g := norm(want), norm(got)
 	for i := 0; i < len(w) && i < len(g); i++ {
@@ -382,4 +389,5 @@ func TestTheGoldensIgnoreTheDayAPageIsOpened(t *testing.T) {
 	a := []string{"Not part of the report, worked out by this page when you opened it: today is Oct 21, 2026. The expected close, Oct 20, 2026, has passed as of today.", "x this date has passed as of today, Oct 21, 2026. y"}
 	b := []string{"Not part of the report, worked out by this page when you opened it: today is Nov 3, 2026.", "x this date has passed as of today, Nov 3, 2026. y"}
 	assertSameWords(t, a, b)
+	assertSameWords(t, []string{"x Checked by this page Nov 29, 2026, 1:09 PM UTC: y"}, []string{"x Checked by this page Dec 1, 2026, 11:42 AM UTC: y"})
 }
