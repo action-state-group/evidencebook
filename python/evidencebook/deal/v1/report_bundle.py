@@ -118,7 +118,8 @@ def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | Non
                 sl = rawjson.strict_struct(op["seller"], {"name": "raw", "domain": "raw"})
                 for part in ("name", "domain"):
                     if sl[part] is not None and sl[part] != "null":
-                        rawjson.strict_struct(sl[part], {"nonce": "raw", "text": "raw"})
+                        # Go's Opened: a member of another JSON type is refused here, not later.
+                        _opened(sl[part])
         # Go's exactObject (evidencebook#559): the reader above also takes a
         # member in another case.
         why = exact.exact_object(rawjson.unmarshal_map(text) or {}, _EXTENSION, False, "the extension")

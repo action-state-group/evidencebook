@@ -629,7 +629,13 @@ const (
 // name's and, when domain is true, the domain's commitment under fixed nonces.
 func openingIntent(t *testing.T, sellerKey string, domain bool) Record {
 	t.Helper()
-	nameCommit, err := dealprofile.CommitText(hx('1'), openingName)
+	return openingIntentNamed(t, sellerKey, openingName, domain)
+}
+
+// openingIntentNamed is openingIntent for the seller name given.
+func openingIntentNamed(t *testing.T, sellerKey, name string, domain bool) Record {
+	t.Helper()
+	nameCommit, err := dealprofile.CommitText(hx('1'), name)
 	require.NoError(t, err)
 	seller := &Seller{Key: Some(sellerKey), NameCommitment: nameCommit}
 	if domain {
@@ -761,6 +767,45 @@ func openingBundleCases(t *testing.T) []bundleCase {
 		require.ErrorContains(t, err, "unknown field")
 		cases = append(cases, bc)
 	}
+	// Shapes a reader of another language could read otherwise: a member of
+	// the wrong JSON type is refused by every reader, and a left-out or null
+	// string is the empty string, which opens a commitment of "".
+	dm := newBundleDealCiting(t, nil, func(sellerKey string) Record { return openingIntentNamed(t, sellerKey, "", false) })
+	_, pm, xm := dm.bundle(t, keepCopy(dm.at))
+	xm.Book.Opening = &ReportOpening{Intent: extJSON(t, dm.intent), Seller: OpeningTexts{Name: Opened{Nonce: hx('1'), Text: ""}}}
+	check("keep-copy-opening-of-an-empty-name", pm, xm, "")
+	shaped := func(name string, edit func(op map[string]any), want string) {
+		t.Helper()
+		var generic map[string]any
+		require.NoError(t, json.Unmarshal(extJSON(t, xm), &generic))
+		edit(generic["book"].(map[string]any)["opening"].(map[string]any))
+		ext, err := json.Marshal(generic)
+		require.NoError(t, err)
+		_, err = VerifyReportBundle(pm, ext)
+		var se *StageError
+		if want == "" {
+			require.NoError(t, err, name)
+			read, _ := VerifyReportBundle(pm, ext)
+			bc := bundleCase{Name: name, Report: hex.EncodeToString(pm), Extension: ext}
+			bc.Want.KeyID = read.KeyID
+			cases = append(cases, bc)
+			return
+		}
+		require.ErrorContains(t, err, want, name)
+		require.ErrorAs(t, err, &se, name)
+		bc := bundleCase{Name: name, Report: hex.EncodeToString(pm), Extension: ext}
+		bc.Want.Stage, bc.Want.Error = se.Stage, want
+		cases = append(cases, bc)
+	}
+	name := func(op map[string]any) map[string]any { return op["seller"].(map[string]any)["name"].(map[string]any) }
+	shaped("an opening whose text is left out reads as empty", func(op map[string]any) { delete(name(op), "text") }, "")
+	shaped("an opening whose text is null reads as empty", func(op map[string]any) { name(op)["text"] = nil }, "")
+	shaped("an opening whose seller is a list", func(op map[string]any) { op["seller"] = []any{hx('1'), ""} }, "cannot unmarshal")
+	shaped("an opening whose name is a list", func(op map[string]any) { op["seller"].(map[string]any)["name"] = []any{hx('1'), ""} }, "cannot unmarshal")
+	shaped("an opening whose nonce is a number", func(op map[string]any) { name(op)["nonce"] = 1 }, "cannot unmarshal")
+	shaped("an opening whose text is a number", func(op map[string]any) { name(op)["text"] = 1 }, "cannot unmarshal")
+	shaped("an opening that is a string", func(op map[string]any) { op["seller"] = "x" }, "cannot unmarshal")
+
 	// An agreement that cites an intent naming another seller key than its
 	// counterparty is not one deal.Store.Agree would seal; a reader still
 	// refuses the copy.

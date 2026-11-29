@@ -65,30 +65,132 @@ pub struct ReportBook {
 /// `ReportOpening`; evidencebook#1174, Steven's u561 item 3, ops u565): the
 /// buyer's opening intent record as the journal holds it, bound to the
 /// agreement by its digest, and the openings of the seller's name (and
-/// domain) commitments that intent holds.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// domain) commitments that intent holds. It is read as Go's
+/// `strictUnmarshal` reads it: a member left out or `null` is the zero value
+/// (a left-out string is `""`), a member of another JSON type is refused, and
+/// a member the types do not name is refused.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ReportOpening {
     pub intent: Value,
     pub seller: OpeningTexts,
 }
 
 /// The openings of an intent's seller commitments (Go `OpeningTexts`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct OpeningTexts {
     pub name: Opened,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub domain: Option<Opened>,
 }
 
 /// An opening `{nonce, text}` of a sha256-jcs-nonce256 commitment (Go
 /// `Opened`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Opened {
     pub nonce: String,
     pub text: String,
+}
+
+fn kind_of(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "bool",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+/// The members of a JSON object read into a Go struct that has `fields`: a
+/// `null` (or a member left out) is the zero value (`None`), a member the
+/// struct does not name is Go's `unknown field`, and any other JSON type is
+/// refused (as `json: cannot unmarshal`).
+fn go_members<'a>(
+    v: &'a Value,
+    fields: &[&str],
+    at: &str,
+) -> Result<Option<Vec<(&'static str, &'a Value)>>, String> {
+    let m = match v {
+        Value::Null => return Ok(None),
+        Value::Object(m) => m,
+        other => {
+            return Err(format!(
+                "json: cannot unmarshal {} into Go struct field {at}",
+                kind_of(other)
+            ))
+        }
+    };
+    let mut out = Vec::new();
+    for (k, e) in m {
+        let Some(f) = fields.iter().find(|f| f.eq_ignore_ascii_case(k)) else {
+            return Err(format!("json: unknown field {k:?}"));
+        };
+        // `fields` are 'static in every caller.
+        let f: &'static str = match *f {
+            "intent" => "intent",
+            "seller" => "seller",
+            "name" => "name",
+            "domain" => "domain",
+            "nonce" => "nonce",
+            _ => "text",
+        };
+        out.push((f, e));
+    }
+    Ok(Some(out))
+}
+
+fn go_string(v: &Value, at: &str) -> Result<String, String> {
+    match v {
+        Value::Null => Ok(String::new()),
+        Value::String(s) => Ok(s.clone()),
+        other => Err(format!(
+            "json: cannot unmarshal {} into Go struct field {at} of type string",
+            kind_of(other)
+        )),
+    }
+}
+
+fn go_opened(v: &Value, at: &str) -> Result<Opened, String> {
+    let mut o = Opened::default();
+    for (f, e) in go_members(v, &["nonce", "text"], at)?.unwrap_or_default() {
+        match f {
+            "nonce" => o.nonce = go_string(e, &format!("{at}.nonce"))?,
+            _ => o.text = go_string(e, &format!("{at}.text"))?,
+        }
+    }
+    Ok(o)
+}
+
+impl<'de> Deserialize<'de> for ReportOpening {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = Value::deserialize(d)?;
+        let mut out = ReportOpening::default();
+        for (f, e) in go_members(&v, &["intent", "seller"], "ReportOpening")
+            .map_err(serde::de::Error::custom)?
+            .unwrap_or_default()
+        {
+            if f == "intent" {
+                out.intent = e.clone();
+                continue;
+            }
+            for (g, x) in go_members(e, &["name", "domain"], "ReportOpening.seller")
+                .map_err(serde::de::Error::custom)?
+                .unwrap_or_default()
+            {
+                if g == "name" {
+                    out.seller.name = go_opened(x, "ReportOpening.seller.name")
+                        .map_err(serde::de::Error::custom)?;
+                } else if !x.is_null() {
+                    out.seller.domain = Some(
+                        go_opened(x, "ReportOpening.seller.domain")
+                            .map_err(serde::de::Error::custom)?,
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// The x-deal-v1 bundle extension (Go `ReportBundle`): the sealed report's
