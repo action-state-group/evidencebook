@@ -315,7 +315,7 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// The sample's directory marks the witness as its own (u655), so the page
 	// draws no capsule-viewer#513 sentence for it; a row without the mark
 	// still does (TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed).
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as capsulectl verify reported on your own book. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. This file carries no witness receipt, so this page did not check it itself.")
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
@@ -357,15 +357,16 @@ func TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed(t *testing.T) {
 	opened := chrome.open(t, "file://"+file, presentationViews[1])
 	var text string
 	opened.eval(t, `document.getElementById("app").textContent`, &text)
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as capsulectl verify reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. This file carries no witness receipt, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC (14:41:19 UTC), as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. This file carries no witness receipt, so this page did not check it itself.")
 }
 
 // The receipt design (capsule-viewer#442, Steven 2026-11-26: "we had these
 // designs, why not showing that look and feel. keep the ladder and the
 // producer envelope etc."): the default `deal report --html` page draws the
-// design's surfaces on top, every sealed record and the producer's lines
-// under "For checkers", and the ladder of rungs under "Technical details"
-// only (CAPSULECTL_CHROME).
+// design's surfaces on top (header, top line, cards, trust line, what the
+// page does not show, footer), and under "Technical details" (level L2, one
+// layer order, capsule-viewer#448) every sealed record, the producer's lines
+// and the ladder of rungs, which appears nowhere above it (CAPSULECTL_CHROME).
 func TestPresentationV1ReceiptDesign(t *testing.T) {
 	binary := os.Getenv("CAPSULECTL_CHROME")
 	if binary == "" {
@@ -408,30 +409,33 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
     top_line: attr(l0, "[data-top-line]", "data-top-line"),
     seals: all(l0, "svg[data-seal]", "data-seal"),
     cards: all(l0, "[data-card]", "data-card"),
-    steps: all(l0, "[data-step]", "data-step-kind"),
-    proof: attr(l0, "[data-proof]", "data-proof"),
+    steps: all(l2, "[data-step]", "data-step-kind"),
+    proof: attr(l2, "[data-proof]", "data-proof"),
     not_proven: (l0.querySelector('[data-surface="not-proven"]') || {}).textContent || "",
-    l1: l1.textContent,
-    records: l1.querySelectorAll("[data-inventory-record]").length,
-    l2_rungs: all(l2, "[data-rung]", "data-rung"),
+    l1: l2.textContent,
+    records: l2.querySelectorAll("[data-inventory-record]").length,
+    // The page core's own check ladder (rungs 1 to 11) now sits in
+    // Technical details too (capsule-viewer#549); the module's rungs are the
+    // named ones.
+    l2_rungs: all(l2, "[data-rung]", "data-rung").filter((r) => !/^[0-9]+$/.test(r)),
     upper_rungs: l0.querySelectorAll("[data-rung]").length + l1.querySelectorAll("[data-rung]").length,
     l2: l2.textContent,
     errors: window.__renderErrors || [],
   };
 })()`, &got)
-	assert.Equal(t, []string{"header", "top", "cards", "stamps", "steps", "else", "proof", "check", "not-proven"}, got.Surfaces)
+	assert.Equal(t, []string{"header", "top", "cards", "trust", "not-proven", "footer"}, got.Surfaces)
 	assert.Contains(t, got.Header, "Sale receipt")
 	assert.Contains(t, got.Header, "Private: your copy")
 	assert.Contains(t, got.Header, "Download proof file")
 	assert.Equal(t, "settled", got.TopLine)
 	assert.Equal(t, []string{"done"}, got.Seals)
-	assert.Equal(t, []string{"paid", "status", "other"}, got.Cards)
+	assert.Equal(t, []string{"paid", "other", "status", "window"}, got.Cards)
 	// The copy carries the agreement and the buyer's payer leg in its book,
 	// and the seller's payee leg in book.relied_on: the receipt model draws
 	// each once (the receipt view-model note, section 2, steps[]).
 	assert.Equal(t, []string{"agree", "settle", "settle"}, got.Steps, "one step per record the copy carries")
 	assert.Equal(t, "passed", got.Proof)
-	assert.Contains(t, got.NotProven, "What this does not prove")
+	assert.Contains(t, got.NotProven, "What this does not show")
 	// For checkers: every sealed record once, and the producer's lines.
 	assert.Contains(t, got.L1, "For checkers: every sealed record")
 	assert.Equal(t, 3, got.Records)

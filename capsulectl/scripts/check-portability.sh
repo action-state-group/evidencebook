@@ -138,7 +138,7 @@ portable_checks() {
   # Both layers state the same thing: each line the page shows for a step
   # is the one the typed record of that step implies.
   check "the page lists as many records as were exported" \
-    contains page.html.dom "<summary>Records in this bundle: $(jq length records.json) records, by capsule id</summary>"
+    contains page.html.dom "<h5>Records in this bundle: $(jq length records.json) records, by capsule id</h5>"
   local line
   line=$(record_line records.json proposed-action/v0 '"About to \(.action) \(money)"')
   check "the page shows what the proposed action says ($line)" contains page.html.dom "<p data-sealed-text=\"step-line\">The receipt's line: $line</p>"
