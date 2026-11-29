@@ -19,10 +19,10 @@
     "section": []
   },
   "evidence_ids": [
+    "071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86",
     "0fdddeecf4b29aad518de9a745f942b49cdbe744ddc5b8c80a04a1169790403e",
     "13949086c69cd830ffd5a3b0ad5d2d512937af5668b2da1307dc036223f9bc40",
     "1f24b8c8cb03c86c237a54052ff70a783046b375066b24941a7305ad60e159ee",
-    "21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6",
     "238dc5997b05cd1ec12169de371011550a8407e757e04924c25f7e0da266b138",
     "239b99f2c05cc4eb0b6c44a4025ec4d63fbd75ded7b279c47b987f7605a9a61f",
     "28b12e22e14106730956d9823d373cf0b8a20348890888bd5b121388087259f1",
@@ -615,7 +615,7 @@
     "a5a76236…6791",
     "Who sealed these records",
     "Produced by capsulectl 0.1.0-dev (unknown).",
-    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6.",
+    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86.",
     "Offers and what they replaced",
     "Step",
     "Record digest",

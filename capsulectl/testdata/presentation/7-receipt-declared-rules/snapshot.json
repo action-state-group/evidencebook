@@ -19,8 +19,8 @@
     "section": []
   },
   "evidence_ids": [
+    "071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86",
     "16f66dc8298b950e04eaa45f4dcb16f80c0320c1112918a09a0af60f51a80625",
-    "21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6",
     "275aa76b0710dc593d5cbb774e9759d129c21e6a46d13d0f2192b13df01b9103",
     "5743bc4e9ec214398fe36d544117279944caefd4a5e8ab59dfa34b6d0f4b7a4e",
     "71ed5fef137ba0605f3e75be840ccb96b636ac8249b575f80c878c7a0764e0a8",
@@ -431,6 +431,6 @@
     "Who sealed these records",
     "Produced by capsulectl 0.1.0-dev (unknown).",
     "Which skill instructions were present was not recorded (the deal was opened without --skill).",
-    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 21dc1e7c48ae92fc87b7856bb2a566e63a639673c779066f8213afa04d8910f6."
+    "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 071822e8a5e085ae12a89f35a967e392e7d14193e70dbb71bb36c43a1e3d7d86."
   ]
 }
