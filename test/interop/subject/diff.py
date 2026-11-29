@@ -26,9 +26,11 @@ import argparse
 import copy
 import json
 import random
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parallel
 
 ROOT = Path(__file__).resolve().parents[3]
 VECTORS = ROOT / "testdata" / "subject"
@@ -268,12 +270,6 @@ def requests(rng, n):
     return out
 
 
-def run(cmd, lines):
-    cmd = cmd if isinstance(cmd, list) else [cmd]
-    p = subprocess.run(cmd, input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
-    return p.stdout.splitlines()
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("go")
@@ -281,22 +277,27 @@ def main():
     ap.add_argument("--python", help="a Python interpreter with the package installed")
     ap.add_argument("--n", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="worker processes shared by the sides (each side's inputs are cut into this many chunks)")
     a = ap.parse_args()
     if not a.rust and not a.python:
         sys.exit("name --rust, --python or both")
     reqs = requests(random.Random(a.seed), a.n)
     lines = [json.dumps(q) for q in reqs]
-    go = run(a.go, lines)
+    sides = {"go": a.go}
+    if a.rust:
+        sides["rust"] = a.rust
+    if a.python:
+        sides["python"] = [a.python, str(Path(__file__).with_name("python_side.py"))]
+    answers = parallel.run_all(sides, lines, a.jobs)
+    go = answers["go"]
     if len(go) != len(lines):
         sys.exit(f"answer counts differ: {len(lines)} asked, Go {len(go)}")
     valid = sum(1 for g in go if g != '{"valid":false}')
     print(f"seed {a.seed}: {len(lines)} inputs, Go finds {valid} valid")
     failed = False
-    sides = [("rust", a.rust)] if a.rust else []
-    if a.python:
-        sides.append(("python", [a.python, str(Path(__file__).with_name("python_side.py"))]))
-    for name, cmd in sides:
-        got = run(cmd, lines)
+    for name in [n for n in sides if n != "go"]:
+        got = answers[name]
         if len(got) != len(lines):
             sys.exit(f"answer counts differ: {len(lines)} asked, {name} {len(got)}")
         bad = [i for i, (g, s) in enumerate(zip(go, got)) if g != s]

@@ -23,9 +23,11 @@ import argparse
 import copy
 import json
 import random
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parallel
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "dealprofile" / "x-deal-v1" / "fixtures"
@@ -289,12 +291,6 @@ def mutate_report(r, payload):
     return mutate(r, payload)
 
 
-def run(binary, lines):
-    cmd = binary if isinstance(binary, list) else [binary]
-    p = subprocess.run(cmd, input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)
-    return p.stdout.splitlines()
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("go")
@@ -302,10 +298,16 @@ def main():
     ap.add_argument("--python", help="a Python interpreter with the package installed")
     ap.add_argument("--n", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="worker processes shared by the sides (each side's inputs are cut into this many chunks)")
     a = ap.parse_args()
     reqs = requests(random.Random(a.seed), a.n)
     lines = [json.dumps(q) for q in reqs]
-    go, rs = run(a.go, lines), run(a.rust, lines)
+    sides = {"go": a.go, "rust": a.rust}
+    if a.python:
+        sides["python"] = [a.python, str(Path(__file__).with_name("python_side.py"))]
+    answers = parallel.run_all(sides, lines, a.jobs)
+    go, rs = answers["go"], answers["rust"]
     if len(go) != len(lines) or len(rs) != len(lines):
         sys.exit(f"answer counts differ: {len(lines)} asked, Go {len(go)}, Rust {len(rs)}")
     bad = [(i, reqs[i]["kind"], g, s) for i, (g, s) in enumerate(zip(go, rs)) if g != s]
@@ -318,7 +320,7 @@ def main():
         print(f"  input {i} ({kind}):\n    request {lines[i][:600]}\n    go   {g[:300]}\n    rust {s[:300]}")
     py_bad = []
     if a.python:
-        py = run([a.python, str(Path(__file__).with_name("python_side.py"))], lines)
+        py = answers["python"]
         if len(py) != len(lines):
             sys.exit(f"answer counts differ: {len(lines)} asked, Python {len(py)}")
         answered = [i for i, p in enumerate(py) if p != '"skip"']

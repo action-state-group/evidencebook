@@ -792,7 +792,7 @@ jobs:
         # (python_side.py).
         run: |
           for seed in 1 2 3 4 5; do
-            python test/interop/deal-v1/diff.py "$RUNNER_TEMP/deal-v1-go" "$RUNNER_TEMP/deal-v1-rs" --python python --n 4000 --seed "$seed"
+            python test/interop/deal-v1/diff.py "$RUNNER_TEMP/deal-v1-go" "$RUNNER_TEMP/deal-v1-rs" --python python --n 4000 --seed "$seed" --jobs "$(getconf _NPROCESSORS_ONLN)"
           done
 
   subject-diff:
@@ -831,7 +831,7 @@ jobs:
       - name: Compare on random inputs
         run: |
           for seed in 1 2 3 4 5; do
-            python test/interop/subject/diff.py "$RUNNER_TEMP/subject-go" --rust "$RUNNER_TEMP/subject-rs" --python python --n 4000 --seed "$seed"
+            python test/interop/subject/diff.py "$RUNNER_TEMP/subject-go" --rust "$RUNNER_TEMP/subject-rs" --python python --n 4000 --seed "$seed" --jobs "$(getconf _NPROCESSORS_ONLN)"
           done
 
   goose:
