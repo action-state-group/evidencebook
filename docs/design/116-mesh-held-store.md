@@ -290,7 +290,7 @@ move (section 8 keeps it with the option, since nothing is built now) and for th
 move over a retention rule alone; that justification failed, which is section 1. The coordinator
 accepted the change of approach on 2026-11-29.
 
-**Sherlock2 accepted this note at `08e6249b`** (buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=e65178ce38de7e73b9d2d4b19d29cc726f13c9e3e335e7d5091ebd9984bf50b0), and none of it needs Steven: 1 (a), item 8
+**Sherlock2 accepted this note at `08e6249b`** (recorded on [#1147](https://github.com/action-state-group/evidencebook/pull/1147#issuecomment-7251871601)), and none of it needs Steven: 1 (a), item 8
 closes as "not moved", with section 8's option tied to the duplicate scan; 2, writing the
 retention rule down is engineering's, and any deletion path is Steven's; 3, the equivocation
 checkpoints get a citing record and the other three items need none (section 4). The Sherlock2
