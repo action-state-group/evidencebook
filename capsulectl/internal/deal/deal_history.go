@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +24,7 @@ func dealHistoryCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "history", Short: "Write one file holding the deals you pick, each with every record's payload withheld (only its time and an act's effect status show), checked by `verify --bundle`; seals the pick on your history log and never writes to a deal", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		ids, _ := c.Flags().GetStringArray("deal")
 		out, _ := c.Flags().GetString("out")
+		html, _ := c.Flags().GetString("html")
 		audience, _ := c.Flags().GetString("audience")
 		recipient, _ := c.Flags().GetString("to")
 		recipient = strings.TrimSpace(recipient)
@@ -40,6 +43,19 @@ func dealHistoryCommand() *cobra.Command {
 			return cli.InputError("deal history needs --to: who the History is for, as sealed in its selection record")
 		case audience == cli.DealAudienceKeep && recipient != "":
 			return cli.InputError("--to names who a History is for; --audience keep is your own copy, never one to send")
+		}
+		if html != "" && audience != DealAudienceHistory {
+			return cli.InputError("--html draws the page of a History sent to someone: it goes with --audience history (the default), never with your own copy")
+		}
+		if html != "" {
+			// Both files are new: refuse a collision before the selection is
+			// sealed, so no failure of the second write leaves only the first.
+			if filepath.Clean(html) == filepath.Clean(out) {
+				return cli.InputError("--html and --out name the same file: the History and its page are two new files")
+			}
+			if _, statErr := os.Lstat(html); statErr == nil {
+				return cli.InputError("--html " + html + " already exists: it names a new file")
+			}
 		}
 		seen := map[string]bool{}
 		for _, id := range ids {
@@ -68,10 +84,29 @@ func dealHistoryCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		var page string
+		if html != "" {
+			// Drawn before anything is written, so a page that cannot be
+			// drawn leaves no half of the pair on disk.
+			if page, err = historyPageHTML(c.Context(), b, dealVerifyCommand(html)); err != nil {
+				return err
+			}
+		}
 		if err = cli.AtomicFile(out, encoded, false); err != nil {
 			return err
 		}
+		if html != "" {
+			if err = cli.AtomicFile(html, []byte(page), false); err != nil {
+				// The History was written by this call a moment ago: take it
+				// back, so a retry with a corrected --html is not refused
+				// for an --out that now exists.
+				return errors.Join(err, os.Remove(out))
+			}
+		}
 		result := map[string]any{"out": out, "audience": audience, "deals": summary}
+		if html != "" {
+			result["html"] = html
+		}
 		if recipient != "" {
 			result["recipient"] = recipient
 		}
@@ -84,6 +119,7 @@ func dealHistoryCommand() *cobra.Command {
 	}}
 	cmd.Flags().StringArray("deal", nil, "A picked deal id from `deal list` (repeat for each deal)")
 	cmd.Flags().String("out", "", "New file for the History")
+	cmd.Flags().String("html", "", "Also write the page of the History (drawn by capsule-viewer's History module) to this new file; its \"For checkers\" names the command that checks the page")
 	cmd.Flags().String("audience", DealAudienceHistory, "Which copy of each deal: history (default: every record's payload withheld, for anyone) or keep (your own copy, never one to send)")
 	cmd.Flags().String("to", "", "Who the History is for, as sealed in its selection record (required, except with --audience keep)")
 	return cmd
