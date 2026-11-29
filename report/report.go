@@ -547,6 +547,11 @@ func Build(bundle []byte, view View) (*Page, error) {
 	}
 	options.Charts = charts
 	options.VerifierHint = view.VerifierHint
+	// A report page is made to send, sealed or draft: its times read the same
+	// in every reader's zone, named UTC (capsule-viewer
+	// docs/design/receipt-presentation.md R6, evidencebook#1170). Always the
+	// sent form; the runtime never infers it.
+	options.TrustCopy = "shared"
 	if view.Receipts != nil {
 		options.Modules = append([]emitter.Module(nil), view.Receipts.Modules...)
 		options.Receipts, options.ReceiptsWithheld, options.ReceiptsNotClosed = receipts.texts, receipts.withheld, receipts.notClosed
