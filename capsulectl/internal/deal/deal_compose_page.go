@@ -98,7 +98,7 @@ func composedPage(composition, keep map[string]interface{}, verifyCommand string
 		return "", err
 	}
 	bootstrap := `globalThis.capsulectlDealPage = Object.freeze(` + string(data) + `);
-renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifyCommand: capsulectlDealPage.verify_command });`
+renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command });`
 	return emitter.EmitEvidenceGraphHTMLWithOptions(composition, pageruntime.IIFE, emitter.Options{
 		Title:             w.Line("report.both_halves_title", nil),
 		ThemeCSS:          dealThemeCSS,

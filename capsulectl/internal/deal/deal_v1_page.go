@@ -69,7 +69,7 @@ func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proo
 		return nil, err
 	}
 	bootstrap := `globalThis.capsulectlDealPage = Object.freeze(` + string(data) + `);
-renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, countersignedCopy: capsulectlDealPage.countersigned_copy });`
+renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command, countersignedCopy: capsulectlDealPage.countersigned_copy });`
 	page, err := emitter.EmitEvidenceGraphHTMLWithOptions(b, pageruntime.IIFE, emitter.Options{
 		Title:             "Deal report",
 		CoreRuntimeSHA256: pageruntime.SHA256,
