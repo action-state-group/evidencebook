@@ -14,14 +14,12 @@ depend on it. Every record is sealed as an
 so a bundle from a book on the CLL substrate verifies, interval and all, with
 the neutral Evidence Bundle verifier alone.
 
-Terms Packs (packs): EU AI Act Obligations and Outcomes (draft) are published at
-[actionstate.ai/packs](https://actionstate.ai/packs), and Everyday Rules ships with the Muse integration.
-
 ## Install
 
-Requires Go 1.27 or newer.
+Requires Go 1.27 or newer. In a new directory:
 
 ```bash
+go mod init example.com/demo
 go get github.com/action-state-group/evidencebook@latest
 ```
 
@@ -35,30 +33,76 @@ this repository holds and where each comes from.
 
 ## Use
 
+Save this as `main.go` in that directory and run `go run .` (it ran as written
+in a fresh `golang` container against the latest release):
+
 ```go
-store, _ := evidencebook.OpenFileStore("book/records")
-substrate, _ := evidencebook.OpenCLL("book/cll.jsonl", "orders-log", checkpointKey)
-signer, _ := evidencebook.NewEd25519Signer(recordKey)
-// Payload bytes live in an artifact store (capsule-emit's artifact.Store
-// contract); this is its JSONL backend, trusting the book's signer.
-originals, _ := evidencebook.OpenOriginalsFile(ctx, "artifacts.jsonl", "orders", signer.PublicKey())
+package main
 
-book, err := evidencebook.Open(ctx, evidencebook.Config{
-	BookID: "orders", Operator: "example-operator",
-	Store: store, Substrate: substrate, Originals: originals, Signer: signer,
-})
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"fmt"
+	"log"
 
-observed, err := book.Append(ctx, evidencebook.Entry{
-	RecordType:    "observation",
-	EpistemicType: evidencebook.ObservedEvent,
-	SubjectRef:    "order-17",
-	Payloads:      [][]byte{[]byte(`{"status":"approved"}`)},
-})
+	"github.com/action-state-group/evidencebook"
+)
 
-bundle, err := book.Bundle(ctx, evidencebook.BundleRequest{Root: observed.RecordID})
+func main() {
+	ctx := context.Background()
+	_, recordKey, _ := ed25519.GenerateKey(rand.Reader)
+	_, checkpointKey, _ := ed25519.GenerateKey(rand.Reader)
+
+	store, err := evidencebook.OpenFileStore("book/records")
+	if err != nil {
+		log.Fatal(err)
+	}
+	substrate, err := evidencebook.OpenCLL("book/cll.jsonl", "orders-log", checkpointKey)
+	if err != nil {
+		log.Fatal(err)
+	}
+	signer, err := evidencebook.NewEd25519Signer(recordKey)
+	if err != nil {
+		log.Fatal(err)
+	}
+	// Payload bytes live in an artifact store (capsule-emit's artifact.Store
+	// contract); this is its JSONL backend, trusting the book's signer.
+	originals, err := evidencebook.OpenOriginalsFile(ctx, "artifacts.jsonl", "orders", signer.PublicKey())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	book, err := evidencebook.Open(ctx, evidencebook.Config{
+		BookID: "orders", Operator: "example-operator",
+		Store: store, Substrate: substrate, Originals: originals, Signer: signer,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	observed, err := book.Append(ctx, evidencebook.Entry{
+		RecordType:    "observation",
+		EpistemicType: evidencebook.ObservedEvent,
+		SubjectRef:    "order-17",
+		Payloads:      [][]byte{[]byte(`{"status":"approved"}`)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	bundle, err := book.Bundle(ctx, evidencebook.BundleRequest{Root: observed.RecordID})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("appended %s; bundle of %T\n", observed.RecordID, bundle)
+}
 ```
 
-Production code must handle every error. The verbs are `Append`, `Query`,
+It writes the book under `./book` and `./artifacts.jsonl`, appends one
+observation and builds the bundle rooted at it.
+
+The verbs are `Append`, `Query`,
 `Bundle`, `Request`, `Respond`, `Reconcile` and `Close`. See
 [docs/design.md](docs/design.md) for how each public type maps to the
 specification, the cross-implementation checks, and the known limits.
