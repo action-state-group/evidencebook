@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/action-state-group/evidencebook/report"
 	"github.com/stretchr/testify/require"
 )
 
@@ -52,22 +53,27 @@ func TestReportBuildGoldens(t *testing.T) {
 			_, err := invoke(t, "", "report", "build", "--bundle", filepath.Join(dir, "bundle.json"), "--card", meta.Card, "--out", out)
 			require.NoError(t, err, "the page gate must let this fixture's page through")
 			page := mustRead(t, out)
-			pageFile := filepath.Join(dir, "page.html")
-			if os.Getenv("CAPSULECTL_UPDATE_PRESENTATION_PAGES") == "1" {
-				require.NoError(t, os.WriteFile(pageFile, page, 0o644))
-				return
-			}
-			// The browser checks (evidencebook-deal's TestPresentationGoldens)
-			// measure the committed page, so it must be exactly what this
-			// build writes: a page from an older viewer fails here, and
-			// CAPSULECTL_UPDATE_PRESENTATION_PAGES=1 rewrites it.
-			require.Equal(t, string(page), string(mustRead(t, pageFile)), "the committed page is not what `book report build` writes now; rewrite it with CAPSULECTL_UPDATE_PRESENTATION_PAGES=1")
+			// The report package's own golden (dir/page.html) is the SDK's page
+			// with no hint, which report's tests hold it to; `report build`
+			// is that page plus the re-check command it passes the viewer
+			// (capsule-viewer#532), so the page is checked against the SDK
+			// built the same way, and capsulectl's copy against the page.
+			raw, err := os.ReadFile(filepath.Join(dir, "bundle.json"))
+			require.NoError(t, err)
+			want, err := report.Build(raw, report.View{Card: meta.Card, VerifierHint: "capsulectl verify --bundle page.html"})
+			require.NoError(t, err)
+			require.Equal(t, string(want.HTML), string(page), "`report build` is not the SDK's page with the re-check command")
 			// capsulectl's own copy of the fixture is the page the deal package's
 			// browser checks open (its report-build case reads it as committed),
 			// and nothing else re-emits it: a viewer bump that left it behind
-			// failed only there (evidencebook#778). Copy the page above to it.
+			// failed only there (evidencebook#778). It must be exactly what this
+			// build writes; CAPSULECTL_UPDATE_PRESENTATION_PAGES=1 rewrites it.
 			if copyFile := filepath.Join(ownPresentationDir, entry.Name(), "page.html"); fileExists(copyFile) {
-				require.Equal(t, string(page), string(mustRead(t, copyFile)), "capsulectl's copy %s is not what `book report build` writes now; copy the page from %s over it", copyFile, pageFile)
+				if os.Getenv("CAPSULECTL_UPDATE_PRESENTATION_PAGES") == "1" {
+					require.NoError(t, os.WriteFile(copyFile, page, 0o644))
+					return
+				}
+				require.Equal(t, string(page), string(mustRead(t, copyFile)), "capsulectl's copy %s is not what `book report build` writes now; rewrite it with CAPSULECTL_UPDATE_PRESENTATION_PAGES=1", copyFile)
 			}
 		})
 	}

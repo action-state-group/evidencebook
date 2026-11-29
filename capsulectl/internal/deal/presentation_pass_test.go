@@ -116,9 +116,10 @@ func TestPresentationPass(t *testing.T) {
 }
 
 // passWithoutCard is the golden's snapshot (a report build page) as it reads
-// without what report build adds: the card's extension row, and the digest
-// of the bundle with the card block in place of the bundle's own. Build's
-// page must show exactly this.
+// without what report build adds: the card's extension row, the digest of
+// the bundle with the card block in place of the bundle's own, and the
+// re-check command it passes the viewer as verifierHint (capsule-viewer#532;
+// `presentation build` passes none). Build's page must show exactly this.
 func passWithoutCard(t *testing.T, dir string, value map[string]interface{}, meta presentationMeta) presentationSnapshot {
 	t.Helper()
 	var golden presentationSnapshot
@@ -138,6 +139,8 @@ func passWithoutCard(t *testing.T, dir string, value map[string]interface{}, met
 	words := strings.Join(strings.Fields(strings.Join(golden.Text, " ")), " ")
 	require.Equal(t, 1, strings.Count(words, passCardRow), "the golden shows the card's extension row once")
 	require.Contains(t, words, withCard, "the golden shows the carded bundle's digest")
+	require.Equal(t, 1, strings.Count(words, passVerifierHint), "the golden shows the re-check command once")
+	words = strings.Replace(words, passVerifierHint+" ", "", 1)
 	words = strings.ReplaceAll(strings.Replace(words, passCardRow+" ", "", 1), withCard, own)
 	golden.Text = []string{words}
 	for i, id := range golden.EvidenceIDs {
@@ -333,6 +336,10 @@ func passChrome(t *testing.T) *headlessChrome {
 
 // passCardRow is the extension row the card block adds to a report build
 // page: an extension the viewer does not interpret.
+// passVerifierHint is the command `report build` names in For checkers for a page
+// written to page.html (the goldens' file name).
+const passVerifierHint = "capsulectl verify --bundle page.html"
+
 const passCardRow = presentation.CardExtension + " covered Covered by the file's fingerprint; not interpreted by this page's checks"
 
 // With no plugin module installed, a deal bundle resolves through the

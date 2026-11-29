@@ -489,6 +489,7 @@
     "The signature on the log's checkpoint, and the fields it signs.",
     "Each disclosed value against the digest its record committed to.",
     "The producer signature on every record.",
+    "capsulectl verify --bundle page.html",
     "None of these checks says who produced the records, or that this file is the most recent copy.",
     "verify independently at verify.agentactioncapsule.org or with a full verifier",
     "Check this report yourself",

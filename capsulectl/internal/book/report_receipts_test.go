@@ -196,7 +196,7 @@ func ignoredReceipts(t *testing.T, output string) []string {
 func TestWithoutReceiptsThePageCarriesNone(t *testing.T) {
 	page, _, err := buildSettlement(t, "bundle.json")
 	require.NoError(t, err)
-	assert.Contains(t, string(page), `renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"))`, "no options: nothing carried by default")
+	assert.NotContains(t, string(page), `"receipts":`, "nothing carried by default")
 }
 
 func TestReceiptsFlagRefusals(t *testing.T) {

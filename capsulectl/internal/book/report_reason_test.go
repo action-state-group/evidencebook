@@ -99,3 +99,55 @@ func reasonPageText(t *testing.T, page []byte) string {
 	text := reasonMarkup.ReplaceAllString(reasonCodeBlocks.ReplaceAllString(string(out), ""), "\n")
 	return strings.Join(strings.Fields(stdhtml.UnescapeString(text)), " ")
 }
+
+// `report build` passes the viewer core the command that re-checks the page
+// (capsule-viewer#532), so a reader of the drawn page sees
+// `capsulectl verify --bundle <the file's name>`: the plain bundle page and
+// the contract page. A name the shell would read is quoted.
+func TestReportBuildPagesNameTheReCheckCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	bundlePath := filepath.Join(presentationDir, "4-monthly-outcome", "bundle.json")
+	contractPath, digest := wordingFixture(t, outcomeContractJSON)
+	for name, extra := range map[string][]string{
+		"plain bundle":    {"--card", "outcome"},
+		"contract report": {"--card", "outcome", "--contract", contractPath, "--contract-digest", digest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "my report.html")
+			args := append([]string{"report", "build", "--bundle", bundlePath, "--out", out}, extra...)
+			_, err := invoke(t, "", args...)
+			require.NoError(t, err)
+			// The command names a file the verb it names accepts: the core's
+			// verify reads the page itself, as a stranger runs it.
+			result, err := verifyBundleOutput(t, out)
+			require.NoError(t, err)
+			assert.NotEmpty(t, result["bundle_digest"])
+			// Without Chrome the page's bytes still carry the hint.
+			assert.Contains(t, string(mustRead(t, out)), `"verifierHint":"capsulectl verify --bundle 'my report.html'"`)
+			// The check lists, where the hint shows, are the L2 view; the edit
+			// changes the script's hash, so the CSP is dropped, as above.
+			opened := strings.Replace(string(mustRead(t, out)), `{"audience":"*"`, `{"audience":"*","depth":"L2"`, 1)
+			opened = regexp.MustCompile(`<meta http-equiv="Content-Security-Policy"[^>]*>`).ReplaceAllString(opened, "")
+			text := reasonPageText(t, []byte(opened))
+			assert.Contains(t, text, "capsulectl verify --bundle 'my report.html'")
+		})
+	}
+}
+
+// reportVerifyCommand writes a POSIX shell word (the same convention as the
+// deal pages' dealVerifyCommand): a plain name stays bare, anything else is
+// single-quoted so the shell passes it as the one file name.
+func TestReportVerifyCommandQuotesTheFileName(t *testing.T) {
+	for out, want := range map[string]string{
+		"report.html":           "capsulectl verify --bundle report.html",
+		"/some/dir/report.html": "capsulectl verify --bundle report.html",
+		"my report.html":        "capsulectl verify --bundle 'my report.html'",
+		"O'Brien.html":          `capsulectl verify --bundle 'O'\''Brien.html'`,
+		"-r.html":               "capsulectl verify --bundle -r.html",
+		"a\nb.html":             "capsulectl verify --bundle 'a\nb.html'",
+		"café.html":             "capsulectl verify --bundle 'café.html'",
+		"$(touch x).html":       "capsulectl verify --bundle '$(touch x).html'",
+	} {
+		assert.Equal(t, want, reportVerifyCommand(out), out)
+	}
+}
