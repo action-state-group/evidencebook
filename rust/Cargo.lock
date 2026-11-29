@@ -22,32 +22,15 @@ dependencies = [
 
 [[package]]
 name = "agent-action-capsule"
-version = "0.12.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e4ad5a4c1d7d2954570d78e7ffb2a7746a534a4dfbc6062d87cafac170a7dd6"
-dependencies = [
- "base64",
- "checkpointed-local-log",
- "ed25519-dalek",
- "evidence-request 0.7.0",
- "hex",
- "p256",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "agent-action-capsule"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76c00b95000b446f500b7cdc1c413d1c098cef599e39c875fec0913b64f36b62"
+checksum = "679b921bf619e3425b8c823aa80077bdc2f6409fffa734142aa6fe47b2f8439a"
 dependencies = [
  "base64",
  "checkpointed-local-log",
  "curve25519-dalek",
  "ed25519-dalek",
- "evidence-request 0.8.0",
+ "evidence-request",
  "hex",
  "p256",
  "serde",
@@ -426,23 +409,6 @@ dependencies = [
 
 [[package]]
 name = "evidence-request"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efb48cc95fada13e1b10d17adcc5e0b0f717fd3f589d62b43ca16b8fa9bc09f9"
-dependencies = [
- "base64",
- "ciborium",
- "ed25519-dalek",
- "hex",
- "k256",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "evidence-request"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6ab5fb305bed1e24915280e25bb3bd9f5e176e46d0e132b09f92d0e68fe6d84"
@@ -463,7 +429,7 @@ dependencies = [
 name = "evidencebook"
 version = "0.0.26"
 dependencies = [
- "agent-action-capsule 0.13.0",
+ "agent-action-capsule 0.15.0",
  "base64",
  "boon",
  "capsule-emit-artifact",
@@ -471,7 +437,7 @@ dependencies = [
  "ciborium",
  "coset",
  "ed25519-dalek",
- "evidence-request 0.8.0",
+ "evidence-request",
  "hex",
  "hmac",
  "icu_casemap",
@@ -493,13 +459,13 @@ dependencies = [
 name = "evidencebook-interop"
 version = "0.0.0"
 dependencies = [
- "agent-action-capsule 0.12.0",
+ "agent-action-capsule 0.15.0",
  "base64",
  "capsule-emit-artifact",
  "checkpointed-local-log",
  "ciborium",
  "ed25519-dalek",
- "evidence-request 0.8.0",
+ "evidence-request",
  "evidencebook",
  "hex",
  "rusqlite",
