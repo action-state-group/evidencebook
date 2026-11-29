@@ -1108,6 +1108,7 @@ fn report_with_book(
         agreement: Some(agreement),
         relied_on: Some(relied_on),
         offer,
+        opening: None,
     };
     Ok((r, book))
 }

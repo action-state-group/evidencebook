@@ -204,6 +204,60 @@ func TestAReceiptTheModuleDoesNotTakeIsRefused(t *testing.T) {
 	require.NoError(t, checkReceiptBundle("d1", carried(t), append(real, moduleManifest{ID: receiptModuleIDs[0]})))
 }
 
+// A keep copy carries the buyer's opening, with the buyer's own limits in the
+// clear, for its holder alone: a settlement report refuses a receipt that
+// carries book.opening, before any other check (evidencebook#1174, ops u565
+// and u553). A receipt with no opening is not refused by it; a null opening is, as is one anywhere under an x-deal-v1 member.
+func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
+	with := func(opening any) Receipt {
+		var b map[string]any
+		require.NoError(t, json.Unmarshal(mustRead(t, settlementReceipt), &b))
+		exts, _ := b["extensions"].(map[string]any)
+		if exts == nil {
+			exts = map[string]any{}
+			b["extensions"] = exts
+		}
+		book := map[string]any{}
+		if opening != nil {
+			book["opening"] = opening
+		}
+		exts["x-deal-v1"] = map[string]any{"book": book}
+		raw, err := json.Marshal(b)
+		require.NoError(t, err)
+		return Receipt{Exchange: exchange(t), Bundle: string(raw)}
+	}
+	modules := []moduleManifest{{ID: receiptModuleIDs[0]}}
+	err := checkReceiptBundle("d1", with(map[string]any{"intent": map[string]any{}, "seller": map[string]any{}}), modules)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "carries the buyer's opening")
+	assert.ErrorContains(t, err, "not carried in a settlement report")
+	// An opening in a member the decoded value drops is still in the text the
+	// page carries: a repeated member is refused.
+	raw := string(mustRead(t, settlementReceipt))
+	dup := Receipt{Exchange: exchange(t), Bundle: strings.Replace(raw, "{", `{"extensions":{"x-deal-v1":{"book":{"opening":{"intent":{}}}}},`, 1)}
+	err = checkReceiptBundle("d1", dup, modules)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "repeats a member")
+	for text, want := range map[string]receiptScan{
+		`{"a":1,"b":{"c":[{"d":1,"d":2}]}}`:                                           {Repeated: "d", HasRepeat: true},
+		`{"a":1,"a":2}`:                                                               {Repeated: "a", HasRepeat: true},
+		`{"":0,"":1}`:                                                                 {Repeated: "", HasRepeat: true},
+		`{"a":[{"x":1},{"x":2}],"b":{"x":1}}`:                                         {},
+		`[{"k":1},{"k":2}]`:                                                           {},
+		`{"extensions":{"x-deal-v1":{"book":{"opening":{}}}}}`:                        {Opening: true},
+		`{"Extensions":{"X-Deal-V1":{"Book":{"Opening":null}}}}`:                      {Opening: true},
+		`{"extensions":{"x-deal-v1":{"book":{"\u006fpening":1}}}}`:                    {Opening: true},
+		`{"extensions":{"x-deal-v0":{"book":{"opening":1}}}}`:                         {},
+		`{"extensions":{"x-deal-v1":{"book":{"agreement":1}},"other":{"opening":1}}}`: {},
+		`{"extensions":{"x-deal-v1":{"book":{"note":"opening","list":["opening",{"k":"opening"}]}}}}`: {},
+		`{"x-deal-v1":1,"b":{"opening":1}}`: {},
+	} {
+		got, err := scanReceipt([]byte(text))
+		require.NoError(t, err, text)
+		assert.Equal(t, want, got, text)
+	}
+}
+
 // The caller's Gate runs on each carried receipt, after the page gate, and
 // its refusal refuses the receipt; held and not-closed receipts carry no
 // bundle and are not handed to it (evidencebook#735).

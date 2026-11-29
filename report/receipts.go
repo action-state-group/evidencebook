@@ -3,7 +3,9 @@
 package report
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -310,6 +312,16 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 	if err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not decode: %s", deal, cli.SafeError(err))
 	}
+	scan, err := scanReceipt([]byte(r.Bundle))
+	if err != nil || scan.HasRepeat {
+		// The decoded value keeps the last of two members of one name, and the
+		// page carries the text as written: a check on the value alone could
+		// not see the first (evidencebook#1174).
+		return refusef("receipts: the receipt bundle of deal %q repeats a member (%q) or is not one JSON value, so what the page carries could differ from what was checked", deal, scan.Repeated)
+	}
+	if scan.Opening {
+		return refusef("receipts: the receipt bundle of deal %q carries the buyer's opening (the seller's name and the buyer's own limits), which only the holder's own keep copy may carry, so it is not carried in a settlement report", deal)
+	}
 	if err := receiptPageGate(value); err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not pass the page gate, so it is not carried: %s", deal, cli.SafeError(err))
 	}
@@ -324,6 +336,81 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 		ids = append(ids, module.ID)
 	}
 	return refusef("receipts: the receipt bundle of deal %q is not one the page's receipt modules (%s) draw (its kind, extensions or root profile do not meet their requires and forbids)", deal, strings.Join(ids, ", "))
+}
+
+// receiptScan is what scanReceipt finds in a receipt's text.
+type receiptScan struct {
+	// Repeated is the name of the first member given twice in one object
+	// (Go's decoder keeps the last, so a check of the decoded value does not
+	// see the first), and HasRepeat says there was one (the name may be "").
+	Repeated  string
+	HasRepeat bool
+	// Opening says a member named opening, in any case and however its
+	// characters are escaped, sits anywhere under a member named x-deal-v1.
+	Opening bool
+}
+
+// scanReceipt reads a receipt's JSON text as the page carries it, token by
+// token, for what a check of the decoded value could miss (evidencebook#1174;
+// Steven's u561 item 3, ops u565 and u553): a repeated member, and the
+// opening of a keep copy, which holds the buyer's own limits in the clear and
+// is the holder's stand-alone copy's alone, so a settlement report, a page
+// for another reader, never carries it. Names are compared as decoded
+// (escapes folded) and without case, as Go's decoder would read them.
+func scanReceipt(raw []byte) (receiptScan, error) {
+	var out receiptScan
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	type frame struct {
+		object bool
+		keys   map[string]bool
+		expect bool   // an object frame: the next token is a member name
+		name   string // an object frame: the member whose value is being read
+		v1     bool   // under a member named x-deal-v1, at any depth
+	}
+	var stack []*frame
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return out, nil
+		}
+		if err != nil {
+			return out, err
+		}
+		var top *frame
+		if len(stack) > 0 {
+			top = stack[len(stack)-1]
+		}
+		if d, ok := tok.(json.Delim); ok {
+			if d == '}' || d == ']' {
+				stack = stack[:len(stack)-1]
+				continue
+			}
+			v1 := false
+			if top != nil {
+				v1 = top.v1 || top.object && strings.EqualFold(top.name, "x-deal-v1")
+				if top.object {
+					top.expect = true
+				}
+			}
+			stack = append(stack, &frame{object: d == '{', keys: map[string]bool{}, expect: d == '{', v1: v1})
+			continue
+		}
+		if top == nil || !top.object {
+			continue
+		}
+		if !top.expect {
+			top.expect = true // a scalar value is read
+			continue
+		}
+		name, _ := tok.(string)
+		if top.keys[name] && !out.HasRepeat {
+			out.Repeated, out.HasRepeat = name, true
+		}
+		top.keys[name], top.expect, top.name = true, false, name
+		if top.v1 && strings.EqualFold(name, "opening") {
+			out.Opening = true
+		}
+	}
 }
 
 // receiptPageGate is the verdict of the page that opens a carried receipt:

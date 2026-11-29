@@ -345,9 +345,13 @@ the digest could try each likely content against it.
 - The agreement's citation of the intent is a digest and travels with the agreement. The intent
   record itself is a journal record, never sent, and also holds the buyer's limits in the clear
   (`max_total_minor`, `allowed`). It and the seller's openings travel only in the holder's own
-  keep copy (u561 item 3). A counterparty copy and an adjudicator copy never carry either (u499,
-  extended to x-deal-v1 by u561 item 5), and a copy for anyone else follows the no-PII preset
-  (evidencebook#1058).
+  stand-alone keep copy (u561 item 3), as the bundle extension's `book.opening` (section 10;
+  evidencebook#1174, door confirmed inside u561 item 3, ops u565). A counterparty copy and an
+  adjudicator copy never carry either (u499, extended to x-deal-v1 by u561 item 5), and a copy
+  for anyone else follows the no-PII preset (evidencebook#1058). A keep copy carried inside a
+  settlement report (u553) is a copy for another reader of the same kind: it carries no
+  `opening`, so its receipt names no seller. The report package refuses a receipt that carries
+  one (`report.checkReceiptBundle`), whatever a verifier says of the member.
 - `xdealv1.CheckAuthorizations` refuses a journal in which two records share a nonce or a
   `verbatim_commitment`.
 - A record sent whole (an offer, a decline, a cancellation; section 7) is exempt. Its content
@@ -599,7 +603,23 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   anyone else carries no report and no extension. `offer`, on a keep or counterparty copy, on an audit
   copy only when it names no `ask`, and not carried on an adjudicator's copy (unruled), is the offer the agreement cites as its sent pair `{record,
   agent_input}` (section 7), as the holder holds it: it gives a receipt the item, quantity and
-  price (Steven's u561; evidencebook#1065). The host builds and seals the bundle;
+  price (Steven's u561; evidencebook#1065). `opening`, on a holder's stand-alone keep copy of a
+  buyer whose agreement cites an intent that names the seller, and on no other copy, is
+  `{"intent": <the intent record>, "seller": {"name": {"nonce", "text"}, "domain": {"nonce",
+  "text"}}}` (evidencebook#1174; u561 item 3, ops u565): `intent` is the journal record itself,
+  `{"x-deal-v1": <block>, "body": <body>}`, bound to the agreement by its record digest alone
+  (the agreement's `intent` ref cites it; the record carries no signature of its own), and each
+  opening is the `{nonce, text}` of the intent's `seller.name_commitment` and, only when the
+  intent has a `seller.domain_commitment`, its `seller.domain_commitment`. The intent holds the
+  buyer's own limits in the clear, which is why no other copy carries it. A reader that gets one
+  checks, with `xdealv1.VerifyReportBundle` (`verify_report_bundle` in Rust and Python), that the
+  copy is a keep copy, the agreement is the buyer's and cites the intent's digest, the intent
+  passes section 9's checks, is a buyer's intent that names a seller, and that seller's `key`
+  is the agreement's `counterparty_key` (both `null` with no layer); that each nonce is 64
+  lowercase hex and each opening hashes to its commitment; and that a domain opening is carried
+  exactly when the intent commits to a domain. It draws the opened name as the buyer recorded
+  it, never as evidence of the seller's identity, and fills no name a copy does not carry. The
+  host builds and seals the bundle;
   `xdealv1.StatusProvider.ReportWithBook` returns a report and its book from one snapshot.
   `xdealv1.VerifyReportBundle` reads a report with its extension (design note §9, "The payment
   legs and the bundle extension"): among its checks, each pair is signed by a party of the

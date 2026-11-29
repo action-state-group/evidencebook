@@ -12,10 +12,13 @@ extension and verifies it.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 
 from ..check import StageError, _go_quote
 from . import exact, rawjson
+from .check import check as _check_record, decode as _decode_record, digest as _record_digest
+from ..keys import commit_text
 from ..names import AUDIENCE_ADJUDICATOR, AUDIENCE_AUDIT, AUDIENCE_COUNTERPARTY, AUDIENCE_KEEP
 from .names import ROLE_BUYER, ROLE_SELLER, SIDE_OFFERER, TYPE_PROPOSE
 from .report import ROWS_LISTED, ROWS_NOT_STARTED, ROWS_WITHHELD, SIDE_ADJUDICATOR
@@ -26,7 +29,10 @@ from .start import STATE_STARTED
 __all__ = ["ReportBook", "ReportBundle", "verify_report_bundle"]
 
 _EXTENSION = {"sealed_report": None, "book": None}
-_BOOK = {"agreement": None, "relied_on": None, "offer": None}
+_OPENED = {"nonce": None, "text": None}
+_OPENING = {"intent": None, "seller": {"name": _OPENED, "domain": _OPENED}}
+_BOOK = {"agreement": None, "relied_on": None, "offer": None, "opening": _OPENING}
+_NONCE_HEX = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
@@ -44,6 +50,11 @@ class ReportBook:
     # The offer the agreement cites, as its sent pair {record, agent_input}
     # (Go ``ReportBook.Offer``), on a keep or counterparty copy; None for none.
     offer: bytes | None = None
+    # A keep copy's opening (Go ``ReportBook.Opening``; evidencebook#1174,
+    # Steven's u561 item 3, ops u565): the member's JSON, ``{"intent": the
+    # buyer's opening intent record, "seller": {"name": {nonce, text},
+    # "domain": {nonce, text}}}``; None for none.
+    opening: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,8 @@ class ReportBundle:
         relied = ",".join(f"{key(k)}:{text(self.book.relied_on[k])}"
                           for k in sorted(self.book.relied_on, key=lambda k: k.encode("utf-8")))
         offer = "" if self.book.offer is None else f',"offer":{text(self.book.offer)}'
+        if self.book.opening is not None:
+            offer += f',"opening":{text(self.book.opening)}'
         out = (f'{{"sealed_report":{key(self.sealed_report)},"book":{{"agreement":{text(self.book.agreement)},'
                f'"relied_on":{{{relied}}}{offer}}}}}')
         return out.encode("utf-8", "surrogateescape")
@@ -80,29 +93,47 @@ def _bad(detail: str) -> StageError:
     return _err(STAGE_REPORT, f"the x-deal-v1 extension: {detail}")
 
 
-def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | None]:
+def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | None, str | None]:
     """The extension as Go's ``strictUnmarshal`` into ``ReportBundle`` and
     ``exactObject`` read it: the sealed report id, the agreement's text (a
     null kept as the text ``null``, as ``json.RawMessage`` keeps it) and the
-    relied_on pairs' texts (``None`` for a missing member or a null), and the
-    offer's text (``None`` when it is left out, ``null`` kept as text)."""
+    relied_on pairs' texts (``None`` for a missing member or a null), the
+    offer's text (``None`` when it is left out, ``null`` kept as text) and the
+    opening's text (``None`` when it is left out or null)."""
     text = rawjson.text_check(bytes(ext))
     try:
         top = rawjson.strict_struct(text, {"sealed_report": "raw", "book": "raw"})
         sealed = "" if top["sealed_report"] is None else rawjson.string_value(top["sealed_report"])
         book = top["book"]
-        book_members = rawjson.strict_struct(book, {"agreement": "raw", "relied_on": "map", "offer": "raw"}) \
-            if book is not None else {"agreement": None, "relied_on": None, "offer": None}
+        book_members = rawjson.strict_struct(book, {"agreement": "raw", "relied_on": "map", "offer": "raw",
+                                                      "opening": "raw"}) \
+            if book is not None else {"agreement": None, "relied_on": None, "offer": None, "opening": None}
+        opening = book_members["opening"]
+        if opening == "null":
+            opening = None
+        if opening is not None:
+            # Go's strictUnmarshal into ReportOpening, OpeningTexts and Opened.
+            op = rawjson.strict_struct(opening, {"intent": "raw", "seller": "raw"})
+            if op["seller"] is not None and op["seller"] != "null":
+                sl = rawjson.strict_struct(op["seller"], {"name": "raw", "domain": "raw"})
+                for part in ("name", "domain"):
+                    if sl[part] is not None and sl[part] != "null":
+                        # Go's Opened: a member of another JSON type is refused here, not later.
+                        _opened(sl[part])
         # Go's exactObject (evidencebook#559): the reader above also takes a
         # member in another case.
         why = exact.exact_object(rawjson.unmarshal_map(text) or {}, _EXTENSION, False, "the extension")
         if not why and book is not None:
             why = exact.exact_object(rawjson.unmarshal_map(book) or {}, _BOOK, False, "the extension.book")
+        if not why and opening is not None:
+            # The opening's members are read as parsed values, so a member in
+            # another case is refused as Go's exactObject refuses it.
+            why = exact.exact_object(json.loads(opening), _OPENING, False, "the extension.book.opening")
     except rawjson.GoJSONError as exc:
         raise _bad(str(exc)) from None
     if why:
         raise _bad(why)
-    return sealed, book_members["agreement"], book_members["relied_on"], book_members["offer"]
+    return sealed, book_members["agreement"], book_members["relied_on"], book_members["offer"], opening
 
 
 def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
@@ -143,7 +174,7 @@ def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
     adjudicator's records have no log bound, and in an adjudicator's copy,
     which names no counterparty prefix, the counterparty's records are bound
     only to one log. Raises :class:`StageError` where Go refuses."""
-    sealed, agreement, relied_on, offer = _read(ext)
+    sealed, agreement, relied_on, offer, opening = _read(ext)
     if agreement is None or relied_on is None:
         raise _bad("the book carries an agreement and a relied_on object")
     first_bytes = rawjson._b(agreement)
@@ -170,6 +201,8 @@ def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
 
     first = verify_book(first_bytes)
     ag = first.record.body  # verify_report checked it is the agreement
+    if opening is not None:
+        _verify_opening(opening, r["audience"], ag)
     other = ROLE_SELLER if ag["role"] == ROLE_BUYER else ROLE_BUYER
     side_of = {first.key_id: ag["role"]}
     if isinstance(ag.get("counterparty_key"), str):
@@ -236,3 +269,65 @@ def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
         if rid not in named:
             raise _bad(f"relied_on carries {rid}, on which no row relies")
     return read
+
+
+def _opened(text: str | None) -> tuple[str, str]:
+    """An ``Opened`` as Go reads it: a missing member or a null is empty."""
+    if text is None or text == "null":
+        return "", ""
+    m = rawjson.strict_struct(text, {"nonce": "raw", "text": "raw"})
+    return (rawjson.string_value(m["nonce"]) if m["nonce"] is not None else "",
+            rawjson.string_value(m["text"]) if m["text"] is not None else "")
+
+
+def _verify_opening(opening: str, audience: str, ag: dict) -> None:
+    """The checks of a keep copy's opening member (Go ``verifyOpening``): the
+    copy is a keep copy, the agreement is the buyer's and cites the intent by
+    its digest, the intent is a buyer's that names a seller the agreement
+    binds, and each opening hashes to its commitment, the domain's present
+    exactly when the intent commits to one."""
+    def bad(detail: str) -> StageError:
+        return _bad(detail)
+
+    if audience != AUDIENCE_KEEP:
+        raise bad(f"the opening is carried on a keep copy only, not a {audience} copy")
+    if ag["role"] != ROLE_BUYER:
+        raise bad("the opening is the buyer's: this agreement is the seller's")
+    op = rawjson.strict_struct(opening, {"intent": "raw", "seller": "raw"})
+    intent_text = op["intent"] if op["intent"] is not None else "null"
+    try:
+        _check_record(rawjson._b(intent_text))
+        rec = _decode_record(rawjson._b(intent_text))
+    except StageError as exc:
+        raise bad(f"the opening's intent: {exc}") from None
+    except Exception as exc:  # a text the types do not read, as Go's Decode refuses
+        raise bad(f"the opening's intent: {exc}") from None
+    seller = rec.body.get("seller") if rec.record_type == "intent" else None
+    if not isinstance(seller, dict):
+        raise bad("the opening's intent names no seller")
+    digest = _record_digest(rawjson._b(intent_text))
+    cited = ag.get("intent")
+    if not isinstance(cited, dict) or cited.get("digest") != digest:
+        raise bad(f"the opening's intent {digest} is not the intent the agreement cites")
+    key, cpk = seller.get("key"), ag.get("counterparty_key")
+    if (key is None) != (cpk is None) or (key is not None and key != cpk):
+        raise bad("the opening's intent names a seller by another key than the agreement's counterparty")
+    texts = {"name": "null", "domain": "null"}
+    if op["seller"] is not None and op["seller"] != "null":
+        sl = rawjson.strict_struct(op["seller"], {"name": "raw", "domain": "raw"})
+        texts = {k: (sl[k] if sl[k] is not None else "null") for k in texts}
+
+    def open_(what: str, nonce: str, text: str, commitment: str) -> None:
+        if not _NONCE_HEX.fullmatch(nonce):
+            raise bad(f"the {what} opening's nonce is not 64 lowercase hex")
+        if commit_text(nonce, text) != commitment:
+            raise bad(f"the {what} opening does not open the intent's {what} commitment")
+
+    open_("name", *_opened(texts["name"]), seller["name_commitment"])
+    commitment = seller.get("domain_commitment") or ""
+    if commitment == "" and texts["domain"] != "null":
+        raise bad("a domain opening is carried, and the intent commits to no domain")
+    if commitment != "" and texts["domain"] == "null":
+        raise bad("the intent commits to a domain and its opening is not carried")
+    if texts["domain"] != "null":
+        open_("domain", *_opened(texts["domain"]), commitment)

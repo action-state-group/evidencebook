@@ -513,11 +513,7 @@ func citableSeller(intent xdealv1.Record, role string, counterpartyKey xdealv1.N
 	if role != xdealv1.RoleBuyer {
 		return fieldError("intent", " names a seller, and this agreement is the seller's: only a buyer's agreement cites an intent that names the seller")
 	}
-	same := b.Seller.Key.IsNull() == counterpartyKey.IsNull()
-	if same && !counterpartyKey.IsNull() {
-		same = *b.Seller.Key.V == *counterpartyKey.V
-	}
-	if !same {
+	if !xdealv1.SellerMatches(*b.Seller, counterpartyKey) {
 		return fieldError("intent", " names a seller by another key than the counterparty this agreement names")
 	}
 	return nil
