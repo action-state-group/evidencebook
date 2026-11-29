@@ -49,9 +49,9 @@ sealed record changes and peers see no change. The reasons, each checked in code
    the leaf body digest), which is what the received store means by a record's digest
    (`shelf_receive.go:90-93`). Every other cited item is stored with, or named by, the SHA-256
    digest its citing record commits (section 3). Four items have no citing record of their own
-   (section 4); whether D-27 needs one for them is question 3 of section 10, and the custody
-   conclusion here holds only as far as Sherlock2's answer to it. Moving the files would not change
-   it either way.
+   (section 4). Sherlock2 answered that D-27's test is reliance, not holding: three of them need
+   none, and the equivocation evidence gets one citing record, a capsules-plugin change of its own
+   (sections 4 and 9). Moving the files would not change this either way.
 
 What the move would have fixed besides custody is cost, not correctness: each receive scans the
 whole provenance file for a duplicate (`mesh:record_push_receive.rs:577-581`), and a crash can
@@ -130,12 +130,19 @@ Four held items have no citing record of their own today, and this note keeps th
 
 - a stage record: no record of this node commits it; the foreign main record's coordinator
   receipt names it, and this node's `counterparty_half` cites that main record;
-- a Goose half's checkpoint statement: no record commits it; its steps are cited one by one;
+- a Goose half's checkpoint statement: no record commits it; its steps are cited one by one.
+  Nothing reads it as a checkpoint claim today: its only reader is the writer's own duplicate
+  test (`mesh:deal_half_receive.rs:680-684`; no other plugin code, loop or web UI reads
+  `received-deal-halves.jsonl`). A reader that relies on it as a checkpoint claim needs a citing
+  record first;
 - a second or later inclusion proof for a half already covered: held on its line; the first
   proof's `counterparty_inclusion` is the half's only one;
 - the two checkpoints of `checkpoint-equivocations.jsonl`: no record cites them.
 
-Section 10 asks Sherlock2 whether D-27 needs a citing record for any of them.
+Sherlock2's answer (section 10): D-27's test is reliance, not holding. The stage record, the
+Goose checkpoint statement (on the condition above) and the later inclusion proof need no citing
+record. The equivocation checkpoints do: when a contradicting pair is detected, the node seals one
+citing record of the pair, a capsules-plugin change of its own (section 9).
 
 ## 5. Retention
 
@@ -264,7 +271,7 @@ hand runs of loop's steps 05, 07 and 09 and the plugin's evidence and ask pages.
 |---|---|---|---|
 | 1 | Mesh-LLM/capsules-plugin | Docs only: state the retention rule (section 5) and the mapping (section 3) where an operator reads about the ledger files (`INSTALL.md`, `docs/LEDGER-CHECKPOINTS.md`), linking this note | a lane the coordinator starts; merged under asg-rules review.md (Non-author approvals) |
 | any | Mesh-LLM/capsules-plugin | The three writer gaps of section 7, [capsules-plugin#432](https://github.com/Mesh-LLM/capsules-plugin/issues/432); independent of this item and of PR 1 | the coordinator routes it |
-| after section 10's question 3 | Mesh-LLM/capsules-plugin | A citing record for each section 4 item Sherlock2 says D-27 needs one for; none if she says none | a lane the coordinator starts |
+| any | Mesh-LLM/capsules-plugin | Seal one citing record of each contradicting checkpoint pair when it is detected and kept in `checkpoint-equivocations.jsonl` (section 4; Sherlock2's answer to question 3) | a lane the coordinator starts |
 
 mesh-llm needs no change: it reads none of these files (searched Mesh-LLM/mesh-llm for
 `received-capsules`, no hit). evidencebook needs no change beyond this note: Mesh does not call
@@ -283,7 +290,13 @@ move (section 8 keeps it with the option, since nothing is built now) and for th
 move over a retention rule alone; that justification failed, which is section 1. The coordinator
 accepted the change of approach on 2026-11-29.
 
-**Questions for Sherlock2** (the twin first, as asg-rules steven.md says):
+**Sherlock2 accepted this note at `08e6249b`** (buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=e65178ce38de7e73b9d2d4b19d29cc726f13c9e3e335e7d5091ebd9984bf50b0), and none of it needs Steven: 1 (a), item 8
+closes as "not moved", with section 8's option tied to the duplicate scan; 2, writing the
+retention rule down is engineering's, and any deletion path is Steven's; 3, the equivocation
+checkpoints get a citing record and the other three items need none (section 4). The Sherlock2
+twin (twin-e5) gave the same three answers.
+
+**The questions as asked** (the twin first, as asg-rules steven.md says):
 
 1. Does item 8 close as "not moved": Mesh's files as the Mesh profile's one held store, keyed by
    digest as section 3 shows, with section 5's retention rule? If this reading of item 24 ("one
