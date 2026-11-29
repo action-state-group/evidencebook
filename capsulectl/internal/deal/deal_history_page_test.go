@@ -112,18 +112,47 @@ func TestDealHistoryHtmlHasForCheckers(t *testing.T) {
 }
 
 // --html is the page of a History sent to someone: never of the user's own
-// copy, and never half-written (the History is written only once the page is
-// drawn).
+// copy, and the History and its page are two new files: a collision is
+// refused before anything is sealed or written, a pre-existing file is kept,
+// and a page that cannot be written takes its History back so a retry works.
 func TestDealHistoryHtmlRefusals(t *testing.T) {
 	d, _ := historyStoreWithFiles(t)
+	run := func(file, page string, extra ...string) (string, error) {
+		args := append([]string{"--profile", "deal", "deal", "history", "--out", file, "--html", page, "--deal", d.closed}, extra...)
+		return invoke(t, "", args...)
+	}
 	dir := t.TempDir()
-	file, page := filepath.Join(dir, "h.json"), filepath.Join(dir, "h.html")
-	out, err := invoke(t, "", "--profile", "deal", "deal", "history", "--out", file, "--html", page,
-		"--audience", "keep", "--deal", d.closed)
+
+	file, page := filepath.Join(dir, "a.json"), filepath.Join(dir, "a.html")
+	out, err := run(file, page, "--audience", "keep")
 	require.Error(t, err)
 	assert.Contains(t, out+err.Error(), "--html draws the page of a History sent to someone")
 	assert.NoFileExists(t, file)
 	assert.NoFileExists(t, page)
+
+	same := filepath.Join(dir, "same.json")
+	out, err = run(same, same, "--to", "buyer B")
+	require.Error(t, err)
+	assert.Contains(t, out+err.Error(), "name the same file")
+	assert.NoFileExists(t, same)
+
+	existing := filepath.Join(dir, "existing.html")
+	require.NoError(t, os.WriteFile(existing, []byte("mine"), 0o600))
+	file = filepath.Join(dir, "b.json")
+	out, err = run(file, existing, "--to", "buyer B")
+	require.Error(t, err)
+	assert.Contains(t, out+err.Error(), "already exists")
+	assert.NoFileExists(t, file, "no History is written when its page's file is taken")
+	assert.Equal(t, "mine", string(mustRead(t, existing)), "the file that was there is kept")
+
+	file = filepath.Join(dir, "c.json")
+	_, err = run(file, filepath.Join(existing, "c.html"), "--to", "buyer B")
+	require.Error(t, err)
+	assert.NoFileExists(t, file, "a page that cannot be written takes its History back")
+	out, err = run(file, filepath.Join(dir, "c.html"), "--to", "buyer B")
+	require.NoError(t, err, out)
+	assert.FileExists(t, file)
+	assert.FileExists(t, filepath.Join(dir, "c.html"))
 }
 
 // runPrintedCommand runs the command a page prints, word for word, in the

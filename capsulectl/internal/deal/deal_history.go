@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -44,6 +46,16 @@ func dealHistoryCommand() *cobra.Command {
 		}
 		if html != "" && audience != DealAudienceHistory {
 			return cli.InputError("--html draws the page of a History sent to someone: it goes with --audience history (the default), never with your own copy")
+		}
+		if html != "" {
+			// Both files are new: refuse a collision before the selection is
+			// sealed, so no failure of the second write leaves only the first.
+			if filepath.Clean(html) == filepath.Clean(out) {
+				return cli.InputError("--html and --out name the same file: the History and its page are two new files")
+			}
+			if _, statErr := os.Lstat(html); statErr == nil {
+				return cli.InputError("--html " + html + " already exists: it names a new file")
+			}
 		}
 		seen := map[string]bool{}
 		for _, id := range ids {
@@ -85,7 +97,10 @@ func dealHistoryCommand() *cobra.Command {
 		}
 		if html != "" {
 			if err = cli.AtomicFile(html, []byte(page), false); err != nil {
-				return err
+				// The History was written by this call a moment ago: take it
+				// back, so a retry with a corrected --html is not refused
+				// for an --out that now exists.
+				return errors.Join(err, os.Remove(out))
 			}
 		}
 		result := map[string]any{"out": out, "audience": audience, "deals": summary}
