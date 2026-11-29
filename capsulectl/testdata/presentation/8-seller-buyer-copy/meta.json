@@ -3,5 +3,6 @@
   "kind": "seller-buyer-copy",
   "page": "written",
   "rerender": "deal-report",
+  "shared": true,
   "verify": "VALID"
 }

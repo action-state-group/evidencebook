@@ -3088,7 +3088,7 @@ func dealReportCommand() *cobra.Command {
 					return err
 				}
 			}
-			page, err := dealReportHTML(ctx, b, pageCS, pageWitness, dealVerifyCommand(htmlPath))
+			page, err := dealReportHTML(ctx, b, pageCS, pageWitness, dealVerifyCommand(htmlPath), audience != cli.DealAudienceKeep)
 			if err != nil {
 				return err
 			}

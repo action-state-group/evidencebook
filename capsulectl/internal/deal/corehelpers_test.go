@@ -306,6 +306,13 @@ type cdpMessage struct {
 
 func startHeadlessChrome(t *testing.T, binary string) *headlessChrome {
 	t.Helper()
+	return startHeadlessChromeIn(t, binary, "UTC")
+}
+
+// startHeadlessChromeIn is startHeadlessChrome with the browser's own time
+// zone, for a test of what a reader in another zone is shown.
+func startHeadlessChromeIn(t *testing.T, binary, zone string) *headlessChrome {
+	t.Helper()
 	toChrome, commands, err := os.Pipe()
 	require.NoError(t, err)
 	replies, fromChrome, err := os.Pipe()
@@ -332,7 +339,7 @@ func startHeadlessChrome(t *testing.T, binary string) *headlessChrome {
 	cmd.ExtraFiles = []*os.File{toChrome, fromChrome}
 	// The deal page shows local times: the goldens are taken in UTC, in
 	// en-US, wherever the test runs.
-	cmd.Env = append(os.Environ(), "TZ=UTC", "LANG=en_US.UTF-8")
+	cmd.Env = append(os.Environ(), "TZ="+zone, "LANG=en_US.UTF-8")
 	chromeProcessGroup(cmd)
 	require.NoError(t, cmd.Start())
 	require.NoError(t, toChrome.Close())

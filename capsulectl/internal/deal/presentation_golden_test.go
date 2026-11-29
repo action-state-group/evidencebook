@@ -48,6 +48,9 @@ type presentationMeta struct {
 	Card     string `json:"card"`
 	Page     string `json:"page"`
 	Verify   string `json:"verify"`
+	// Shared marks a page built as a sent copy (deal report --share), which
+	// is told so (trust.copy, evidencebook#1156).
+	Shared bool `json:"shared"`
 }
 
 // presentationSnapshot is what a reader is shown, read from the rendered
@@ -239,7 +242,7 @@ func rerenderPresentationPage(t *testing.T, dir string, meta presentationMeta, b
 		return emitter.EmitEvidenceGraphHTML(bundle, pageruntime.IIFE)
 	case "deal-report":
 		usePluginVerify(t)
-		return dealReportHTML(t.Context(), bundle, nil, nil, dealVerifyCommand(""))
+		return dealReportHTML(t.Context(), bundle, nil, nil, dealVerifyCommand(""), meta.Shared)
 	case "compose-page":
 		// The composer's both-halves page: the composed bundle with the
 		// keep copy beside it (evidencebook-deal#31).

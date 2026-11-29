@@ -43,8 +43,10 @@ func historyPageHTML(ctx context.Context, b map[string]interface{}, verifyComman
 	if err != nil {
 		return "", err
 	}
+	// A History is sent to someone else, so the page says it is a shared copy
+	// (`trust.copy`): times print in UTC, as the sender saw them (evidencebook#1156).
 	bootstrap := `globalThis.capsulectlHistoryPage = Object.freeze(` + string(data) + `);
-renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlHistoryPage.verifier_report, verifierHint: capsulectlHistoryPage.verify_command });`
+renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlHistoryPage.verifier_report, verifierHint: capsulectlHistoryPage.verify_command, trust: { copy: "shared" } });`
 	page, err := emitter.EmitEvidenceGraphHTMLWithOptions(value, pageruntime.IIFE, emitter.Options{
 		Title:             "History sent to someone deciding whether to deal",
 		ThemeCSS:          dealThemeCSS,
