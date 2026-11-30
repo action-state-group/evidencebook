@@ -260,7 +260,11 @@ func limitWords(key string, f cardFacts) string {
 
 // perOrderKind is how the card says the deal's own cap and a rules finding
 // of the per-purchase limit: the person's word for it ("per-order limit"),
-// the one the limit-setting dialog uses (Sherlock2, evidencebook#1180).
+// the one the ARD demo's limit-setting dialog and held-order card use
+// (evidencebook-skills demo/ard/screens.py). The deal's own cap is the
+// intent's max_total_minor: the demo seals the person's per-order limit
+// there (buyer.draft_deal) and none when she set only a 7-day limit, where the
+// card then says no "within" line; a deal typed "up to $8" is her own cap.
 const perOrderKind = "per-order"
 
 // limitPhrase is a limit said as the person set it: its figure, the kind

@@ -121,7 +121,10 @@ func TestTheDealsCapAndAPeriodTotalAreBothNamed(t *testing.T) {
 }
 
 // The cap over at $35 and a per-order rules limit of another figure ($25):
-// two different limits, both said.
+// two different limits, both said. The engine can produce both: the deal's cap
+// is the per-order limit the person sealed in this deal's intent, and the rules
+// finding is the per-purchase limit in her profile's limits file; the two are
+// set apart and can differ.
 func TestADifferentPerOrderLimitIsNotHiddenByTheDealsCap(t *testing.T) {
 	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
 	card, _ := limitCards(t, true, true, per)
