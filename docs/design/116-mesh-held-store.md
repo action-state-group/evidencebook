@@ -107,7 +107,8 @@ inclusion proofs are held with no record committing them; section 10's question 
 The two checkpoints of an equivocation pair are cited by their signing digests (section 4).
 
 Two more files hold foreign material and are not in the item's six: `checkpoint-equivocations.jsonl`
-keeps two contradicting signed checkpoints from one sender as evidence
+keeps two checkpoints whose signatures verify under one signing key and whose roots differ at
+one size, as evidence
 (`mesh:record_push_receive.rs:397-408`, `:870-884`), and `rejected-record-pushes.jsonl` keeps
 this node's own refusals, capped at 4 MiB (`:150-160`). The first is held under the same
 retention rule (section 5) and is cited by section 4's `checkpoint_equivocation` record; the
@@ -128,7 +129,7 @@ held write; for an inbound push or delivery, before the sender is acknowledged (
 | `counterparty_inclusion` | a held proof and checkpoint, by their two digests | `mesh:capsule_emit.rs:1981-2019`, `mesh:producer/capsule.rs:1203-1275` | one per held half (`cites_counterparty_inclusion`) |
 | `adjudication_received` | a delivered verdict, by `capsule_id` | `mesh:record_push_bridge.rs:402-450` (`seal_received_verdict`) | one per verdict |
 | `evidence_response` | a reply, by `response_digest` | `mesh:ask_book.rs:357-416` | one per request (the crate refuses a second outcome) |
-| `checkpoint_equivocation` | the two contradicting checkpoints, by signing digest, one `references[]` entry each, with the key, log and size and which digest was held first | `mesh3:equivocation_citation.rs:25-76` (`seal_uncited`), `mesh3:producer/capsule.rs:1310-1357`; run in the receive step after the evidence line is kept and the refusal is made (`mesh3:record_push_bridge.rs:538-540`, `:548-560`) and at start (`mesh3:main.rs:2112-2124`) | one per unordered pair of digests for a key and log, whichever sender (`mesh3:producer/index.rs:62-65`) |
+| `checkpoint_equivocation` | the two checkpoints, by signing digest, one `references[]` entry each, with the key, log and size and which digest was held first | `mesh3:equivocation_citation.rs:25-76` (`seal_uncited`), `mesh3:producer/capsule.rs:1310-1357`; run in the receive step after the evidence line is kept and the refusal is made (`mesh3:record_push_bridge.rs:538-540`, `:548-560`) and at start (`mesh3:main.rs:2112-2124`) | one per unordered pair of digests for a key and log, whichever sender (`mesh3:producer/index.rs:62-65`) |
 
 Three held items have no citing record of their own today, and this note keeps that:
 
@@ -144,12 +145,12 @@ Three held items have no citing record of their own today, and this note keeps t
 
 Sherlock2's answer (section 10): D-27's test is reliance, not holding. The stage record, the
 Goose checkpoint statement (on the condition above) and the later inclusion proof need no citing
-record. The equivocation checkpoints did, and now have one: when the receiver keeps a contradicting
-pair, the node seals one `checkpoint_equivocation` record citing both checkpoints by signing digest
-(section 9). The record states what the holder holds: two checkpoints one signing key issued for
-one log that give different roots at one size, found either at the checkpoints' own size or
-through a checkpoint's link to its predecessor, and the sender of the later one at first
-detection. The
+record. The equivocation checkpoints did, and now have one: when the receiver keeps a pair of
+checkpoints with different roots, the node seals one `checkpoint_equivocation` record citing both checkpoints by signing digest
+(section 9). The record states what the holder holds: two checkpoints whose signatures verify
+under one signing key, for one log, with different roots at one size (found either at the
+checkpoints' own size or through a checkpoint's link to its predecessor), held by the node, and the
+transport sender of the later one at first detection. The
 checkpoints stay in `checkpoint-equivocations.jsonl`. The registry row is
 [agent-action-capsule#732](https://github.com/action-state-group/agent-action-capsule/pull/732),
 `spec/REGISTRY.md:333` at `2a07d209`.
