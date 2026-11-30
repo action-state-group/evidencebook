@@ -93,8 +93,9 @@ func TestAV1NoOtherCopyCarriesTheOpening(t *testing.T) {
 		assert.Nil(t, openingOf(t, file), share.audience)
 	}
 
-	// A keep copy of a deal whose buyer named no seller, and a seller's own
-	// keep copy, carry no member.
+	// A keep copy of a deal whose buyer named no seller carries no member (a
+	// seller's own copy never does: v1Opening returns nothing for a seller's
+	// agreement).
 	for name, d := range map[string]*handshakeV1{"a buyer that named no seller": agreedBoth(t, oneForum)} {
 		d.buyer.act(t)
 		file := filepath.Join(t.TempDir(), "keep.json")

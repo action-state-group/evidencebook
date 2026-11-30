@@ -18,7 +18,9 @@ import (
 // for another reader (the intent holds the buyer's own limits in the clear,
 // which u499 keeps from any other reader), when the holder is the seller,
 // or when the agreement's intent names no seller or its openings are not
-// held. VerifyReportBundle then checks it as every reader does.
+// held. A book with Records is a full adjudicator copy's (xdealv1.ReportBook),
+// never the holder's stand-alone keep copy, so it is excluded here as well as
+// by its audience. VerifyReportBundle then checks it as every reader does.
 func (s *dealSession) v1Opening(ctx context.Context, dealID string, audience string, book xdealv1.ReportBook) (*xdealv1.ReportOpening, error) {
 	if audience != dealprofile.AudienceKeep || book.Records != nil {
 		return nil, nil
