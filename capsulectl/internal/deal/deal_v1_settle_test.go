@@ -3,13 +3,16 @@
 package deal
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/action-state-group/capsule-cli/cli"
 	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
@@ -694,4 +697,97 @@ func TestACheckIDOnAV0DealIsRefusedAsBefore(t *testing.T) {
 	msg := v1Err(t, "settle", "--deal", id, "--check", strings.Repeat("ab", 32), "--sent", "--payment-ref-type", "ln.payment_hash")
 	assert.NotContains(t, msg, "no such table")
 	assert.Contains(t, msg, "x-deal-v1")
+}
+
+// legBody is the settle record body a pushed leg carries, as written.
+func legBody(t *testing.T, file string) map[string]any {
+	t.Helper()
+	read, err := xdealv1.VerifyBook(readPush(t, file).Record)
+	require.NoError(t, err)
+	raw, err := json.Marshal(read.Record.Body)
+	require.NoError(t, err)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(raw, &body))
+	return body
+}
+
+// --rail seals the rail the run used on the signed settle record (#1185): on a
+// payer leg when the rail answers, never on the send; a payer leg given none
+// seals none; the other side counts the leg with its rail.
+func TestAPaymentSealsItsRail(t *testing.T) {
+	h, check := buyerChecked(t, v1LnHash)
+	assert.Contains(t, v1Err(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash", "--rail", "simulated"),
+		"--rail is sealed on the leg: give it with --status")
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+
+	file := filepath.Join(t.TempDir(), "leg.json")
+	for _, bad := range []string{"Simulated", "test money", "1ln"} {
+		assert.Contains(t, v1Err(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--rail", bad, "--out", file),
+			"--rail is a lowercase token", bad)
+	}
+	out := dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--rail", "simulated", "--out", file)
+	body := legBody(t, file)
+	assert.Equal(t, "simulated", body["rail"])
+	assert.Equal(t, "payer", body["leg"])
+	assert.Equal(t, out["digest"], dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--rail", "simulated", "--out", file)["digest"])
+	assert.Contains(t, v1Err(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", filepath.Join(t.TempDir(), "other.json")),
+		"already sealed as leg", "a payment sealed under a rail is not sealed again under none")
+
+	h.seller.act(t)
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", file)["record"])
+}
+
+// A leg given no --rail says nothing about one, and a real rail id is kept as
+// given on what the seller received.
+func TestALegWithNoRailSaysNothingAndARealRailIsKept(t *testing.T) {
+	h, check := buyerChecked(t, v1LnHash)
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+	file := filepath.Join(t.TempDir(), "leg.json")
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", file)
+	assert.NotContains(t, legBody(t, file), "rail", "an unknown rail is absent, not empty")
+
+	h2 := agreedBoth(t, offerTo)
+	h2.seller.act(t)
+	pending := filepath.Join(t.TempDir(), "pending.json")
+	dealRun(t, "settle", "--deal", h2.dealID, "--payment-ref-type", "ln.payment_hash", "--payment-ref", v1LnHash,
+		"--received", "4470", "--receive-fee", "30", "--status", "pending", "--rail", "lightning", "--out", pending)
+	assert.Equal(t, "lightning", legBody(t, pending)["rail"])
+}
+
+// The rail rides the signed settle record into the deal's report bundle: a
+// bundle from `deal report --bundle` on a payment made on the simulated rail
+// carries the settle record's payload with its body's `rail` "simulated", and
+// one on a payment whose run gave no rail carries none (#1185).
+func TestTheRailIsInTheReportBundle(t *testing.T) {
+	payerRail := func(rail ...string) (string, bool) {
+		h, check := buyerChecked(t, v1LnHash)
+		dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+		args := append([]string{"settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", filepath.Join(t.TempDir(), "leg.json")}, rail...)
+		dealRun(t, args...)
+		clockAt(t, cli.DealClock().Add(72*time.Hour))
+		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+		file := filepath.Join(t.TempDir(), "bundle.json")
+		dealRun(t, "report", "--deal", h.dealID, "--bundle", file)
+		value := v1BundleOf(t, file)
+		payloads, _ := value["extensions"].(map[string]interface{})["evidencebook/payloads"].(map[string]interface{})
+		for _, enc := range payloads {
+			raw, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(enc.(string), "="))
+			require.NoError(t, err)
+			var p struct {
+				Body map[string]any `json:"body"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &p))
+			if p.Body["leg"] == "payer" {
+				got, ok := p.Body["rail"].(string)
+				return got, ok
+			}
+		}
+		t.Fatal("the bundle carries no payer settle record")
+		return "", false
+	}
+	got, ok := payerRail("--rail", "simulated")
+	assert.True(t, ok)
+	assert.Equal(t, "simulated", got)
+	_, ok = payerRail()
+	assert.False(t, ok, "a leg given no rail carries none")
 }

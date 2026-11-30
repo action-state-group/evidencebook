@@ -144,6 +144,8 @@ type settleIn struct {
 	hasRoutingFee, hasReceived, hasReceiveFee             bool
 	statements, marks                                     []string
 	remedyRow                                             string
+	// rail is --rail: the rail the run used, "" when not given.
+	rail string
 }
 
 const settleLong = `Seal a payment leg of an x-deal-v1 deal in your deal book: what you paid, a
@@ -166,6 +168,10 @@ then run --status. A failed payment uses up its check: to try again, run deal
 check for a new one.
 
 --payment-ref-type names the rail's reference type and --payment-ref its value.
+--rail names the rail the payment ran on, taken from your run: simulated when
+no money moved, or the rail's id. It is sealed on the leg when the rail
+answers (not with --sent). Leave it out when you do not know it: the record
+then says nothing about the rail, and nothing reads it as real money.
 On ln.payment_hash, bolt12.invoice_payment_hash, acp.order_id and ucp.order_id
 the payer leg's value is the check's payment_ref and may be left out. On x402
 the leg carries the transaction (--payment-ref, with --payment-ref-network);
@@ -229,6 +235,10 @@ func dealSettleCommand() *cobra.Command {
 			in.statements, _ = f.GetStringArray("statement")
 			in.marks, _ = f.GetStringArray("mark")
 			in.remedyRow, _ = f.GetString("remedy-row")
+			in.rail, _ = f.GetString("rail")
+			if in.rail != "" && !xdealv1.ValidRail(in.rail) {
+				return cli.InputError("--rail is a lowercase token: simulated, or the id of the rail the payment ran on (such as lightning)")
+			}
 			if !cli.DealIDPattern.MatchString(in.dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
@@ -247,6 +257,8 @@ func dealSettleCommand() *cobra.Command {
 				return cli.InputError("--sent goes with --check: the check the payment rests on")
 			case in.noRef && (!payer || in.sent):
 				return cli.InputError("--no-payment-ref goes only with --status settled on a card checkout whose order number came after paying")
+			case in.sent && in.rail != "":
+				return cli.InputError("--rail is sealed on the leg: give it with --status, when the rail answers")
 			case in.sent && (in.status != "" || in.out != ""):
 				return cli.InputError("--sent seals no leg and writes no file: run it before the handoff, then --status when the rail answers")
 			case payer && !in.sent && in.status != legSettled && in.status != legFailed:
@@ -296,6 +308,7 @@ func dealSettleCommand() *cobra.Command {
 	f.Int64("routing-fee", 0, "A routing fee you paid, in minor units")
 	f.Int64("received", 0, "What you received, in minor units, net of any receive fee")
 	f.Int64("receive-fee", 0, "A fee taken from what you received, in minor units (0 when none)")
+	f.String("rail", "", "The rail this payment ran on, from the run itself: simulated (no money moved) or the rail's id, such as lightning. Sealed on the leg; leave it out when you do not know it, and the record says nothing about the rail")
 	f.StringArray("statement", nil, "row=value[:remedy], how a row went (repeatable)")
 	f.StringArray("mark", nil, "A named record of the offer that this leg is (repeatable)")
 	f.String("remedy-row", "", "Make the leg a remedy for this row")
@@ -476,7 +489,7 @@ func (s *dealSession) settleAnswered(ctx context.Context, c *cobra.Command, st *
 	}
 	res, err := st.Settle(ctx, in.dealID, dealapi.SettleIn{
 		Check: in.check, Row: in.row, Reverses: in.reverses, Status: in.status, RoutingFee: routing,
-		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow,
+		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow, Rail: in.rail,
 		LegRef: func(cb *xdealv1.CheckBody, send *dealapi.Send) (json.RawMessage, error) {
 			ref, err := answeredRef(in, cb, send)
 			if err != nil {
@@ -600,7 +613,7 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	res, err := st.Settle(ctx, in.dealID, dealapi.SettleIn{
 		Row: in.row, Reverses: in.reverses, Supersedes: in.supersedes, Status: in.status,
 		Received: in.received, ReceiveFee: in.receiveFee, PaymentRef: ref,
-		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow,
+		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow, Rail: in.rail,
 		Before: func(xdealv1.Record, *xdealv1.ActAuthorization) error { return refuseExistingOut(in.out) },
 	})
 	if err != nil {
