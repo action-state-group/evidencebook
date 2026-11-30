@@ -181,3 +181,16 @@ func TestAFailedLimitUnderAnAllowingVerdictIsNotBroken(t *testing.T) {
 	_, ok = brokenLimit(&dealRules{Status: "evaluated", Verdict: "deny", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, false)
 	assert.True(t, ok)
 }
+
+// A cap the person asked to go over has its own reason, so a 7-day total that
+// is over as well gets one of its own; with no ask, the total joins the
+// cap's one reason (the two-reason card keeps room for another).
+func TestAnAskedForCapAndAPeriodTotalKeepTwoReasons(t *testing.T) {
+	w := cli.BuiltinWording()
+	pay := dealSnapshot{Action: "pay"}
+	r := dealCheckResult{Differences: diffs("over_limit")}
+	f := cardFacts{limit: "$2 per-order limit", brokenLimit: "$5 7-day limit", askedOver: true}
+	assert.Equal(t, []string{"you asked for this one, but it's over your $2 per-order limit", "it's over your $5 7-day limit"}, cardWhy(w, r, pay, f))
+	f.askedOver = false
+	assert.Equal(t, []string{"it's over your $2 per-order limit and your $5 7-day limit"}, cardWhy(w, r, pay, f))
+}
