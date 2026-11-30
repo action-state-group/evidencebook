@@ -102,7 +102,11 @@ var cardReasons = []cardReason{
 	// is not said again: brokenLimit then holds only the other limits, such as
 	// a 7-day total.
 	{key: "card.why.limit_failed", when: func(r dealCheckResult, _ dealSnapshot, f cardFacts) bool {
-		return f.brokenLimit != ""
+		// Beside the deal's own cap, the other limits are said in that
+		// reason (limitWords), not in a second one, which would push another
+		// reason off a two-reason card; but a cap the person asked to go
+		// over has its own reason, so the others get theirs.
+		return f.brokenLimit != "" && (!hasRule(r, "over_limit") || f.askedOver)
 	}},
 	{key: "card.why.under_floor", rules: []string{"under_floor"}},
 	{key: "card.why.representation_missing", rules: []string{ruleRepresentationMissing}},
@@ -255,6 +259,9 @@ func limitWords(key string, f cardFacts) string {
 	if key == "card.why.limit_failed" {
 		return f.brokenLimit
 	}
+	if key == "card.why.over_limit" && f.brokenLimit != "" {
+		return f.limit + " and your " + f.brokenLimit
+	}
 	return f.limit
 }
 
@@ -287,11 +294,11 @@ func limitPhrase(amount, kind string) string {
 // sends none, and then the card keeps "your rules ask for your OK". Each is
 // said with the kind of limit its finding's id names (limitKind), so a
 // per-order limit and a total over a period are never mixed up; the card
-// joins several as "A limit and your B limit". dealCap, when the card already
-// says the deal's own per-order cap is over, leaves out a per-order finding of
-// that same figure, so one limit is not said twice; a per-order finding of
-// another figure is a different limit and stays. ok reports a broken limit.
-func brokenLimit(r *dealRules, money func(int64) string, dealCap *int64) (words string, ok bool) {
+// joins several as "A limit and your B limit". skipPerOrder leaves out the
+// per-order findings, for a card that already says the per-order limit (the
+// deal's own cap, or the lower finding, lowerPerOrder) so one kind of limit is
+// not said twice. ok reports a broken limit.
+func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (words string, ok bool) {
 	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
 		return "", false
 	}
@@ -306,7 +313,7 @@ func brokenLimit(r *dealRules, money func(int64) string, dealCap *int64) (words 
 			continue
 		}
 		kind := limitKind(f.ID)
-		if kind == perOrderKind && dealCap != nil && *dealCap == limit {
+		if skipPerOrder && kind == perOrderKind {
 			continue
 		}
 		if p := limitPhrase(money(limit), kind); !slices.Contains(phrases, p) {
@@ -314,6 +321,22 @@ func brokenLimit(r *dealRules, money func(int64) string, dealCap *int64) (words 
 		}
 	}
 	return strings.Join(phrases, " and your "), len(phrases) > 0
+}
+
+// lowerPerOrder is the per-order limit that binds when the deal's own cap is
+// over: the cap, or a failed per-order finding's limit when that is lower.
+func lowerPerOrder(r *dealRules, dealCap int64) int64 {
+	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
+		return dealCap
+	}
+	for _, f := range r.Findings {
+		limit, lok := minorAmount(f.Limit)
+		value, vok := minorAmount(f.Value)
+		if f.Verdict == "fail" && lok && vok && value > limit && limitKind(f.ID) == perOrderKind && limit < dealCap {
+			dealCap = limit
+		}
+	}
+	return dealCap
 }
 
 // minorAmount reads a finding's number as a whole amount of minor units.
@@ -418,6 +441,14 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 		amount = money(*snap.AmountMinor)
 	}
 	limit, floor := "", ""
+	// The deal's own cap is the per-order limit; when the check found it over
+	// and a rules finding of the per-order limit is lower, that lower one is
+	// the one that binds and the only one said (never two per-order limits).
+	overCap := hasRule(r, "over_limit") && state.intent.MaxTotalMinor != nil
+	if overCap {
+		bound := lowerPerOrder(r.Rules, *state.intent.MaxTotalMinor)
+		state.intent.MaxTotalMinor = &bound
+	}
 	if m := state.intent.MaxTotalMinor; m != nil {
 		limit = limitPhrase(money(*m), perOrderKind)
 	}
@@ -444,12 +475,6 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 		// A deny takes no yes: it says what will not happen, and why it
 		// stopped (u245: "will not do it and will not ask").
 		ask.Question, ask.WhyKey = cardDenial(w, snap, vals), "card.why.label_stopped"
-	}
-	// The deal's own cap is the per-order limit; when the check found it over,
-	// a rules finding of that same limit is not said a second time.
-	var overCap *int64
-	if hasRule(r, "over_limit") {
-		overCap = state.intent.MaxTotalMinor
 	}
 	broken, _ := brokenLimit(r.Rules, money, overCap)
 	ask.Facts = cardFactsLine(w, state, snap, r, terms, money, broken)
@@ -685,7 +710,7 @@ func isDefaultPick(a cli.DealAttribute) bool {
 func labelOptions(w cli.Wording, r *dealCheckResult, snap dealSnapshot, state dealState) {
 	amount := cardAmount(snap, state)
 	violation := slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return violationRules[d.Rule] })
-	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }, nil); ok {
+	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }, false); ok {
 		violation = true
 	}
 	for i, o := range r.Options {
