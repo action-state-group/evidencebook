@@ -107,7 +107,7 @@ func fawnDeal(t *testing.T) (id string, share, pay map[string]any) {
 	pay = dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":190,"authorized_max_minor":190,"terms":{"item":"Fawn Sticker","price_minor":175},"recourse":{"rail":"card","refundable":true}}`))
 	require.Equal(t, "pause", pay["verdict"], pay["card"])
 	assert.Equal(t, []string{"promised_ask"}, rules(pay), "the share's card said it would ask before paying")
-	assert.Contains(t, pay["card"], "within your $2 limit")
+	assert.Contains(t, pay["card"], "within your $2 per-order limit")
 	assert.Contains(t, pay["card"], "Fawn Sticker", "the pay card names the chosen item")
 	_, err = answer(t, id, pay["check_id"].(string), "ok", shownCard(t, pay["card"].(string)))
 	require.NoError(t, err)
@@ -145,7 +145,7 @@ func TestTheFawnErrandIsOneDeal(t *testing.T) {
 	}
 	assert.Equal(t, []string{"Asked", "Searched", "Showed you 4 options", "Recommended", "Couldn't (AliExpress sign-in)",
 		"Switched to eBay", "Chose Fawn Sticker for you", "Waited for your OK", "OK'd sharing your name and address",
-		"Told eBay your name and address", "Waited for your OK", "OK'd paying $1.90", "Paid $1.90 within your $2 limit"}, labels)
+		"Told eBay your name and address", "Waited for your OK", "OK'd paying $1.90", "Paid $1.90 within your $2 per-order limit"}, labels)
 }
 
 // The Raised path: an ask for options only allows nothing; picking one and

@@ -179,7 +179,7 @@ func TestEveryDealCommandSpeaks(t *testing.T) {
 	assert.Equal(t, cli.VoiceReport, act["voice"])
 	assert.NotContains(t, act, "attach", "no page without --html")
 	assert.NotContains(t, act["say"], words("report.view_details"))
-	assert.True(t, strings.HasPrefix(act["say"].(string), "Done: Fawn Sticker, $1.90, within your $5 limit."), act["say"])
+	assert.True(t, strings.HasPrefix(act["say"].(string), "Done: Fawn Sticker, $1.90, within your $5 per-order limit."), act["say"])
 	plainSay(t, "act", act)
 
 	// A report with a page says View details and attaches it.

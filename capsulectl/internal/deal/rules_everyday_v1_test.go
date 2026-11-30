@@ -195,7 +195,7 @@ func TestEverydayLimitsOnAV1Deal(t *testing.T) {
 		diffs := differenceTexts(out)
 		assert.Contains(t, diffs, "Your rules ask for approval: r05-spending-limits#per_purchase: the authorised maximum is over the per-purchase limit you set (limit 5000; value 6000)")
 		assert.Contains(t, diffs, "Your rules ask for approval: r06-new-merchant: no earlier payment to this merchant from this profile")
-		assert.Contains(t, out["card"], "over your $50 limit")
+		assert.Contains(t, out["card"], "over your $50 per-order limit")
 
 		// The person's yes to the card they were shown is sealed on the
 		// deal's journal, and the payment then goes.
@@ -219,6 +219,10 @@ func TestEverydayLimitsOnAV1Deal(t *testing.T) {
 		assert.Contains(t, diffs, "r05-spending-limits#7d: the 7-day total with this purchase is over the 7-day limit you set (limit 10000; value 12000)")
 		assert.NotContains(t, diffs, "r05-spending-limits#per_purchase")
 		assert.NotContains(t, diffs, "r06-new-merchant", "this merchant was paid before")
+		// The held order says it is the 7-day limit, never a per-order one
+		// (evidencebook#1180).
+		assert.Contains(t, out["card"], "over your $100 7-day limit")
+		assert.NotContains(t, out["card"], "per-order limit")
 		for _, id := range []string{"r02-ordinary-purchase", "r06-new-merchant"} {
 			assert.Equal(t, "pass", rulesFinding(t, out, id)["verdict"], "%s: an earlier payment to this merchant", id)
 		}

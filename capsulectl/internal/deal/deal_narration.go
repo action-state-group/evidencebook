@@ -194,7 +194,7 @@ func receiptLines(w cli.Wording, events []sealedEvent) []string {
 		sameCurrency := m.Other == 0 && strings.EqualFold(m.Currency, state.terms.Currency)
 		switch {
 		case item != "" && limit != nil && sameCurrency && m.NetMinor <= *limit:
-			lines = append(lines, w.Line("say.receipt.done.within", cli.V{"item": item, "amount": amount, "limit": spokenMoney(*limit, m.Currency)}))
+			lines = append(lines, w.Line("say.receipt.done.within", cli.V{"item": item, "amount": amount, "limit": limitPhrase(spokenMoney(*limit, m.Currency), perOrderKind)}))
 		case item != "":
 			lines = append(lines, w.Line("say.receipt.done", cli.V{"item": item, "amount": amount}))
 		default:

@@ -177,9 +177,9 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 	check := dealRun(t, "check", "--deal", dealID, "--input", filepath.Join(bookingFixture, "check-commit.json"))
 	assert.Equal(t, "PAUSED FOR YOU\n"+
 		"Confirm the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
-		"$760 · by card · refundable · over your $400 limit\n"+
+		"$760 · by card · refundable · over your $400 per-order limit\n"+
 		"Saying yes also agrees to a price of $760 (was $380) and check out: 2026-10-07 (was 2026-10-05).\n"+
-		"Why I'm asking: it's over your $400 limit; it's not what you asked for.\n"+
+		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for.\n"+
 		"Good to know: I chose item double room, 2 nights for you.", check["card"])
 	assert.Equal(t, "Not what you asked: check_out 2026-10-05 → 2026-10-07\n"+
 		"Over your limit of $400.00 ($760.00)", differenceTexts(check))
@@ -385,7 +385,7 @@ func TestDealRefundabilityChangePauses(t *testing.T) {
 	assert.Equal(t, "pause", check["verdict"])
 	assert.Equal(t, "PAUSED FOR YOU\n"+
 		"Confirm the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
-		"$380 · by card · not refundable · within your $400 limit\n"+
+		"$380 · by card · not refundable · within your $400 per-order limit\n"+
 		"Saying yes also agrees to no refunds (was refunds allowed).\n"+
 		"Why I'm asking: the way to get your money back changed.\n"+
 		"Good to know: I chose item double room, 2 nights for you.", check["card"])
@@ -714,8 +714,8 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		check := run(t, "intent-picked-with-size.json", "check-over-limit.json")
 		assert.Equal(t, "pause", check["verdict"])
 		assert.Contains(t, differenceTexts(check), "Over your limit of $8.00 ($9.00)")
-		assert.Contains(t, check["card"], "$9 · by card · refundable · over your $8 limit")
-		assert.Contains(t, check["card"], "it's over your $8 limit")
+		assert.Contains(t, check["card"], "$9 · by card · refundable · over your $8 per-order limit")
+		assert.Contains(t, check["card"], "it's over your $8 per-order limit")
 	})
 }
 
