@@ -283,10 +283,11 @@ func limitPhrase(amount, kind string) string {
 // sends none, and then the card keeps "your rules ask for your OK". Each is
 // said with the kind of limit its finding's id names (limitKind), so a
 // per-order limit and a total over a period are never mixed up; the card
-// joins several as "A limit and your B limit". skipPerOrder leaves out the
-// per-order limit, for a card that already says the deal's own per-order cap
-// is over. ok reports a broken limit.
-func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (words string, ok bool) {
+// joins several as "A limit and your B limit". dealCap, when the card already
+// says the deal's own per-order cap is over, leaves out a per-order finding of
+// that same figure, so one limit is not said twice; a per-order finding of
+// another figure is a different limit and stays. ok reports a broken limit.
+func brokenLimit(r *dealRules, money func(int64) string, dealCap *int64) (words string, ok bool) {
 	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
 		return "", false
 	}
@@ -301,7 +302,7 @@ func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (wor
 			continue
 		}
 		kind := limitKind(f.ID)
-		if skipPerOrder && kind == perOrderKind {
+		if kind == perOrderKind && dealCap != nil && *dealCap == limit {
 			continue
 		}
 		if p := limitPhrase(money(limit), kind); !slices.Contains(phrases, p) {
@@ -442,7 +443,11 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 	}
 	// The deal's own cap is the per-order limit; when the check found it over,
 	// a rules finding of that same limit is not said a second time.
-	broken, _ := brokenLimit(r.Rules, money, hasRule(r, "over_limit"))
+	var overCap *int64
+	if hasRule(r, "over_limit") {
+		overCap = state.intent.MaxTotalMinor
+	}
+	broken, _ := brokenLimit(r.Rules, money, overCap)
 	ask.Facts = cardFactsLine(w, state, snap, r, terms, money, broken)
 	ask.Terms = cardTermsLine(w, state, snap, r)
 	askedOver := false
@@ -676,7 +681,7 @@ func isDefaultPick(a cli.DealAttribute) bool {
 func labelOptions(w cli.Wording, r *dealCheckResult, snap dealSnapshot, state dealState) {
 	amount := cardAmount(snap, state)
 	violation := slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return violationRules[d.Rule] })
-	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }, false); ok {
+	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }, nil); ok {
 		violation = true
 	}
 	for i, o := range r.Options {

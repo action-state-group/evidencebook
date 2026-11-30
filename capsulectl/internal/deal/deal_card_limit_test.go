@@ -108,16 +108,25 @@ func TestBothLimitsFailingAreBothNamed(t *testing.T) {
 // The deal's own per-order cap over, and a 7-day total over as well: the cap
 // is said once as the deal's per-order limit, then the total as its period.
 func TestTheDealsCapAndAPeriodTotalAreBothNamed(t *testing.T) {
-	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("3000"), Value: json.RawMessage("3200")}
+	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("3500"), Value: json.RawMessage("4000")}
 	win := dealRulesFinding{ID: "r05-spending-limits#7d", Verdict: "fail", Limit: json.RawMessage("5000"), Value: json.RawMessage("6100")}
 	card, _ := limitCards(t, true, true, per, win)
 	assert.Contains(t, card.Facts, "over your $35 per-order limit and your $50 7-day limit")
 	assert.Equal(t, []string{"it's over your $35 per-order limit", "it's over your $50 7-day limit"}, card.Why)
-	assert.NotContains(t, card.Facts, "$30")
+	assert.NotContains(t, card.Facts, "per-order limit and your $35")
 	// The cap alone over, with no rules finding: unchanged but for the kind.
 	card, _ = limitCards(t, true, true)
 	assert.Contains(t, card.Facts, "over your $35 per-order limit")
 	assert.NotContains(t, card.Facts, "7-day")
+}
+
+// The cap over at $35 and a per-order rules limit of another figure ($25):
+// two different limits, both said.
+func TestADifferentPerOrderLimitIsNotHiddenByTheDealsCap(t *testing.T) {
+	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	card, _ := limitCards(t, true, true, per)
+	assert.Contains(t, card.Facts, "over your $35 per-order limit and your $25 per-order limit")
+	assert.Equal(t, []string{"it's over your $35 per-order limit", "it's over your $25 per-order limit"}, card.Why)
 }
 
 func TestLimitKind(t *testing.T) {
@@ -157,8 +166,8 @@ func TestAPassedLimitIsNotBroken(t *testing.T) {
 // A failed finding on rules that allowed is not an ask: nothing breaks.
 func TestAFailedLimitUnderAnAllowingVerdictIsNotBroken(t *testing.T) {
 	f := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
-	_, ok := brokenLimit(&dealRules{Status: "evaluated", Verdict: "allow", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, false)
+	_, ok := brokenLimit(&dealRules{Status: "evaluated", Verdict: "allow", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, nil)
 	assert.False(t, ok)
-	_, ok = brokenLimit(&dealRules{Status: "evaluated", Verdict: "deny", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, false)
+	_, ok = brokenLimit(&dealRules{Status: "evaluated", Verdict: "deny", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, nil)
 	assert.True(t, ok)
 }
