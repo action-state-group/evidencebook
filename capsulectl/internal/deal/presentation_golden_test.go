@@ -348,9 +348,10 @@ var openedToday = regexp.MustCompile(`(worked out by this page when you opened i
 
 // checkedNow is the time a report page says it checked the records, from the
 // clock it is opened on ("Checked by this page Nov 29, 2026, 1:09 PM UTC:",
-// capsule-viewer#612): it changes with every open, so the goldens compare it
+// capsule-viewer#612, or "Nov 30, 2026, 00:27 UTC:" since report pages print
+// named UTC, #1170): it changes with every open, so the goldens compare it
 // as a placeholder too.
-var checkedNow = regexp.MustCompile(`(Checked by this page )[A-Z][a-z]{2} \d+, \d{4}, \d+:\d{2} [AP]M UTC(:)`)
+var checkedNow = regexp.MustCompile(`(Checked by this page )[A-Z][a-z]{2} \d+, \d{4}, (?:\d+:\d{2} [AP]M|\d{2}:\d{2}) UTC(:)`)
 
 func assertSameWords(t *testing.T, want, got []string) {
 	t.Helper()
@@ -393,4 +394,5 @@ func TestTheGoldensIgnoreTheDayAPageIsOpened(t *testing.T) {
 	b := []string{"Not part of the report, worked out by this page when you opened it: today is Nov 3, 2026.", "x this date has passed as of today, Nov 3, 2026. y"}
 	assertSameWords(t, a, b)
 	assertSameWords(t, []string{"x Checked by this page Nov 29, 2026, 1:09 PM UTC: y"}, []string{"x Checked by this page Dec 1, 2026, 11:42 AM UTC: y"})
+	assertSameWords(t, []string{"x Checked by this page Nov 29, 2026, 14:43 UTC: y"}, []string{"x Checked by this page Dec 1, 2026, 00:27 UTC: y"})
 }

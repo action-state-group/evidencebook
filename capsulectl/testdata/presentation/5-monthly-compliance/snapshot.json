@@ -67,7 +67,7 @@
     "10 of 10 checks passed · 25 top-level records",
     "How this page was checked",
     "No witness this verifier trusts has vouched for this log: this file checks only against its holder's own signatures. Without such a receipt for its checkpoint, it could be a private copy of the log.",
-    "CORE · 2 packs · generated Sep 30, 2026, 11:59 PM UTC",
+    "CORE · 2 packs · generated Sep 30, 2026, 23:59 UTC",
     "Result b159…533c · judge pin 5af8…902a",
     "16 evaluations of 4 requirements",
     "·",
@@ -420,6 +420,6 @@
     "None of these checks says who produced the records, or that this file is the most recent copy.",
     "verify independently at verify.agentactioncapsule.org or with a full verifier",
     "Proofs for this report: method, requirement wording, what ran, and how to verify the whole bundle",
-    "Checked by this page Nov 29, 2026, 2:43 PM UTC: this report's sealed results are unchanged and signed by the keys named in it. Not that the judgement was right, that items outside its scope were met, or who owns each key."
+    "Checked by this page Nov 30, 2026, 00:28 UTC: this report's sealed results are unchanged and signed by the keys named in it. Not that the judgement was right, that items outside its scope were met, or who owns each key. This copy leaves out names, payees and contact."
   ]
 }
