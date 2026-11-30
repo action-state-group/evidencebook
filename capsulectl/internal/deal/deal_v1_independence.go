@@ -11,6 +11,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/spf13/cobra"
 )
 
 // stampedAtUnknown is what deal receive says of a ruling no receipt from a
@@ -134,4 +135,76 @@ func receiptDirectory(url string, keys []string) (witness.Directory, error) {
 		return witness.Directory{}, err
 	}
 	return witness.ParseDirectory(row)
+}
+
+// reportIndependence sets ruling.independence on the ruled rows of r that
+// SharedOperator labels, from the ruling files given with --ruling (the file
+// deal receive took, so the stamped time is the one deal receive says), the
+// bindings in them and those given with --binding, and the revocations given
+// with --revocation (#1186). A row whose ruling no file names, or that
+// SharedOperator does not label, gets nothing: the report never says a ruling
+// is independent.
+func (s *dealSession) reportIndependence(ctx context.Context, c *cobra.Command, d *v1Deal, r *xdealv1.Report) error {
+	rulingPaths, _ := c.Flags().GetStringArray("ruling")
+	bindingPaths, _ := c.Flags().GetStringArray("binding")
+	revocationPaths, _ := c.Flags().GetStringArray("revocation")
+	if len(rulingPaths) == 0 {
+		if len(bindingPaths) > 0 || len(revocationPaths) > 0 {
+			return cli.InputError("--binding and --revocation go with --ruling: they are checked against the adjudicator's key of a ruling you name")
+		}
+		return nil
+	}
+	own, err := readJSONFiles("--binding", bindingPaths)
+	if err != nil {
+		return err
+	}
+	revoked, err := readJSONFiles("--revocation", revocationPaths)
+	if err != nil {
+		return err
+	}
+	book, err := s.ownBookV1(ctx, d)
+	if err != nil {
+		return err
+	}
+	if len(book) == 0 {
+		return nil
+	}
+	ag, ok := agreeOf(book[0])
+	if !ok {
+		return nil
+	}
+	files, err := readJSONFiles("--ruling", rulingPaths)
+	if err != nil {
+		return err
+	}
+	for i, raw := range files {
+		var push v1Push
+		if err := json.Unmarshal(raw, &push); err != nil || len(push.Record) == 0 {
+			return cli.InputError("--ruling " + rulingPaths[i] + " is not a ruling file: it holds no record")
+		}
+		info, err := s.readReceived(ctx, push.Record)
+		if err != nil {
+			return err
+		}
+		if info.kind != xdealv1.TypeRuling || info.book == nil || info.dealID != d.DealID {
+			return cli.InputError("--ruling " + rulingPaths[i] + " is not a ruling of deal " + d.DealID)
+		}
+		var bindings, revocations [][]byte
+		for _, b := range append(append([]json.RawMessage{}, push.Bindings...), own...) {
+			bindings = append(bindings, b)
+		}
+		for _, rv := range revoked {
+			revocations = append(revocations, rv)
+		}
+		at := rulingStampedAt(push, ag, info.book)
+		if xdealv1.SharedOperator(info.book.Record, *ag, at, bindings, revocations) == "" {
+			continue
+		}
+		for j := range r.Rows {
+			if row := r.Rows[j].Ruling; row != nil && row.Record == info.book.RecordID {
+				row.Independence = xdealv1.IndependenceSharedOperator
+			}
+		}
+	}
+	return nil
 }
