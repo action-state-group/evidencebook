@@ -44,9 +44,10 @@ type cardReason struct {
 
 // cardFacts are the values the reasons are said with.
 type cardFacts struct {
+	// limit is the deal's own cap said as a limit ("$2 per-order limit").
 	limit, floor, picked string
-	// brokenLimit is a limit of the user's own rules that failed, said as the
-	// checker gave it ("$25 per-purchase"), or "".
+	// brokenLimit is the limits of the user's own rules that failed, each said
+	// with its kind ("$25 per-order limit and your $50 7-day limit"), or "".
 	brokenLimit string
 	// told are the details given for the first time, as a sentence lists
 	// them.
@@ -97,9 +98,11 @@ var cardReasons = []cardReason{
 		return !f.askedOver && hasRule(r, "over_limit")
 	}},
 	// A limit in the user's rules failed (the checker's finding carries the
-	// limit and the value); the deal's own over_limit above says it first.
+	// limit and the value). The deal's own per-order cap, over_limit above,
+	// is not said again: brokenLimit then holds only the other limits, such as
+	// a 7-day total.
 	{key: "card.why.limit_failed", when: func(r dealCheckResult, _ dealSnapshot, f cardFacts) bool {
-		return f.brokenLimit != "" && !hasRule(r, "over_limit")
+		return f.brokenLimit != ""
 	}},
 	{key: "card.why.under_floor", rules: []string{"under_floor"}},
 	{key: "card.why.representation_missing", rules: []string{ruleRepresentationMissing}},
@@ -255,21 +258,39 @@ func limitWords(key string, f cardFacts) string {
 	return f.limit
 }
 
+// perOrderKind is how the card says the deal's own cap and a rules finding
+// of the per-purchase limit: the person's word for it ("per-order limit"),
+// the one the limit-setting dialog uses (Sherlock2, evidencebook#1180).
+const perOrderKind = "per-order"
+
+// limitPhrase is a limit said as the person set it: its figure, the kind
+// when one is known ("per-order", "7-day"), then "limit". A limit of no
+// known kind is the plain "{figure} limit", never a guessed kind.
+func limitPhrase(amount, kind string) string {
+	if kind == "" {
+		return amount + " limit"
+	}
+	return amount + " " + kind + " limit"
+}
+
 // brokenLimit is, for a check against the user's rules that asked or denied,
-// a spending limit that was exceeded: the first failed finding whose limit
+// the spending limits that were exceeded: each failed finding whose limit
 // and value are both whole numbers with the value over the limit, read as
-// minor units of the deal's currency. The profile defines no unit or
-// direction for a finding's limit and value, so this is the interim contract
-// (evidencebook-deal#203): a checker sends them, in minor units, only for a
-// cap the value went over; a floor or a count rule sends none, and then the
-// card keeps "your rules ask for your OK". It is said as "$25 per-purchase",
-// the check name giving the kind when it is a plain identifier. Only the first
-// such finding is named, in the checker's order, not the binding one. Rule
-// ids are never read. ok reports a broken limit.
-func brokenLimit(r *dealRules, money func(int64) string) (words string, ok bool) {
+// minor units of the deal's currency, in the checker's order. The profile
+// defines no unit or direction for a finding's limit and value, so this is
+// the interim contract (evidencebook-deal#203): a checker sends them, in
+// minor units, only for a cap the value went over; a floor or a count rule
+// sends none, and then the card keeps "your rules ask for your OK". Each is
+// said with the kind of limit its finding's id names (limitKind), so a
+// per-order limit and a total over a period are never mixed up; the card
+// joins several as "A limit and your B limit". skipPerOrder leaves out the
+// per-order limit, for a card that already says the deal's own per-order cap
+// is over. ok reports a broken limit.
+func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (words string, ok bool) {
 	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
 		return "", false
 	}
+	var phrases []string
 	for _, f := range r.Findings {
 		if f.Verdict != "fail" {
 			continue
@@ -279,13 +300,15 @@ func brokenLimit(r *dealRules, money func(int64) string) (words string, ok bool)
 		if !lok || !vok || value <= limit {
 			continue
 		}
-		words = money(limit)
-		if kind := checkKind(f.Check); kind != "" {
-			words += " " + kind
+		kind := limitKind(f.ID)
+		if skipPerOrder && kind == perOrderKind {
+			continue
 		}
-		return words, true
+		if p := limitPhrase(money(limit), kind); !slices.Contains(phrases, p) {
+			phrases = append(phrases, p)
+		}
 	}
-	return "", false
+	return strings.Join(phrases, " and your "), len(phrases) > 0
 }
 
 // minorAmount reads a finding's number as a whole amount of minor units.
@@ -305,18 +328,26 @@ func minorAmount(raw json.RawMessage) (int64, bool) {
 	return v, err == nil && v >= 0
 }
 
-// checkKind says a finding's check name as a kind of limit: "per_purchase"
-// is "per-purchase". Only a lowercase identifier is said; anything else is
-// the checker's free text and the card falls back to the limit alone.
-func checkKind(check string) string {
-	if check == "" || len(check) > 40 || strings.Trim(check, "abcdefghijklmnopqrstuvwxyz0123456789_") != "" {
+// limitKind says which limit a finding is of, from the suffix of its id after
+// the last "#": the engine's caps check ids its per-purchase finding
+// "<rule>#per_purchase" and its window finding "<rule>#<N>d", "7d" for a
+// rolling seven days (capsule-engine go/cmd/capsule-engine/guard_check.go,
+// capsFindings). "per_purchase" is the person's per-order limit and "<N>d" an
+// "<N>-day" limit. Any other id, or a window not in days, says no kind: the
+// card never names a kind it did not read.
+func limitKind(id string) string {
+	i := strings.LastIndex(id, "#")
+	if i < 0 {
 		return ""
 	}
-	words := strings.ReplaceAll(check, "_", " ")
-	if rest, ok := strings.CutPrefix(words, "per "); ok {
-		return "per-" + rest
+	suffix := id[i+1:]
+	if suffix == "per_purchase" {
+		return perOrderKind
 	}
-	return words
+	if n, ok := strings.CutSuffix(suffix, "d"); ok && n != "" && strings.Trim(n, "0123456789") == "" && len(n) <= 4 {
+		return n + "-day"
+	}
+	return ""
 }
 
 // cardTag is the card's tag: not allowed on a deny, stop on a scam-shaped
@@ -383,7 +414,7 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 	}
 	limit, floor := "", ""
 	if m := state.intent.MaxTotalMinor; m != nil {
-		limit = money(*m)
+		limit = limitPhrase(money(*m), perOrderKind)
 	}
 	if m := state.intent.MinTotalMinor; m != nil {
 		floor = money(*m)
@@ -409,7 +440,9 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 		// stopped (u245: "will not do it and will not ask").
 		ask.Question, ask.WhyKey = cardDenial(w, snap, vals), "card.why.label_stopped"
 	}
-	broken, _ := brokenLimit(r.Rules, money)
+	// The deal's own cap is the per-order limit; when the check found it over,
+	// a rules finding of that same limit is not said a second time.
+	broken, _ := brokenLimit(r.Rules, money, hasRule(r, "over_limit"))
 	ask.Facts = cardFactsLine(w, state, snap, r, terms, money, broken)
 	ask.Terms = cardTermsLine(w, state, snap, r)
 	askedOver := false
@@ -570,11 +603,15 @@ func cardFactsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 		// own cap is not the limit that asked.
 		switch {
 		case hasRule(r, "over_limit"):
-			parts = append(parts, w.Line("card.facts.over", cli.V{"limit": money(*m)}))
+			over := limitPhrase(money(*m), perOrderKind)
+			if broken != "" {
+				over += " and your " + broken
+			}
+			parts = append(parts, w.Line("card.facts.over", cli.V{"limit": over}))
 		case broken != "":
 			parts = append(parts, w.Line("card.facts.over", cli.V{"limit": broken}))
 		default:
-			parts = append(parts, w.Line("card.facts.within", cli.V{"limit": money(*m)}))
+			parts = append(parts, w.Line("card.facts.within", cli.V{"limit": limitPhrase(money(*m), perOrderKind)}))
 		}
 	} else if broken != "" {
 		parts = append(parts, w.Line("card.facts.over", cli.V{"limit": broken}))
@@ -639,7 +676,7 @@ func isDefaultPick(a cli.DealAttribute) bool {
 func labelOptions(w cli.Wording, r *dealCheckResult, snap dealSnapshot, state dealState) {
 	amount := cardAmount(snap, state)
 	violation := slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return violationRules[d.Rule] })
-	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }); ok {
+	if _, ok := brokenLimit(r.Rules, func(v int64) string { return strconv.FormatInt(v, 10) }, false); ok {
 		violation = true
 	}
 	for i, o := range r.Options {

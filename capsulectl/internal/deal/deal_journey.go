@@ -615,7 +615,7 @@ func dealJourney(events []sealedEvent, w cli.Wording) []dealJourneyStep {
 				key := "journey.agent.act.pay"
 				if state, err := foldDeal(events[:i]); err == nil && state.intent.MaxTotalMinor != nil &&
 					strings.EqualFold(cur, currency) && *a.AmountMinor <= *state.intent.MaxTotalMinor {
-					key, vals["limit"] = "journey.agent.act.pay.within", spokenMoney(*state.intent.MaxTotalMinor, cur)
+					key, vals["limit"] = "journey.agent.act.pay.within", limitPhrase(spokenMoney(*state.intent.MaxTotalMinor, cur), perOrderKind)
 				}
 				add("agent", move, key, se, vals)
 				continue
