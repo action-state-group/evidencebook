@@ -30,3 +30,19 @@ def test_report_verify_vector(case):
         v1.verify_report(report, first)
     assert exc.value.stage == want["stage"]
     assert want.get("error", "") in str(exc.value)
+
+
+def test_ruling_independence_is_absent_or_shared_operator():
+    """evidencebook#1186: ruling.independence is the producer's finding; no
+    other value, such as a positive "independent", passes."""
+    from evidencebook.deal.v1.report_verify import _check_rulings
+
+    def doc(ruling):
+        return {"rows": [{"id": "paid_as_agreed", "ruling": ruling}]}
+
+    _check_rulings(doc(None))
+    _check_rulings(doc({"against": "seller"}))
+    _check_rulings(doc({"against": "seller", "independence": "shared_operator"}))
+    for bad in ("independent", "", "not independent (shared operator)", True):
+        with pytest.raises(StageError):
+            _check_rulings(doc({"against": "seller", "independence": bad}))

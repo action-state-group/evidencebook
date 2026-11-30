@@ -98,8 +98,14 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 	assert.NotContains(t, rulingRow(t, report("--ruling", ruling, "--binding", binding, "--revocation", before)), "independence")
 	after := revocationFile(t, adjKey, record, iat.Add(time.Hour))
 	assert.Equal(t, xdealv1.IndependenceSharedOperator, rulingRow(t, report("--ruling", ruling, "--binding", binding, "--revocation", after))["independence"])
-	// The binding the adjudicator delivered in its own push counts too.
 	assert.NotContains(t, rulingRow(t, report()), "independence", "no --ruling: nothing is read")
+	// A binding the adjudicator delivered in its own push counts too, and
+	// the push's own revocations never do (only --revocation).
+	adj.act(t)
+	pushed := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+		"--dispute", dispute, "--copy", buyerCopy, "--binding", binding, "--out", filepath.Join(t.TempDir(), "ruling-b.json"))["file"].(string)
+	h.buyer.act(t)
+	assert.Equal(t, xdealv1.IndependenceSharedOperator, rulingRow(t, report("--ruling", pushed))["independence"])
 
 	// The sealed report carries it and verifies; the printed word is only
 	// "shared_operator", never "independent".
@@ -109,6 +115,16 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 	raw := mustRead(t, sealed)
 	assert.Contains(t, string(raw), "shared_operator")
 	assert.NotContains(t, strings.ToLower(string(raw)), `"independent`)
+
+	// An audit copy keeps the finding and still discloses no times; an
+	// adjudicator's copy withholds the rows, so it carries no finding.
+	audit := filepath.Join(t.TempDir(), "audit.json")
+	report("--ruling", ruling, "--binding", binding, "--share", "audit", "--to", "the auditor", "--bundle", audit)
+	assert.Contains(t, string(mustRead(t, audit)), "shared_operator")
+	assert.NotContains(t, string(mustRead(t, audit)), `"witnessed":true`)
+	adjCopy := filepath.Join(t.TempDir(), "adjcopy.json")
+	report("--ruling", ruling, "--binding", binding, "--share", "adjudicator", "--to", "the referee", "--bundle", adjCopy)
+	assert.NotContains(t, string(mustRead(t, adjCopy)), "shared_operator")
 
 	// The bundle carries it, and capsulectl verify accepts the bundle: the
 	// verifier reads the sealed report, member included (the page draws the
