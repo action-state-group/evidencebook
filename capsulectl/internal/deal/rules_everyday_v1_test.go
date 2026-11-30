@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 )
 
 // capsule-engine's Everyday Rules with a person's own limits (`guard check
@@ -38,13 +39,13 @@ var (
 func everydayEngine(t *testing.T) string {
 	t.Helper()
 	everydayEngineOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "capsule-engine-")
+		dir, err := testtmp.MkdirTemp("capsule-engine-")
 		if err != nil {
 			everydayEngineErr = err
 			return
 		}
 		everydayEnginePath = filepath.Join(dir, "capsule-engine")
-		out, err := exec.Command("go", "build", "-o", everydayEnginePath, "github.com/action-state-group/capsule-engine/go/cmd/capsule-engine").CombinedOutput()
+		out, err := testtmp.Exec("go", "build", "-o", everydayEnginePath, "github.com/action-state-group/capsule-engine/go/cmd/capsule-engine")
 		if err != nil {
 			everydayEngineErr = fmt.Errorf("go build capsule-engine: %v: %s", err, out)
 		}

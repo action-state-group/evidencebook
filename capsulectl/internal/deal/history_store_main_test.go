@@ -6,16 +6,18 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 )
 
 // TestMain runs the tests as capsulectl-deal runs: the deal hooks installed
-// in the core tree. It removes the History tests'
-// shared stores (storeTemplate) once every test has run. It gives the
+// in the core tree. Every temp folder the tests make (the built binaries, the
+// History tests' shared stores) is removed by testtmp when they end. It gives the
 // package a private HOME: doctor heals the per-user plugin root's ancestry,
 // and a test that sets no HOME of its own must never chmod the real one.
 func TestMain(m *testing.M) {
 	keepGoCaches()
-	home, err := os.MkdirTemp("", "capsulectl-home-")
+	home, err := testtmp.MkdirTemp("capsulectl-home-")
 	if err == nil {
 		err = os.Chmod(home, 0o755)
 	}
@@ -30,15 +32,7 @@ func TestMain(m *testing.M) {
 	InstallDealHooks()
 	selfVerifyBinary = builtPluginVerify
 	nameProcessAsDealPlugin()
-	code := m.Run()
-	removeInstalled()
-	_ = os.RemoveAll(home)
-	for _, s := range []*storeTemplate{&dealsTemplate, &historiesTemplate, &statementTemplate} {
-		if s.dir != "" {
-			_ = os.RemoveAll(s.dir)
-		}
-	}
-	os.Exit(code)
+	os.Exit(testtmp.Run(m))
 }
 
 // keepGoCaches pins the go env file and the Go build and module caches, as
