@@ -4,9 +4,12 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -146,6 +149,22 @@ func passWithoutCard(t *testing.T, dir string, value map[string]interface{}, met
 	require.Equal(t, 1, strings.Count(words, passVerifierSentence), "the golden names the verifier once")
 	words = strings.Replace(words, passVerifierSentence+" ", "", 1)
 	words = strings.ReplaceAll(strings.Replace(words, passCardRow+" ", "", 1), withCard, own)
+	// What report build says of a sent copy, and the 24-hour named-UTC time
+	// it prints (the report module since #1170; `presentation build` runs
+	// the viewer's own offline packaging, which does neither).
+	words = strings.Replace(words, " "+passSentCopyLine, "", 1)
+	words = namedUTCTime.ReplaceAllStringFunc(words, func(m string) string {
+		sub := namedUTCTime.FindStringSubmatch(m)
+		h, _ := strconv.Atoi(sub[1])
+		suffix := "AM"
+		if h >= 12 {
+			suffix = "PM"
+		}
+		if h = h % 12; h == 0 {
+			h = 12
+		}
+		return fmt.Sprintf(", %d:%s %s UTC", h, sub[2], suffix)
+	})
 	golden.Text = []string{words}
 	for i, id := range golden.EvidenceIDs {
 		if id == withCard {
@@ -346,6 +365,13 @@ const passVerifierHint = "capsulectl verify --bundle page.html"
 
 // passVerifierSentence is what For checkers says of the tool when the page is
 // given a re-check command (capsule-viewer#562, #612).
+// passSentCopyLine is the sentence a report build page adds to its checked
+// line for a copy shared with another reader (#1170), and namedUTCTime the
+// 24-hour time it prints.
+const passSentCopyLine = "This copy leaves out names, payees and contact."
+
+var namedUTCTime = regexp.MustCompile(`, (\d{2}):(\d{2}) UTC`)
+
 const passVerifierSentence = "The verifier is capsulectl, the command that checks this file."
 
 const passCardRow = presentation.CardExtension + " covered Covered by the file's fingerprint; not interpreted by this page's checks"
