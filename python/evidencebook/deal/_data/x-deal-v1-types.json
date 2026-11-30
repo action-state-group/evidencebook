@@ -2486,6 +2486,11 @@
     "type": {
      "ptr": "string"
     }
+   },
+   {
+    "name": "independence",
+    "type": "string",
+    "omitempty": true
    }
   ],
   "dealprofile/xdealv1.ReportSource": [

@@ -88,10 +88,7 @@ def verify_report(report: bytes, first: bytes) -> ReportRead:
         raise _err(STAGE_REPORT, f"the payload does not read as a report: {exc}") from None
     if doc["type"] != REPORT_TYPE or doc["profile"] != PROFILE:
         raise _err(STAGE_REPORT, f"not a deal_report of {PROFILE}")
-    for row in doc["rows"]:
-        against = (row["ruling"] or {}).get("against")
-        if against is not None and against not in (ROLE_BUYER, ROLE_SELLER):
-            raise _err(STAGE_REPORT, f"row {row['id']!r}: a ruling is against buyer, seller or null, not {against!r}")
+    _check_rulings(doc)
     if doc["audience"] == AUDIENCE_AUDIT:
         _audit_withholds(doc)
     b = verify_book(first)
@@ -103,6 +100,20 @@ def verify_report(report: bytes, first: bytes) -> ReportRead:
     if key_id != b.key_id:
         raise _err(STAGE_REPORT, "the report is signed by another key than its deal's first record")
     return ReportRead(doc, capsule_id, key_id)
+
+
+def _check_rulings(doc: dict) -> None:
+    """Each ruled row's ruling: against buyer, seller or null, and an optional
+    independence that is only "shared_operator" (the producer's finding,
+    evidencebook#1186; this port does not compute it)."""
+    for row in doc["rows"]:
+        ruling = row["ruling"] or {}
+        against = ruling.get("against")
+        if against is not None and against not in (ROLE_BUYER, ROLE_SELLER):
+            raise _err(STAGE_REPORT, f"row {row['id']!r}: a ruling is against buyer, seller or null, not {against!r}")
+        independence = ruling.get("independence")
+        if independence is not None and independence != "shared_operator":
+            raise _err(STAGE_REPORT, f"row {row['id']!r}: ruling.independence is {independence!r}, not 'shared_operator' or absent")
 
 
 class _NotAReport(ValueError):

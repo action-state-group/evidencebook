@@ -216,6 +216,9 @@ func runV1Report(c *cobra.Command) (err error) {
 	if err != nil {
 		return v1ReportError(dealID, p, err)
 	}
+	if err := s.reportIndependence(ctx, c, d, &snap.Report); err != nil {
+		return err
+	}
 	// Until the person's signature has a carrier (agent-action-capsule#627,
 	// evidencebook#729), no v1 act carries one, so every act is one PROFILE
 	// §8 says must not be relied on: the report says so beside settled.

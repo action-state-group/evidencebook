@@ -295,3 +295,31 @@ func TestReportVerifyVectors(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, bytes.Equal(want, b), "%s differs; rerun with EB_WRITE_DEAL_V1_VECTORS=1", reportVerifyVectors)
 }
+
+// ruling.independence is the producer's finding (#1186): absent, or the one
+// value "shared_operator", which a report passes with; any other value, such
+// as a positive "independent", is refused. These cases stay out of the
+// shared vectors the frozen Rust and Python ports replay (#782).
+func TestVerifyReportRulingIndependence(t *testing.T) {
+	h := newHandshake(t, nil)
+	verify := func(value any) error {
+		r := sampleReport(t, h, "appendix-a-21-nov")
+		if value != nil {
+			rulingRow(t, r)["independence"] = value
+		}
+		_, err := VerifyReport(sealReport(t, "seller", payloadOf(t, r), ""), h.agreementPair)
+		return err
+	}
+	require.NoError(t, verify(nil))
+	require.NoError(t, verify(IndependenceSharedOperator))
+	for _, bad := range []any{"independent", "", "not independent (shared operator)", true, nil} {
+		if bad == nil {
+			continue
+		}
+		assert.Error(t, verify(bad), "%v", bad)
+	}
+	// The member is omitted from the JSON when empty.
+	raw, err := json.Marshal(ReportRuling{Record: "r", Value: "met"})
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "independence")
+}

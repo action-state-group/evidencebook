@@ -102,6 +102,9 @@ func VerifyReport(report, first []byte) (ReportRead, error) {
 		return bad("not a deal_report of %s", Profile)
 	}
 	for _, row := range r.Rows {
+		if row.Ruling != nil && row.Ruling.Independence != "" && row.Ruling.Independence != IndependenceSharedOperator {
+			return bad("row %q: ruling.independence is %q, not %q or absent", row.ID, row.Ruling.Independence, IndependenceSharedOperator)
+		}
 		if row.Ruling == nil || row.Ruling.Against == nil {
 			continue
 		}

@@ -2917,6 +2917,11 @@ func dealReportCommand() *cobra.Command {
 		} else if v1 {
 			return runV1Report(c)
 		}
+		for _, name := range []string{"ruling", "binding", "revocation"} {
+			if c.Flags().Changed(name) {
+				return cli.InputError("--" + name + " goes with an x-deal-v1 deal's report: it records whether a ruling's adjudicator shares an operator with a party")
+			}
+		}
 		if c.Flags().Changed("out") {
 			return cli.InputError("--out writes an x-deal-v1 deal's sealed report; an x-deal-v0 deal's report goes to --html or --bundle")
 		}
@@ -3190,6 +3195,9 @@ func dealReportCommand() *cobra.Command {
 	cmd.Flags().Bool("withheld", false, "On an x-deal-v1 deal, with --bundle: write the withheld form of your deal book's bundle, the file you ask a countersigner to sign (`capsulectl countersign request --bundle FILE`). It carries your deal book's records as signed Capsules, including your operator name, the book's log id, each record's time and digests (COUNTERSIGN.md lists every member), with the checkpoint and its proofs, and none of their contents, the report or the other side's records")
 	cmd.Flags().Bool("read-only", false, "Read the deal as it stands and write nothing: no checkpoint cut, nothing sealed, no file (for a History built over many deals)")
 	cmd.Flags().String("witness-directory", "", "With --html on your own copy: a witness directory (witnesses.json) to check your own book's witness time against; the page says a witness time only when capsulectl verify reported it verified, and carries no witness evidence. Without it the page draws no witness time")
+	cmd.Flags().StringArray("ruling", nil, "On an x-deal-v1 deal: a ruling's file as you received it (the file `deal receive` took: the ruling record with its stamp proof and witness receipts), so the report can say whether its adjudicator shares an operator with a party. Needed for a binding to count: the binding is judged at the time a witness your agreement names stamped the ruling (repeatable)")
+	cmd.Flags().StringArray("binding", nil, "With --ruling: a controller-binding record to check the adjudicator's key against, such as one its operator publishes; the file's own bindings count too (repeatable)")
+	cmd.Flags().StringArray("revocation", nil, "With --ruling: a revocation of such a binding (repeatable)")
 	return cmd
 }
 
