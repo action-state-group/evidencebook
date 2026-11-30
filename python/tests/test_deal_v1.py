@@ -142,6 +142,21 @@ def test_admit_rows(case):
         assert exc.value.stage == case["stage"]
 
 
+SETTLE_RAIL = json.loads((VECTORS / "records" / "settle-rail.json").read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", SETTLE_RAIL, ids=[c["name"] for c in SETTLE_RAIL])
+def test_settle_rail(case):
+    # A settle record's optional rail is a token (evidencebook#1185).
+    raw = text(case["record"])
+    if case["valid"]:
+        check(raw)
+    else:
+        with pytest.raises(StageError) as exc:
+            check(raw)
+        assert exc.value.stage == case["stage"]
+
+
 # -- Decode as Go's types read a record ------------------------------------------------
 
 

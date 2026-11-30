@@ -209,7 +209,11 @@ check it rests on), `remedy_for`.
 
 **`settle`.** `leg` (`payer` or `payee`), `statements`, `check` (REQUIRED on a payer leg),
 `supersedes`, `reverses` (the leg a refund reverses), `remedy_for` (`{"row", "ruling"?}`; a
-remedy counts by what it gives, so the ruling is never required). The leg itself travels as the
+remedy counts by what it gives, so the ruling is never required), `rail` (OPTIONAL: a `token`,
+`simulated` for a payment that moved no money or the id of the real rail the payment ran on,
+as the producer's run knew it; absent when the producer did not know, and never inferred from
+a payment reference, a forum or a domain. Only a settle record has one, and a record without it
+is the record it always was). The leg itself travels as the
 Capsule's `settlement` member, as v0 carries it (draft-mih-agent-settlement-records-01). A leg
 of the payment row's own payment has `terms_ref` set to the id of the offer's sent Capsule, which
 carries the terms leg (section 7); a payer leg is the owing party's, a payee leg the other's.

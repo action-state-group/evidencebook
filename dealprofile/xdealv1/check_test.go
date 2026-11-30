@@ -171,6 +171,78 @@ func TestAdmitRowVectors(t *testing.T) {
 	assert.True(t, bytes.Equal(want, got), "admit-rows.json differs from this build's; regenerate only for an intended change")
 }
 
+// settle-rail (evidencebook#1185): a settle record's optional rail is a
+// token, simulated or a real rail id; a record without it is the record it
+// always was. Only a settle record has one. The cases are written to
+// testdata/deal-v1/records/settle-rail.json (EB_WRITE_DEAL_V1_VECTORS=1),
+// which the Rust and Python tests read.
+func TestSettleRailVectors(t *testing.T) {
+	type vcase struct {
+		Name   string          `json:"name"`
+		Record json.RawMessage `json:"record"`
+		Valid  bool            `json:"valid"`
+		Stage  string          `json:"stage,omitempty"`
+	}
+	records := validRecords(t)
+	withRail := func(rail any) func(_, b map[string]any) {
+		return func(_, b map[string]any) { b["rail"] = rail }
+	}
+	cases := []struct {
+		name  string
+		base  string
+		rail  any
+		none  bool
+		valid bool
+	}{
+		{"a payee leg with no rail", "settle/payee", nil, true, true},
+		{"a payer leg with no rail", "settle/payer", nil, true, true},
+		{"a payee leg on the simulated rail", "settle/payee", "simulated", false, true},
+		{"a payer leg on the simulated rail", "settle/payer", "simulated", false, true},
+		{"a real rail id", "settle/payee", "lightning", false, true},
+		{"a namespaced rail id", "settle/payer", "x402:base-sepolia", false, true},
+		{"an upper-case letter", "settle/payee", "Simulated", false, false},
+		{"words", "settle/payee", "test money", false, false},
+		{"an empty rail", "settle/payee", "", false, false},
+		{"a leading digit", "settle/payer", "1ln", false, false},
+		{"longer than 64 characters", "settle/payee", "a" + strings.Repeat("b", 64), false, false},
+		{"not a string", "settle/payee", 7, false, false},
+		{"null", "settle/payee", nil, false, false},
+		{"a perform record has no rail", "perform", "simulated", false, false},
+	}
+	var out []vcase
+	for _, c := range cases {
+		raw := edit(t, records[c.base], func(blk, b map[string]any) {
+			if !c.none {
+				withRail(c.rail)(blk, b)
+			}
+		})
+		err := Check(raw)
+		v := vcase{Name: c.name, Record: raw, Valid: c.valid}
+		if c.valid {
+			require.NoError(t, err, c.name)
+		} else {
+			require.Error(t, err, c.name)
+			assert.Equal(t, StageSchema, stageOf(err), "%s: %v", c.name, err)
+			v.Stage = StageSchema
+		}
+		out = append(out, v)
+	}
+	got, err := json.MarshalIndent(map[string]any{
+		"description": "settle-rail (evidencebook#1185): a settle record's optional rail is a token (simulated, or a real rail id), absent when the producer did not know it; each record passes or is refused at the stage given (Check). Written by dealprofile/xdealv1's TestSettleRailVectors (EB_WRITE_DEAL_V1_VECTORS=1).",
+		"cases":       out,
+	}, "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+	path := filepath.Join(vectorDir, "settle-rail.json")
+	if os.Getenv("EB_WRITE_DEAL_V1_VECTORS") == "1" {
+		require.NoError(t, os.WriteFile(path, got, 0o644))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(want, got), "settle-rail.json differs from this build's; regenerate only for an intended change")
+}
+
 // Version gives x-deal-v0 for every positive v0 fixture, typed ones
 // included (design §11.2).
 func TestVersionOfEveryV0Fixture(t *testing.T) {

@@ -325,6 +325,10 @@ pub struct SettleBody {
     pub reverses: Option<Ref>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remedy_for: Option<RemedyFor>,
+    /// The rail the payment ran on: `simulated` (no money moved) or a real
+    /// rail id; absent when the producer did not know (evidencebook#1185).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rail: Option<String>,
 }
 
 /// The arrived record a statement names: a cancellation or a ruling.

@@ -204,6 +204,39 @@ fn admit_row_vectors() {
     }
 }
 
+/// settle-rail (`testdata/deal-v1/records/`): a settle record's optional rail
+/// is a token, absent when the producer did not know it; each record passes
+/// or is refused at its stage (evidencebook#1185). A record that passes also
+/// reads into the typed body and writes back as it came.
+#[test]
+fn settle_rail_vectors() {
+    let v = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/deal-v1/records/settle-rail.json"),
+    );
+    let cases = v["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let text = serde_json::to_vec(&c["record"]).unwrap();
+        let got = v1::check(&text);
+        if c["valid"].as_bool().unwrap() {
+            got.unwrap_or_else(|e| panic!("{name}: {e}"));
+            let body = &c["record"]["body"];
+            let typed: v1::SettleBody = serde_json::from_value(body.clone()).unwrap();
+            assert_eq!(typed.rail.as_deref(), body["rail"].as_str(), "{name}");
+            assert_eq!(&serde_json::to_value(&typed).unwrap(), body, "{name}");
+        } else {
+            let err = got.expect_err(name);
+            assert_eq!(
+                err.stage().map(|s| s.stage),
+                c["stage"].as_str(),
+                "{name}: {err}"
+            );
+        }
+    }
+}
+
 /// A member named as serde_json's arbitrary_precision names its private
 /// number would be read as a number, not as written: it is refused at the
 /// canonicalization stage, so no two texts share one digest (Codex, #533).

@@ -392,6 +392,10 @@ type SettleIn struct {
 	Statements                []xdealv1.StatementItem
 	Marks                     []string
 	RemedyRow                 string
+	// Rail is the rail the payment ran on (xdealv1.RailSimulated or a real
+	// rail id), sealed on the leg's record; "" leaves it out, as a producer
+	// that did not know the rail does (evidencebook#1185).
+	Rail string
 	// Before is the caller's own check of the leg (nil: none).
 	Before BeforeSeal
 }
@@ -405,6 +409,9 @@ type SettleIn struct {
 // makes) is a payer leg: it cites its check (SettleIn.Check) and is sealed
 // after SendPayment opened its send (settlePayer).
 func (s *Store) Settle(ctx context.Context, dealID string, in SettleIn) (Acted, error) {
+	if in.Rail != "" && !xdealv1.ValidRail(in.Rail) {
+		return Acted{}, fieldError("rail", " is a lowercase token: simulated, or the id of the rail the payment ran on")
+	}
 	if in.Check != "" {
 		return s.settlePayer(ctx, dealID, in)
 	}
@@ -428,7 +435,7 @@ func (s *Store) Settle(ctx context.Context, dealID string, in SettleIn) (Acted, 
 	if err != nil {
 		return Acted{}, err
 	}
-	body := xdealv1.SettleBody{Leg: leg, Statements: stmts}
+	body := xdealv1.SettleBody{Leg: leg, Statements: stmts, Rail: in.Rail}
 	if in.Reverses != "" {
 		r := xdealv1.RefTo(in.Reverses)
 		body.Reverses = &r
