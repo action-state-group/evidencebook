@@ -200,7 +200,15 @@ type ReportRuling struct {
 	Against   *string `json:"against"`
 	Final     bool    `json:"final"`
 	RemedyDue *string `json:"remedy_due"`
+	// Independence is the producer's finding at build time that the ruling's
+	// adjudicator shares an operator with a party (SharedOperator): the one
+	// value IndependenceSharedOperator, and the member is absent otherwise. It
+	// never says a ruling is independent: no binding, no member (evidencebook#1186).
+	Independence string `json:"independence,omitempty"`
 }
+
+// IndependenceSharedOperator is the one value of ReportRuling.Independence.
+const IndependenceSharedOperator = "shared_operator"
 
 // ReportSource is a record a row's inputs came from: its side (buyer,
 // seller, or adjudicator for a case book record), its record time, and

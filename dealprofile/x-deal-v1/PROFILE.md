@@ -591,6 +591,14 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   report"), it refuses a report not signed by the key that signed that record, and a row whose
   `ruling.against` is not `buyer`, `seller` or `null`. A report that passes shows who signed it,
   not that its rows are correct. The vectors are in `testdata/deal-v1/report-verify/`.
+- **The adjudicator's independence (`ruling.independence`).** A ruled row's `ruling` may carry the
+  member `independence`, whose one value is `"shared_operator"`: the producer's finding, at the
+  time it built the report (`capsulectl deal report --ruling`), that the ruling's adjudicator key
+  is a party's key or is bound to one by a controller binding that verifies at the ruling's
+  stamped time (`xdealv1.SharedOperator`). It is the producer's finding, not one a reader can
+  recompute from the report, and not one the adjudicator declares. With no such finding the member
+  is absent: a report never says a ruling is independent. `VerifyReport` refuses any other value.
+  (evidencebook#1186; the Rust and Python ports are frozen and do not read it, evidencebook#782.)
 - **No close.** The payload has no `lifecycle` and no rules verdict. A page's deal-level line is
   `start.state` and, for a started deal, `settled`.
 - **The bundle extension.** A bundle that carries a v1 report carries the extension `x-deal-v1`:
