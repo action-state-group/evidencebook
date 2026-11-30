@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,7 +63,7 @@ func (s *storeTemplate) use(t *testing.T, build func(t *testing.T, dir string)) 
 		dealReportsOffLog = true
 		defer func() { dealReportsOffLog = saved }()
 		var err error
-		s.dir, err = os.MkdirTemp("", "capsule-history-store-")
+		s.dir, err = testtmp.MkdirTemp("capsule-history-store-")
 		require.NoError(t, err)
 		build(t, s.dir)
 		p, err := cli.LoadProfile("deal")

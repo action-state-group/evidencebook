@@ -27,6 +27,7 @@ import (
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
@@ -320,7 +321,7 @@ func startHeadlessChromeIn(t *testing.T, binary, zone string) *headlessChrome {
 	// The profile directory is the test's own, removed only once every
 	// Chrome process has exited (a child process can still be writing to it
 	// after the browser process is gone).
-	profile, err := os.MkdirTemp("", "capsulectl-chrome-")
+	profile, err := testtmp.MkdirTemp("capsulectl-chrome-")
 	require.NoError(t, err)
 	// No page may reach the network: every host, IP literals and loopback
 	// included, resolves to nothing, which also stops connections no request
@@ -348,7 +349,13 @@ func startHeadlessChromeIn(t *testing.T, binary, zone string) *headlessChrome {
 		events: make(chan cdpMessage, 1024), done: make(chan struct{}), requests: map[string][]string{},
 		page: map[string]string{}}
 	go c.read(replies)
-	t.Cleanup(func() { stopHeadlessChrome(t, cmd, commands, profile) })
+	// An interrupted run kills Chrome's process group before the profile
+	// directory is removed; a finished test has stopped it already.
+	withdraw := testtmp.OnCleanup(func() { killChromeProcessGroup(cmd) })
+	t.Cleanup(func() {
+		stopHeadlessChrome(t, cmd, commands, profile)
+		withdraw()
+	})
 	// Service and shared workers are targets of the browser, not of a page.
 	require.NoError(t, c.call("", "Target.setAutoAttach", map[string]any{
 		"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true,

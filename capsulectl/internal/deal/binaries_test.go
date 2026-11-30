@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 )
 
 // coreDir is the capsule-cli module this plugin builds against, as go
@@ -47,7 +49,7 @@ func installedCapsulectl(t *testing.T) string {
 // buildInstalled builds the core and the deal plugin once per test run.
 func buildInstalled() (string, error) {
 	installed.once.Do(func() {
-		installed.dir, installed.err = os.MkdirTemp("", "capsulectl-bin-")
+		installed.dir, installed.err = testtmp.MkdirTemp("capsulectl-bin-")
 		if installed.err != nil {
 			return
 		}
@@ -59,7 +61,7 @@ func buildInstalled() (string, error) {
 			filepath.Join(installed.dir, "capsulectl"): "github.com/action-state-group/capsule-cli/cmd/capsulectl",
 			filepath.Join(plugins, "capsulectl-deal"):  "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal",
 		} {
-			out, err := exec.Command("go", "build", "-o", path, pkg).CombinedOutput()
+			out, err := testtmp.Exec("go", "build", "-o", path, pkg)
 			if err != nil {
 				installed.err, installed.out = err, string(out)
 				return
@@ -77,14 +79,4 @@ func builtPluginVerify() (string, error) {
 		return "", fmt.Errorf("%w: %s", err, installed.out)
 	}
 	return filepath.Join(dir, "plugins", "capsulectl-deal"), nil
-}
-
-// removeInstalled deletes the built binaries; TestMain calls it.
-func removeInstalled() {
-	if installed.dir != "" {
-		_ = os.RemoveAll(installed.dir)
-	}
-	if everydayEnginePath != "" {
-		_ = os.RemoveAll(filepath.Dir(everydayEnginePath))
-	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/testtmp"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
@@ -148,7 +149,7 @@ var installed struct {
 func installedCapsulectl(t *testing.T) string {
 	t.Helper()
 	installed.once.Do(func() {
-		installed.dir, installed.err = os.MkdirTemp("", "capsulectl-bin-")
+		installed.dir, installed.err = testtmp.MkdirTemp("capsulectl-bin-")
 		if installed.err != nil {
 			return
 		}
@@ -162,7 +163,7 @@ func installedCapsulectl(t *testing.T) string {
 			// --receipts checks each receipt with the deal plugin's verify.
 			filepath.Join(plugins, "capsulectl-deal"): "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal",
 		} {
-			out, err := exec.Command("go", "build", "-o", path, pkg).CombinedOutput()
+			out, err := testtmp.Exec("go", "build", "-o", path, pkg)
 			if err != nil {
 				installed.err, installed.out = err, string(out)
 				return
@@ -177,10 +178,10 @@ func installedCapsulectl(t *testing.T) string {
 // TestMain runs the tests as capsulectl-book runs: the book backend
 // installed in the core tree. It gives the package a private HOME, so a test
 // that sets no HOME of its own never touches the real one, and removes the
-// built binaries afterwards.
+// built binaries and every other temp folder it made (testtmp) afterwards.
 func TestMain(m *testing.M) {
 	keepGoCaches()
-	home, err := os.MkdirTemp("", "capsulectl-home-")
+	home, err := testtmp.MkdirTemp("capsulectl-home-")
 	if err == nil {
 		err = os.Chmod(home, 0o755)
 	}
@@ -189,12 +190,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("HOME", home)
 	cli.RegisterLogBackend(Name, BookBackend{})
-	code := m.Run()
-	if installed.dir != "" {
-		_ = os.RemoveAll(installed.dir)
-	}
-	_ = os.RemoveAll(home)
-	os.Exit(code)
+	os.Exit(testtmp.Run(m))
 }
 
 // keepGoCaches pins the go env file and the Go build and module caches, as
