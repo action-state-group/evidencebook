@@ -348,3 +348,47 @@ func TestARefundOnAFeeCancelCheck(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, leg.AmountNotChecked)
 }
+
+// A payer leg's rail is sealed when the rail answers, never on the send, and
+// a leg already sealed is not sealed again under another rail
+// (evidencebook#1185).
+func TestAPayerLegCarriesItsRail(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+
+	buyer.tick()
+	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, Rail: "Not A Token"})
+	assert.Equal(t, "rail is a lowercase token: simulated, or the id of the rail the payment ran on", inputReason(t, err))
+
+	leg, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, Rail: xdealv1.RailSimulated})
+	require.NoError(t, err)
+	b, _ := settleOf(leg.Record)
+	assert.Equal(t, "simulated", b.Rail)
+
+	buyer.tick()
+	again, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, Rail: xdealv1.RailSimulated})
+	require.NoError(t, err)
+	assert.True(t, again.Again)
+	for name, rail := range map[string]string{"another rail": "lightning", "no rail": ""} {
+		_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, Rail: rail})
+		assert.Contains(t, inputReason(t, err), "already sealed as leg", name)
+	}
+}
+
+// A payer leg given no rail seals none.
+func TestAPayerLegWithNoRailSealsNone(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+	buyer.tick()
+	leg, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef})
+	require.NoError(t, err)
+	out, err := json.Marshal(leg.Record.Body)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "rail")
+}

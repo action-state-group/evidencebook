@@ -1,0 +1,477 @@
+{
+  "cases": [
+    {
+      "name": "a payee leg with no rail",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payer leg with no rail",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payee leg on the simulated rail",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "simulated",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payer leg on the simulated rail",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "rail": "simulated",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a real rail id",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "lightning",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a namespaced rail id",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "rail": "x402:base-sepolia",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "an upper-case letter",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "Simulated",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "words",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "test money",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "an empty rail",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a leading digit",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "rail": "1ln",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "longer than 64 characters",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "not a string",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": 7,
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "null",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "rail": null,
+          "statements": []
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a perform record has no rail",
+      "record": {
+        "body": {
+          "act": "deliver",
+          "observed": "carrier_scan",
+          "rail": "simulated",
+          "statements": [
+            {
+              "row": "delivered",
+              "value": "met"
+            }
+          ]
+        },
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "perform",
+          "seen": null,
+          "seq": 3
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    }
+  ],
+  "description": "settle-rail (evidencebook#1185): a settle record's optional rail is a token (simulated, or a real rail id), absent when the producer did not know it; each record passes or is refused at the stage given (Check). Written by dealprofile/xdealv1's TestSettleRailVectors (EB_WRITE_DEAL_V1_VECTORS=1)."
+}

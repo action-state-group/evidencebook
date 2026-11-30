@@ -2803,6 +2803,11 @@
      }
     },
     "omitzero": true
+   },
+   {
+    "name": "rail",
+    "type": "string",
+    "omitzero": true
    }
   ],
   "dealprofile/xdealv1.StartResult": [

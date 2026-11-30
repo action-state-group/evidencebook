@@ -487,6 +487,9 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 	if in.Status != LegSettled && in.Status != LegFailed {
 		return Acted{}, inputError("a payer leg's status is settled or failed, when the rail answers")
 	}
+	// The rail is known when the rail answers: it is sealed here, not on the
+	// send, which is a local event and seals no record.
+	p.body.Rail = in.Rail
 	send, err := s.SendOf(ctx, dealID, in.Check)
 	if err != nil {
 		return Acted{}, err

@@ -1176,6 +1176,10 @@
         },
         "remedy_for": {
           "$ref": "#/$defs/remedy_for"
+        },
+        "rail": {
+          "$ref": "#/$defs/token",
+          "description": "The rail the payment ran on: simulated (no money moved) or a real rail id, as the producer's run knew it. Absent when the producer did not know; never inferred from a payment reference, forum or domain."
         }
       },
       "allOf": [

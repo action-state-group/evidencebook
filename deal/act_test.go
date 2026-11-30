@@ -649,3 +649,57 @@ func TestStatusProviderStatus(t *testing.T) {
 	_, err = p.Status(ctx, "deal/00000000000000000000000000000000")
 	assert.ErrorContains(t, err, "is not an x-deal-v1 deal book")
 }
+
+// A payee leg's rail is sealed on its record body exactly as given, and a
+// leg given none carries none (evidencebook#1185).
+func TestSettlePayeeRail(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+
+	rail := func(r xdealv1.Record) string { b, ok := settleOf(r); require.True(t, ok); return b.Rail }
+	raw := func(r xdealv1.Record) map[string]any {
+		out, err := json.Marshal(r.Body)
+		require.NoError(t, err)
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(out, &m))
+		return m
+	}
+
+	unknown, err := seller.store.Settle(ctx, dealID, payeeIn(LegPending))
+	require.NoError(t, err)
+	assert.Empty(t, rail(unknown.Record))
+	assert.NotContains(t, raw(unknown.Record), "rail", "an unknown rail is absent, never an empty member")
+
+	// The same observation with a rail is another input, not the first one's
+	// retry: the rail is part of what was sealed, so it is superseded.
+	simulated := payeeIn(LegPending)
+	simulated.Rail = xdealv1.RailSimulated
+	simulated.Supersedes = unknown.Digest
+	seller.tick()
+	sim, err := seller.store.Settle(ctx, dealID, simulated)
+	require.NoError(t, err)
+	assert.False(t, sim.Again)
+	assert.Equal(t, "simulated", rail(sim.Record))
+	assert.Equal(t, "simulated", raw(sim.Record)["rail"])
+
+	seller.tick()
+	again, err := seller.store.Settle(ctx, dealID, simulated)
+	require.NoError(t, err)
+	assert.True(t, again.Again, "the same input with its rail is the same leg")
+	assert.Equal(t, sim.Digest, again.Digest)
+
+	real := payeeIn(LegSettled)
+	real.Rail = "lightning"
+	real.Supersedes = sim.Digest
+	seller.tick()
+	last, err := seller.store.Settle(ctx, dealID, real)
+	require.NoError(t, err)
+	assert.Equal(t, "lightning", rail(last.Record))
+
+	for _, bad := range []string{"Simulated", "test money", "1ln", strings.Repeat("a", 65)} {
+		in := payeeIn(LegSettled)
+		in.Rail = bad
+		_, err = seller.store.Settle(ctx, dealID, in)
+		assert.Equal(t, "rail is a lowercase token: simulated, or the id of the rail the payment ran on", inputReason(t, err), bad)
+	}
+}

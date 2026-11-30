@@ -4,6 +4,7 @@ package xdealv1
 
 import (
 	"encoding/json"
+	"regexp"
 
 	"github.com/action-state-group/evidencebook/dealprofile"
 )
@@ -232,7 +233,23 @@ type SettleBody struct {
 	Supersedes *Ref            `json:"supersedes,omitzero"`
 	Reverses   *Ref            `json:"reverses,omitzero"`
 	RemedyFor  *RemedyFor      `json:"remedy_for,omitzero"`
+	// Rail is the rail the payment ran on, a token: RailSimulated (no money
+	// moved) or a real rail id, as the producer's run knew it. Absent when
+	// the producer did not know; never inferred from a payment reference,
+	// a forum or a domain (evidencebook#1185).
+	Rail string `json:"rail,omitzero"`
 }
+
+// RailSimulated is the Rail of a payment that moved no money.
+const RailSimulated = "simulated"
+
+// railToken is the schema's token (x-deal-v1.schema.json, $defs/token), the
+// grammar a Rail is held to.
+var railToken = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}(:[a-z][a-z0-9_.-]{0,63})?$`)
+
+// ValidRail reports whether rail is a token a settle record may carry as its
+// Rail.
+func ValidRail(rail string) bool { return railToken.MatchString(rail) }
 
 // StatementNames is the arrived record a statement names: a cancellation or
 // a ruling, exactly one.
