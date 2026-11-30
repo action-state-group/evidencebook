@@ -7,8 +7,9 @@ CST. Code references are to Mesh-LLM/capsules-plugin `419128a2` (`mesh:`, under
 `crates/evidence-plugin/src/` unless the path starts with `docs/`, `web-ui/`, `vectors/` or is
 `INSTALL.md`), evidencebook `4b215ae` (bare paths), capsule-emit 0.0.15 and capsule-emit-artifact
 0.0.4 (the versions the plugin pins, capsules-plugin `crates/evidence-plugin/Cargo.toml:156-164`), and
-evidence-network/loop `1d0f2b1` (`loop:`). This note builds nothing; section 9 lists the one
-follow-up PR.
+evidence-network/loop `1d0f2b1` (`loop:`). The references to the `checkpoint_equivocation` record
+(section 4) are to capsules-plugin `3d83b041`, the merge commit that holds it (`mesh3:`, under the
+same `crates/evidence-plugin/src/`). This note builds nothing; section 9 lists the follow-up PRs.
 
 ## 1. Resolution: the files are not moved
 
@@ -41,17 +42,17 @@ sealed record changes and peers see no change. The reasons, each checked in code
    for one store per profile keyed by digest, which the files already are (reason 4). The move
    is kept as a later option tied to a named need (section 8).
 4. **The files already meet "keyed by digest", and "cited by a record the holder signed" for
-   every item except the four section 4 lists.** A
+   every item except the three section 4 lists.** A
    record (a pushed half, a Goose step, a stage record, a delivered verdict) is held only after
    its `capsule_id` recomputes from its bytes (`mesh:record_push_receive.rs:620-631`), so the
    `capsule_id` is a SHA-256 content digest; it is also the record's leaf in its sender's chain
    (`mesh:record_push_receive.rs:776-779` verifies the inclusion proof with the `capsule_id` as
    the leaf body digest), which is what the received store means by a record's digest
    (`shelf_receive.go:90-93`). Every other cited item is stored with, or named by, the SHA-256
-   digest its citing record commits (section 3). Four items have no citing record of their own
-   (section 4). Sherlock2 answered that D-27's test is reliance, not holding: three of them need
-   none, and the equivocation evidence gets one citing record, a capsules-plugin change of its own
-   (sections 4 and 9). Moving the files would not change this either way.
+   digest its citing record commits (section 3). Three items have no citing record of their own
+   (section 4). Sherlock2 answered that D-27's test is reliance, not holding: those three need
+   none, and the equivocation evidence got one citing record, a capsules-plugin change of its own
+   (sections 4 and 9; merged). Moving the files would not change this either way.
 
 What the move would have fixed besides custody is cost, not correctness: each receive scans the
 whole provenance file for a duplicate (`mesh:record_push_receive.rs:577-581`), and a crash can
@@ -101,23 +102,26 @@ into its host log" (`mesh:chain_store.rs:596-597`). Foreign evidence is held bes
 So the **key change from `capsule_id` to digest** is none in value: for a record the `capsule_id`
 is the digest, and for every other cited item the line already holds the digest its citing record
 commits. Nothing is re-keyed. The exceptions are section 4's uncited items: a Goose checkpoint
-statement is found by the statement itself and no record commits a digest of it, and the
-equivocation evidence and later inclusion proofs are held with no record committing them;
-section 10's question 3 covers them.
+statement is found by the statement itself and no record commits a digest of it, and later
+inclusion proofs are held with no record committing them; section 10's question 3 covers them.
+The two checkpoints of an equivocation pair are cited by their signing digests (section 4).
 
 Two more files hold foreign material and are not in the item's six: `checkpoint-equivocations.jsonl`
-keeps two contradicting signed checkpoints from one sender as evidence, with no citing record
+keeps two checkpoints whose signatures verify under one signing key and whose roots differ at
+one size, as evidence
 (`mesh:record_push_receive.rs:397-408`, `:870-884`), and `rejected-record-pushes.jsonl` keeps
 this node's own refusals, capped at 4 MiB (`:150-160`). The first is held under the same
-retention rule (section 5) and is one of section 4's uncited items; the second is this node's own
-record. `issued-adjudications.jsonl` and
+retention rule (section 5) and is cited by section 4's `checkpoint_equivocation` record; the
+second is this node's own record. `issued-adjudications.jsonl` and
 `requested-adjudications.jsonl` hold this node's own verdicts and asks, not foreign evidence.
 
 ## 4. The citing records Mesh keeps
 
-Unchanged. Each is sealed on the chain through the one writer path after the held write; for an
-inbound push or delivery, before the sender is acknowledged (seal before ack,
-`mesh:record_push_bridge.rs:545-548`):
+The first four are unchanged. Each is sealed on the chain through the one writer path after the
+held write; for an inbound push or delivery, before the sender is acknowledged (seal before ack,
+`mesh:record_push_bridge.rs:545-548`). The fifth is new in capsules-plugin
+[#438](https://github.com/Mesh-LLM/capsules-plugin/pull/438), and its references are to `mesh3:`
+(`3d83b041`):
 
 | Citing record (profile purpose) | Cites | Sealed by | At most |
 |---|---|---|---|
@@ -125,8 +129,9 @@ inbound push or delivery, before the sender is acknowledged (seal before ack,
 | `counterparty_inclusion` | a held proof and checkpoint, by their two digests | `mesh:capsule_emit.rs:1981-2019`, `mesh:producer/capsule.rs:1203-1275` | one per held half (`cites_counterparty_inclusion`) |
 | `adjudication_received` | a delivered verdict, by `capsule_id` | `mesh:record_push_bridge.rs:402-450` (`seal_received_verdict`) | one per verdict |
 | `evidence_response` | a reply, by `response_digest` | `mesh:ask_book.rs:357-416` | one per request (the crate refuses a second outcome) |
+| `checkpoint_equivocation` | the two checkpoints, by signing digest, one `references[]` entry each, with the key, log and size and which digest was held first | `mesh3:equivocation_citation.rs:25-76` (`seal_uncited`), `mesh3:producer/capsule.rs:1310-1357`; run in the receive step after the evidence line is kept and the refusal is made (`mesh3:record_push_bridge.rs:538-540`, `:548-560`) and at start (`mesh3:main.rs:2112-2124`) | one per unordered pair of digests for a key and log, whichever sender (`mesh3:producer/index.rs:62-65`) |
 
-Four held items have no citing record of their own today, and this note keeps that:
+Three held items have no citing record of their own today, and this note keeps that:
 
 - a stage record: no record of this node commits it; the foreign main record's coordinator
   receipt names it, and this node's `counterparty_half` cites that main record;
@@ -136,13 +141,19 @@ Four held items have no citing record of their own today, and this note keeps th
   `received-deal-halves.jsonl`). A reader that relies on it as a checkpoint claim needs a citing
   record first;
 - a second or later inclusion proof for a half already covered: held on its line; the first
-  proof's `counterparty_inclusion` is the half's only one;
-- the two checkpoints of `checkpoint-equivocations.jsonl`: no record cites them.
+  proof's `counterparty_inclusion` is the half's only one.
 
 Sherlock2's answer (section 10): D-27's test is reliance, not holding. The stage record, the
 Goose checkpoint statement (on the condition above) and the later inclusion proof need no citing
-record. The equivocation checkpoints do: when a contradicting pair is detected, the node seals one
-citing record of the pair, a capsules-plugin change of its own (section 9).
+record. The equivocation checkpoints did, and now have one: when the receiver keeps a pair of
+checkpoints with different roots, the node seals one `checkpoint_equivocation` record citing both checkpoints by signing digest
+(section 9). The record states what the holder holds: two checkpoints whose signatures verify
+under one signing key, for one log, with different roots at one size (found either at the
+checkpoints' own size or through a checkpoint's link to its predecessor), held by the node, and the
+transport sender of the later one at first detection. The
+checkpoints stay in `checkpoint-equivocations.jsonl`. The registry row is
+[agent-action-capsule#732](https://github.com/action-state-group/agent-action-capsule/pull/732),
+`spec/REGISTRY.md:333` at `2a07d209`.
 
 ## 5. Retention
 
@@ -178,7 +189,9 @@ As the plugin behaves today, stated here so the contract has it for Mesh:
 - **Replay.** A record already held is not written again, whichever sender id it comes under
   (`:415-420`, `already_held` over the provenance file, `:577-581`); a proof already held for the
   same half and checkpoint is answered from its line (`:393-396`); a checkpoint that contradicts a held one
-  is refused and its evidence kept (`:397-408`). A delivered verdict already held is answered from
+  is refused and its evidence kept (`:397-408`), and the pair is cited by one
+  `checkpoint_equivocation` record, which a replay of the same pair does not repeat
+  (`mesh3:producer/index.rs:62-65`). A delivered verdict already held is answered from
   its line (`mesh:referee/hold.rs:236-242`), and a Goose statement already held adds no line
   (`mesh:deal_half_receive.rs:680-684`). Each citing record dedups on what it cites (section 4),
   so a replay seals nothing new.
@@ -188,7 +201,10 @@ As the plugin behaves today, stated here so the contract has it for Mesh:
   refused instead of acknowledged (`:338-350`). If the sender's retry queue expires first, the
   item stays held and uncited; a payer's terms legs are pushed again at the next start
   (`mesh:leg_catch_up.rs:1-40`), other halves are not. Replay retries the citation; it does not
-  restore every held part (the second gap below).
+  restore every held part (the second gap below). A contradicting pair kept as evidence whose
+  citing record was not sealed, because of a crash or a failed seal, is cited at the next replay of
+  the pair or at the next start, which sweeps the evidence file for pairs not yet cited
+  (`mesh3:record_push_bridge.rs:548-560`, `mesh3:main.rs:2112-2124`).
 - **A torn line** (a crash mid-append) in the files `record_push_receive` writes is skipped and
   counted by their readers, and the next append starts on its own line
   (`mesh:record_push_receive.rs:550-576`, `:583-606`); a fragment is a checkpoint leaf only once a
@@ -271,7 +287,8 @@ hand runs of loop's steps 05, 07 and 09 and the plugin's evidence and ask pages.
 |---|---|---|---|
 | 1 | Mesh-LLM/capsules-plugin | Docs only: state the retention rule (section 5) and the mapping (section 3) where an operator reads about the ledger files (`INSTALL.md`, `docs/LEDGER-CHECKPOINTS.md`), linking this note | a lane the coordinator starts; merged under asg-rules review.md (Non-author approvals) |
 | any | Mesh-LLM/capsules-plugin | The three writer gaps of section 7, [capsules-plugin#432](https://github.com/Mesh-LLM/capsules-plugin/issues/432); independent of this item and of PR 1 | the coordinator routes it |
-| any | Mesh-LLM/capsules-plugin | Seal one citing record of each contradicting checkpoint pair when it is detected and kept in `checkpoint-equivocations.jsonl` (section 4; Sherlock2's answer to question 3) | a lane the coordinator starts |
+| any | Mesh-LLM/capsules-plugin | Seal one citing record of each contradicting checkpoint pair when it is detected and kept in `checkpoint-equivocations.jsonl` (section 4; Sherlock2's answer to question 3). **Done:** [capsules-plugin#438](https://github.com/Mesh-LLM/capsules-plugin/pull/438), merged as `3d83b041`, with the registry row [agent-action-capsule#732](https://github.com/action-state-group/agent-action-capsule/pull/732), merged as `2a07d209` | a lane the coordinator started |
+| after the row above | action-state-group/evidencebook | List `checkpoint_equivocation` in this note's section 4 and in the profile's purpose table ([#116](https://github.com/action-state-group/evidencebook/issues/116)). **Done:** this change, with a new dated comment on #116 that amends the table | a lane the coordinator started |
 
 mesh-llm needs no change: it reads none of these files (searched Mesh-LLM/mesh-llm for
 `received-capsules`, no hit). evidencebook needs no change beyond this note: Mesh does not call
