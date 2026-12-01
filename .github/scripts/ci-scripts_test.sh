@@ -830,6 +830,7 @@ done
   echo "given=$(cd "$dir" && ls | sort | paste -sd ' ' -)"
   echo "checkout=$(ls .github/workflows | sort | paste -sd ' ' -)"
 } >> "$ACT_LOG"
+[[ -z "${FAKE_ACT_PIDFILE:-}" ]] || echo $$ > "$FAKE_ACT_PIDFILE"
 [[ -z "${FAKE_ACT_SLEEP:-}" ]] || sleep "$FAKE_ACT_SLEEP"
 for f in "$dir"/*.yml; do
   if [[ -n "${FAKE_ACT_FAIL:-}" ]]; then echo "[${f##*/}/build]   ❌  Failure - Main step"; echo "[${f##*/}/build] 🏁  Job failed"; exit 1; fi
@@ -882,6 +883,30 @@ if cl_run "ci-local: a change outside docs/" 0 README.md CI_LOCAL_JOBS=3 LEAK_LI
     grep -qF "example/act@$act_sha=$cl/cache/actions/example/act@$act_sha " "$cl/act.log"
   check "ci-local: the fetched directory holds the action at that sha" test -f "$cl/cache/actions/example/act@$act_sha/index.js"
 fi
+# A signal stops ci-local at once, with act, which runs under timeout in a
+# process group of its own (evidencebook#1198).
+(cd "$cl/repo" && git checkout -q -B t origin/main && echo x >> README.md && git add README.md &&
+  git -c user.name=t -c user.email=t@t commit -qm change)
+rm -f "$cl/act.pid"
+set -m
+(cd "$cl/repo" && exec env PATH="$cl/bin:$PATH" ACT_LOG="$cl/act.log" EB_CI_CACHE="$cl/cache" EB_ACT_ACTION_URL="file://$cl/actions" \
+  FAKE_ACT_SLEEP=60 FAKE_ACT_PIDFILE="$cl/act.pid" bash scripts/ci-local.sh) > "$cl/out" 2>&1 &
+cl_pid=$!
+set +m
+for _ in $(seq 300); do [[ -s "$cl/act.pid" ]] && break; sleep 0.1; done
+act_bin=$(cat "$cl/act.pid" 2> /dev/null || true)
+t0=$SECONDS st=0
+kill -TERM "$cl_pid"
+wait "$cl_pid" || st=$?
+took=$((SECONDS - t0))
+if [[ -z "$act_bin" ]]; then
+  printf 'FAIL ci-local: act never started\n'
+  fails=$((fails + 1))
+elif ((st == 0 || took > 15)) || kill -0 "$act_bin" 2> /dev/null; then
+  printf 'FAIL ci-local: a stopped ci-local (exit %s after %ss) left act (%s) running\n' "$st" "$took" "$act_bin"
+  kill "$act_bin" 2> /dev/null
+  fails=$((fails + 1))
+else printf 'ok   ci-local: a signal stops it at once, act with it\n'; fi
 # A cached action needs no fetch: the next run works with no source at all.
 cl_run "ci-local: a second run uses the cached action" 0 README.md EB_ACT_ACTION_URL="file://$cl/nowhere" &&
   check "ci-local: the cached action reaches act" grep -qF "example/act@$act_sha=" "$cl/act.log"
