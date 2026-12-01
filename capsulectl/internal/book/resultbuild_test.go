@@ -1345,6 +1345,7 @@ func TestResultBuildSealsACalibrationClaimOverPublishedCapsules(t *testing.T) {
 	summary := publishCapsuleWith(t, b.profile, b.key, "cal-summary", `{"record_version":"calibration-summary/v1","record_id":"cal-1"}`)
 	rating := publishCapsuleWith(t, b.profile, b.key, "cal-rating", `{"record_version":"human-rating/v1","record_id":"hr-1"}`)
 	other := publishCapsuleWith(t, b.profile, b.key, "cal-other", `{"note":"not a judge record"}`)
+	purged := publishCapsuleWith(t, b.profile, b.key, "cal-purged", `{"record_version":"calibration-summary/v1","record_id":"cal-2"}`)
 	build := func(digests ...string) error {
 		claim := testClaim("cal-1", "met", digests...)
 		claim["type"] = "calibration"
@@ -1353,6 +1354,14 @@ func TestResultBuildSealsACalibrationClaimOverPublishedCapsules(t *testing.T) {
 	}
 	require.NoError(t, build(summary, rating))
 	require.NoError(t, build(summary), "zero ratings")
+	require.NoError(t, build(purged), "a summary whose original is retained builds")
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		_, err := book.SetRetention(t.Context(), recordOfCapsuleIn(t, book, purged), evidencebook.Withheld, "requester")
+		require.NoError(t, err)
+	})
+	err := build(purged)
+	require.ErrorIs(t, err, cli.ErrInput, "a withheld original is no summary")
+	assert.Contains(t, cli.SafeError(err), "cites 0 calibration-summary/v1")
 	require.NoError(t, build(summary, summary, rating), "a digest cited twice is one citation")
 
 	for name, c := range map[string]struct {

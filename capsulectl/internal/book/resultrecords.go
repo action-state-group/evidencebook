@@ -148,20 +148,7 @@ func bookGateRecords(ctx context.Context, book *evidencebook.Book, artifacts cli
 func gateRecord(ctx context.Context, book *evidencebook.Book, artifacts cli.BundleArtifacts, digest string, record evidencebook.Record, cited map[string]string) (evidenceresult.Record, error) {
 	withheld := evidenceresult.Record{Digest: digest, Withheld: true}
 	if capsuleID, carries := capsuleIDOf(record); carries {
-		if record.Header.RecordType == recordTypeOwn && len(record.Header.PayloadCommitments) > 0 {
-			state, err := book.Retention(ctx, record.RecordID)
-			if err != nil {
-				return withheld, err
-			}
-			if state == evidencebook.Withheld || state == evidencebook.Deleted {
-				return withheld, nil
-			}
-		}
-		stored, err := artifacts.Get(ctx, capsuleID)
-		if err != nil {
-			return withheld, err
-		}
-		original, err := verifiedInputOriginal(stored)
+		_, original, err := retainedInput(ctx, book, artifacts, record, capsuleID)
 		if err != nil {
 			return withheld, err
 		}
