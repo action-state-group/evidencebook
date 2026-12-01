@@ -32,6 +32,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/chartspec"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
@@ -364,7 +365,8 @@ func Build(bundle []byte, view View) (*Page, error) {
 	// goes on past a verification failure, keeping what failed.
 	var reasons []string
 	var failure error
-	verification, err := acceptHeldVerification(aacbundle.VerifyBundle(value))
+	verified := aacbundle.VerifyBundle(value)
+	verification, err := acceptHeldVerification(verified)
 	if err != nil {
 		if !view.Diagnostic {
 			return nil, err
@@ -377,7 +379,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 	if err != nil {
 		return nil, err
 	}
-	checked, err := cli.CheckResult(root.document, "")
+	checked, err := cli.CheckResult(root.document, "", resultRecords(value, verified.Disclosures))
 	if err != nil {
 		return nil, refusef("root %s carries a Result that cannot be rendered: %s", root.id, cli.SafeError(err))
 	}
@@ -691,7 +693,7 @@ func resultCandidates(id string, members map[string]interface{}, inline bool) []
 		if !ok {
 			continue
 		}
-		if payload["result_version"] == cli.ResultVersion {
+		if payload["result_version"] == evidenceresult.Version {
 			found = append(found, resultRoot{id: id, member: member, form: FormPayload, document: payload})
 		} else if member == "agent_input" && !inline && payload["record_type"] == evidencebook.RecordTypeEvidenceResult {
 			statement, _ := payload["statement"].(map[string]interface{})
@@ -783,7 +785,45 @@ func resultRootOf(value map[string]interface{}) (resultRoot, error) {
 			return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: its %s is a %s document", id, member, family)
 		}
 	}
-	return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: no disclosed member carries an %s document or an %s record header", id, cli.ResultVersion, evidencebook.RecordTypeEvidenceResult)
+	return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: no disclosed member carries an %s document or an %s record header", id, evidenceresult.Version, evidencebook.RecordTypeEvidenceResult)
+}
+
+// resultRecords is the records a Result rooted in the bundle is checked
+// against (evidenceresult.Record): every record the bundle carries, keyed by
+// its capsule_id, the id a Result cites it by, with its disclosed agent_input
+// as the payload, or withheld. This is the record set capsule-cli's `result
+// build` seals a Result against (every Capsule in the log, keyed by its
+// Capsule ID, with its agent_input or withheld), but over the records this
+// bundle carries, which are the Result's closure and may be fewer than the
+// producer's log. A close claim's state is read from the links of every
+// record supplied, cited or not, so none the bundle carries is left out. A
+// copy that withholds a calibration summary or a Close is refused by the
+// gate's own rule (Evidence Result section 4.1: a withheld summary is not
+// its one summary, a withheld Close's state cannot be recomputed); a
+// withheld rating is not. A disclosure
+// counts only when the bundle verifier matched it to its commitment, so a
+// diagnostic page, which goes on past a failed verification, never reads a
+// mismatched payload as disclosed.
+func resultRecords(value map[string]interface{}, checked []aacbundle.DisclosureResult) []evidenceresult.Record {
+	matched := make(map[string]bool)
+	for _, d := range checked {
+		if d.Member == "agent_input" && d.Status == disclosure.Match {
+			matched[d.CapsuleID] = true
+		}
+	}
+	disclosures, _ := value["disclosures"].(map[string]interface{})
+	var records []evidenceresult.Record
+	for _, raw := range asSlice(value["records"]) {
+		record, _ := raw.(map[string]interface{})
+		id, _ := record["capsule_id"].(string)
+		members, _ := disclosures[id].(map[string]interface{})
+		if payload, disclosed := members["agent_input"]; disclosed && matched[id] {
+			records = append(records, evidenceresult.Record{Digest: id, Payload: payload})
+		} else {
+			records = append(records, evidenceresult.Record{Digest: id, Withheld: true})
+		}
+	}
+	return records
 }
 
 func asSlice(value interface{}) []interface{} {
@@ -797,7 +837,7 @@ func asSlice(value interface{}) []interface{} {
 // disclosed header of a wrapper that carries it names as its subject. The
 // viewer renders such a claim `unsupported`, never met; this only reports
 // how many.
-func unsupportedClaims(value map[string]interface{}, claims []cli.ResultClaim) int {
+func unsupportedClaims(value map[string]interface{}, claims []evidenceresult.Claim) int {
 	held := make(map[string]bool)
 	// A record that carries its header inside its capsule discloses its own
 	// members (agent_input is its payload), never a header.

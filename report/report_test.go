@@ -15,6 +15,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/presentation"
 	"github.com/action-state-group/evidencebook"
@@ -290,24 +291,24 @@ func TestResultRootOfNamesWhatItFound(t *testing.T) {
 	_, err = resultRootOf(map[string]interface{}{"root": root, "records": []interface{}{}})
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "is not among the bundle's records")
-	found, err := resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": cli.ResultVersion}, "agent_input": map[string]interface{}{"record_type": recordTypePublished}}))
+	found, err := resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}, "agent_input": map[string]interface{}{"record_type": recordTypePublished}}))
 	require.NoError(t, err)
 	assert.Equal(t, "agent_output", found.member)
 	assert.Equal(t, "payload", found.form)
 
 	// Exactly one Result: a root carrying one in both members, or any other
 	// disclosed record carrying one, is refused with both named.
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": cli.ResultVersion}, "agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{}}}))
+	_, err = resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}, "agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{}}}))
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "root "+root+" carries a Result in both its agent_output and its agent_input; a report is rooted on exactly one Result document")
 	other := strings.Repeat("2", 64)
 	two := bundle(map[string]interface{}{"agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{}}})
 	two["records"] = append(two["records"].([]interface{}), map[string]interface{}{"capsule_id": other})
-	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_output": map[string]interface{}{"result_version": cli.ResultVersion}}
+	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}}
 	_, err = resultRootOf(two)
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "the bundle carries two Result documents: root "+root+" and record "+other+" (its agent_output); a report is rooted on exactly one Result")
-	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_input": map[string]interface{}{"record_type": recordTypePublished, "statement": map[string]interface{}{"result_version": cli.ResultVersion}}}
+	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_input": map[string]interface{}{"record_type": recordTypePublished, "statement": map[string]interface{}{"result_version": evidenceresult.Version}}}
 	_, err = resultRootOf(two)
 	require.NoError(t, err, "a non-Result record whose statement merely mentions a result_version is not a Result")
 }
@@ -362,16 +363,16 @@ func TestHeldBundleAcceptanceNamesAWithheldClosure(t *testing.T) {
 // subject_ref, so a bundle holding that capsule supports the claim.
 func TestUnsupportedClaimsReadsAnOwnCapsulesSubject(t *testing.T) {
 	plain, own := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	claims := []cli.ResultClaim{{Evidence: []string{plain}}}
+	claims := []evidenceresult.Claim{{Evidence: []string{plain}}}
 	bare := map[string]interface{}{"records": []interface{}{map[string]interface{}{"capsule_id": own}}}
 	assert.Equal(t, 1, unsupportedClaims(bare, claims), "a capsule that names nothing does not hold another id")
-	assert.Equal(t, 1, unsupportedClaims(bare, []cli.ResultClaim{{}}), "a claim citing nothing is unsupported")
+	assert.Equal(t, 1, unsupportedClaims(bare, []evidenceresult.Claim{{}}), "a claim citing nothing is unsupported")
 	headed := map[string]interface{}{"records": []interface{}{map[string]interface{}{
 		"capsule_id":                    own,
 		evidencebook.RecordHeaderMember: map[string]interface{}{"record_type": "own_capsule", "subject_ref": plain},
 	}}}
 	assert.Equal(t, 1, unsupportedClaims(headed, claims), "a claim cites an own capsule by its record id, not the sealed id")
-	assert.Equal(t, 0, unsupportedClaims(headed, []cli.ResultClaim{{Evidence: []string{own}}}))
+	assert.Equal(t, 0, unsupportedClaims(headed, []evidenceresult.Claim{{Evidence: []string{own}}}))
 	// A wrapper's disclosed header stands for the published capsule it names.
 	wrapped := map[string]interface{}{
 		"records": []interface{}{map[string]interface{}{"capsule_id": own}},

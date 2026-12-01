@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
 	"github.com/action-state-group/evidencebook"
@@ -124,7 +125,7 @@ type checkedReceipts struct {
 // records it cites are members of, by the bundle's verified records, else
 // its id's part before "::". A claim citing members of two subjects is
 // refused, and so is a deal the page could not look up ("__proto__").
-func dealOf(claim cli.ResultClaim, records []evidencebook.PeerRecord) (string, bool, error) {
+func dealOf(claim evidenceresult.Claim, records []evidencebook.PeerRecord) (string, bool, error) {
 	var subjects []string
 	for _, id := range claim.Evidence {
 		for _, subject := range evidencebook.SubjectsOfRecord(records, id) {
@@ -159,7 +160,7 @@ func dealOf(claim cli.ResultClaim, records []evidencebook.PeerRecord) (string, b
 // deal has at most one receipt, and each carried bundle of a deal on the page
 // passes the page gate and is one that one of the page's receipt modules takes.
 // records are the bundle's records as evidencebook.VerifyBundle read them.
-func checkReceipts(receipts *Receipts, claims []cli.ResultClaim, records []evidencebook.PeerRecord) (checkedReceipts, error) {
+func checkReceipts(receipts *Receipts, claims []evidenceresult.Claim, records []evidencebook.PeerRecord) (checkedReceipts, error) {
 	var manifests []moduleManifest
 	for _, module := range receipts.Modules {
 		var manifest moduleManifest
@@ -477,7 +478,7 @@ func profilesOf(bundle map[string]interface{}) map[string]bool {
 		}
 	}
 	if len(resultCandidates(root, members, inline)) > 0 {
-		profiles["result_version:"+cli.ResultVersion] = true
+		profiles["result_version:"+evidenceresult.Version] = true
 	}
 	return profiles
 }
