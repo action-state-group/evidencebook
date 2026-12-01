@@ -39,7 +39,18 @@ type caseImport struct {
 	// Person says whether the source names the person the case is about;
 	// the id itself is committed on the case's root, never printed here.
 	PersonNamed bool `json:"person_named"`
+	// ThisPass is what this pass found for the case when it wrote no
+	// record (Written false): the embedded record is then the earlier one
+	// ImportRecordID names, batch and all.
+	ThisPass *caseFindings `json:"this_pass,omitempty"`
 	backfillImport
+}
+
+// caseFindings is what a pass found for a case it wrote no record for.
+type caseFindings struct {
+	Gaps      []backfillGap     `json:"gaps"`
+	Refused   []backfillRefused `json:"refused"`
+	Anomalies []backfillAnomaly `json:"anomalies"`
 }
 
 type caseBackfillResult struct {
@@ -57,7 +68,11 @@ func (r caseBackfillResult) partial() bool {
 		return true
 	}
 	for _, c := range r.Cases {
-		if len(c.Gaps) > 0 || len(c.Refused) > 0 || len(c.Anomalies) > 0 {
+		found := caseFindings{Gaps: c.Gaps, Refused: c.Refused, Anomalies: c.Anomalies}
+		if c.ThisPass != nil {
+			found = *c.ThisPass
+		}
+		if len(found.Gaps) > 0 || len(found.Refused) > 0 || len(found.Anomalies) > 0 {
 			return true
 		}
 	}
@@ -284,13 +299,15 @@ func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfi
 	if len(imports) > 0 && len(st.TierA) == 0 && len(st.Retained) == 0 && len(st.Refused) == 0 && len(st.Anomalies) == 0 && len(st.Gaps) == 0 {
 		// Nothing new for this case (a pass read again after an
 		// interruption, or one that found no row of it): its latest import
-		// record stands. What this pass found is reported as found now, not
-		// as that record says.
+		// record stands, and is what the result carries (its batch is the
+		// one a conversation Capsule names). What this pass found is
+		// ThisPass, which alone decides the exit status.
 		records, err := book.Query(ctx, evidencebook.Filter{RecordType: recordTypeBackfillImport})
 		if err != nil {
 			return caseImport{}, err
 		}
-		part.ImportRecordID, part.backfillImport = records[len(records)-1].RecordID, st
+		part.ImportRecordID, part.backfillImport = records[len(records)-1].RecordID, imports[len(imports)-1]
+		part.ThisPass = &caseFindings{Gaps: st.Gaps, Refused: st.Refused, Anomalies: st.Anomalies}
 		part.Summary = "nothing new for this case: its latest import record stands"
 		return part, nil
 	}

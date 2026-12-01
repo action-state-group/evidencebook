@@ -98,9 +98,11 @@ rows (re-read, not digested twice; its Capsules are found by the existing scan),
 with nothing new keeps its latest import record, which the pass record names.
 
 A Tier B Capsule a pass sealed before it stopped, which no import record lists, is listed by the
-next pass's record rather than counted as already retained (review round 1; this holds in
-single-book mode too). A case with nothing new reports what this pass found, not what its
-earlier record says, so a clean read after a partial pass exits clean.
+next pass's record rather than counted as already retained, under the batch the Capsule names,
+with a note that the batch stopped before its record (review rounds 1 and 2; this holds in
+single-book mode too). A case with nothing new carries its earlier record, batch and all (the
+batch a conversation Capsule names), and what this pass found as `this_pass`, which alone decides
+the exit status: a clean read after a partial pass exits clean.
 
 **A row belongs to one case** (plan review P1): the first case book whose import record
 digested a (source, id) keeps it; a later pass, or a later line of the same file, placing it

@@ -2,6 +2,7 @@ package book
 
 import (
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -537,7 +538,11 @@ func TestCaseBooksListACapsuleAnInterruptedPassSealed(t *testing.T) {
 	assert.Zero(t, retry.AlreadyRetained)
 	for i, r := range retry.Retained {
 		assert.Equal(t, a.Retained[i].CapsuleID, r.CapsuleID, "no Capsule is sealed twice")
+		assert.Equal(t, a.ImportBatch, r.PinnedBy, "listed under the batch the Capsule names")
+		_, payload := storedCapsule(t, p, r.CapsuleID)
+		assert.Equal(t, a.ImportBatch, payload["pinned_by"])
 	}
+	assert.Contains(t, strings.Join(retry.Notes, "\n"), "was sealed by pass "+a.ImportBatch+", which stopped before its import record")
 }
 
 // TestCaseBooksCleanPassAfterAGap: a pass that finds nothing new for a case
@@ -548,12 +553,20 @@ func TestCaseBooksCleanPassAfterAGap(t *testing.T) {
 	backfillPinClock(t, "2026-09-27T19:05:00Z")
 	gap := `{"kind":"gap","source":"tau2.airline.gpt-4.1","reason":"one results file could not be read"}`
 	row := caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false)
-	_, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), row, gap))
+	first, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), row, gap))
 	require.ErrorIs(t, err, cli.ErrPartial)
 	backfillPinClock(t, "2026-09-27T19:10:00Z")
 	clean, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), row))
-	require.NoError(t, err)
-	assert.Empty(t, caseOf(t, clean, caseA).Gaps)
+	require.NoError(t, err, "nothing this pass found is partial")
+	a, earlier := caseOf(t, clean, caseA), caseOf(t, first, caseA)
+	assert.False(t, a.Written)
+	require.NotNil(t, a.ThisPass)
+	assert.Empty(t, a.ThisPass.Gaps)
+	// The record it names is the earlier one, batch and all: what a
+	// conversation Capsule cites.
+	assert.Equal(t, earlier.ImportRecordID, a.ImportRecordID)
+	assert.Equal(t, earlier.ImportBatch, a.ImportBatch)
+	assert.Equal(t, earlier.ImportedAt, a.ImportedAt)
 }
 
 // TestCaseBooksReadOnlyProfileCreatesNothing: a read-only profile is refused
@@ -611,7 +624,34 @@ func TestCaseBooksRequestAndRespondUseTheCaseBook(t *testing.T) {
 	require.NoError(t, os.WriteFile(request, fixture.Request, 0o600))
 	out, err := invoke(t, "", "request", "--profile", p.Name, "--case", caseA, "--request", request, "--sent", "--responder", "stevenmih-1", "--output", filepath.Join(t.TempDir(), "sent"))
 	require.NoError(t, err, out)
-	assert.Greater(t, caseBookSize(t, view), before, "the request is recorded in the case's book")
+	afterRequest := caseBookSize(t, view)
+	assert.Greater(t, afterRequest, before, "the request is recorded in the case's book")
+
+	// Another party asks; the case book answers it, and records the answer.
+	asker, _ := bookProfile(t, "asker")
+	_, err = invoke(t, "", "store", "init", "--profile", asker.Name)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	body := writeTestJSON(t, "ask.json", map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": 1}})
+	_, err = invoke(t, "", "request", "--profile", asker.Name, "--request", body, "--responder", "effects", "--output", filepath.Join(dir, "ask.sent"))
+	require.NoError(t, err)
+	out, err = invoke(t, "", "case", "checkpoint", "--profile", p.Name, "--case", caseA)
+	require.NoError(t, err, out)
+	ownBefore := caseBookSize(t, p)
+	afterCheckpoint := caseBookSize(t, view)
+	out, err = invoke(t, "", "respond", "--profile", p.Name, "--case", caseA, "--request", filepath.Join(dir, "ask.sent"), "--requester", asker.Name, "--output", filepath.Join(dir, "ask.response"))
+	require.NoError(t, err, out)
+	assert.Greater(t, caseBookSize(t, view), afterCheckpoint, "the answer is recorded in the case's book")
+	assert.Equal(t, ownBefore, caseBookSize(t, p), "the profile's own book takes nothing")
+	response, err := os.ReadFile(filepath.Join(dir, "ask.response"))
+	require.NoError(t, err)
+	var answer struct {
+		Artifact string `json:"artifact"`
+	}
+	require.NoError(t, json.Unmarshal(response, &answer))
+	artifact, err := base64.RawURLEncoding.DecodeString(answer.Artifact)
+	require.NoError(t, err)
+	assert.Contains(t, string(artifact), `"evidence_stream":"`+logID+`"`, "the answer is the case book's")
 }
 
 func caseBookSize(t *testing.T, view cli.Profile) uint64 {
