@@ -793,9 +793,14 @@ func resultRootOf(value map[string]interface{}) (resultRoot, error) {
 // its capsule_id, the id a Result cites it by, with its disclosed agent_input
 // as the payload, or withheld. This is the record set capsule-cli's `result
 // build` seals a Result against (every Capsule in the log, keyed by its
-// Capsule ID, with its agent_input or withheld), so the page checks the
-// Result against what its producer did. A close claim's state is read from
-// the links of every record, cited or not, so none is left out. A disclosure
+// Capsule ID, with its agent_input or withheld), but over the records this
+// bundle carries, which are the Result's closure and may be fewer than the
+// producer's log. A close claim's state is read from the links of every
+// record supplied, cited or not, so none the bundle carries is left out. A
+// copy that withholds a calibration summary or a Close is refused by the
+// gate's own rule (Evidence Result section 4.1: a withheld summary is not
+// its one summary, a withheld Close's state cannot be recomputed); a
+// withheld rating is not. A disclosure
 // counts only when the bundle verifier matched it to its commitment, so a
 // diagnostic page, which goes on past a failed verification, never reads a
 // mismatched payload as disclosed.

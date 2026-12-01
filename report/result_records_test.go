@@ -80,6 +80,35 @@ func TestAWithheldCalibrationSummaryRefusesThePage(t *testing.T) {
 	assert.ErrorContains(t, err, "cites 0 calibration-summary/v1 record(s)")
 }
 
+// A shared copy that withholds a human rating still checks: Evidence Result
+// section 4.1 reads a withheld rating as present and unreadable, which
+// leaves the calibration claim valid. Only a withheld summary or Close is
+// refused (TestAWithheldCalibrationSummaryRefusesThePage).
+func TestAWithheldHumanRatingLeavesACalibrationClaimValid(t *testing.T) {
+	const rating = "0f897d106745"
+	raw := edited(t, mustRead(t, outcomeBundle), func(value map[string]interface{}) {
+		disclosures := value["disclosures"].(map[string]interface{})
+		for id := range disclosures {
+			if strings.HasPrefix(id, rating) {
+				delete(disclosures, id)
+			}
+		}
+	})
+	value := decode(t, raw)
+	withheld := 0
+	for _, record := range resultRecords(value, aacbundle.VerifyBundle(value).Disclosures) {
+		if strings.HasPrefix(record.Digest, rating) {
+			assert.True(t, record.Withheld)
+		}
+		if record.Withheld {
+			withheld++
+		}
+	}
+	assert.Equal(t, 3, withheld, "the two records the bundle never discloses, and the rating")
+	_, err := Build(raw, View{Card: "outcome"})
+	require.NoError(t, err)
+}
+
 // A diagnostic page goes on past a failed verification, but never reads a
 // payload the bundle verifier did not match to its commitment: a summary
 // capsule whose content no longer seals to its capsule_id is not among the
