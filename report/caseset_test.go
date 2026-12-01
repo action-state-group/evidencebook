@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package report
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/evidencebook"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The fixture: a profile book and a case shelf under one signer and one
+// checkpoint key, as a capsulectl-book profile holds them (evidencebook#1209:
+// book/log.jsonl or the current window beside book/cases.db).
+
+const (
+	caseBase     = "tau2-airline"
+	caseContract = "ec:tau2-support:2026-12-01@1"
+)
+
+func caseKey(seed byte) ed25519.PrivateKey {
+	return ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
+}
+
+// holderKeyID is the checkpoint key id a verifier obtains independently.
+func holderKeyID() string { return hex.EncodeToString(caseKey(2).Public().(ed25519.PublicKey)) }
+
+// caseSpec is one case book to write: its person (empty for none) and the
+// provenance of each published Capsule in it.
+type caseSpec struct {
+	id       string
+	person   string
+	capsules []emit.ProvenanceModeValue
+	// migrated adds a backfilled_entry publishing a Capsule (book migrate).
+	migrated bool
+}
+
+type caseFixture struct {
+	t       *testing.T
+	ctx     context.Context
+	shelf   *evidencebook.Shelf
+	profile *evidencebook.Book
+	clock   time.Time
+}
+
+func newCaseFixture(t *testing.T) *caseFixture {
+	t.Helper()
+	ctx := t.Context()
+	dir := t.TempDir()
+	signer, err := evidencebook.NewEd25519Signer(caseKey(1))
+	require.NoError(t, err)
+	f := &caseFixture{t: t, ctx: ctx, clock: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}
+	now := func() time.Time { f.clock = f.clock.Add(time.Second); return f.clock }
+	originals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "case-originals.jsonl"), "case-test", signer.PublicKey())
+	require.NoError(t, err)
+	f.shelf, err = evidencebook.OpenSQLiteShelf(ctx, evidencebook.ShelfConfig{
+		Path: filepath.Join(dir, "cases.db"), Operator: "tau2-demo", Signer: signer, CheckpointKey: caseKey(2), Originals: originals, Now: now,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.shelf.Release() })
+	store, err := evidencebook.OpenFileStore(filepath.Join(dir, "records"))
+	require.NoError(t, err)
+	substrate, err := evidencebook.OpenCLL(filepath.Join(dir, "cll.jsonl"), caseBase, caseKey(2))
+	require.NoError(t, err)
+	profileOriginals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "originals.jsonl"), "case-test", signer.PublicKey())
+	require.NoError(t, err)
+	f.profile, err = evidencebook.Open(ctx, evidencebook.Config{
+		BookID: caseBase, Operator: "tau2-demo", Store: store, Substrate: substrate, Originals: profileOriginals, Signer: signer, Now: now,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = f.profile.Release() })
+	return f
+}
+
+// writeCase writes a case book as #1209's backfill does: the subject_root
+// (with the person as a salted field commitment), the import record, and
+// the published Capsules; then a checkpoint.
+func (f *caseFixture) writeCase(spec caseSpec) *evidencebook.Book {
+	t := f.t
+	book, err := f.shelf.Open(f.ctx, CaseLogID(caseBase, spec.id))
+	require.NoError(t, err)
+	entry := evidencebook.Entry{}
+	if spec.person != "" {
+		entry.Fields = map[string]string{PersonField: spec.person}
+	}
+	_, err = book.SealSubjectRoot(f.ctx, evidencebook.SubjectRootStatement{SubjectKind: "case", SubjectID: spec.id, Membership: evidencebook.MembershipLog}, entry)
+	require.NoError(t, err)
+	// The import record carries the imported rows as its payload, so a
+	// case bundle has payloads to carry or withhold.
+	_, err = book.Append(f.ctx, evidencebook.Entry{RecordType: "backfill_import", EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{},
+		Statement: json.RawMessage(`{"schema":"backfill-import/v0","note":"fixture"}`), Payloads: [][]byte{[]byte(`{"rows":["a conversation of ` + spec.id + `"]}`)}})
+	require.NoError(t, err)
+	identity, err := emit.NewEd25519SigningIdentity(caseKey(1))
+	require.NoError(t, err)
+	for i, mode := range spec.capsules {
+		at := f.clock.Add(-time.Hour)
+		input := emit.Input{ActionID: spec.id + "/row-" + string(rune('a'+i)), ActionType: emit.ActionTypeFYI, Operator: "tau2-demo", Developer: "capsulectl-backfill", Timestamp: f.clock}
+		if mode == emit.ProvenanceModeBackfilled {
+			input.ProvenanceMode = &emit.ProvenanceMode{Mode: mode, SourceRef: &emit.Reference{Type: "backfill-source-record", DigestAlg: "SHA-256", Digest: hex.EncodeToString(sha256.New().Sum([]byte{byte(i)}))[:64]},
+				SourceAssertedAt: at.Format(time.RFC3339), ImportBatch: "backfill:fixture#1", ImportedAt: f.clock.Format(time.RFC3339Nano), TimeRung: emit.TimeRungSelfAttested}
+		}
+		payload := map[string]any{"schema": "fixture/v0", "text": "a conversation turn of " + spec.id}
+		seal := func(_ evidencebook.Header, header []byte) (emit.Result, error) {
+			in := emit.SealInput{Capsule: input, Payload: payload, Identity: identity}
+			in.Capsule.Extensions = append(in.Capsule.Extensions, emit.Extension{Name: evidencebook.RecordHeaderMember, Value: header})
+			return emit.Seal(in)
+		}
+		_, err = book.AppendCapsule(f.ctx, evidencebook.Entry{RecordType: recordTypeOwnCapsule, EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{}}, nil, seal)
+		require.NoError(t, err)
+	}
+	if spec.migrated {
+		_, err = book.Append(f.ctx, evidencebook.Entry{RecordType: recordTypeBackfilledEntry, EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{},
+			Statement: json.RawMessage(`{"retired_log_id":"old","retired_seq":1,"anchored":false,"provenance_mode":{"mode":"backfilled","source_ref":{},"source_asserted_at":"2026-01-01T00:00:00Z","import_batch":"migrate","imported_at":"2026-11-30T00:00:00Z"},"capsule":true}`)})
+		require.NoError(t, err)
+	}
+	return book
+}
+
+// caseBundle bundles a case book whole at a fresh checkpoint, as `book case
+// set seal` does, and returns its case_bundle statement and bytes.
+func (f *caseFixture) caseBundle(spec caseSpec, book *evidencebook.Book, payloads string) (CaseBundleStatement, []byte) {
+	t := f.t
+	cp, err := book.Checkpoint(f.ctx)
+	require.NoError(t, err)
+	records, err := book.Query(f.ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	var root string
+	var include []string
+	for _, r := range records {
+		if r.Seq > cp.Entries {
+			continue
+		}
+		if r.Seq == 1 {
+			root = r.RecordID
+		}
+		include = append(include, r.RecordID)
+	}
+	req := evidencebook.BundleRequest{Root: root, Include: include, At: &cp, DisclosureRecordedElsewhere: true, Payloads: evidencebook.PayloadsSelected}
+	if payloads == CasePayloadsNone {
+		req.WithholdPayloads = true
+	}
+	built, err := book.Bundle(f.ctx, req)
+	require.NoError(t, err)
+	verified, err := evidencebook.VerifyBundle(built.JSON)
+	require.NoError(t, err)
+	return CaseBundleStatement{RecordVersion: CaseBundleVersion, Case: spec.id, LogID: CaseLogID(caseBase, spec.id),
+		Entries: cp.Entries, Root: cp.Root, Payloads: payloads, BundleDigest: verified.Digest}, built.JSON
+}
+
+// sealed is a case set sealed in the profile book.
+type sealed struct {
+	set     string
+	bundles map[string]string // case -> case_bundle record id
+	order   []string
+}
+
+// sealSet seals one case_bundle per case and the case_set, as `book case set
+// seal` does; edit may change each statement before it is sealed.
+func (f *caseFixture) sealSet(specs []caseSpec, payloads string, selection CaseSetSelection, setFields map[string]string, edit func(*CaseBundleStatement, *[]byte)) sealed {
+	t := f.t
+	out := sealed{bundles: map[string]string{}}
+	set := CaseSetStatement{RecordVersion: CaseSetVersion, Base: caseBase, Selection: selection}
+	var links []evidencebook.Link
+	for _, spec := range specs {
+		book := f.writeCase(spec)
+		st, raw := f.caseBundle(spec, book, payloads)
+		if edit != nil {
+			edit(&st, &raw)
+		}
+		body, err := json.Marshal(st)
+		require.NoError(t, err)
+		record, err := f.profile.Append(f.ctx, evidencebook.Entry{RecordType: RecordTypeCaseBundle, EpistemicType: evidencebook.ObservedEvent, Links: []evidencebook.Link{}, Statement: body, Payloads: [][]byte{raw}})
+		require.NoError(t, err)
+		out.bundles[spec.id] = record.RecordID
+		out.order = append(out.order, spec.id)
+		set.Cases = append(set.Cases, CaseSetEntry{Case: spec.id, LogID: st.LogID, Entries: st.Entries, Root: st.Root, Record: record.RecordID})
+		links = append(links, evidencebook.Link{Type: evidencebook.Cites, Target: record.RecordID})
+	}
+	sortCases(set.Cases)
+	body, err := json.Marshal(set)
+	require.NoError(t, err)
+	record, err := f.profile.Append(f.ctx, evidencebook.Entry{RecordType: RecordTypeCaseSet, EpistemicType: evidencebook.ObservedEvent, Links: links, Statement: body, Fields: setFields})
+	require.NoError(t, err)
+	out.set = record.RecordID
+	return out
+}
+
+func sortCases(cases []CaseSetEntry) {
+	for i := 1; i < len(cases); i++ {
+		for j := i; j > 0 && cases[j-1].LogID > cases[j].LogID; j-- {
+			cases[j-1], cases[j] = cases[j], cases[j-1]
+		}
+	}
+}
+
+// caseResult is a Result with one claim per cited case, each citing its
+// case_bundle and the set, and a coverage_report whose one source counts
+// the cases as backfilled or contemporaneous.
+func caseResult(t *testing.T, set string, cited []string, backfillOnly bool) []byte {
+	t.Helper()
+	var claims, ids, evidence []any
+	for i, id := range cited {
+		claimID := "case-" + string(rune('a'+i))
+		cites := []any{map[string]any{"digest": id, "digest_alg": "SHA-256"}}
+		if set != "" {
+			cites = append(cites, map[string]any{"digest": set, "digest_alg": "SHA-256"})
+		}
+		claims = append(claims, map[string]any{
+			"id": claimID, "contract_ref": caseContract, "requirement_ref": "ticket-handled", "tier": "judged", "grade": "self-attested",
+			"sufficiency": "SATISFIED", "verdict": "met", "evidence": cites, "proofs": []any{},
+			"presentation": map[string]any{"kind": "disclosure", "status": "SATISFIED", "evidence": cites},
+		})
+		ids = append(ids, claimID)
+		evidence = append(evidence, map[string]any{"digest": id, "digest_alg": "SHA-256"})
+	}
+	n := len(cited)
+	source := map[string]any{"source": "tau2-case", "status": "SATISFIED", "record_count": n, "producer_count": 1, "duplicates_collapsed": 0, "evidence": evidence,
+		"backfilled_count": n, "contemporaneous_count": 0}
+	if !backfillOnly {
+		source["backfilled_count"], source["contemporaneous_count"] = 0, n
+	}
+	doc, err := json.Marshal(map[string]any{
+		"result_version": "evidence-result-v0", "generated_at": "2026-12-01T00:00:00Z", "claims": claims,
+		"aggregate": map[string]any{"buckets": map[string]any{"met": ids, "not_met": []any{}, "not_evaluable": []any{}},
+			"coverage": map[string]any{"evaluated_population": n, "excluded_not_applicable": 0, "unknown_count": 0}},
+		"coverage_report": map[string]any{"spec_version": "coverage-report/v0", "contract_ref": caseContract,
+			"summary": map[string]any{"requirements": 1, "satisfied": 1, "with_gaps": 0, "gaps": 0, "gaps_without_remedy": 0},
+			"requirements": []any{map[string]any{
+				"requirement_ref": "ticket-handled", "claim_ids": ids, "obligation_refs": []any{}, "gaps": []any{}, "status": "SATISFIED", "sufficiency": "SATISFIED",
+				"independence": map[string]any{"correlated_records": n - 1, "independent_producers": 1, "unattributed_records": 0, "producer_basis": "key", "met": true, "required_producers": 1},
+				"sources":      []any{source},
+			}}},
+	})
+	require.NoError(t, err)
+	return doc
+}
+
+// resultBundle seals the Result in the profile book and bundles it as the
+// report's one bundle (closure reaches the case records, payloads all).
+func (f *caseFixture) resultBundle(doc []byte, links []string) []byte {
+	t := f.t
+	var cites []evidencebook.Link
+	for _, id := range links {
+		cites = append(cites, evidencebook.Link{Type: evidencebook.Cites, Target: id})
+	}
+	sealedResult, _, _, err := f.profile.SealResult(f.ctx, doc, caseContract, cites, func() (evidencebook.Record, bool, error) { return evidencebook.Record{}, false, nil },
+		func(e evidencebook.Entry) (evidencebook.Record, error) { return f.profile.Append(f.ctx, e) })
+	require.NoError(t, err)
+	built, err := f.profile.Bundle(f.ctx, evidencebook.BundleRequest{Root: sealedResult.RecordID, Payloads: evidencebook.PayloadsAll,
+		Extensions: map[string]json.RawMessage{"contract-report/v1": json.RawMessage(`{}`)}})
+	require.NoError(t, err)
+	return built.JSON
+}
+
+func (s sealed) citedAll() []string {
+	var ids []string
+	for _, c := range s.order {
+		ids = append(ids, s.bundles[c])
+	}
+	return ids
+}
+
+func (s sealed) links() []string { return append([]string{s.set}, s.citedAll()...) }
+
+var threeCases = []caseSpec{
+	{id: "urn:tau2:airline:m:task-1:trial-0", person: "user-7", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled, emit.ProvenanceModeBackfilled}},
+	{id: "urn:tau2:airline:m:task-2:trial-0", person: "user-7", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+	{id: "urn:tau2:airline:m:task-3:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+}
+
+func TestACaseSetVerifiesFromTheBundleAlone(t *testing.T) {
+	for _, payloads := range []string{CasePayloadsNone, CasePayloadsSelected} {
+		t.Run(payloads, func(t *testing.T) {
+			f := newCaseFixture(t)
+			s := f.sealSet(threeCases, payloads, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+			bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+			got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+			require.NoError(t, err)
+			assert.Empty(t, got.Findings)
+			require.Len(t, got.Cases, 3)
+			assert.True(t, got.BackfillOnly)
+			assert.Equal(t, payloads == CasePayloadsNone, got.TextWithheld)
+			assert.True(t, got.Cases[0].Person)
+			assert.False(t, got.Cases[2].Person)
+			assert.Equal(t, 2, got.Cases[0].Capsules, "the subject_root, import record and index roots are bookkeeping")
+			assert.Equal(t, CaseSetLimit, got.Limit)
+		})
+	}
+}
+
+func TestACaseSetNamesEveryGap(t *testing.T) {
+	all := CaseSetSelection{Kind: CaseSetSelectionAll}
+	for name, tc := range map[string]struct {
+		specs     []caseSpec
+		payloads  string
+		selection CaseSetSelection
+		fields    map[string]string
+		edit      func(*CaseBundleStatement, *[]byte)
+		result    func(s sealed) ([]byte, []string)
+		want      string
+	}{
+		"an uncited case": {result: func(s sealed) ([]byte, []string) {
+			cited := s.citedAll()[:2]
+			return caseResult(t, s.set, cited, true), append([]string{s.set}, cited...)
+		}, want: "is not cited by any claim"},
+		"no case set cited": {result: func(s sealed) ([]byte, []string) {
+			return caseResult(t, "", s.citedAll(), true), s.citedAll()
+		}, want: "but no case set"},
+		"a byte digest for the bundle digest": {edit: func(st *CaseBundleStatement, raw *[]byte) {
+			sum := sha256.Sum256(*raw)
+			st.BundleDigest = "sha256:" + hex.EncodeToString(sum[:])
+		}, want: "not the sha256:"},
+		"another key": {edit: func(st *CaseBundleStatement, raw *[]byte) {}, want: "under key"},
+		"a carried payload under none": {payloads: CasePayloadsNone, edit: func(st *CaseBundleStatement, raw *[]byte) { st.Payloads = CasePayloadsNone },
+			want: "is carried, under payloads none"},
+		"a withheld payload under selected": {payloads: CasePayloadsNone, edit: func(st *CaseBundleStatement, _ *[]byte) { st.Payloads = CasePayloadsSelected },
+			want: "is not carried, under payloads selected"},
+		"another tree":                      {edit: func(st *CaseBundleStatement, _ *[]byte) { st.Entries-- }, want: "not the"},
+		"an unknown selection":              {selection: CaseSetSelection{Kind: "everyone"}, want: `selection "everyone"`},
+		"a person set committing no person": {selection: CaseSetSelection{Kind: CaseSetSelectionPerson}, want: "commits no person"},
+		"a person set holding a case with no person": {selection: CaseSetSelection{Kind: CaseSetSelectionPerson}, fields: map[string]string{PersonField: "user-7"},
+			want: "names no person, so it cannot be in one person's set"},
+		"a coverage_report the records contradict": {specs: []caseSpec{threeCases[0], {id: "urn:tau2:airline:m:task-9:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeContemporaneous}}},
+			want: "reads backfill-only, but the case set holds records that were not imported"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCaseFixture(t)
+			specs, payloads, selection := tc.specs, tc.payloads, tc.selection
+			if specs == nil {
+				specs = threeCases
+			}
+			if payloads == "" {
+				payloads = CasePayloadsSelected
+			}
+			if selection.Kind == "" {
+				selection = all
+			}
+			edit := tc.edit
+			if name == "another key" {
+				// A case bundle from a book under another checkpoint key.
+				edit = nil
+			}
+			if name == "a carried payload under none" {
+				payloads = CasePayloadsSelected
+			}
+			s := f.sealSet(specs, payloads, selection, tc.fields, edit)
+			doc, links := caseResult(t, s.set, s.citedAll(), true), s.links()
+			if tc.result != nil {
+				doc, links = tc.result(s)
+			}
+			bundle := f.resultBundle(doc, links)
+			key := holderKeyID()
+			if name == "another key" {
+				key = hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
+			}
+			got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: key})
+			require.NoError(t, err)
+			require.NotEmpty(t, got.Findings)
+			assert.Contains(t, joinAll(got.Findings), tc.want)
+		})
+	}
+}
+
+func joinAll(findings []string) string {
+	out := ""
+	for _, f := range findings {
+		out += f + "\n"
+	}
+	return out
+}
+
+func TestAMigratedCapsuleCountsAsImported(t *testing.T) {
+	f := newCaseFixture(t)
+	specs := []caseSpec{{id: "urn:tau2:airline:m:task-4:trial-0", person: "user-1", migrated: true}}
+	s := f.sealSet(specs, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	got, err := VerifyCaseSet(f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.NoError(t, err)
+	assert.Empty(t, got.Findings)
+	assert.Equal(t, 1, got.Cases[0].Capsules)
+	assert.True(t, got.BackfillOnly)
+}
+
+func TestResultBackfillOnlyReadsAsTheViewerDoes(t *testing.T) {
+	assert.True(t, ResultBackfillOnly(caseResult(t, "s", []string{"a", "b"}, true)))
+	assert.False(t, ResultBackfillOnly(caseResult(t, "s", []string{"a"}, false)))
+	assert.False(t, ResultBackfillOnly([]byte(`{"claims":[]}`)), "no coverage_report")
+	assert.False(t, ResultBackfillOnly([]byte(`{"coverage_report":{"requirements":[{"sources":[]}]}}`)), "no record")
+	assert.False(t, ResultBackfillOnly([]byte(`{"coverage_report":{"requirements":[{"sources":[{"record_count":1.5,"backfilled_count":1.5,"contemporaneous_count":0}]}]}}`)), "not a whole number")
+}
+
+func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+
+	_, err := Build(bundle, View{Card: "outcome", ContractReport: true})
+	require.ErrorContains(t, err, "needs the holder's checkpoint key")
+	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}, Coverage: &Coverage{HolderCheckpointKey: holderKeyID()}})
+	require.ErrorContains(t, err, "not both")
+
+	page, err := Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
+	require.NoError(t, err)
+	require.NotNil(t, page.CaseSet)
+	assert.Zero(t, page.UnsupportedClaims, "every claim cites records the bundle carries")
+	html := string(page.HTML)
+	assert.Contains(t, html, `data-case-set="3"`)
+	assert.Contains(t, html, "The conversation text the cases were judged on is not in this copy")
+	assert.Contains(t, html, "Every record of every case was imported after the fact")
+	_, err = page.Permalink("")
+	require.ErrorContains(t, err, "no permalink")
+
+	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))}})
+	require.ErrorContains(t, err, "does not cover its case set")
+}
+
+func TestACaseSetIsRefusedOnAnyOtherReport(t *testing.T) {
+	raw := mustRead(t, bookFormBundle)
+	_, err := Build(raw, View{Card: "outcome", CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
+	require.ErrorContains(t, err, "cites no case set")
+}

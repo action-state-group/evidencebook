@@ -198,6 +198,30 @@ type View struct {
 	// Like Wording, the banner lives in the page, not in the bundle, so a
 	// page built with one gets no permalink.
 	Coverage *Coverage
+	// CaseSet, for a report over a set of case books (evidencebook#1210),
+	// has Build check from the bundle alone that every case of the Result's
+	// case set is carried whole at its listed tree under the holder's
+	// checkpoint key the caller obtained, and cited (VerifyCaseSet). A set
+	// with any finding is refused, every finding named, and no page is
+	// rendered; a passing set is stated in a banner above the report with
+	// its case lines and what the check does not show. Required for, and
+	// refused on anything but, a Result that cites a case set or a case
+	// bundle; exclusive with Coverage. A diagnostic page carries none. The
+	// banner lives in the page, so a page built with one gets no permalink.
+	CaseSet *CaseSet
+}
+
+// CaseSet is what checking a report over a case set needs that the bundle
+// does not carry: the holder's checkpoint key id, obtained independently.
+type CaseSet struct {
+	HolderCheckpointKey string
+}
+
+func (c CaseSet) check() error {
+	if c.HolderCheckpointKey == "" {
+		return refusal("a report over case books needs the holder's checkpoint key, obtained independently of the bundle")
+	}
+	return nil
 }
 
 // Coverage is what checking a report over windows needs that the bundle
@@ -297,6 +321,9 @@ type Page struct {
 	// Coverage is what Build's check of a report over windows found, when
 	// View.Coverage asked for it: the range and the windows proved.
 	Coverage *evidencebook.ReportCoverage
+	// CaseSet is what Build's check of a report over a case set found, when
+	// View.CaseSet asked for it: every case's line.
+	CaseSet *CaseSetCoverage
 
 	bundle map[string]interface{}
 	// failure is what kept a diagnostic page's bundle from VALID, with the
@@ -304,7 +331,7 @@ type Page struct {
 	failure error
 	// worded is set when the page carries a wording layer; contracted when
 	// it carries a contract.
-	worded, contracted, charted, receipted, covered bool
+	worded, contracted, charted, receipted, covered, cased bool
 }
 
 // Build verifies bundle, a held and disclosed Evidence Bundle (JSON) whose
@@ -325,6 +352,17 @@ func Build(bundle []byte, view View) (*Page, error) {
 	if view.Presentation != nil {
 		if err := view.Presentation.check(); err != nil {
 			return nil, err
+		}
+	}
+	if view.CaseSet != nil {
+		if err := view.CaseSet.check(); err != nil {
+			return nil, err
+		}
+		if view.Coverage != nil {
+			return nil, refusal("a report is over windows (coverage) or over case books (case set), not both")
+		}
+		if view.Diagnostic {
+			return nil, refusal("a diagnostic page carries no case set: a report whose bundle fails has no checked case")
 		}
 	}
 	if view.Coverage != nil {
@@ -489,7 +527,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 		Root: root.id, Form: root.form, Member: root.member, Card: view.Card, Draft: view.Draft,
 		Claims: len(checked.Claims), UnsupportedClaims: unsupportedClaims(value, checked.Claims), ContractRefs: checked.Contracts,
 		Diagnostic: diagnostic, DiagnosticReasons: reasons,
-		BundleDigest: digest, Verification: verification, bundle: value, worded: view.Wording != nil, contracted: view.Contract != nil, charted: len(charts) > 0, receipted: view.Receipts != nil, covered: view.Coverage != nil,
+		BundleDigest: digest, Verification: verification, bundle: value, worded: view.Wording != nil, contracted: view.Contract != nil, charted: len(charts) > 0, receipted: view.Receipts != nil, covered: view.Coverage != nil, cased: view.CaseSet != nil,
 		IgnoredReceipts: receipts.ignored,
 	}
 	if view.Contract != nil {
@@ -510,6 +548,9 @@ func Build(bundle []byte, view View) (*Page, error) {
 			return nil, refusal("the report does not cover its range, so no page was rendered: " + strings.Join(texts, "; "))
 		}
 		page.Coverage = &coverage
+	}
+	if err := checkCaseSetView(bundle, view, page); err != nil {
+		return nil, err
 	}
 	// The bundle is judged as `verify --bundle` reads it from a file.
 	if reread, err := json.Marshal(value); err == nil {
@@ -575,6 +616,10 @@ func Build(bundle []byte, view View) (*Page, error) {
 		if html, err = markCoverage(html, *page.Coverage, len(view.Coverage.Witnesses) > 0); err != nil {
 			return nil, err
 		}
+	} else if page.CaseSet != nil {
+		if html, err = markCaseSet(html, *page.CaseSet); err != nil {
+			return nil, err
+		}
 	}
 	// Nothing is published that fails the checks every page must pass.
 	if err := checkPage(html, charts); err != nil {
@@ -623,6 +668,9 @@ func (p *Page) Permalink(base string) (string, error) {
 	}
 	if p.covered {
 		return "", refusal("a page with coverage gets no permalink: the permalink carries the bundle alone, and the viewer would state no range")
+	}
+	if p.cased {
+		return "", refusal("a page over case books gets no permalink: the permalink carries the bundle alone, and the viewer would state no case")
 	}
 	fragment, err := aacbundle.EncodeFragment(p.bundle)
 	if err != nil {
