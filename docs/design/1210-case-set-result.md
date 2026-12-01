@@ -84,7 +84,7 @@ and the record's payload commitment is the SHA-256 of the bytes held.
 `cases` sorted by `log_id`, case ids unique; its links cite every listed `case_bundle` record.
 `selection` is an object so a later kind needs no new version. Sherlock2 ruled that a person's
 set must never carry the person's id in clear text
-([answer](buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=9163c8a3d8985e9404713ef5d3ab3b4a11cfcef71a5c09ec9235ce4fa6def595&thread=568480f37a61f65f2487a3b02a1c7ae87a3a175c018b25325f42251c865e6f32)),
+([answer](https://github.com/action-state-group/evidencebook/issues/1210#issuecomment-7329479669)),
 and #1209 commits a case's person with a fresh nonce per record, so no single value names one
 person across case books (that is the point: two copies cannot be linked without an opening). So
 `{"kind": "person"}` is sealed with the person as the `case_set` record's own salted field
@@ -209,7 +209,7 @@ capsulectl-book's.
   most what a one-case bundle (`--case ID`, #1209) discloses: Capsules and headers by default,
   payloads only with `--payloads selected`. Sherlock2: engineering's, inside the neutrality
   boundary, nothing for Steven; a person selection only as a commitment, never clear text; the
-  headers-only default fine if the page says the text is not in the copy ([answer](buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=9163c8a3d8985e9404713ef5d3ab3b4a11cfcef71a5c09ec9235ce4fa6def595&thread=568480f37a61f65f2487a3b02a1c7ae87a3a175c018b25325f42251c865e6f32)).
+  headers-only default fine if the page says the text is not in the copy ([answer](https://github.com/action-state-group/evidencebook/issues/1210#issuecomment-7329479669)).
 - No AAC wire change, no Result member, no capsule-cli or capsule-viewer change.
 
 ## 7. PRs and later
