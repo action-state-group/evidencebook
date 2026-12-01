@@ -43,6 +43,9 @@ type caseSpec struct {
 	capsules []emit.ProvenanceModeValue
 	// migrated adds a backfilled_entry publishing a Capsule (book migrate).
 	migrated bool
+	// wrapped adds a published_capsule wrapping an imported Capsule sealed
+	// elsewhere (`cll append`), the Capsule and its envelope its payloads.
+	wrapped bool
 }
 
 type caseFixture struct {
@@ -51,9 +54,15 @@ type caseFixture struct {
 	shelf   *evidencebook.Shelf
 	profile *evidencebook.Book
 	clock   time.Time
+	// root overrides the record a case bundle is rooted at (by seq).
+	root uint64
 }
 
-func newCaseFixture(t *testing.T) *caseFixture {
+func newCaseFixture(t *testing.T) *caseFixture { return newCaseFixtureKeyed(t, 2, 2) }
+
+// newCaseFixtureKeyed signs the profile book's checkpoints with the key of
+// profileSeed and the case shelf's with shelfSeed; the holder's is seed 2.
+func newCaseFixtureKeyed(t *testing.T, profileSeed, shelfSeed byte) *caseFixture {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -64,13 +73,13 @@ func newCaseFixture(t *testing.T) *caseFixture {
 	originals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "case-originals.jsonl"), "case-test", signer.PublicKey())
 	require.NoError(t, err)
 	f.shelf, err = evidencebook.OpenSQLiteShelf(ctx, evidencebook.ShelfConfig{
-		Path: filepath.Join(dir, "cases.db"), Operator: "tau2-demo", Signer: signer, CheckpointKey: caseKey(2), Originals: originals, Now: now,
+		Path: filepath.Join(dir, "cases.db"), Operator: "tau2-demo", Signer: signer, CheckpointKey: caseKey(shelfSeed), Originals: originals, Now: now,
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = f.shelf.Release() })
 	store, err := evidencebook.OpenFileStore(filepath.Join(dir, "records"))
 	require.NoError(t, err)
-	substrate, err := evidencebook.OpenCLL(filepath.Join(dir, "cll.jsonl"), caseBase, caseKey(2))
+	substrate, err := evidencebook.OpenCLL(filepath.Join(dir, "cll.jsonl"), caseBase, caseKey(profileSeed))
 	require.NoError(t, err)
 	profileOriginals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "originals.jsonl"), "case-test", signer.PublicKey())
 	require.NoError(t, err)
@@ -118,6 +127,17 @@ func (f *caseFixture) writeCase(spec caseSpec) *evidencebook.Book {
 		_, err = book.AppendCapsule(f.ctx, evidencebook.Entry{RecordType: recordTypeOwnCapsule, EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{}}, nil, seal)
 		require.NoError(t, err)
 	}
+	if spec.wrapped {
+		at := f.clock.Add(-time.Hour)
+		sealedElsewhere, err := emit.Seal(emit.SealInput{Capsule: emit.Input{ActionID: spec.id + "/wrapped", ActionType: emit.ActionTypeFYI, Operator: "tau2-demo", Developer: "another-host", Timestamp: f.clock,
+			ProvenanceMode: &emit.ProvenanceMode{Mode: emit.ProvenanceModeBackfilled, SourceRef: &emit.Reference{Type: "backfill-source-record", DigestAlg: "SHA-256", Digest: hex.EncodeToString(bytes.Repeat([]byte{7}, 32))},
+				SourceAssertedAt: at.Format(time.RFC3339), ImportBatch: "backfill:fixture#2", ImportedAt: f.clock.Format(time.RFC3339Nano), TimeRung: emit.TimeRungSelfAttested}},
+			Payload: map[string]any{"schema": "fixture/v0"}, Identity: identity})
+		require.NoError(t, err)
+		_, err = book.Append(f.ctx, evidencebook.Entry{RecordType: recordTypePublishedCapsule, EpistemicType: evidencebook.ProducerClaim, SubjectRef: sealedElsewhere.CapsuleID, Links: []evidencebook.Link{},
+			Payloads: [][]byte{sealedElsewhere.Payload, sealedElsewhere.Envelope}})
+		require.NoError(t, err)
+	}
 	if spec.migrated {
 		_, err = book.Append(f.ctx, evidencebook.Entry{RecordType: recordTypeBackfilledEntry, EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{},
 			Statement: json.RawMessage(`{"retired_log_id":"old","retired_seq":1,"anchored":false,"provenance_mode":{"mode":"backfilled","source_ref":{},"source_asserted_at":"2026-01-01T00:00:00Z","import_batch":"migrate","imported_at":"2026-11-30T00:00:00Z"},"capsule":true}`)})
@@ -140,7 +160,7 @@ func (f *caseFixture) caseBundle(spec caseSpec, book *evidencebook.Book, payload
 		if r.Seq > cp.Entries {
 			continue
 		}
-		if r.Seq == 1 {
+		if r.Seq == 1 && f.root == 0 || r.Seq == f.root {
 			root = r.RecordID
 		}
 		include = append(include, r.RecordID)
@@ -320,9 +340,8 @@ func TestACaseSetNamesEveryGap(t *testing.T) {
 			sum := sha256.Sum256(*raw)
 			st.BundleDigest = "sha256:" + hex.EncodeToString(sum[:])
 		}, want: "not the sha256:"},
-		"another key": {edit: func(st *CaseBundleStatement, raw *[]byte) {}, want: "under key"},
 		"a carried payload under none": {payloads: CasePayloadsNone, edit: func(st *CaseBundleStatement, raw *[]byte) { st.Payloads = CasePayloadsNone },
-			want: "is carried, under payloads none"},
+			want: "carries 1 payloads, under payloads none"},
 		"a withheld payload under selected": {payloads: CasePayloadsNone, edit: func(st *CaseBundleStatement, _ *[]byte) { st.Payloads = CasePayloadsSelected },
 			want: "is not carried, under payloads selected"},
 		"another tree":                      {edit: func(st *CaseBundleStatement, _ *[]byte) { st.Entries-- }, want: "not the"},
@@ -346,10 +365,6 @@ func TestACaseSetNamesEveryGap(t *testing.T) {
 				selection = all
 			}
 			edit := tc.edit
-			if name == "another key" {
-				// A case bundle from a book under another checkpoint key.
-				edit = nil
-			}
 			if name == "a carried payload under none" {
 				payloads = CasePayloadsSelected
 			}
@@ -359,11 +374,7 @@ func TestACaseSetNamesEveryGap(t *testing.T) {
 				doc, links = tc.result(s)
 			}
 			bundle := f.resultBundle(doc, links)
-			key := holderKeyID()
-			if name == "another key" {
-				key = hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
-			}
-			got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: key})
+			got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
 			require.NoError(t, err)
 			require.NotEmpty(t, got.Findings)
 			assert.Contains(t, joinAll(got.Findings), tc.want)
@@ -420,11 +431,113 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	require.ErrorContains(t, err, "no permalink")
 
 	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))}})
-	require.ErrorContains(t, err, "does not cover its case set")
+	require.ErrorContains(t, err, "not the holder's")
 }
 
 func TestACaseSetIsRefusedOnAnyOtherReport(t *testing.T) {
 	raw := mustRead(t, bookFormBundle)
 	_, err := Build(raw, View{Card: "outcome", CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
 	require.ErrorContains(t, err, "cites no case set")
+}
+
+func TestACaseSetGapFastOnAHugeStatedTree(t *testing.T) {
+	f := newCaseFixture(t)
+	book := f.writeCase(threeCases[0])
+	st, raw := f.caseBundle(threeCases[0], book, CasePayloadsSelected)
+	st.Entries = 1 << 40
+	start := time.Now()
+	_, findings := CheckCaseBundle(st, raw, holderKeyID())
+	assert.Less(t, time.Since(start), 5*time.Second)
+	require.Len(t, findings, 1)
+	assert.Contains(t, findings[0], "records the set lists")
+}
+
+func TestACaseBundleRootedElsewhereIsAFinding(t *testing.T) {
+	f := newCaseFixture(t)
+	f.root = 2
+	book := f.writeCase(threeCases[0])
+	st, raw := f.caseBundle(threeCases[0], book, CasePayloadsSelected)
+	_, findings := CheckCaseBundle(st, raw, holderKeyID())
+	assert.Contains(t, joinAll(findings), "is not rooted at record 1")
+}
+
+func TestAWrappedCapsuleIsReadFromItsPayload(t *testing.T) {
+	spec := caseSpec{id: "urn:tau2:airline:m:task-5:trial-0", person: "user-2", wrapped: true}
+	f := newCaseFixture(t)
+	book := f.writeCase(spec)
+	st, raw := f.caseBundle(spec, book, CasePayloadsSelected)
+	line, findings := CheckCaseBundle(st, raw, holderKeyID())
+	assert.Empty(t, findings)
+	assert.Equal(t, 1, line.Capsules)
+	assert.True(t, line.BackfillOnly)
+	// Withheld, the wrapped Capsule's mode cannot be read: a finding, never
+	// counted as imported.
+	st, raw = f.caseBundle(spec, book, CasePayloadsNone)
+	line, findings = CheckCaseBundle(st, raw, holderKeyID())
+	assert.Contains(t, joinAll(findings), "provenance mode its bundle does not carry")
+	assert.False(t, line.BackfillOnly)
+}
+
+func TestAHeadersOnlyCaseBundleCarriesNoText(t *testing.T) {
+	f := newCaseFixture(t)
+	book := f.writeCase(threeCases[0])
+	st, raw := f.caseBundle(threeCases[0], book, CasePayloadsNone)
+	_, findings := CheckCaseBundle(st, raw, holderKeyID())
+	require.Empty(t, findings)
+	// The same records disclosed with their text are refused under none.
+	_, selected := f.caseBundle(threeCases[0], book, CasePayloadsSelected)
+	verified, err := evidencebook.VerifyBundle(selected)
+	require.NoError(t, err)
+	st.BundleDigest = verified.Digest
+	_, findings = CheckCaseBundle(st, selected, holderKeyID())
+	assert.Contains(t, joinAll(findings), "under payloads none")
+}
+
+func TestACaseSetUnderAnotherKeyIsNotTheHolders(t *testing.T) {
+	f := newCaseFixtureKeyed(t, 9, 2)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	_, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.ErrorContains(t, err, "not the holder's")
+}
+
+func TestACloseResultIsReadForItsCitations(t *testing.T) {
+	// A close claim's gate needs the records it cites; reading a Result's
+	// citations does not, so such a Result is never read as citing nothing.
+	cited, err := resultEvidence(mustRead(t, "testdata/result/pos-example-org-close-agreed-result.json"))
+	require.NoError(t, err)
+	assert.NotEmpty(t, cited)
+}
+
+func TestAWithheldCitedHeaderIsNeverReadAsAnOrdinaryReport(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	// The holder's bundle with every case record's header withheld.
+	bundle = edited(t, bundle, func(v map[string]interface{}) {
+		disclosures := v["disclosures"].(map[string]interface{})
+		for _, id := range s.links() {
+			delete(disclosures, id)
+		}
+	})
+	_, err := Build(bundle, View{Card: "outcome", ContractReport: true})
+	require.ErrorContains(t, err, "headers this bundle withholds")
+}
+
+func TestTheBannerNamesHowManyCasesWithholdTheirText(t *testing.T) {
+	page := `<html>` + appElement + `</html>`
+	c := CaseSetCoverage{Selection: CaseSetSelectionAll, Limit: CaseSetLimit, Cases: []CaseLine{
+		{Case: "a", Payloads: CasePayloadsNone, Line: "case a"}, {Case: "b", Payloads: CasePayloadsSelected, Line: "case b"}}}
+	got, err := markCaseSet(page, c)
+	require.NoError(t, err)
+	assert.Contains(t, got, "The conversation text 1 of the 2 cases were judged on is not in this copy")
+	assert.NotContains(t, got, "each case carries")
+}
+
+func TestACaseBookUnderAnotherKeyIsAFinding(t *testing.T) {
+	f := newCaseFixtureKeyed(t, 2, 9)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	got, err := VerifyCaseSet(f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.NoError(t, err)
+	assert.Contains(t, joinAll(got.Findings), "is anchored under key")
 }

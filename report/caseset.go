@@ -218,23 +218,32 @@ func CitesCaseRecords(result []byte, recordTypes map[string]string) bool {
 }
 
 // resultEvidence is every digest any claim of result cites, with the number
-// of claims citing it.
+// of claims citing it. It reads the document's shape (evidenceresult.Decode)
+// but not its record-dependent rules: a close or calibration claim needs the
+// records it cites, which the caller's own Result gate (cli.CheckResult)
+// supplies, so a Result that passed that gate is never read here as citing
+// nothing.
 func resultEvidence(result []byte) (map[string]int, error) {
-	doc, err := evidenceresult.Decode(result)
-	if err != nil {
+	if _, err := evidenceresult.Decode(result); err != nil {
 		return nil, err
 	}
-	claims, err := evidenceresult.Check(doc, nil)
-	if err != nil {
+	var doc struct {
+		Claims []struct {
+			Evidence []struct {
+				Digest string `json:"digest"`
+			} `json:"evidence"`
+		} `json:"claims"`
+	}
+	if err := json.Unmarshal(result, &doc); err != nil {
 		return nil, err
 	}
 	cited := make(map[string]int)
-	for _, claim := range claims {
+	for _, claim := range doc.Claims {
 		seen := make(map[string]bool)
-		for _, digest := range claim.Evidence {
-			if !seen[digest] {
-				seen[digest] = true
-				cited[digest]++
+		for _, e := range claim.Evidence {
+			if e.Digest != "" && !seen[e.Digest] {
+				seen[e.Digest] = true
+				cited[e.Digest]++
 			}
 		}
 	}
@@ -383,6 +392,9 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	fail := func(format string, args ...any) (CaseLine, []string) {
 		return line, []string{fmt.Sprintf("case %s: ", st.Case) + fmt.Sprintf(format, args...)}
 	}
+	if st.Payloads != CasePayloadsNone && st.Payloads != CasePayloadsSelected {
+		return fail("its case_bundle states payloads %q, neither %q nor %q", st.Payloads, CasePayloadsNone, CasePayloadsSelected)
+	}
 	verified, err := evidencebook.VerifyBundle(payload)
 	if err != nil {
 		return fail("its bundle does not verify: %v", err)
@@ -393,31 +405,48 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	if err := verified.FullyVerified(); err != nil {
 		return fail("its bundle does not verify in full: %v", err)
 	}
-	var findings []string
-	finding := func(format string, args ...any) {
-		findings = append(findings, fmt.Sprintf("case %s: ", st.Case)+fmt.Sprintf(format, args...))
-	}
+	// The anchor and interval are checked before any record is read, and
+	// the walk below is bounded by the records the bundle verifiably
+	// carries, never by a count the statement claims.
 	entries, ok := mmr.LeafCount(verified.Anchor.MMRSize)
 	switch {
 	case !verified.AnchorAuthenticated:
-		finding("its bundle's anchor is not signed")
+		return fail("its bundle's anchor is not signed")
 	case verified.AnchorKeyID != key:
-		finding("its bundle is anchored under key %s, not the holder's %s", verified.AnchorKeyID, key)
+		return fail("its bundle is anchored under key %s, not the holder's %s", verified.AnchorKeyID, key)
 	case verified.LogID != st.LogID || !ok || entries != st.Entries || verified.Anchor.Root != st.Root:
-		finding("its bundle is anchored at log %s, a tree of %d records, not the %s at %d records the set lists", verified.LogID, entries, st.LogID, st.Entries)
+		return fail("its bundle is anchored at log %s, a tree of %d records, not the %s at %d records the set lists", verified.LogID, entries, st.LogID, st.Entries)
+	case verified.IntervalFirst != 1 || verified.IntervalLast != st.Entries || uint64(len(verified.Records)) != st.Entries:
+		return fail("its bundle covers records %d..%d (%d carried), not 1..%d", verified.IntervalFirst, verified.IntervalLast, len(verified.Records), st.Entries)
 	}
-	if verified.IntervalFirst != 1 || verified.IntervalLast != st.Entries {
-		finding("its bundle covers records %d..%d, not 1..%d", verified.IntervalFirst, verified.IntervalLast, st.Entries)
+	wire, err := readCaseWire(payload)
+	if err != nil {
+		return fail("its bundle: %v", err)
+	}
+	var findings []string
+	finding := func(format string, args ...any) {
+		findings = append(findings, fmt.Sprintf("case %s: ", st.Case)+fmt.Sprintf(format, args...))
 	}
 	bySeq := make(map[uint64]evidencebook.PeerRecord, len(verified.Records))
 	for _, r := range verified.Records {
 		bySeq[r.Seq] = r
 	}
-	if st.Entries > math.MaxInt32 {
-		finding("its book states %d records", st.Entries)
-		return line, findings
+	if st.Payloads == CasePayloadsNone {
+		// Nothing but the records' headers may travel: no payload, and no
+		// disclosed member of a record whose header is inside its Capsule
+		// (an own_capsule's agent_input is its payload), nor any member but
+		// a wrapper record's header.
+		if n := len(verified.Payloads); n > 0 {
+			finding("its bundle carries %d payloads, under payloads %s", n, st.Payloads)
+		}
+		for _, id := range sortedKeys(wire.disclosed) {
+			for _, member := range wire.disclosed[id] {
+				if wire.inlineHeader[id] || member != evidencebook.HeaderMember {
+					finding("its bundle discloses %s of record %s, under payloads %s", member, id, st.Payloads)
+				}
+			}
+		}
 	}
-	capsules := capsulesByID(payload)
 	backfill := true
 	for seq := uint64(1); seq <= st.Entries; seq++ {
 		r, ok := bySeq[seq]
@@ -426,31 +455,23 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 			continue
 		}
 		h := *r.Header
-		switch st.Payloads {
-		case CasePayloadsSelected:
+		if st.Payloads == CasePayloadsSelected {
 			for _, c := range h.PayloadCommitments {
 				if _, carried := verified.Payloads[c]; !carried {
 					finding("record %d's payload %s is not carried, under payloads %s", seq, c, st.Payloads)
 				}
 			}
-		case CasePayloadsNone:
-			for _, c := range h.PayloadCommitments {
-				if _, carried := verified.Payloads[c]; carried {
-					finding("record %d's payload %s is carried, under payloads %s", seq, c, st.Payloads)
-				}
-			}
 		}
-		switch seq {
-		case 1:
+		if seq == 1 {
 			var root evidencebook.SubjectRootStatement
-			if h.RecordType != evidencebook.RecordTypeSubjectRoot || decodeStrictJSON(h.Statement, &root) != nil ||
+			if wire.root != r.RecordID || h.RecordType != evidencebook.RecordTypeSubjectRoot || decodeStrictJSON(h.Statement, &root) != nil ||
 				root.SubjectKind != caseSubjectKind || root.SubjectID != st.Case || root.Membership != evidencebook.MembershipLog {
-				finding("record 1 is not the subject_root of case %s (kind %s, membership %s)", st.Case, caseSubjectKind, evidencebook.MembershipLog)
+				finding("its bundle is not rooted at record 1, the subject_root of case %s (kind %s, membership %s)", st.Case, caseSubjectKind, evidencebook.MembershipLog)
 			}
 			line.Person = h.FieldCommitments[PersonField] != ""
 			continue
 		}
-		imported, publishes, readable := publishedProvenance(r, capsules)
+		imported, publishes, readable := publishedProvenance(r, wire.capsules, verified.Payloads)
 		if !publishes {
 			continue
 		}
@@ -459,9 +480,6 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 			finding("record %d publishes a Capsule whose provenance mode its bundle does not carry", seq)
 		}
 		backfill = backfill && imported
-	}
-	if st.Payloads != CasePayloadsNone && st.Payloads != CasePayloadsSelected {
-		finding("its case_bundle states payloads %q, neither %q nor %q", st.Payloads, CasePayloadsNone, CasePayloadsSelected)
 	}
 	line.BackfillOnly = backfill && line.Capsules > 0
 	how := "not all imported"
@@ -476,25 +494,74 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	return line, findings
 }
 
+// caseWire is what a case set reads from a bundle's own JSON beyond what
+// evidencebook.VerifyBundle returns: its root, the Capsules its records
+// are, which of them carry their header inside (an own_capsule), and the
+// members it discloses per record.
+type caseWire struct {
+	root         string
+	capsules     map[string]bundleCapsule
+	inlineHeader map[string]bool
+	disclosed    map[string][]string
+}
+
+// readCaseWire reads a bundle that has verified.
+func readCaseWire(bundle []byte) (caseWire, error) {
+	var wire struct {
+		Root        string                                `json:"root"`
+		Records     []json.RawMessage                     `json:"records"`
+		Disclosures map[string]map[string]json.RawMessage `json:"disclosures"`
+	}
+	if err := json.Unmarshal(bundle, &wire); err != nil {
+		return caseWire{}, err
+	}
+	out := caseWire{root: wire.Root, capsules: map[string]bundleCapsule{}, inlineHeader: map[string]bool{}, disclosed: map[string][]string{}}
+	for _, raw := range wire.Records {
+		var c bundleCapsule
+		var members map[string]json.RawMessage
+		if json.Unmarshal(raw, &c) != nil || json.Unmarshal(raw, &members) != nil || c.CapsuleID == "" {
+			return caseWire{}, errors.New("a record is not a Capsule")
+		}
+		out.capsules[c.CapsuleID] = c
+		_, out.inlineHeader[c.CapsuleID] = members[evidencebook.RecordHeaderMember]
+	}
+	for id, members := range wire.Disclosures {
+		for member := range members {
+			out.disclosed[id] = append(out.disclosed[id], member)
+		}
+		sort.Strings(out.disclosed[id])
+	}
+	return out, nil
+}
+
 // publishedProvenance reads whether a case book record publishes a Capsule,
 // by capsulectl's rule (booklog.go, capsuleIDOf and backfilledCapsule), and
 // whether it was imported: an own_capsule or published_capsule by its
 // Capsule's provenance_mode.mode, a backfilled_entry (a retired entry `book
 // migrate` carried over) by its own statement's. readable is false when the
 // mode cannot be read.
-func publishedProvenance(r evidencebook.PeerRecord, capsules map[string]bundleCapsule) (imported, publishes, readable bool) {
+func publishedProvenance(r evidencebook.PeerRecord, capsules map[string]bundleCapsule, payloads map[string][]byte) (imported, publishes, readable bool) {
 	h := *r.Header
 	switch h.RecordType {
-	case recordTypeOwnCapsule, recordTypePublishedCapsule:
-		id := r.RecordID
-		if h.RecordType == recordTypePublishedCapsule {
-			id = h.SubjectRef
-			if id == "" {
-				return false, false, true
-			}
-		}
-		capsule, ok := capsules[id]
+	case recordTypeOwnCapsule:
+		capsule, ok := capsules[r.RecordID]
 		if !ok {
+			return false, true, false
+		}
+		return capsule.ProvenanceMode != nil && capsule.ProvenanceMode.Mode == provenanceBackfilled, true, true
+	case recordTypePublishedCapsule:
+		// A wrapper carries the Capsule it publishes (subject_ref) as its
+		// first payload, committed by its header; withheld, its mode cannot
+		// be read.
+		if h.SubjectRef == "" {
+			return false, false, true
+		}
+		if len(h.PayloadCommitments) == 0 {
+			return false, true, false
+		}
+		raw, ok := payloads[h.PayloadCommitments[0]]
+		var capsule bundleCapsule
+		if !ok || json.Unmarshal(raw, &capsule) != nil || capsule.CapsuleID != h.SubjectRef {
 			return false, true, false
 		}
 		return capsule.ProvenanceMode != nil && capsule.ProvenanceMode.Mode == provenanceBackfilled, true, true
@@ -523,26 +590,6 @@ type bundleCapsule struct {
 	ProvenanceMode *struct {
 		Mode string `json:"mode"`
 	} `json:"provenance_mode"`
-}
-
-// capsulesByID is every Capsule a bundle carries in its records, by id. The
-// bundle has verified; a record that does not decode is left out and read
-// as not carried.
-func capsulesByID(bundle []byte) map[string]bundleCapsule {
-	var wire struct {
-		Records []json.RawMessage `json:"records"`
-	}
-	out := make(map[string]bundleCapsule)
-	if json.Unmarshal(bundle, &wire) != nil {
-		return out
-	}
-	for _, raw := range wire.Records {
-		var c bundleCapsule
-		if json.Unmarshal(raw, &c) == nil && c.CapsuleID != "" {
-			out[c.CapsuleID] = c
-		}
-	}
-	return out
 }
 
 // ResultBackfillOnly is capsule-viewer's reading of a Result as based only
@@ -609,6 +656,16 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 	if err := verified.FullyVerified(); err != nil {
 		return CaseSetCoverage{}, fmt.Errorf("the bundle does not verify in full: %w", err)
 	}
+	// The set, the person it commits and the Result are the holder's only
+	// when the bundle is anchored under the holder's key: case bundles
+	// copied into a bundle another key signs are not the holder's set.
+	if !verified.AnchorAuthenticated || verified.AnchorKeyID != opts.CheckpointKey {
+		return CaseSetCoverage{}, fmt.Errorf("the bundle is anchored under key %q, not the holder's %s", verified.AnchorKeyID, opts.CheckpointKey)
+	}
+	wire, err := readCaseWire(bundle)
+	if err != nil {
+		return CaseSetCoverage{}, err
+	}
 	in := CaseSetInput{Sets: map[string]CaseSetRecord{}, Bundles: map[string]CaseBundleRecord{}}
 	var results []evidencebook.PeerRecord
 	for _, r := range verified.Records {
@@ -628,8 +685,8 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 			in.Bundles[r.RecordID] = record
 		}
 	}
-	if len(results) != 1 {
-		return CaseSetCoverage{}, fmt.Errorf("the bundle holds %d Evidence Results, not one", len(results))
+	if len(results) != 1 || results[0].RecordID != wire.root {
+		return CaseSetCoverage{}, fmt.Errorf("the bundle is not rooted at its one Evidence Result (%d Results, root %s)", len(results), wire.root)
 	}
 	in.Result = results[0].Header.Statement
 	if _, err := resultEvidence(in.Result); err != nil {
@@ -651,18 +708,28 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 // citesCaseRecordsInBundle reports whether the bundle's Result cites a
 // case_set or case_bundle record the bundle carries. A bundle the book's
 // verifier refuses cites none here; its own checks name that.
-func citesCaseRecordsInBundle(bundle []byte, result []byte) bool {
+func citesCaseRecordsInBundle(bundle []byte, result []byte) (cites bool, unknown []string) {
 	verified, err := evidencebook.VerifyBundle(bundle)
 	if err != nil {
-		return false
+		return false, nil
+	}
+	cited, err := resultEvidence(result)
+	if err != nil {
+		return false, nil
 	}
 	types := make(map[string]string, len(verified.Records))
 	for _, r := range verified.Records {
 		if r.Header != nil && r.HeaderVerified {
 			types[r.RecordID] = r.Header.RecordType
+		} else if cited[r.RecordID] > 0 {
+			// A record the Result cites whose header the bundle withholds
+			// could be a case_set or case_bundle; it is never read as
+			// neither.
+			unknown = append(unknown, r.RecordID)
 		}
 	}
-	return CitesCaseRecords(result, types)
+	sort.Strings(unknown)
+	return CitesCaseRecords(result, types), unknown
 }
 
 // checkCaseSetView runs View.CaseSet's check for Build: a Result that cites
@@ -673,13 +740,27 @@ func checkCaseSetView(bundle []byte, view View, page *Page) error {
 		return nil
 	}
 	var result []byte
+	bookForm := false
 	if page.bundle != nil {
 		if root, err := resultRootOf(page.bundle); err == nil {
 			result, _ = json.Marshal(root.document)
+			bookForm = root.form == FormBook
 		}
 	}
-	cites := result != nil && citesCaseRecordsInBundle(bundle, result)
+	var cites bool
+	var unknown []string
+	if result != nil {
+		cites, unknown = citesCaseRecordsInBundle(bundle, result)
+	}
+	// Only a book's own bundle can hold a case set, and every record of a
+	// book carries a header; a payload-form bundle's records carry none, so
+	// an unread header there says nothing.
+	if !bookForm {
+		unknown = nil
+	}
 	switch {
+	case !cites && len(unknown) > 0 && view.CaseSet == nil:
+		return refusal("the Result cites records whose headers this bundle withholds (" + strings.Join(unknown, ", ") + "), so whether it is a report over case books cannot be told; disclose their headers, or build it with the holder's checkpoint key (View.CaseSet)")
 	case cites && view.CaseSet == nil:
 		return refusal("the Result cites case books (a case set): a report over case books needs the holder's checkpoint key, obtained independently of the bundle (View.CaseSet)")
 	case !cites && view.CaseSet != nil:
@@ -712,9 +793,18 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	if c.Selection == CaseSetSelectionPerson {
 		which = "the case books whose source names one person, a person the holder committed and does not show; that every case is that person's is the holder's word"
 	}
+	withheld := 0
+	for _, line := range c.Cases {
+		if line.Payloads != CasePayloadsSelected {
+			withheld++
+		}
+	}
 	text := ""
-	if c.TextWithheld {
+	switch {
+	case withheld == len(c.Cases) && withheld > 0:
 		text = " The conversation text the cases were judged on is not in this copy: each case carries its records' Capsules and headers, with their payloads withheld by digest."
+	case withheld > 0:
+		text = fmt.Sprintf(" The conversation text %d of the %d cases were judged on is not in this copy: those cases carry their records' Capsules and headers, with their payloads withheld by digest; their lines below say so.", withheld, len(c.Cases))
 	}
 	imported := ""
 	if c.BackfillOnly {

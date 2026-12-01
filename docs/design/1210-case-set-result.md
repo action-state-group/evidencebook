@@ -132,15 +132,20 @@ independently (never read from the bundle, as `CoverageOptions` requires), check
 bundle alone:
 
 - **The outer bundle** passes `FullyVerified` (not only `VerifyBundle`, which refuses only a
-  `fail`; `FullyVerified`, `bundle.go:724`); it holds one Result, which cites exactly one `case_set`, and every
-  `case_bundle` it cites is listed there.
+  `fail`; `FullyVerified`, `bundle.go:724`), is anchored under the holder's key (case bundles
+  copied into a bundle another key signs are not the holder's set) and rooted at its one Result,
+  which cites exactly one `case_set`, and every `case_bundle` it cites is listed there. The
+  citations are read from the document's shape, not through the record-dependent gate, so a
+  Result with close or calibration claims is read too.
 - **Each listed case**: its `case_bundle` record is carried with its payload; the payload's
   `VerifyBundle(...).Digest` is `bundle_digest`; the case bundle passes `FullyVerified`, is
-  anchored under the key at exactly the listed `{log_id, entries, root}`, covers seq 1..`entries`
-  with every record's header verified, and its root is seq 1, a `subject_root` of kind `case`,
+  anchored under the key at exactly the listed `{log_id, entries, root}`, carries exactly seq
+  1..`entries` with every record's header verified (checked before any record is read, so a
+  stated tree never sets the work), and is rooted at seq 1, a `subject_root` of kind `case`,
   membership `log`, whose `subject_id` is the case; `log_id` is `<base>/case/<case>`; seq 2 is
   with `payloads: selected` no payload is missing, and with
-  `payloads: none` none is carried (every payload withheld with its digest).
+  `payloads: none` nothing but headers travels: no payload, and no disclosed member but a
+  wrapper record's header (an `own_capsule`'s `agent_input` is its text).
 - **The set**: `selection.kind` is `all` or `person`; under `person` the `case_set` record and
   every listed case's root commit a `counterparty_ref` (a case naming no person cannot be in a
   person's set); case ids and log ids unique; every listed case is cited by at least one claim.
@@ -153,8 +158,9 @@ bundle alone:
   `subject_root`, the `backfill_import` records, and the `index_root`
   records checkpoints write on a shelf with authenticated indexes (`subject.go:70-78`). Per case
   `backfill_only` is true when the case has at least one published Capsule and every one was
-  imported: an `own_capsule` or `published_capsule` whose Capsule's `provenance_mode.mode` is
-  `backfilled` (a Capsule member, read with payloads withheld too), or a `backfilled_entry`,
+  imported: an `own_capsule` whose Capsule's `provenance_mode.mode` is `backfilled` (a Capsule member,
+  read with payloads withheld too), a `published_capsule` whose wrapped Capsule, its first
+  payload (`booklog.go:261-276`), says so (withheld, it cannot be read), or a `backfilled_entry`,
   whose own statement's `provenance_mode.mode` is `backfilled` (`booklog.go:421-446`). A
   published Capsule whose mode cannot be read is a finding, never skipped. The set's `backfill_only` is every case's. A Result whose
   `coverage_report` reads backfill-only by the viewer's rule (capsule-viewer
@@ -171,12 +177,13 @@ limit #689 states for an unwitnessed chain, `docs/design/689-window-books.md:165
 Readers:
 - `report` module: `View.CaseSet{HolderCheckpointKey}`, beside `View.Coverage` and exclusive with
   it. `report.Build` refuses a Result that cites a `case_set` or `case_bundle` without it ("a
-  report over case books needs the holder's checkpoint key"), refuses it on any other Result, and
+  report over case books needs the holder's checkpoint key"), and a book-form Result citing a
+  record whose header the bundle withholds (it could be one), refuses it on any other Result, and
   with it runs `VerifyCaseSet`: a banner above the page (as `markCoverage` places the window
   coverage, `report/check.go:46`) states the case count, each case's line and the limit, or no
   page is written and every finding is named. When any case was sealed with `payloads: none`, the
   banner and that case's line say that the conversation text the cases were judged on is not in
-  this copy (Sherlock2's condition on the headers-only default, rule R13, same answer as above).
+  this copy, naming how many cases when only some withhold it (Sherlock2's condition on the headers-only default, rule R13, same answer as above).
   Sherlock2 asked for that statement on the judged rows themselves: the claim rows are drawn by
   capsule-viewer's runtime from the Result, so a per-row note is a capsule-viewer change, named to
   the coordinator for its own lane; this item puts it in the banner and the case lines.
