@@ -247,7 +247,7 @@ func TestDealShareCounterpartyCarriesNoPrivateValues(t *testing.T) {
 	assert.Contains(t, html, "capsuleviewer.receipt.unilateral/v0", "capsule-viewer's x-deal-v0 module draws the shared copy (#869)")
 	assert.NotContains(t, html, "Sealed by my agent", "no witness line of the deal view's own (capsule-cli#341)")
 	assert.Contains(t, html, "does not prove the merchant shipped")
-	assert.Contains(t, html, "Did: pay $6.27 by card", "amounts and rails stay")
+	assert.Contains(t, html, "Did: pay $6.27 on the card rail", "amounts and rails stay")
 
 	// The share is on record: stored, sealed on the disclosure log, and
 	// naming what was shared, with whom, in what mode and what was withheld.
@@ -332,23 +332,23 @@ func TestDealShareScrub(t *testing.T) {
 	}}}}
 	p := dealPrivateValues(events)
 	for in, want := range map[string]string{
-		"your code is 4821":                         "your code is [withheld]",
-		"pay $1200.00 by card on 2026-10-03":        "pay $1200.00 by card on 2026-10-03",
-		"card 4111 1111 1111 1111 please":           "card [withheld] please",
-		"ship to 12 Elm St, Apt 4B today":           "ship to [withheld] today",
-		"mail me at a@b.example or 555 010 2044":    "mail me at [withheld] or [withheld]",
-		"pay m. torres by Zelle":                    "pay [withheld] by Zelle",
-		"G739142 then code739142 then 739 142":      "[withheld] then [withheld] then [withheld]",
-		"G-7391 or 7391x":                           "[withheld] or [withheld]",
-		"41 Larkspur, Springfield":                  "[withheld] [withheld], [withheld]",
-		"Larkspur Lane 41":                          "[withheld] Lane [withheld]",
-		"rent 2 jet skis for $6.27":                 "rent 2 jet skis for $6.27",
-		"41 L\u0430rkspur, Springfi\u0435ld":        "[withheld] [withheld], [withheld]",
-		"code \uff17\uff13\uff19\uff11\uff14\uff12": "code [withheld]",
-		"code 739\u200b142 or 73\u00ad9142":         "code [withheld] or [withheld]",
-		"?order_ref=G739142":                        "?order_ref=[withheld]",
-		"track/ABCDEFGHIJ739142":                    "track/[withheld]",
-		"\u041f\u0440\u0438\u0432\u0435\u0442":      "\u041f\u0440\u0438\u0432\u0435\u0442", // Russian proper is left as written
+		"your code is 4821":                           "your code is [withheld]",
+		"pay $1200.00 on the card rail on 2026-10-03": "pay $1200.00 on the card rail on 2026-10-03",
+		"card 4111 1111 1111 1111 please":             "card [withheld] please",
+		"ship to 12 Elm St, Apt 4B today":             "ship to [withheld] today",
+		"mail me at a@b.example or 555 010 2044":      "mail me at [withheld] or [withheld]",
+		"pay m. torres by Zelle":                      "pay [withheld] by Zelle",
+		"G739142 then code739142 then 739 142":        "[withheld] then [withheld] then [withheld]",
+		"G-7391 or 7391x":                             "[withheld] or [withheld]",
+		"41 Larkspur, Springfield":                    "[withheld] [withheld], [withheld]",
+		"Larkspur Lane 41":                            "[withheld] Lane [withheld]",
+		"rent 2 jet skis for $6.27":                   "rent 2 jet skis for $6.27",
+		"41 L\u0430rkspur, Springfi\u0435ld":          "[withheld] [withheld], [withheld]",
+		"code \uff17\uff13\uff19\uff11\uff14\uff12":   "code [withheld]",
+		"code 739\u200b142 or 73\u00ad9142":           "code [withheld] or [withheld]",
+		"?order_ref=G739142":                          "?order_ref=[withheld]",
+		"track/ABCDEFGHIJ739142":                      "track/[withheld]",
+		"\u041f\u0440\u0438\u0432\u0435\u0442":        "\u041f\u0440\u0438\u0432\u0435\u0442", // Russian proper is left as written
 	} {
 		assert.Equal(t, want, p.scrub(in), in)
 	}
@@ -366,7 +366,7 @@ func TestDealSharePageGate(t *testing.T) {
 		return []byte("<!doctype html><script>" + string(pageruntime.IIFE) + "</script><script>window.__BUNDLE__ = " +
 			`{"line":"` + text + `","sig":"` + digest + `","amount_minor":120000}` + ";</script><script>" + DealViewJS + "</script>")
 	}
-	assert.NoError(t, dealPageGate(page("Did: pay $1200.00 by card · code [withheld]"), events))
+	assert.NoError(t, dealPageGate(page("Did: pay $1200.00 on the card rail · code [withheld]"), events))
 	for _, leak := range []string{
 		homeAddress, "Springfield", "LARKSPUR", base64.StdEncoding.EncodeToString([]byte(homeAddress)),
 		base64.RawURLEncoding.EncodeToString([]byte(homeAddress)), hex.EncodeToString([]byte("Larkspur")),

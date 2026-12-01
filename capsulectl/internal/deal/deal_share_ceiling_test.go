@@ -76,11 +76,11 @@ func TestDealCeilingGate(t *testing.T) {
 		assert.Error(t, dealCeilingGate([]byte(page), events, cli.DealAudienceCounterparty), page)
 		assert.NoError(t, dealCeilingGate([]byte(page), events, cli.DealAudienceAdjudicator), page)
 	}
-	for _, page := range []string{"pay $48.00 by card", "charged $150.00", "$500.00", "at 05:00:00 on 2026-10-03"} {
+	for _, page := range []string{"pay $48.00 on the card rail", "charged $150.00", "$500.00", "at 05:00:00 on 2026-10-03"} {
 		assert.NoError(t, dealCeilingGate([]byte(page), events, cli.DealAudienceCounterparty), page)
 	}
 	events[0].Event.Open.Terms.PriceMinor = ptrInt64(5000)
-	assert.NoError(t, dealCeilingGate([]byte("pay $50.00 by card"), events, cli.DealAudienceCounterparty), "the limit equals the asked price: the seller knows that amount")
+	assert.NoError(t, dealCeilingGate([]byte("pay $50.00 on the card rail"), events, cli.DealAudienceCounterparty), "the limit equals the asked price: the seller knows that amount")
 	assert.True(t, strings.HasPrefix(dealBasisYourLimit, "your"))
 }
 

@@ -2461,7 +2461,7 @@ func actText(a dealAct, currency string) string {
 		text += " to " + a.Payee
 	}
 	if a.Rail != "" {
-		text += " by " + railName(a.Rail)
+		text += " on the " + railName(a.Rail) + " rail"
 	}
 	return text
 }

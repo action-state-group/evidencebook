@@ -50,7 +50,7 @@
     "card.deny.share_credentials": "I won't share a login or code with {payee}{where}.",
     "card.deny.sign": "I won't sign this with {payee}{where}.",
     "card.facts.breakdown": "{base} + {extra} tax and fees",
-    "card.facts.by": "by {rail}",
+    "card.facts.by": "on the {rail} rail",
     "card.facts.not_refundable": "not refundable",
     "card.facts.over": "over your {limit}",
     "card.facts.post": "This listing states the item's {classes}",
