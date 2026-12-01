@@ -118,40 +118,48 @@ race_chain() {
   done
 }
 
-# Side by side, the chain runs in the background. Job control gives it its own
-# process group, so a signal or an early exit stops all of it (the queue's
-# workers and the test binaries too), and the EXIT trap reaps it before the
-# logs go.
-race_pid=""
+# ci-local, and side by side the race chain, run in the background, each under
+# job control in its own process group, and the script waits for them with
+# `wait`, which a signal interrupts (a foreground command would hold the trap
+# until it ended). A signal or an early exit then stops both groups (act's jobs,
+# the queue's workers and the test binaries too) and reaps them before the logs
+# go. ci-local's output still streams as it runs.
+ci_pid="" race_pid=""
 # shellcheck disable=SC2329 # runs from the EXIT trap
-stop_race() {
-  [[ -n "$race_pid" ]] && kill -TERM -- "-$race_pid" 2> /dev/null
-  wait "$race_pid" 2> /dev/null
-  race_pid=""
+stop_jobs() {
+  local pid
+  for pid in $ci_pid $race_pid; do kill -TERM -- "-$pid" 2> /dev/null; done
+  for pid in $ci_pid $race_pid; do wait "$pid" 2> /dev/null; done
+  ci_pid="" race_pid=""
 }
-trap 'stop_race; rm -rf "$changed" "$log"' EXIT
+trap 'stop_jobs; rm -rf "$changed" "$log"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+set -m
 if ((side_by_side)); then
-  set -m
   race_chain &
   race_pid=$!
-  set +m
 fi
 
 printf '\n== ci-local ==\n'
 start=$SECONDS st=0
 # shellcheck disable=SC2086 # PRE_PUSH_CI_LOCAL is a command line
-${PRE_PUSH_CI_LOCAL:-bash scripts/ci-local.sh} || st=$?
+${PRE_PUSH_CI_LOCAL:-bash scripts/ci-local.sh} < /dev/null &
+ci_pid=$!
+set +m
+wait "$ci_pid" || st=$?
+ci_pid=""
 result ci-local "$st" $((SECONDS - start))
 
 if ((deal)); then
-  if ((side_by_side)); then
-    wait "$race_pid"
-    race_pid=""
-  else
-    race_chain
+  if ((!side_by_side)); then
+    set -m
+    race_chain &
+    race_pid=$!
+    set +m
   fi
+  wait "$race_pid"
+  race_pid=""
   for ((i = 1; i <= deal_shards; i++)); do
     printf '\n== internal/deal race %d/%d ==\n' "$i" "$deal_shards"
     cat "$log/race-$i.out" 2> /dev/null

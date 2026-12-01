@@ -263,11 +263,15 @@ if [[ -n "${FAKE_CI_LOCAL_WAIT_RACE:-}" ]]; then
   echo "the race pass did not run while ci-local ran" >&2
   exit 3
 fi
-# FAKE_CI_LOCAL_TERM: stop pre-push.sh once the race pass's test binary is running.
+# FAKE_CI_LOCAL_TERM: stop pre-push.sh once the race pass's test binary is
+# running, then keep running (its pid in $FAKE_CI_LOCAL_TERM) until stopped.
 if [[ -n "${FAKE_CI_LOCAL_TERM:-}" ]]; then
   for _ in $(seq 300); do [[ -s "$FAKE_RACE_PIDFILE" ]] && break; sleep 0.1; done
+  # The sleep starts first, so the stop reaches it, as it reaches act's jobs.
+  sleep 60 &
+  echo $$ > "$FAKE_CI_LOCAL_TERM"
   kill -TERM "$PPID"
-  sleep 5
+  wait
 fi
 # FAKE_CI_LOCAL_SLEEP: run that many seconds, time for a race pass beside it to start.
 sleep "${FAKE_CI_LOCAL_SLEEP:-0}"
@@ -340,24 +344,27 @@ else
   printf 'FAIL pre-push run: with one CPU, the race pass started before ci-local finished\n'
   fails=$((fails + 1))
 fi
-# A signal to pre-push.sh stops the race pass running beside ci-local.
+# A signal to pre-push.sh stops it at once, with ci-local and the race pass
+# running beside it, though neither would end by itself.
 : > "$gofake/log"
-pidfile="$gofake/race.pid"
-rm -f "$pidfile"
+pidfile="$gofake/race.pid" cipid="$gofake/ci.pid"
+rm -f "$pidfile" "$cipid"
 printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
-st=0
+st=0 t0=$SECONDS
 env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=1 PRE_PUSH_DEAL_SHARDS=2 \
-  TEST_NAMES="TestA" FAKE_RACE_PIDFILE="$pidfile" FAKE_CI_LOCAL_TERM=1 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
+  TEST_NAMES="TestA" FAKE_RACE_PIDFILE="$pidfile" FAKE_CI_LOCAL_TERM="$cipid" PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
   bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
+took=$((SECONDS - t0))
 race_bin=$(cat "$pidfile" 2> /dev/null || true)
-if [[ -z "$race_bin" ]]; then
-  printf 'FAIL pre-push run: the race pass never started beside ci-local\n'
+ci_bin=$(cat "$cipid" 2> /dev/null || true)
+if [[ -z "$race_bin" || -z "$ci_bin" ]]; then
+  printf 'FAIL pre-push run: the race pass or ci-local never started (race %s, ci-local %s)\n' "$race_bin" "$ci_bin"
   fails=$((fails + 1))
-elif ((st == 0)) || kill -0 "$race_bin" 2> /dev/null; then
-  printf 'FAIL pre-push run: a stopped pre-push.sh (exit %s) left the race pass running (pid %s)\n' "$st" "$race_bin"
-  kill "$race_bin" 2> /dev/null
+elif ((st == 0 || took > 45)) || kill -0 "$race_bin" 2> /dev/null || kill -0 "$ci_bin" 2> /dev/null; then
+  printf 'FAIL pre-push run: a stopped pre-push.sh (exit %s after %ss) left ci-local (%s) or the race pass (%s) running\n' "$st" "$took" "$ci_bin" "$race_bin"
+  kill "$race_bin" "$ci_bin" 2> /dev/null
   fails=$((fails + 1))
-else printf 'ok   pre-push run: a stopped pre-push.sh stops the race pass with it\n'; fi
+else printf 'ok   pre-push run: a stopped pre-push.sh stops at once, with ci-local and the race pass\n'; fi
 : > "$gofake/log"
 if PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" FAIL_PLAN=1 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
   bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1; then
