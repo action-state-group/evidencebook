@@ -235,6 +235,7 @@ done
 re=\\\${@: -1}; re=\\\${re#^(}; re=\\\${re%)\\\$}
 if [[ \$kind == race && -n "\\\${FAKE_RACE_PIDFILE:-}" ]]; then echo \\\$\\\$ > "\\\$FAKE_RACE_PIDFILE"; sleep 30; fi
 for n in \\\${re//|/ }; do echo "ran \$kind \\\${PWD##*/capsulectl} \\\$n" >> "\\\$GO_LOG"; echo "--- PASS: \\\$n (0.00s)"; done
+if [[ \$kind == race && -n "\\\${FAKE_RACE_SLEEP:-}" ]]; then sleep "\\\$FAKE_RACE_SLEEP"; fi
 if [[ \$kind == race && -n "\\\${FAIL_RACE:-}" ]]; then printf -- '--- FAIL: TestInjected (0.00s)\\n    x_test.go:9: the injected reason\\n'; exit 1; fi
 exit 0
 BIN
@@ -333,6 +334,20 @@ if [[ "$order" == "== ci-local ==|== internal/deal race 1/2 ==|== internal/deal 
   printf 'ok   pre-push run: the sections and the summary keep their order with the race pass beside ci-local\n'
 else
   printf 'FAIL pre-push run: sections out of order or a step missing from the summary: %s\n' "$order"
+  fails=$((fails + 1))
+fi
+# A shard that starts while ci-local runs takes half the CPU bound, one that
+# starts after it ended all of it.
+: > "$gofake/log"
+printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
+st=0
+env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_DEAL_SHARDS=2 ASG_GATE_CPUS=4 \
+  TEST_NAMES="TestA TestB" FAKE_CI_LOCAL_WAIT_RACE=1 FAKE_RACE_SLEEP=2 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
+  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
+if ((st == 0)) && grep -qE '^== race 1/2: .* over 2 processes' "$gofake/out" && grep -qE '^== race 2/2: .* over 4 processes' "$gofake/out"; then
+  printf 'ok   pre-push run: a race shard takes half the CPU bound beside ci-local and all of it after\n'
+else
+  printf 'FAIL pre-push run: race shard process counts (exit %s): %s\n' "$st" "$(grep -E 'over [0-9]+ processes' "$gofake/out" | tr '\n' ';')"
   fails=$((fails + 1))
 fi
 # With a CPU bound of one, the race pass runs after ci-local, not beside it.

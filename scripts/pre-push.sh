@@ -9,7 +9,7 @@
 #    own changes job picks its jobs from that merge, as on GitHub). It names
 #    what it cannot run on this machine.
 # 2. internal/deal's race pass (capsulectl/scripts/test.sh, queued over
-#    PRE_PUSH_SHARDS processes, default half the gate's CPU bound), run as
+#    PRE_PUSH_SHARDS processes, default the gate's CPU bound), run as
 #    PRE_PUSH_DEAL_SHARDS shards one after another (default 4, evidencebook#1079:
 #    the whole pass took 13 to 23 minutes on a loaded host, a shard of it well
 #    under ten; the shards together run every test once): when the change
@@ -17,8 +17,8 @@
 #    RACE_PACKAGES_LOCAL=1, evidencebook#973). Pull requests never run it; push
 #    to main and the nightly do.
 #
-# The two run side by side (evidencebook#1198), the race pass on half the CPU
-# bound: ci-local's output streams as it runs, the race shards write to their
+# The two run side by side (evidencebook#1198), a race shard on half the CPU
+# bound while ci-local runs and on all of it after: ci-local's output streams as it runs, the race shards write to their
 # own logs, and their sections print once ci-local ends, in the order above.
 # ci-local spends most of its time waiting (its longest job, Goose, waits on
 # cadence ticks): one after the other they took 811 s and 648 s. With a CPU
@@ -82,11 +82,10 @@ result() { # name, exit status, seconds
   (($2 == 0)) || status=1
 }
 
-# One shard ($1, i/n) of internal/deal's race pass in PRE_PUSH_SHARDS
-# processes; the queue prints only failing batches in full, so a failed shard
+# One shard ($1, i/n) of internal/deal's race pass in $2 processes; the queue prints only failing batches in full, so a failed shard
 # prints all of its output.
 deal_race() {
-  local shard=$1 n=$race_procs st=0 out
+  local shard=$1 n=$2 st=0 out
   out="$log/deal-race-${shard%/*}.log"
   (cd capsulectl && CAPSULE_TEST_PASS=race CAPSULE_TEST_SHARD=$shard CAPSULE_TEST_JOBS=$n CAPSULE_TEST_PKGS=./internal/deal \
     CAPSULE_TEST_RACE_TIMEOUT=60m bash scripts/test.sh > "$out" 2>&1) || st=1
@@ -94,26 +93,28 @@ deal_race() {
   return "$st"
 }
 
-# The CPU bound (the gate's, else half the CPUs). Side by side, the race pass
-# takes half of it and ci-local keeps its job count (a job slot, not a CPU: its
-# jobs mostly wait, evidencebook#1198); with a bound of one the two run one after
-# the other, the race pass on that one CPU. PRE_PUSH_SHARDS sets the race
-# pass's process count either way.
+# The CPU bound (the gate's, else half the CPUs). Side by side, a race shard
+# that starts while ci-local runs takes half of it, and one that starts after
+# ci-local ended takes all of it; ci-local keeps its job count (a job slot, not
+# a CPU: its jobs mostly wait, evidencebook#1198). With a bound of one the two
+# run one after the other. PRE_PUSH_SHARDS sets every shard's process count.
 cpus=${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}
 ((cpus >= 1)) || cpus=1
 side_by_side=0
 ((deal && cpus >= 2)) && side_by_side=1
-race_procs=${PRE_PUSH_SHARDS:-$( ((side_by_side)) && echo $((cpus / 2)) || echo "$cpus")}
-((race_procs >= 1)) || race_procs=1
 
 # The race shards, one after another: each shard's section goes to
 # $log/race-<i>.out and its "name<TAB>status<TAB>seconds" line to
-# $log/race.results.
+# $log/race.results. $log/ci-local.done marks ci-local's end.
 race_chain() {
-  local i start st
+  local i start st n
   for ((i = 1; i <= deal_shards; i++)); do
+    n=$cpus
+    [[ -e "$log/ci-local.done" ]] || n=$((cpus / 2))
+    n=${PRE_PUSH_SHARDS:-$n}
+    ((n >= 1)) || n=1
     start=$SECONDS st=0
-    deal_race "$i/$deal_shards" > "$log/race-$i.out" 2>&1 || st=$?
+    deal_race "$i/$deal_shards" "$n" > "$log/race-$i.out" 2>&1 || st=$?
     printf '%s\t%s\t%s\n' "internal/deal race $i/$deal_shards" "$st" $((SECONDS - start)) >> "$log/race.results"
   done
 }
@@ -149,6 +150,7 @@ ci_pid=$!
 set +m
 wait "$ci_pid" || st=$?
 ci_pid=""
+: > "$log/ci-local.done"
 result ci-local "$st" $((SECONDS - start))
 
 if ((deal)); then
