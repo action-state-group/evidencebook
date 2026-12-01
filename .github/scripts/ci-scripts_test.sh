@@ -233,7 +233,9 @@ for a in "\\\$@"; do
   esac
 done
 re=\\\${@: -1}; re=\\\${re#^(}; re=\\\${re%)\\\$}
+if [[ \$kind == race && -n "\\\${FAKE_RACE_PIDFILE:-}" ]]; then echo \\\$\\\$ > "\\\$FAKE_RACE_PIDFILE"; sleep 30; fi
 for n in \\\${re//|/ }; do echo "ran \$kind \\\${PWD##*/capsulectl} \\\$n" >> "\\\$GO_LOG"; echo "--- PASS: \\\$n (0.00s)"; done
+if [[ \$kind == race && -n "\\\${FAKE_RACE_SLEEP:-}" ]]; then sleep "\\\$FAKE_RACE_SLEEP"; fi
 if [[ \$kind == race && -n "\\\${FAIL_RACE:-}" ]]; then printf -- '--- FAIL: TestInjected (0.00s)\\n    x_test.go:9: the injected reason\\n'; exit 1; fi
 exit 0
 BIN
@@ -254,6 +256,26 @@ test_dirs_of() { # packages (space-separated, ./x form)
 }
 cat > "$gofake/ci-local" <<'FAKE'
 echo "ci-local ran" >> "$GO_LOG"
+trap 'echo "ci-local done" >> "$GO_LOG"' EXIT
+# FAKE_CI_LOCAL_WAIT_RACE: pass only once the race pass has run a test, which
+# it can only do while ci-local runs if the two run side by side.
+if [[ -n "${FAKE_CI_LOCAL_WAIT_RACE:-}" ]]; then
+  for _ in $(seq 300); do grep -q '^ran race ' "$GO_LOG" && exit 0; sleep 0.1; done
+  echo "the race pass did not run while ci-local ran" >&2
+  exit 3
+fi
+# FAKE_CI_LOCAL_TERM: stop pre-push.sh once the race pass's test binary is
+# running, then keep running (its pid in $FAKE_CI_LOCAL_TERM) until stopped.
+if [[ -n "${FAKE_CI_LOCAL_TERM:-}" ]]; then
+  for _ in $(seq 300); do [[ -s "$FAKE_RACE_PIDFILE" ]] && break; sleep 0.1; done
+  # The sleep starts first, so the stop reaches it, as it reaches act's jobs.
+  sleep 60 &
+  echo $$ > "$FAKE_CI_LOCAL_TERM"
+  kill -TERM "$PPID"
+  wait
+fi
+# FAKE_CI_LOCAL_SLEEP: run that many seconds, time for a race pass beside it to start.
+sleep "${FAKE_CI_LOCAL_SLEEP:-0}"
 exit "${FAKE_CI_LOCAL_EXIT:-0}"
 FAKE
 # prepush_run description, want_exit, want_deal (1: internal/deal's race pass
@@ -302,6 +324,62 @@ prepush_run "pre-push run: a bound of one process runs every test" \
   0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC" PRE_PUSH_SHARDS=1
 prepush_run "pre-push run: a failed test listing fails the push check" \
   1 0 capsulectl/internal/deal/deal.go FAIL_LIST=1
+prepush_run "pre-push run: the race pass runs while ci-local runs (evidencebook#1198)" \
+  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC" FAKE_CI_LOCAL_WAIT_RACE=1
+# Sections in order: ci-local's, then each race shard's, then a summary naming every step.
+order=$(grep -nE '^== (ci-local|internal/deal race [0-9]/2|summary) ==$' "$gofake/out" | cut -d: -f2 | tr '\n' '|')
+if [[ "$order" == "== ci-local ==|== internal/deal race 1/2 ==|== internal/deal race 2/2 ==|== summary ==|" ]] &&
+  grep -qE '^ci-local +ok' "$gofake/out" && grep -qE '^internal/deal race 1/2 +ok' "$gofake/out" &&
+  grep -qE '^internal/deal race 2/2 +ok' "$gofake/out"; then
+  printf 'ok   pre-push run: the sections and the summary keep their order with the race pass beside ci-local\n'
+else
+  printf 'FAIL pre-push run: sections out of order or a step missing from the summary: %s\n' "$order"
+  fails=$((fails + 1))
+fi
+# A shard that starts while ci-local runs takes half the CPU bound, one that
+# starts after it ended all of it.
+: > "$gofake/log"
+printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
+st=0
+env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_DEAL_SHARDS=2 ASG_GATE_CPUS=4 \
+  TEST_NAMES="TestA TestB" FAKE_CI_LOCAL_WAIT_RACE=1 FAKE_RACE_SLEEP=2 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
+  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
+if ((st == 0)) && grep -qE '^== race 1/2: .* over 2 processes' "$gofake/out" && grep -qE '^== race 2/2: .* over 4 processes' "$gofake/out"; then
+  printf 'ok   pre-push run: a race shard takes half the CPU bound beside ci-local and all of it after\n'
+else
+  printf 'FAIL pre-push run: race shard process counts (exit %s): %s\n' "$st" "$(grep -E 'over [0-9]+ processes' "$gofake/out" | tr '\n' ';')"
+  fails=$((fails + 1))
+fi
+# With a CPU bound of one, the race pass runs after ci-local, not beside it.
+prepush_run "pre-push run: a bound of one CPU runs the race pass after ci-local" \
+  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB" ASG_GATE_CPUS=1 FAKE_CI_LOCAL_SLEEP=10
+if [[ "$(grep -m1 -E '^(ci-local done|ran race )' "$gofake/log")" == "ci-local done" ]]; then
+  printf 'ok   pre-push run: with one CPU, ci-local finishes before the race pass starts\n'
+else
+  printf 'FAIL pre-push run: with one CPU, the race pass started before ci-local finished\n'
+  fails=$((fails + 1))
+fi
+# A signal to pre-push.sh stops it at once, with ci-local and the race pass
+# running beside it, though neither would end by itself.
+: > "$gofake/log"
+pidfile="$gofake/race.pid" cipid="$gofake/ci.pid"
+rm -f "$pidfile" "$cipid"
+printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
+st=0 t0=$SECONDS
+env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=1 PRE_PUSH_DEAL_SHARDS=2 \
+  TEST_NAMES="TestA" FAKE_RACE_PIDFILE="$pidfile" FAKE_CI_LOCAL_TERM="$cipid" PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
+  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
+took=$((SECONDS - t0))
+race_bin=$(cat "$pidfile" 2> /dev/null || true)
+ci_bin=$(cat "$cipid" 2> /dev/null || true)
+if [[ -z "$race_bin" || -z "$ci_bin" ]]; then
+  printf 'FAIL pre-push run: the race pass or ci-local never started (race %s, ci-local %s)\n' "$race_bin" "$ci_bin"
+  fails=$((fails + 1))
+elif ((st == 0 || took > 45)) || kill -0 "$race_bin" 2> /dev/null || kill -0 "$ci_bin" 2> /dev/null; then
+  printf 'FAIL pre-push run: a stopped pre-push.sh (exit %s after %ss) left ci-local (%s) or the race pass (%s) running\n' "$st" "$took" "$ci_bin" "$race_bin"
+  kill "$race_bin" "$ci_bin" 2> /dev/null
+  fails=$((fails + 1))
+else printf 'ok   pre-push run: a stopped pre-push.sh stops at once, with ci-local and the race pass\n'; fi
 : > "$gofake/log"
 if PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" FAIL_PLAN=1 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
   bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1; then
@@ -767,6 +845,7 @@ done
   echo "given=$(cd "$dir" && ls | sort | paste -sd ' ' -)"
   echo "checkout=$(ls .github/workflows | sort | paste -sd ' ' -)"
 } >> "$ACT_LOG"
+[[ -z "${FAKE_ACT_PIDFILE:-}" ]] || echo $$ > "$FAKE_ACT_PIDFILE"
 [[ -z "${FAKE_ACT_SLEEP:-}" ]] || sleep "$FAKE_ACT_SLEEP"
 for f in "$dir"/*.yml; do
   if [[ -n "${FAKE_ACT_FAIL:-}" ]]; then echo "[${f##*/}/build]   ❌  Failure - Main step"; echo "[${f##*/}/build] 🏁  Job failed"; exit 1; fi
@@ -819,6 +898,30 @@ if cl_run "ci-local: a change outside docs/" 0 README.md CI_LOCAL_JOBS=3 LEAK_LI
     grep -qF "example/act@$act_sha=$cl/cache/actions/example/act@$act_sha " "$cl/act.log"
   check "ci-local: the fetched directory holds the action at that sha" test -f "$cl/cache/actions/example/act@$act_sha/index.js"
 fi
+# A signal stops ci-local at once, with act, which runs under timeout in a
+# process group of its own (evidencebook#1198).
+(cd "$cl/repo" && git checkout -q -B t origin/main && echo x >> README.md && git add README.md &&
+  git -c user.name=t -c user.email=t@t commit -qm change)
+rm -f "$cl/act.pid"
+set -m
+(cd "$cl/repo" && exec env PATH="$cl/bin:$PATH" ACT_LOG="$cl/act.log" EB_CI_CACHE="$cl/cache" EB_ACT_ACTION_URL="file://$cl/actions" \
+  FAKE_ACT_SLEEP=60 FAKE_ACT_PIDFILE="$cl/act.pid" bash scripts/ci-local.sh) > "$cl/out" 2>&1 &
+cl_pid=$!
+set +m
+for _ in $(seq 300); do [[ -s "$cl/act.pid" ]] && break; sleep 0.1; done
+act_bin=$(cat "$cl/act.pid" 2> /dev/null || true)
+t0=$SECONDS st=0
+kill -TERM "$cl_pid"
+wait "$cl_pid" || st=$?
+took=$((SECONDS - t0))
+if [[ -z "$act_bin" ]]; then
+  printf 'FAIL ci-local: act never started\n'
+  fails=$((fails + 1))
+elif ((st == 0 || took > 15)) || kill -0 "$act_bin" 2> /dev/null; then
+  printf 'FAIL ci-local: a stopped ci-local (exit %s after %ss) left act (%s) running\n' "$st" "$took" "$act_bin"
+  kill "$act_bin" 2> /dev/null
+  fails=$((fails + 1))
+else printf 'ok   ci-local: a signal stops it at once, act with it\n'; fi
 # A cached action needs no fetch: the next run works with no source at all.
 cl_run "ci-local: a second run uses the cached action" 0 README.md EB_ACT_ACTION_URL="file://$cl/nowhere" &&
   check "ci-local: the cached action reaches act" grep -qF "example/act@$act_sha=" "$cl/act.log"

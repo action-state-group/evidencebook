@@ -82,7 +82,21 @@ command -v act > /dev/null || { echo "act is not installed (brew install act)" >
 
 n=${CI_LOCAL_JOBS:-${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# act runs under timeout, which puts itself and act in a process group of their
+# own, so a signal to this script's group never reaches them: a stop goes to
+# timeout, which passes it on to that group, and is waited for before the work
+# directory goes (evidencebook#1198).
+act_pid=""
+# shellcheck disable=SC2329 # runs from the EXIT trap
+stop_act() {
+  [[ -n "$act_pid" ]] || return 0
+  kill -TERM "$act_pid" 2> /dev/null
+  wait "$act_pid" 2> /dev/null
+  act_pid=""
+}
+trap 'stop_act; rm -rf "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 head=$(git rev-parse HEAD) || exit 2
 base=$(git rev-parse origin/main) || { echo "no origin/main; fetch it" >&2; exit 2; }
 # A plain clone, not a worktree: act's git library rejects worktree config.
@@ -264,12 +278,17 @@ EOF
   # `git diff` would otherwise wait in one for input that never comes.
   # act keeps a copy of the checkout per job under $XDG_CACHE_HOME/act and never
   # removes it; this run's copies live in its work directory and go with it.
-  (cd "$work/repo" && env -u LEAK_LINT_TERMS XDG_CACHE_HOME="$work/xdg" timeout --kill-after=30 "${CI_LOCAL_TIMEOUT:-40m}" \
+  # In the background, with an interruptible wait, so a signal's trap runs at
+  # once; exec makes the recorded pid timeout's own.
+  (cd "$work/repo" && exec env -u LEAK_LINT_TERMS XDG_CACHE_HOME="$work/xdg" timeout --kill-after=30 "${CI_LOCAL_TIMEOUT:-40m}" \
     act pull_request -W "$work/workflows" -e "$work/event.json" \
     -P ubuntu-latest=-self-hosted -P ubuntu-24.04=-self-hosted --concurrent-jobs "$n" \
     "${locals[@]}" --env EB_CI_CHROME_SH="$work/repo/.github/act/chrome.sh" \
     --env EB_CI_CACHE="$cache" \
-    --env GIT_PAGER=cat --env PAGER=cat --env UV_CACHE_DIR="${UV_CACHE_DIR:-$HOME/.cache/uv}") < /dev/null > "$work/act.log" 2>&1 || status=$?
+    --env GIT_PAGER=cat --env PAGER=cat --env UV_CACHE_DIR="${UV_CACHE_DIR:-$HOME/.cache/uv}") < /dev/null > "$work/act.log" 2>&1 &
+  act_pid=$!
+  wait "$act_pid" || status=$?
+  act_pid=""
   if ((status == 124 || status == 137)); then
     printf 'the act run passed CI_LOCAL_TIMEOUT (%s) and was stopped\n' "${CI_LOCAL_TIMEOUT:-40m}"
   fi
