@@ -675,3 +675,47 @@ func TestCaseBooksStatusAndDeriveRefusals(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput, out)
 	assert.Contains(t, err.Error(), "--case with --chain")
 }
+
+// TestCaseBooksListARetrospectiveCapsuleUnderItsPin: a row pinned by one
+// pass and promoted by a later pass that stopped before its record is
+// listed under the pass that pinned it (the Capsule's pinned_by), and the
+// note names the pass that sealed it.
+func TestCaseBooksListARetrospectiveCapsuleUnderItsPin(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	first, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"),
+		caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false)))
+	require.NoError(t, err)
+	pinned := caseOf(t, first, caseA).ImportBatch
+	require.Empty(t, caseOf(t, first, caseA).Retained)
+
+	backfillPinClock(t, "2026-09-27T19:10:00Z")
+	source := writeSource(t, caseLine(caseA, "mia_li_3668"),
+		caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false),
+		caseRow(caseA, "call-a2", 1, "2026-09-27T17:20:00Z", true))
+	second, err := runCaseBackfillCmd(t, p, source)
+	require.NoError(t, err)
+	b := caseOf(t, second, caseA)
+	require.Len(t, b.Retained, 2)
+	logID := "effects/case/" + caseA
+	editCaseShelf(t, p,
+		`DELETE FROM book_records WHERE record_id = '`+b.ImportRecordID+`'`,
+		`DELETE FROM cll_entries WHERE log_id = '`+logID+`' AND seq = (SELECT MAX(seq) FROM cll_entries WHERE log_id = '`+logID+`')`,
+		`DELETE FROM book_records WHERE record_id = '`+second.ImportRecordID+`'`,
+		`DELETE FROM cll_entries WHERE log_id = 'effects/case-import' AND seq = (SELECT MAX(seq) FROM cll_entries WHERE log_id = 'effects/case-import')`)
+
+	backfillPinClock(t, "2026-09-27T19:15:00Z")
+	retry, err := runCaseBackfillCmd(t, p, source)
+	require.NoError(t, err)
+	r := caseOf(t, retry, caseA)
+	require.Len(t, r.Retained, 2)
+	pins := map[string]string{}
+	for _, listed := range r.Retained {
+		pins[listed.ActionID] = listed.PinnedBy
+		_, payload := storedCapsule(t, p, listed.CapsuleID)
+		assert.Equal(t, payload["pinned_by"], listed.PinnedBy, "listed as its Capsule says")
+	}
+	assert.Equal(t, pinned, pins["tau2.airline.gpt-4.1/call-a1"], "the promoted row stays under the pass that pinned it")
+	assert.Equal(t, b.ImportBatch, pins["tau2.airline.gpt-4.1/call-a2"])
+	assert.Contains(t, strings.Join(r.Notes, "\n"), "was sealed by pass "+b.ImportBatch+", which stopped before its import record")
+}

@@ -604,10 +604,12 @@ func backfillImports(ctx context.Context, book *evidencebook.Book) ([]backfillIm
 	return out, nil
 }
 
-// sealedCapsule is a backfilled Capsule already in the book: its id and the
-// import batch it names.
+// sealedCapsule is a backfilled Capsule already in the book: its id, the
+// batch that sealed it (its provenance import_batch) and the batch whose
+// Tier A pinned its row (its payload's pinned_by). The two differ for a row
+// promoted after the fact.
 type sealedCapsule struct {
-	id, batch string
+	id, batch, pinnedBy string
 }
 
 // importedSources is every source digest a backfilled Capsule in the book
@@ -644,9 +646,19 @@ func importedSources(ctx context.Context, book *evidencebook.Book, artifacts cli
 			return nil, err
 		}
 		pm := capsule.ProvenanceMode
-		if capsule.Developer == backfillDeveloper && pm != nil && pm.Mode == "backfilled" && pm.SourceRef.Type == backfillSourceRefType {
-			seen[pm.SourceRef.Digest] = sealedCapsule{id: record.CapsuleID, batch: pm.ImportBatch}
+		if capsule.Developer != backfillDeveloper || pm == nil || pm.Mode != "backfilled" || pm.SourceRef.Type != backfillSourceRefType {
+			continue
 		}
+		sealed := sealedCapsule{id: record.CapsuleID, batch: pm.ImportBatch}
+		for _, a := range record.Artifacts {
+			var payload struct {
+				PinnedBy string `json:"pinned_by"`
+			}
+			if a.Name == "payload" && json.Unmarshal(a.Content, &payload) == nil {
+				sealed.pinnedBy = payload.PinnedBy
+			}
+		}
+		seen[pm.SourceRef.Digest] = sealed
 	}
 	return seen, nil
 }
@@ -877,7 +889,7 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 			// here as it was sealed, naming the batch it names, and the note
 			// says that batch has no record of its own.
 			listed[sealed.id] = true
-			st.Retained = append(st.Retained, backfillRetained{CapsuleID: sealed.id, SourceDigest: c.digest, ActionID: c.row.Source + "/" + c.row.ID, PinnedBy: sealed.batch, Retrospective: c.retrospective})
+			st.Retained = append(st.Retained, backfillRetained{CapsuleID: sealed.id, SourceDigest: c.digest, ActionID: c.row.Source + "/" + c.row.ID, PinnedBy: sealed.pinnedBy, Retrospective: sealed.pinnedBy != sealed.batch})
 			st.Notes = append(st.Notes, fmt.Sprintf("Capsule %s was sealed by pass %s, which stopped before its import record; this record lists it, and its row's Tier A entry is in this record or an earlier one", sealed.id, sealed.batch))
 			continue
 		}
@@ -889,7 +901,7 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 		if err != nil {
 			return err
 		}
-		retained[c.digest] = sealedCapsule{id: published.CapsuleID, batch: st.ImportBatch}
+		retained[c.digest] = sealedCapsule{id: published.CapsuleID, batch: st.ImportBatch, pinnedBy: c.pinnedBy}
 		st.Retained = append(st.Retained, backfillRetained{CapsuleID: published.CapsuleID, SourceDigest: c.digest, ActionID: request.Capsule.ActionID, PinnedBy: c.pinnedBy, Retrospective: c.retrospective})
 	}
 	return nil
