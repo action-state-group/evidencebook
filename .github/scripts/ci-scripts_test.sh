@@ -414,6 +414,37 @@ for wf in ci capsulectl rust report; do
   done
 done
 
+# Every Python test beside the helpers in .github runs on pull_request: an
+# active run step (not a YAML comment) of a workflow triggered by pull_request
+# (never pull_request_target, which holds secrets) names it as a file or a
+# unittest module (evidencebook#1192). pr_workflow prints the first such
+# workflow in a directory.
+pr_workflow() { # test name (no .py), workflows directory
+  local wf
+  for wf in "$2"/*.yml; do
+    grep -qE '^  pull_request:' "$wf" || continue
+    if grep -qE "^ *(- )?run: (.*[ /])?$1(\.py)?( |\$)" "$wf"; then basename "$wf"; return; fi
+  done
+}
+for t in "$here"/../test_*.py; do
+  name=$(basename "$t" .py)
+  found=$(pr_workflow "$name" "$here/../workflows")
+  if [[ -n "$found" ]]; then printf 'ok   %s.py runs on pull_request in %s\n' "$name" "$found"; else
+    printf 'FAIL %s.py runs in no pull_request workflow\n' "$name"
+    fails=$((fails + 1))
+  fi
+done
+prw=$(mktemp -d)
+printf 'on:\n  pull_request:\njobs:\n  t:\n    steps:\n      # - run: python -m pytest -q .github/test_x.py\n      - run: python -m pytest -q .github/test_xy.py\n' > "$prw/a.yml"
+printf 'on:\n  pull_request_target:\njobs:\n  t:\n    steps:\n      - run: python -m pytest -q .github/test_x.py\n' > "$prw/b.yml"
+if [[ -z "$(pr_workflow test_x "$prw")" ]]; then
+  printf 'ok   pr_workflow: a commented-out step, a longer name and pull_request_target do not count\n'
+else printf 'FAIL pr_workflow: counted a commented-out step, a longer name or pull_request_target\n'; fails=$((fails + 1)); fi
+printf 'on:\n  pull_request:\njobs:\n  t:\n    steps:\n      - name: t\n        run: python -m pytest -q .github/test_x.py\n' > "$prw/c.yml"
+if [[ "$(pr_workflow test_x "$prw")" == c.yml ]]; then printf 'ok   pr_workflow: an active pull_request run step counts\n'
+else printf 'FAIL pr_workflow: missed an active pull_request run step\n'; fails=$((fails + 1)); fi
+rm -rf "$prw"
+
 # capsulectl/scripts/test.sh's queued mode (CAPSULE_TEST_JOBS, evidencebook#1038),
 # which runs .github/scripts/go-test-queue.sh (evidencebook#1079), on a fixture
 # module that holds its own copy of test.sh: two packages share
