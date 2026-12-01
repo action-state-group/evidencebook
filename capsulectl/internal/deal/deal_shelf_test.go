@@ -234,7 +234,7 @@ func TestADeliveryThatFailsAfterStoringItsReceiptIsReportedOnTheNextOpen(t *test
 	}
 	s, err := openDealSession(ctx, p)
 	require.NoError(t, err)
-	_, err = s.tick(ctx, false, 0)
+	_, err = s.tick(ctx, false, false, 0)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoError(t, s.close())
 	seen, counter := shelfSeen(t, p)

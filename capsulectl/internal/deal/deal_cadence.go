@@ -81,13 +81,15 @@ func (s *dealSession) cadenceProfile() (cli.Profile, error) {
 // (capsule-cli#242 note §2.5).
 //
 // budget bounds the time spent delivering pending checkpoints
-// (deliverCadence); zero is no limit.
+// (deliverCadence); zero is no limit. asked is a run someone waits on, not a
+// scheduled one: a timed-out delivery is then sent again at once
+// (deliverCadence).
 //
 // With now set it stamps at once, whatever the schedule (evidencebook's
 // Cadence.Stamp, the on-demand path deal agree and deal ruling already
 // take), on a shelf that is a log of book facts; on one not yet migrated
 // it falls back to the scheduled tick.
-func (s *dealSession) tick(ctx context.Context, stampNow bool, budget time.Duration) (map[string]any, error) {
+func (s *dealSession) tick(ctx context.Context, stampNow, asked bool, budget time.Duration) (map[string]any, error) {
 	c, p, err := s.cadenceOf(ctx)
 	if err != nil {
 		return nil, err
@@ -149,7 +151,7 @@ func (s *dealSession) tick(ctx context.Context, stampNow bool, budget time.Durat
 	if err := s.settleEnded(ctx, c); err != nil {
 		return nil, err
 	}
-	delivered, deliveredTicks, pending, err := s.deliverCadence(ctx, c, p, service, now, budget)
+	delivered, deliveredTicks, pending, err := s.deliverCadence(ctx, c, p, service, now, asked, budget)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +189,14 @@ func (s *dealSession) tick(ctx context.Context, stampNow bool, budget time.Durat
 // (evidencebook#1083): a stamp cut by `deal agree` or `deal ruling` is
 // delivered by a later tick, and its reader numbers it from here rather
 // than from its size.
-func (s *dealSession) deliverCadence(ctx context.Context, c *evidencebook.Cadence, p cli.Profile, service string, now time.Time, budget time.Duration) (delivered []uint64, deliveredTicks []map[string]any, pending []map[string]any, err error) {
+//
+// asked is a delivery someone waits on (a run without --wait-up-to): a
+// checkpoint whose delivery reached the witness and timed out is then made
+// due at once (cli.RearmTimedOutLog), at most once a minute, so it is sent
+// again this run rather than after a backoff of up to an hour. A scheduled
+// run keeps the backoff, so a witness that stays down is not tried at every
+// tick (capsule-cli#690, evidencebook#1195).
+func (s *dealSession) deliverCadence(ctx context.Context, c *evidencebook.Cadence, p cli.Profile, service string, now time.Time, asked bool, budget time.Duration) (delivered []uint64, deliveredTicks []map[string]any, pending []map[string]any, err error) {
 	t, err := openOwnedTarget(ctx, p, cli.UseCLL, s)
 	if err != nil {
 		return nil, nil, nil, err
@@ -196,7 +205,17 @@ func (s *dealSession) deliverCadence(ctx context.Context, c *evidencebook.Cadenc
 	if err := cli.RearmRefusedLog(ctx, t.Log, service, now); err != nil {
 		return nil, nil, nil, err
 	}
-	waiting, err := t.Log.PendingWitnesses(ctx, now.Add(24*time.Hour), cll.MaxWitnesses)
+	// A row's due time is the wall clock's, as capsule-cli's delivery stores
+	// it (and the time of a timeout's last try), not cli.DealClock, which
+	// tests pin: a re-armed row is due at the wall clock's now and must be
+	// listed this run.
+	wall := dealDeliverNow().UTC()
+	if asked {
+		if err := cli.RearmTimedOutLog(ctx, t.Log, service, wall); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	waiting, err := t.Log.PendingWitnesses(ctx, wall.Add(24*time.Hour), cll.MaxWitnesses)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -595,7 +614,9 @@ func dealTickCommand() *cobra.Command {
 			var out map[string]any
 			err := runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
 				var err error
-				out, err = s.tick(ctx, stampNow, budget)
+				// A run nobody schedules (no --wait-up-to: a person, a host or a
+				// demo window waiting on it, --now included) asks for its deliveries.
+				out, err = s.tick(ctx, stampNow, wait == 0, budget)
 				return err
 			})
 			if err != nil {

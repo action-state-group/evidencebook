@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -82,11 +83,21 @@ func readerResult(t *testing.T, path, dir string) dealVerifyResult {
 	return r
 }
 
+// rc47SignatureProfiles names each carried signature form by the id rc47
+// gave it: capsule-cli#428 (#672) renamed them to the neutral ids
+// agent-action-capsule#676 registers, and what each form signs is unchanged.
+var rc47SignatureProfiles = map[string]string{
+	cli.ThreeMemberRefusalProfile:  "evidencebook-refusal",
+	cli.DigestBoundResponseProfile: "evidencebook-artifact-response",
+	cli.WholeRefusalProfile:        "ed25519-jcs",
+}
+
 // readerAsRC47 folds a report the seam wrote back to rc47's form, at every
 // depth (a composed member's, a sale thread's and a History deal's report
 // too): an entry's read_by and claims and a report's reader_claims are
-// dropped, and a report's reader_witnesses, less its read_by, takes the place
-// of its witnesses, as rc47's cadence claim replaced the direct one.
+// dropped, a report's reader_witnesses, less its read_by, takes the place
+// of its witnesses, as rc47's cadence claim replaced the direct one, and a
+// carried signature's profile takes its rc47 id (rc47SignatureProfiles).
 func readerAsRC47(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
@@ -98,6 +109,15 @@ func readerAsRC47(v any) any {
 			case "claims":
 				if _, isEntry := x["kind"]; isEntry {
 					continue
+				}
+			case "refusal_signature", "response_signature":
+				if sig, ok := val.(map[string]any); ok {
+					if old, renamed := rc47SignatureProfiles[fmt.Sprint(sig["profile"])]; renamed {
+						folded := readerAsRC47(sig).(map[string]any)
+						folded["profile"] = old
+						out[k] = folded
+						continue
+					}
 				}
 			}
 			out[k] = readerAsRC47(val)
