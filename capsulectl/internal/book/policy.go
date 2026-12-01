@@ -29,7 +29,7 @@ func policyError(err error) error {
 }
 
 func writablePolicyProfile(c *cobra.Command, verb string) (cli.Profile, error) {
-	p, err := cli.Selected(c)
+	p, err := selectedProfile(c)
 	if err != nil {
 		return p, err
 	}
@@ -70,7 +70,7 @@ func policyAdoptCommand() *cobra.Command {
 
 func policyShowCommand() *cobra.Command {
 	return &cobra.Command{Use: "show", Short: "Show each disclosure setting and what it sends (seals nothing)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}

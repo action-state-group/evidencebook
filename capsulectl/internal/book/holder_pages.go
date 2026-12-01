@@ -452,7 +452,7 @@ func holderPageCommand() *cobra.Command {
 
 		var answered []answeredEntry
 		if view == viewAsked {
-			p, err := cli.Selected(c)
+			p, err := selectedProfile(c)
 			if err != nil {
 				return err
 			}

@@ -1,0 +1,232 @@
+package book
+
+import (
+	"crypto/ed25519"
+	"errors"
+	"slices"
+
+	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+const caseHelp = `A book profile's case shelf (book/cases.db) holds one book per source case, such as a support ticket, beside the profile's own book. ` +
+	"`book backfill run --case-books` places the cases and imports their rows. A case book's first record names the case and, when the source names one, commits the person it is about (field counterparty_ref): the id stays in this holder's store, and a copy for anyone else carries only the commitment. " +
+	"Every verb that acts on one book takes --case to act on a case book instead of the profile's own."
+
+// caseCommands is `book case`: list the case books, publish into one and
+// checkpoint one.
+func caseCommands() *cobra.Command {
+	group := &cobra.Command{Use: "case", Short: "A book profile's case books, one per source case: list them, publish into one, checkpoint one", Long: caseHelp}
+
+	list := &cobra.Command{Use: "list", Short: "List the case books, or with --person the ones whose source names that person, from this holder's own openings (reads only)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+		p, err := cli.Selected(c)
+		if err != nil {
+			return err
+		}
+		if !isBook(p) {
+			return cli.InputError("book case list needs a book profile")
+		}
+		if err = caseBase(p); err != nil {
+			return err
+		}
+		person, _ := c.Flags().GetString("person")
+		if exists, err := hasCaseShelf(p); err != nil {
+			return err
+		} else if !exists {
+			return cli.Output(c, map[string]any{"cases": []caseEntry{}})
+		}
+		// Opening the person needs the profile's artifact store, which the
+		// keys of a read never sign into.
+		opened, err := openBookForReading(c.Context(), caseProfile(p, passLogID(p)))
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, opened.release()) }()
+		cases, err := listCases(c.Context(), opened, p.LogID, person)
+		if err != nil {
+			return err
+		}
+		return cli.Output(c, map[string]any{"cases": cases})
+	}}
+	list.Flags().String("person", "", "Only the cases whose source names this person (the id the source gives)")
+
+	publish := &cobra.Command{Use: "publish", Short: "Seal a capsule-seal-request/v1 into one case book, as the core's publish does into the profile's own (signs)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+		p, err := requireCase(c)
+		if err != nil {
+			return err
+		}
+		if p.ReadOnly {
+			return cli.ErrReadOnlyCLL
+		}
+		path, _ := c.Flags().GetString("request")
+		raw, err := cli.ReadInput(path)
+		if err != nil {
+			return err
+		}
+		r, err := cli.ParseRequest(raw)
+		if err != nil {
+			return err
+		}
+		private, err := cli.PrivateKey(p.Signing)
+		if err != nil {
+			return err
+		}
+		if err = cli.RequirePublisherKey(p, private); err != nil {
+			return err
+		}
+		t, err := cli.OpenTarget(c.Context(), p, cli.UsePublication)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, t.Close()) }()
+		result, err := t.Publish(c.Context(), r, private)
+		if result.CapsuleID != "" {
+			if outErr := cli.Output(c, result); outErr != nil {
+				return outErr
+			}
+		}
+		return err
+	}}
+	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
+
+	checkpoint := &cobra.Command{Use: "checkpoint", Short: "Cut a checkpoint of one case book, and with --publish deliver it to the profile's witness (signs; the core's `cll checkpoint` verbs serve the profile's own book)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+		p, err := requireCase(c)
+		if err != nil {
+			return err
+		}
+		service, err := cli.ServiceID(p)
+		if err != nil {
+			return err
+		}
+		deliver, _ := c.Flags().GetBool("publish")
+		if deliver && service == "" {
+			return cli.InputError("the profile names no witness: set checkpoint.endpoint and checkpoint.public_key")
+		}
+		t, err := cli.OpenTarget(c.Context(), p, cli.UseCLL)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, t.Close()) }()
+		result, err := t.Owned.Checkpoint(c.Context(), service)
+		if err != nil || !deliver {
+			return errors.Join(err, cli.Output(c, result))
+		}
+		size, _ := result["checkpoint"].(uint64)
+		state, err := cli.DeliverWitness(c.Context(), p, caseWitnessStore(p), service, size)
+		if err != nil {
+			return err
+		}
+		result["witness"] = witnessEntry(p, state)
+		return cli.Output(c, result)
+	}}
+	checkpoint.Flags().Bool("publish", false, "Also deliver the checkpoint to the profile's witness and print its receipt")
+	for _, cmd := range []*cobra.Command{publish, checkpoint} {
+		addCaseFlag(cmd)
+	}
+	group.AddCommand(list, publish, checkpoint)
+	return group
+}
+
+// requireCase is selectedProfile on a verb that only acts on a case book.
+func requireCase(c *cobra.Command) (cli.Profile, error) {
+	if v, _ := c.Flags().GetString(caseFlag); v == "" {
+		return cli.Profile{}, cli.InputError("--case is required: the case whose book this acts on (`book case list` lists them)")
+	}
+	return selectedProfile(c)
+}
+
+// caseFlagExcluded are the verbs that take no --case: those over the
+// profile's whole store or another party's book, those that read no profile
+// at all, and backfill run, which places cases itself (--case-books). Each
+// is a command path under `book`.
+var caseFlagExcluded = []string{"window", "migrate", "doctor", "remote", "bundle-diff", "case", "report derive", "report coverage", "result open", "card check", "backfill run"}
+
+// addCaseFlags gives every one-book verb under roots --case.
+func addCaseFlags(roots []*cobra.Command) {
+	var walk func(*cobra.Command, string)
+	walk = func(c *cobra.Command, path string) {
+		if slices.Contains(caseFlagExcluded, path) {
+			return
+		}
+		for _, sub := range c.Commands() {
+			walk(sub, path+" "+sub.Name())
+		}
+		if !c.HasSubCommands() && c.RunE != nil {
+			addCaseFlag(c)
+		}
+	}
+	for _, root := range roots {
+		walk(root, root.Name())
+	}
+}
+
+// caseBundleFlags gives the core's bundle and disclose --case, as the deal
+// plugin gives them --deal (cli.ExtendBundle).
+func caseBundleFlags(f *pflag.FlagSet, use string) {
+	if use != "permalink" && f.Lookup(caseFlag) == nil {
+		f.String(caseFlag, "", "Build the bundle from this case's book on the profile's case shelf (book case list lists them) instead of the profile's own book")
+	}
+}
+
+// caseBundleExtension runs bundle and disclose with --case: the same bundle
+// the core asks the profile's own book for, asked of the case's book.
+func caseBundleExtension(c *cobra.Command, use string) (bool, error) {
+	f := c.Flags().Lookup(caseFlag)
+	if f == nil || f.Value.String() == "" {
+		return false, nil
+	}
+	if html, _ := c.Flags().GetString("html"); html != "" {
+		return true, cli.InputError("--html with --case: a book profile's bundle is not written as a page here; build the report page with `book report build --case`")
+	}
+	if c.Flags().Changed("log-id") {
+		return true, cli.InputError("--case names the case book; --log-id does not apply")
+	}
+	p, err := selectedProfile(c)
+	if err != nil {
+		return true, err
+	}
+	root, _ := c.Flags().GetString("root")
+	if root == "" {
+		return true, cli.InputError("--root is required: the Capsule ID (64 hex) the bundle is built around")
+	}
+	depth, _ := c.Flags().GetInt("closure-depth")
+	// The core passes --payloads as it finds it: "" on bundle, which has none.
+	payloads, _ := c.Flags().GetString("payloads")
+	req := cli.LogBundleRequest{Root: root, ClosureDepth: depth, Payloads: payloads, Disclose: use == "disclose"}
+	if use == "disclose" {
+		names, _ := c.Flags().GetStringSlice("suppress")
+		req.Suppress = map[string]bool{}
+		for _, name := range names {
+			if name != "agent_input" && name != "agent_output" {
+				return true, cli.InputError("--suppress must name agent_input or agent_output")
+			}
+			req.Suppress[name] = true
+		}
+		req.AttachOriginals, _ = c.Flags().GetBool("attach-input-originals")
+	}
+	if value, _ := c.Flags().GetString("producer-key"); value != "" {
+		keys, err := cli.ParseKeys([]string{value})
+		if err != nil {
+			return true, cli.InputError("--producer-key must be a 32-byte Ed25519 public key in hex")
+		}
+		req.ProducerKey = keys[0]
+	} else if key, err := cli.PrivateKey(p.Signing); err == nil {
+		req.ProducerKey = key.Public().(ed25519.PublicKey)
+	} else {
+		return true, err
+	}
+	t, err := cli.OpenTarget(c.Context(), p, cli.UsePublication)
+	if err != nil {
+		return true, err
+	}
+	bundle, err := t.Owned.Bundle(c.Context(), req)
+	if err = errors.Join(err, t.Close()); err != nil {
+		return true, err
+	}
+	if out, _ := c.Flags().GetString("out"); out != "" {
+		return true, cli.AtomicFile(out, bundle, false)
+	}
+	_, err = c.OutOrStdout().Write(append(bundle, '\n'))
+	return true, err
+}

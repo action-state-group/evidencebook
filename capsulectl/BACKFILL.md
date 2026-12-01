@@ -198,6 +198,61 @@ recognised.
 The exit code is 0 for a clean pass, and 3 when the committed import record
 declares a gap, a refused row or an anomaly, so a scheduler can tell the user.
 
+## One book per source case: `--case-books`
+
+A source whose rows belong to separate cases, such as support tickets, can
+place each case in its own book (evidencebook#1209,
+[docs/design/1209-case-books.md](../docs/design/1209-case-books.md)). The
+file then declares each case once, and every row names its case:
+
+`kind: "case"`: `case` (the case id: lowercase letters, digits and
+`. _ : -`, no `/`; for tau2 the conversation's ActionID) and exactly one of
+`person` (the source's own id for the person the case is about, up to 128
+letters, digits and `. _ : @ + -`) and `no_person` (a short plain sentence on
+why the source names none). No other field.
+
+A row may then carry `case`, naming a declared case. A file with case lines
+or a row naming a case needs `--case-books`, and `--case-books` needs such a
+file: every row names a declared case, and a case is declared once per file.
+A file without either is read exactly as before.
+
+`backfill run --case-books` writes nothing to the profile's own book. The
+cases live on the profile's case shelf, `book/cases.db`, an ordinary shelf
+beside its store:
+
+- each case's book, log id `<log_id>/case/<case id>`, begins with a
+  `subject_root` of kind `case` naming the case id. When the source names the
+  person, that root commits it as the field `counterparty_ref`: the record
+  carries a salted commitment, and the id itself stays in this holder's
+  artifact store, so a copy for anyone else carries only the commitment and
+  retention can purge the id without touching the log. The person is fixed
+  once written: a later pass naming another person, or none, for the case
+  is refused;
+- each case's book holds its own `backfill_import` record per pass that
+  brings it something new (its rows' `tier_a`, its `window`, the gaps
+  declared for its sources, a note saying whether the source names its
+  person), and its own Tier B Capsules;
+- the shelf's pass book, `<log_id>/case-import`, holds each pass's
+  source-wide `backfill_import` record: every row's `tier_a`, the watermark,
+  the horizons and their gaps, and a note per case naming its book and import
+  record. The watermark is read from it alone, so a late row or a horizon
+  gap is seen whichever case it belongs to. It is written last: a pass
+  interrupted before it is read again in full, and a case whose book already
+  pins its rows gets no second import record.
+
+A row belongs to the first case that digested it: a later pass placing it
+in another case refuses it. Every record is plain `backfill-import/v0`.
+
+`book case list [--person ID]` lists the case books, or those whose source
+names that person, from this holder's own openings. `--case ID` makes every
+verb that acts on one book (`result build`, `report build --seal`, `report check`, `close`,
+`backfill status`, the core's `bundle` and `disclose`, and the rest) act on
+that case's book; `book case publish --case ID --request FILE` seals a
+Capsule into it and `book case checkpoint --case ID [--publish]` checkpoints
+it (each case keeps its own witness state). `backfill status --case-books`
+reads the pass book. A Result over one case book is a Result over that
+ticket; one Result over many case books is evidencebook#1210.
+
 ## Every backfilled Capsule
 
 An `fyi` Capsule (it disposes nothing, so it carries no approver) with

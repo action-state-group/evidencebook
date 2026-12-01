@@ -29,7 +29,7 @@ type reportCheckResult struct {
 // exit 2.
 func reportCheckCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "check", Short: "Check a report page's bytes against the seal its book holds; the embedded evidence is verified separately", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}

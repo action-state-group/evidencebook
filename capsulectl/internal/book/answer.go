@@ -71,7 +71,7 @@ func rebutCommand() *cobra.Command {
 // any time), and a checkpoint covers it, so a bundle can carry it to the
 // counterparty.
 func answerPeerClose(c *cobra.Command, recordType string, reason json.RawMessage) (err error) {
-	p, err := cli.Selected(c)
+	p, err := selectedProfile(c)
 	if err != nil {
 		return err
 	}

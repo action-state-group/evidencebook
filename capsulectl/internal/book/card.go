@@ -254,7 +254,7 @@ A failed registration changes nothing about the card; if the post was made, the 
 logged the statement anyway, and the error says so. The profile's signing key must be the holder key.`,
 		Args: cli.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			p, err := cli.Selected(c)
+			p, err := selectedProfile(c)
 			if err != nil {
 				return err
 			}

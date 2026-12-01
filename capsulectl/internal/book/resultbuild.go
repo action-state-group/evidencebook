@@ -572,7 +572,7 @@ refused when they hold anything else.`
 
 func resultBuildCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "build", Short: "Seal a validated Evidence Result v0 into the book as the record a report is rooted on (signs; a repeat seals no second record)", Long: resultBuildLong, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}

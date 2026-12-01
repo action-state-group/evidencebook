@@ -2,6 +2,7 @@ package book
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/spf13/cobra"
@@ -24,7 +25,11 @@ func isBook(p cli.Profile) bool { return p.Type == "jsonl" && p.LogOwner() == Na
 const aliasRemovedIn = "v0.2.0"
 
 // BookMetadata is capsulectl-book's cli-plugin-metadata answer.
-var BookMetadata = cli.PluginMetadata{Name: Name, Vendor: Vendor, Subcommands: []string{"close", "acknowledge", "rebut", "reconcile", "request", "respond", "remote", "result", "report", "holder-page", "backfill", "migrate", "doctor", "policy", "bundle-diff", "card", "window"}, Presentations: []cli.PluginPresentation{standardHistoryPresentation()}}
+var BookMetadata = cli.PluginMetadata{Name: Name, Vendor: Vendor, Subcommands: []string{"close", "acknowledge", "rebut", "reconcile", "request", "respond", "remote", "result", "report", "holder-page", "backfill", "migrate", "doctor", "policy", "bundle-diff", "card", "window", "case"}, Presentations: []cli.PluginPresentation{standardHistoryPresentation()}}
+
+// caseBundleOnce registers --case on the core's bundle verbs once per
+// process, however many trees it builds.
+var caseBundleOnce sync.Once
 
 // BookCommands are capsulectl-book's own commands: `capsulectl book ...`.
 // The binary also holds the core tree, which reaches book profiles through
@@ -38,7 +43,10 @@ func BookCommands() []*cobra.Command {
 		}
 		return nil
 	})
-	return []*cobra.Command{closeCommand(), acknowledgeCommand(), rebutCommand(), reconcileCommand(), request, respond, remote, resultCommands(), reportCommands(), holderPageCommand(), backfillCommands(), migrateCommand(), doctorCommand(), policyCommands(), bundleDiffCommand(), cardCommands(), windowCommands()}
+	caseBundleOnce.Do(func() { cli.ExtendBundle(cli.BundleExtension{Flags: caseBundleFlags, Run: caseBundleExtension}) })
+	commands := []*cobra.Command{closeCommand(), acknowledgeCommand(), rebutCommand(), reconcileCommand(), request, respond, remote, resultCommands(), reportCommands(), holderPageCommand(), backfillCommands(), migrateCommand(), doctorCommand(), policyCommands(), bundleDiffCommand(), cardCommands(), windowCommands(), caseCommands()}
+	addCaseFlags(commands)
+	return commands
 }
 
 // BookAliases are `capsulectl book list|get|head`, which read another
@@ -72,7 +80,7 @@ func bookRequestCommand(remote *cobra.Command) *cobra.Command {
 	_ = cmd.Flags().MarkHidden("party")
 	own := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		p, err := cli.Selected(c)
+		p, err := selectedProfile(c)
 		if err != nil {
 			return err
 		}
@@ -116,7 +124,7 @@ func remoteAlias(verb string) *cobra.Command {
 func onProfiles(cmd *cobra.Command, check func(cli.Profile) error) *cobra.Command {
 	run := cmd.RunE
 	cmd.RunE = func(c *cobra.Command, args []string) error {
-		p, err := cli.Selected(c)
+		p, err := selectedProfile(c)
 		if err != nil {
 			return err
 		}
@@ -132,7 +140,7 @@ func onProfiles(cmd *cobra.Command, check func(cli.Profile) error) *cobra.Comman
 // a book profile's pre-book cll.jsonl moves into its evidence book.
 func migrateCommand() *cobra.Command {
 	migrate := &cobra.Command{Use: "migrate", Short: "Move a book profile's pre-book cll.jsonl into its evidence book, once, in order (signs)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}
