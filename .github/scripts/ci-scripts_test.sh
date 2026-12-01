@@ -414,6 +414,22 @@ for wf in ci capsulectl rust report; do
   done
 done
 
+# Every Python test beside the helpers in .github runs on pull_request: a run
+# step of a workflow triggered by pull_request (never pull_request_target, which
+# holds secrets) names it as a file or a unittest module (evidencebook#1192).
+for t in "$here"/../test_*.py; do
+  name=$(basename "$t" .py)
+  found=
+  for wf in "$here"/../workflows/*.yml; do
+    grep -qE '^  pull_request:' "$wf" || continue
+    if grep -qE "run: .*(^|[ /])$name(\.py)?( |\$)" "$wf"; then found=$(basename "$wf"); break; fi
+  done
+  if [[ -n "$found" ]]; then printf 'ok   %s.py runs on pull_request in %s\n' "$name" "$found"; else
+    printf 'FAIL %s.py runs in no pull_request workflow\n' "$name"
+    fails=$((fails + 1))
+  fi
+done
+
 # capsulectl/scripts/test.sh's queued mode (CAPSULE_TEST_JOBS, evidencebook#1038),
 # which runs .github/scripts/go-test-queue.sh (evidencebook#1079), on a fixture
 # module that holds its own copy of test.sh: two packages share
