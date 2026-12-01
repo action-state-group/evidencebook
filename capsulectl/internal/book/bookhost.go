@@ -66,7 +66,7 @@ func (BookBackend) List(ctx context.Context, p cli.Profile, after, through uint6
 // WitnessStore keeps a book's checkpoint deliveries in book/witness.json,
 // or on a windowed store the current window's in book/witness/<label>.json.
 func (BookBackend) WitnessStore(p cli.Profile) cll.WitnessStateStore {
-	if onCaseShelf(p.LogID) {
+	if onCaseShelf(p) {
 		return caseWitnessStore(p)
 	}
 	windowed, err := isWindowedStore(p)

@@ -1,6 +1,7 @@
 package book
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -413,7 +414,7 @@ func TestCaseFlagOnEveryOneBookVerb(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{
 		"close", "acknowledge", "rebut", "reconcile", "request", "respond",
-		"result build", "result derived-inputs", "report build", "report check", "holder-page",
+		"result build", "result derived-inputs", "report build", "report check", "report derive", "holder-page",
 		"backfill status", "policy adopt", "policy change", "policy show", "card register",
 		"case checkpoint", "case publish",
 	}, with)
@@ -456,4 +457,181 @@ func TestCaseBooksKeepTheirOwnWitnessState(t *testing.T) {
 	assert.True(t, BookBackend{}.OwnsLogID(p, "effects/case/"+caseA), "the core accepts a case book's checkpoints")
 	assert.True(t, BookBackend{}.OwnsLogID(p, "effects/case-import"))
 	assert.False(t, BookBackend{}.OwnsLogID(p, "effects/case/a/b"))
+}
+
+// editCaseShelf edits the case shelf as a crash would have left it.
+func editCaseShelf(t *testing.T, p cli.Profile, statements ...string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", casesFile(p))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	for _, s := range statements {
+		_, err = db.Exec(s)
+		require.NoError(t, err, s)
+	}
+}
+
+// TestCaseBooksOwnershipSurvivesAPendingImport: an import record stored but
+// not yet in its book's log (a crash between the two) still claims its
+// rows: the pass recovers it before reading who owns what.
+func TestCaseBooksOwnershipSurvivesAPendingImport(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	_, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false)))
+	require.NoError(t, err)
+	logID := "effects/case/" + caseA
+	editCaseShelf(t, p, `DELETE FROM cll_entries WHERE log_id = '`+logID+`' AND seq = (SELECT MAX(seq) FROM cll_entries WHERE log_id = '`+logID+`')`)
+
+	backfillPinClock(t, "2026-09-27T19:10:00Z")
+	moved, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseB, ""), caseRow(caseB, "call-a1", 0, "2026-09-27T17:00:00Z", false)))
+	require.ErrorIs(t, err, cli.ErrPartial)
+	require.Len(t, moved.Refused, 1)
+	assert.Contains(t, moved.Refused[0].Reason, "belongs to case "+caseA)
+}
+
+// TestCaseBooksRowInTwoCasesOfOneFile: a file placing one row in two cases
+// places it in the first only.
+func TestCaseBooksRowInTwoCasesOfOneFile(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	result, err := runCaseBackfillCmd(t, p, writeSource(t,
+		caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""),
+		caseRow(caseA, "call-x", 0, "2026-09-27T17:00:00Z", false),
+		caseRow(caseB, "call-x", 0, "2026-09-27T17:00:00Z", false)))
+	require.ErrorIs(t, err, cli.ErrPartial)
+	require.Len(t, result.Refused, 1)
+	assert.Contains(t, result.Refused[0].Reason, "places the same row in case "+caseA+" first")
+	assert.Len(t, caseOf(t, result, caseA).TierA, 1)
+	assert.Empty(t, caseOf(t, result, caseB).TierA)
+}
+
+// TestCaseBooksListACapsuleAnInterruptedPassSealed: a Tier B Capsule sealed
+// by a pass that stopped before its case's import record is listed by the
+// next pass's record, not counted as already retained and left unlisted;
+// and a clean pass after a partial one exits clean.
+func TestCaseBooksListACapsuleAnInterruptedPassSealed(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	source := writeSource(t, caseLine(caseA, "mia_li_3668"),
+		caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false),
+		caseRow(caseA, "call-a2", 1, "2026-09-27T17:00:30Z", true))
+	first, err := runCaseBackfillCmd(t, p, source)
+	require.NoError(t, err)
+	a := caseOf(t, first, caseA)
+	require.Len(t, a.Retained, 2)
+	// The pass stopped after the Capsules: neither its case import record nor
+	// its pass record was written.
+	logID := "effects/case/" + caseA
+	editCaseShelf(t, p,
+		`DELETE FROM book_records WHERE record_id = '`+a.ImportRecordID+`'`,
+		`DELETE FROM cll_entries WHERE log_id = '`+logID+`' AND seq = (SELECT MAX(seq) FROM cll_entries WHERE log_id = '`+logID+`')`,
+		`DELETE FROM book_records WHERE record_id = '`+first.ImportRecordID+`'`,
+		`DELETE FROM cll_entries WHERE log_id = 'effects/case-import'`)
+
+	backfillPinClock(t, "2026-09-27T19:10:00Z")
+	again, err := runCaseBackfillCmd(t, p, source)
+	require.NoError(t, err)
+	retry := caseOf(t, again, caseA)
+	assert.True(t, retry.Written)
+	assert.Len(t, retry.Retained, 2, "the Capsules sealed before the stop are listed now")
+	assert.Zero(t, retry.AlreadyRetained)
+	for i, r := range retry.Retained {
+		assert.Equal(t, a.Retained[i].CapsuleID, r.CapsuleID, "no Capsule is sealed twice")
+	}
+}
+
+// TestCaseBooksCleanPassAfterAGap: a pass that finds nothing new for a case
+// reports what it found now, so a clean read after a pass with a gap exits
+// clean.
+func TestCaseBooksCleanPassAfterAGap(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	gap := `{"kind":"gap","source":"tau2.airline.gpt-4.1","reason":"one results file could not be read"}`
+	row := caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false)
+	_, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), row, gap))
+	require.ErrorIs(t, err, cli.ErrPartial)
+	backfillPinClock(t, "2026-09-27T19:10:00Z")
+	clean, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), row))
+	require.NoError(t, err)
+	assert.Empty(t, caseOf(t, clean, caseA).Gaps)
+}
+
+// TestCaseBooksReadOnlyProfileCreatesNothing: a read-only profile is refused
+// before the case shelf is created.
+func TestCaseBooksReadOnlyProfileCreatesNothing(t *testing.T) {
+	p := backfillProfile(t)
+	p.ReadOnly = true
+	require.NoError(t, cli.SaveProfile(p, true))
+	_, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.ErrorIs(t, err, cli.ErrReadOnlyCLL)
+	exists, err := hasCaseShelf(p)
+	require.NoError(t, err)
+	assert.False(t, exists)
+}
+
+// TestCaseShapedLogIDIsTheProfilesOwnBook: a profile whose own log id holds
+// "/case/" (the core allows it) keeps its own book: a case book is told by
+// how its view was made, never by its log id's shape.
+func TestCaseShapedLogIDIsTheProfilesOwnBook(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := bookProfile(t, "acme")
+	p.LogID = "acme/case/main"
+	require.NoError(t, cli.SaveProfile(p, true))
+	_, err := invoke(t, "", "store", "init", "--profile", p.Name)
+	require.NoError(t, err)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	result, err := runBackfillCmd(t, p, backfillFixture)
+	require.NoError(t, err)
+	assert.True(t, result.FirstPass)
+	out, err := invoke(t, "", "backfill", "status", "--profile", p.Name)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, `"passes":1`)
+	_, err = runCaseBackfillCmd(t, p, twoTickets(t))
+	require.ErrorIs(t, err, cli.ErrInput, "its case books could not be told apart from it")
+}
+
+// TestCaseBooksRequestAndRespondUseTheCaseBook: the core's request and
+// respond hand the plugin their own selection; --case views it on the case
+// book, so the record lands there.
+func TestCaseBooksRequestAndRespondUseTheCaseBook(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	_, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.NoError(t, err)
+	logID := "effects/case/" + caseA
+	view := caseProfile(p, logID)
+	before := caseBookSize(t, view)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "live16-ask", "checkpoints.json"))
+	require.NoError(t, err)
+	var fixture struct {
+		Request json.RawMessage `json:"request"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &fixture))
+	request := filepath.Join(t.TempDir(), "request.json")
+	require.NoError(t, os.WriteFile(request, fixture.Request, 0o600))
+	out, err := invoke(t, "", "request", "--profile", p.Name, "--case", caseA, "--request", request, "--sent", "--responder", "stevenmih-1", "--output", filepath.Join(t.TempDir(), "sent"))
+	require.NoError(t, err, out)
+	assert.Greater(t, caseBookSize(t, view), before, "the request is recorded in the case's book")
+}
+
+func caseBookSize(t *testing.T, view cli.Profile) uint64 {
+	t.Helper()
+	opened, err := openBook(t.Context(), view, false)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, opened.release()) }()
+	return opened.book.Size()
+}
+
+// TestCaseBooksStatusAndDeriveRefusals: backfill status --case-books on a
+// profile with no case shelf is an input error (not a crash), and report
+// derive refuses --case with --chain.
+func TestCaseBooksStatusAndDeriveRefusals(t *testing.T) {
+	p := backfillProfile(t)
+	out, err := invoke(t, "", "backfill", "status", "--profile", p.Name, "--case-books")
+	require.ErrorIs(t, err, cli.ErrInput, out)
+	assert.Contains(t, err.Error(), "no case books yet")
+	out, err = invoke(t, "", "report", "derive", "--profile", p.Name, "--case", caseA, "--chain", writeTestJSON(t, "chain.json", map[string]any{}),
+		"--response", "r", "--pack", writeTestJSON(t, "pack.json", map[string]any{}), "--result", writeTestJSON(t, "result.json", map[string]any{}), "--out", filepath.Join(t.TempDir(), "b.json"))
+	require.ErrorIs(t, err, cli.ErrInput, out)
+	assert.Contains(t, err.Error(), "--case with --chain")
 }

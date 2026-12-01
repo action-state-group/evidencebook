@@ -89,6 +89,10 @@ func runCaseBackfillCommand(c *cobra.Command, src backfillSource, opt backfillOp
 	if p.Type != "jsonl" || !isBook(p) {
 		return cli.InputError("backfill --case-books needs a book profile: its case books live on the profile's case shelf")
 	}
+	if p.ReadOnly {
+		// Before the case shelf is created: a refused profile gains nothing.
+		return cli.ErrReadOnlyCLL
+	}
 	if err = caseBase(p); err != nil {
 		return err
 	}
@@ -127,6 +131,24 @@ func caseOwners(ctx context.Context, shelf *evidencebook.Shelf, base string) (ma
 	if err != nil {
 		return nil, err
 	}
+	// A record stored but not yet in its book's log (a crash between the
+	// two) is not listed: opening its book recovers it first, so an import
+	// record a crash left pending still claims its rows.
+	recovered := false
+	for bookID, n := range held.Pending {
+		if n == 0 {
+			continue
+		}
+		if _, err = shelf.Open(ctx, bookID); err != nil {
+			return nil, bookError(err)
+		}
+		recovered = true
+	}
+	if recovered {
+		if held, err = shelf.Records(ctx); err != nil {
+			return nil, err
+		}
+	}
 	owners := map[string]string{}
 	for _, r := range held.Records {
 		caseID, ok := caseIDOf(base, r.BookID)
@@ -153,19 +175,28 @@ func runCaseBackfill(ctx context.Context, t *cli.Target, base cli.Profile, src b
 	if err != nil {
 		return caseBackfillResult{}, err
 	}
-	// A row belongs to the first case that digested it, for good.
+	// A row belongs to the first case that digested it, for good; within
+	// this file, to the first case a line places it in.
 	var kept []backfillSourceRecord
 	var moved []backfillRefused
+	inFile := map[string]string{}
 	for _, r := range src.rows {
-		if owner, ok := owners[backfillKey(r.Source, r.ID)]; ok && owner != r.Case {
+		key := backfillKey(r.Source, r.ID)
+		reason := ""
+		if owner, ok := owners[key]; ok && owner != r.Case {
+			reason = fmt.Sprintf("this row belongs to case %s, whose book digested it first; it is not placed in case %s", owner, r.Case)
+		} else if first, ok := inFile[key]; ok && first != r.Case {
+			reason = fmt.Sprintf("this file places the same row in case %s first; it is not placed in case %s too", first, r.Case)
+		}
+		if reason != "" {
 			digest, err := r.sourceDigest()
 			if err != nil {
 				return caseBackfillResult{}, err
 			}
-			moved = append(moved, backfillRefused{Source: r.Source, ID: r.ID, Digest: digest,
-				Reason: fmt.Sprintf("this row belongs to case %s, whose book digested it first; it is not placed in case %s", owner, r.Case)})
+			moved = append(moved, backfillRefused{Source: r.Source, ID: r.ID, Digest: digest, Reason: reason})
 			continue
 		}
+		inFile[key] = r.Case
 		kept = append(kept, r)
 	}
 
@@ -246,20 +277,20 @@ func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfi
 	} else {
 		st.Notes = append(st.Notes, "the source names no person for this case: "+declared.NoPerson)
 	}
-	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt); err != nil {
+	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports)); err != nil {
 		return caseImport{}, err
 	}
 	part := caseImport{Case: caseID, LogID: logID, PersonNamed: declared.Person != ""}
 	if len(imports) > 0 && len(st.TierA) == 0 && len(st.Retained) == 0 && len(st.Refused) == 0 && len(st.Anomalies) == 0 && len(st.Gaps) == 0 {
 		// Nothing new for this case (a pass read again after an
 		// interruption, or one that found no row of it): its latest import
-		// record stands.
+		// record stands. What this pass found is reported as found now, not
+		// as that record says.
 		records, err := book.Query(ctx, evidencebook.Filter{RecordType: recordTypeBackfillImport})
 		if err != nil {
 			return caseImport{}, err
 		}
-		latest := imports[len(imports)-1]
-		part.ImportRecordID, part.backfillImport = records[len(records)-1].RecordID, latest
+		part.ImportRecordID, part.backfillImport = records[len(records)-1].RecordID, st
 		part.Summary = "nothing new for this case: its latest import record stands"
 		return part, nil
 	}

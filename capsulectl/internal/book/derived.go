@@ -104,6 +104,9 @@ func reportDeriveCommand() *cobra.Command {
 				return cli.InputError("--response, --pack, --result and --out are required")
 			}
 			if chainPath != "" {
+				if v, _ := c.Flags().GetString(caseFlag); v != "" {
+					return cli.InputError("--case with --chain: a case book is not split into windows; derive over one case book's answer without --chain")
+				}
 				if allowUnproven {
 					return cli.InputError("--allow-unproven does not apply with --chain: a report over windows needs every answer's proofs")
 				}

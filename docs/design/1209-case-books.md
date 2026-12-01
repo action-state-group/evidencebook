@@ -46,7 +46,9 @@ the core accepts their checkpoints under the profile's keys.
 
 A verb reaches a case book through a view of the profile whose `LogID` is the case's log id
 (as `windowProfile` views a window book); `openBookKeyedAt` sends such a view to the case shelf
-before any other store. `openedBook.caseShelf` is its own field: `openedBook.shelf` keeps
+before any other store. A view is told from a profile by how it was made (`caseProfile` records
+it), never by the shape of its log id: the core allows a profile's own log id to hold `/case/`,
+and that profile keeps its own book (review round 1). `openedBook.caseShelf` is its own field: `openedBook.shelf` keeps
 meaning a windowed store, so no window branch sees a case book (plan review P1).
 
 ## 2. A case book
@@ -95,10 +97,16 @@ record, so a pass interrupted before it is read again in full: the case book alr
 rows (re-read, not digested twice; its Capsules are found by the existing scan), and a case
 with nothing new keeps its latest import record, which the pass record names.
 
+A Tier B Capsule a pass sealed before it stopped, which no import record lists, is listed by the
+next pass's record rather than counted as already retained (review round 1; this holds in
+single-book mode too). A case with nothing new reports what this pass found, not what its
+earlier record says, so a clean read after a partial pass exits clean.
+
 **A row belongs to one case** (plan review P1): the first case book whose import record
-digested a (source, id) keeps it; a later pass placing it elsewhere refuses it. Ownership is read
-from the case books' own import records, so there is no second copy of it. The row digest is
-unchanged from single-book mode.
+digested a (source, id) keeps it; a later pass, or a later line of the same file, placing it
+elsewhere refuses it. Ownership is read from the case books' own import records, so there is no
+second copy of it; a record a crash left stored but not yet in its book's log is recovered first,
+by opening its book (review round 1). The row digest is unchanged from single-book mode.
 
 ## 4. Listing by person
 
@@ -111,8 +119,10 @@ source, the signed root. Many books of one person list together.
 
 Every verb that opens one book takes `--case ID` (one resolver, `selectedProfile`; a test pins
 the set): `close`, `acknowledge`, `rebut`, `reconcile`, `request`, `respond`, `result build`,
-`result derived-inputs`, `report build --seal`, `report check`, `holder-page`, `backfill status`,
-`policy`, `card register`; the core's `bundle` and `disclose` through `cli.ExtendBundle`.
+`result derived-inputs`, `report derive` (one answer; `--chain` is refused with `--case`),
+`report build --seal`, `report check`, `holder-page`, `backfill status`, `policy`,
+`card register`; the core's `bundle` and `disclose` through `cli.ExtendBundle`. `request` and
+`respond` view the profile the core hands their callbacks.
 `book case publish` and `book case checkpoint [--publish]` stand in for the core's `publish` and
 `cll checkpoint`, which have no extension point; a case book keeps its own witness state
 (`book/witness/cases/<digest of log id>.json`), since the core keys delivery state by (witness,
@@ -136,5 +146,7 @@ existing backfill tests cover the single-book path unchanged.
 ## Open items
 
 - AAC spec text for the `case` line before it ships outside the spike (Sherlock2, R16): a door
-  for Steven after the spike, not built here.
+  for Steven after the spike, not built here: evidencebook#1212.
+- Found while building, pre-existing: the first core-target write on a fresh windowed store
+  fails before `artifacts.jsonl` exists: evidencebook#1211.
 - One Result over many case books: evidencebook#1210.

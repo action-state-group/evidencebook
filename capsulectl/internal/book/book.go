@@ -200,7 +200,7 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	if err != nil {
 		return openedBook{}, err
 	}
-	if onCaseShelf(p.LogID) {
+	if onCaseShelf(p) {
 		// A view of the profile on one of its case shelf's books (--case,
 		// or backfill's pass book): never the profile's own store.
 		return openCaseShelfBook(ctx, p, signer, checkpointKey, artifacts, ephemeral, create)
@@ -1274,6 +1274,10 @@ func exportRecord(ctx context.Context, store recordStore, p cli.Profile, recordI
 // capsulectl-deal's `deal request` shares.
 func requestCommand() *cobra.Command {
 	cmd := cli.EvidenceRequestCommand(func(c *cobra.Command, p cli.Profile, in cli.EvidenceRequestInput) (err error) {
+		// The core hands its own selection: --case views it on a case book.
+		if p, err = caseView(c, p); err != nil {
+			return err
+		}
 		// The witnesses whose receipts count on the answer's anchor
 		// (ResponderKeys.Witnesses). Read before the book opens, so a bad
 		// directory records nothing.
@@ -1384,6 +1388,9 @@ type bookResponseResult struct {
 // book's signed artifact or refusal, under the share policy.
 func respondCommand() *cobra.Command {
 	cmd := cli.EvidenceRespondCommand(func(c *cobra.Command, p cli.Profile, in cli.EvidenceRespondInput) (err error) {
+		if p, err = caseView(c, p); err != nil {
+			return err
+		}
 		policy := evidencebook.DefaultSharePolicy()
 		if in.PolicyPath != "" {
 			raw, e := cli.ReadInput(in.PolicyPath)

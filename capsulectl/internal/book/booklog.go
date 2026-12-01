@@ -689,7 +689,7 @@ func migrationRecord(ctx context.Context, book *evidencebook.Book) (migrationSta
 // when the profile's pre-book cll.jsonl holds nothing, or is exactly the log
 // `book migrate` moved into this book -- same entries, same last checkpoint.
 func requireNoRetiredEntries(ctx context.Context, p cli.Profile, book *evidencebook.Book) error {
-	if onCaseShelf(p.LogID) {
+	if onCaseShelf(p) {
 		// The retired log is the profile's own book's predecessor; a case
 		// shelf book never continues it.
 		return nil
@@ -1085,7 +1085,7 @@ func checkpointBook(ctx context.Context, p cli.Profile, book *evidencebook.Book,
 // witnessStoreOf is the witness store that holds a checkpoint's deliveries:
 // the profile's, or on a windowed store its window's.
 func witnessStoreOf(p cli.Profile, cp evidencebook.Checkpoint) (bookWitnessStore, error) {
-	if onCaseShelf(p.LogID) {
+	if onCaseShelf(p) {
 		return caseWitnessStore(p), nil
 	}
 	windowed, err := isWindowedStore(p)

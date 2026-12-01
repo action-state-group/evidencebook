@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
@@ -93,10 +94,19 @@ func caseLogID(p cli.Profile, caseID string) (string, error) {
 // passLogID is the log id of p's pass book.
 func passLogID(p cli.Profile) string { return p.LogID + casePassSuffix }
 
-// onCaseShelf reports whether logID names a book of a case shelf: a case
-// book or the pass book. The profile's own log id never does (caseBase).
-func onCaseShelf(logID string) bool {
-	return strings.Contains(logID, caseSegment) || strings.HasSuffix(logID, casePassSuffix)
+// caseViews are the case shelf views caseProfile made in this process, by
+// profile name and log id. A view is told from a profile by this record of
+// how it was made, never by the shape of its log id: a profile's own log id
+// may hold "/case/" (the core allows it), and its book stays its own.
+var caseViews sync.Map
+
+type caseViewKey struct{ name, logID string }
+
+// onCaseShelf reports whether p is a view caseProfile made of one of its
+// profile's case shelf books.
+func onCaseShelf(p cli.Profile) bool {
+	_, ok := caseViews.Load(caseViewKey{p.Name, p.LogID})
+	return ok
 }
 
 // caseIDOf is the case id of a case book's log id under base.
@@ -120,6 +130,7 @@ func ownsCaseLogID(p cli.Profile, logID string) bool {
 // opens that one.
 func caseProfile(p cli.Profile, logID string) cli.Profile {
 	p.LogID = logID
+	caseViews.Store(caseViewKey{p.Name, logID}, true)
 	return p
 }
 
@@ -251,6 +262,12 @@ func selectedProfile(c *cobra.Command) (cli.Profile, error) {
 	if err != nil {
 		return p, err
 	}
+	return caseView(c, p)
+}
+
+// caseView is p viewed on the case book --case names, when the verb has the
+// flag and it is set: for a callback the core hands its own selection.
+func caseView(c *cobra.Command, p cli.Profile) (cli.Profile, error) {
 	f := c.Flags().Lookup(caseFlag)
 	if f == nil || f.Value.String() == "" {
 		return p, nil

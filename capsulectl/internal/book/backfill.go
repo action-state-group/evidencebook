@@ -702,7 +702,7 @@ func runBackfill(ctx context.Context, t *cli.Target, rows, declared, horizons []
 	if err != nil {
 		return backfillResult{}, err
 	}
-	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt); err != nil {
+	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports)); err != nil {
 		return backfillResult{}, err
 	}
 	return appendBackfillImport(ctx, book, st)
@@ -808,9 +808,23 @@ func planBackfill(prior backfillState, passes int, rows, declared, horizons []ba
 	return st, candidates, nil
 }
 
+// listedRetained is every Capsule an import record of the book lists as
+// retained.
+func listedRetained(imports []backfillImport) map[string]bool {
+	listed := map[string]bool{}
+	for _, im := range imports {
+		for _, r := range im.Retained {
+			listed[r.CapsuleID] = true
+		}
+	}
+	return listed
+}
+
 // retainBackfill seals into book, as Tier B Capsules, every candidate
-// within promote_around of a signaled candidate, and lists them in st.
-func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time) error {
+// within promote_around of a signaled candidate, and lists them in st. A
+// Capsule an earlier pass sealed but no import record lists (that pass was
+// interrupted before its record) is listed now, not sealed again.
+func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time, listed map[string]bool) error {
 	var signalAt []time.Time
 	for _, c := range candidates {
 		if len(c.row.Signals) > 0 {
@@ -847,8 +861,13 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 			st.Notes = append(st.Notes, fmt.Sprintf("%s/%s is stamped at or after this pass's clock and was not retained", c.row.Source, c.row.ID))
 			continue
 		}
-		if _, ok := retained[c.digest]; ok {
-			st.AlreadyRetained++
+		if capsuleID, ok := retained[c.digest]; ok {
+			if listed[capsuleID] {
+				st.AlreadyRetained++
+			} else {
+				listed[capsuleID] = true
+				st.Retained = append(st.Retained, backfillRetained{CapsuleID: capsuleID, SourceDigest: c.digest, ActionID: c.row.Source + "/" + c.row.ID, PinnedBy: c.pinnedBy, Retrospective: c.retrospective})
+			}
 			continue
 		}
 		request, err := backfillRequest(t.Profile, c.row, c.digest, st.ImportBatch, c.pinnedBy, importedAt, "self_attested")
@@ -976,13 +995,15 @@ func backfillCommands() *cobra.Command {
 			if v, _ := c.Flags().GetString(caseFlag); v != "" {
 				return cli.InputError("--case and --case-books: one book at a time")
 			}
-			p, err := cli.Selected(c)
-			if err != nil {
-				return err
+			p, e := cli.Selected(c)
+			if e != nil {
+				return e
 			}
-			if err = caseBase(p); err != nil {
-				return err
+			if e = caseBase(p); e != nil {
+				return e
 			}
+			// Assigned to the named result, not shadowed: the check below
+			// must see an open that failed.
 			t, err = openBackfillTargetFor(c, caseProfile(p, passLogID(p)), cli.UsePublication)
 		} else {
 			t, err = openBackfillTarget(c, cli.UsePublication)
