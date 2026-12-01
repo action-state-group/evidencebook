@@ -195,7 +195,7 @@ func TestDealRetailCheckoutFollowsTheProcedure(t *testing.T) {
 			assert.Equal(t, "pass", check["verdict"], "a known merchant at the agreed price passes quietly")
 			assert.Equal(t, "", check["card"])
 			assert.Equal(t, "Pay $6.27 to Example Stickers (stickers.example) for the cat sticker?\n"+
-				"$6.27 · by card · refundable", check["approval_text"])
+				"$6.27 · on the card rail · refundable", check["approval_text"])
 			assert.Equal(t, "2026-09-27T18:00:00Z", check["checked_at"])
 			proceed = check["proceed"] == true
 		case strings.Contains(step, "place the order"):
@@ -255,7 +255,7 @@ func TestDealCheckApprovalTextCarriesTheFindingAndWhenItGoesStale(t *testing.T) 
 	check := dealRun(t, "check", "--deal", dealID, "--stale-after", "5m", "--input", filepath.Join(jetSkiDemo, "06-check-pay.json"))
 	assert.Equal(t, "DEMO · STOP: CHECK THIS\n"+
 		"Pay $200 to M. Torres (coastal-jet-rentals.example) for the jet ski rental?\n"+
-		"$200 · by Zelle · not refundable\n"+
+		"$200 · on the Zelle rail · not refundable\n"+
 		"Saying yes also agrees to paying by Zelle (was card) and no refunds (was refunds allowed).\n"+
 		"Why I'm asking: the payee or contact changed since you first talked; the way to get your money back changed.\n"+
 		"Good to know: they have 2 jet skis for Saturday (not checked).", check["approval_text"])

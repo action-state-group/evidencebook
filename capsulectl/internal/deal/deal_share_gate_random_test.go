@@ -62,7 +62,7 @@ func TestDealShareGateIgnoresRandomIdentifiers(t *testing.T) {
 			id := k.gen()
 			for _, page := range [][]byte{
 				gatePage(t, "Reference "+id+" on file"),
-				[]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"Did: pay $6.27 by card","id":"` + id + `"};</script>`),
+				[]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"Did: pay $6.27 on the card rail","id":"` + id + `"};</script>`),
 			} {
 				if err := dealPageGate(page, nil); err != nil {
 					assert.Fail(t, "a random identifier was refused", "%s %q: %v", k.name, id, err)
@@ -126,11 +126,11 @@ func TestDealShareGateTakesTheDealsOwnIDOut(t *testing.T) {
 	const dealID = "deal-b416473025966117"
 	events := []sealedEvent{{Event: dealEvent{DealID: dealID, Kind: "open", Open: &dealOpen{}}}}
 	page := []byte(`<!doctype html><script>window.__BUNDLE__ = {"deal_id":"` + dealID +
-		`","checkpoint":{"log_id":"deal/` + dealID + `"},"line":"Did: pay $6.27 by card"};</script>`)
+		`","checkpoint":{"log_id":"deal/` + dealID + `"},"line":"Did: pay $6.27 on the card rail"};</script>`)
 	assert.ErrorContains(t, dealPageGate(page, nil), "card number", "without the deal's own id, its digits read as a card number")
 	assert.NoError(t, dealShareGate(page, events, cli.DealAudienceCounterparty))
 	assert.NoError(t, dealShareGate(page, events, cli.DealAudienceAdjudicator))
-	leaked := []byte(strings.Replace(string(page), "Did: pay $6.27 by card", "Paid with 4111 1111 1111 1111", 1))
+	leaked := []byte(strings.Replace(string(page), "Did: pay $6.27 on the card rail", "Paid with 4111 1111 1111 1111", 1))
 	assert.ErrorContains(t, dealShareGate(leaked, events, cli.DealAudienceCounterparty), "card number")
 }
 

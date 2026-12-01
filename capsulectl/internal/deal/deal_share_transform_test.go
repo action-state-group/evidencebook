@@ -181,7 +181,7 @@ func TestDealSharePageGateRefusesEveryTransform(t *testing.T) {
 		return []byte(`<!doctype html><script>window.__BUNDLE__ = {"at":"2026-09-27T18:00:00Z","amount_minor":627,"line":` + string(line) +
 			`,"sig":"` + strings.Repeat("ab", 40) + `"};</script>`)
 	}
-	require.NoError(t, dealPageGate(page("Did: pay $6.27 by card"), events), "a clean page passes")
+	require.NoError(t, dealPageGate(page("Did: pay $6.27 on the card rail"), events), "a clean page passes")
 	planted := map[string]string{"address": homeAddress, "code": verifyCode, "card": cardNumber}
 	for name, transform := range dealTransforms {
 		for what, value := range planted {

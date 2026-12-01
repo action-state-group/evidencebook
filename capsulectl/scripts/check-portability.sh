@@ -133,7 +133,7 @@ portable_checks() {
   check "the exported records are the payloads the bundle's records commit to, in order" bound records.json bundle.json
   check "each record's prev is the digest of the one before it" chained records.json
   facts records.json >facts.txt || true
-  check "the typed records carry the facts: authorized, proposed, checked DO, paid \$6.27 by card" \
+  check "the typed records carry the facts: authorized, proposed, checked DO, paid \$6.27 on the card rail" \
     contains facts.txt "authorized=pay proposed=pay:627:USD:max627 evaluated=DO paid=out:pay:627:USD:card"
   # Both layers state the same thing: each line the page shows for a step
   # is the one the typed record of that step implies.
@@ -156,7 +156,7 @@ portable_checks() {
   did=$(grep -o '<p data-sealed-text="item"><span [^>]*>[^<]*</span> · <span [^>]*>Did: [^<]*</span></p>' page.html.dom | sed 's/<[^>]*>//g; s/.* · //')
   line=$(record_line records.json action-record/v0 '"Did: \(.action) \(money)"')
   check "the page's line for the act says what the action record says ($line)" contains_text "$did" "$line "
-  line=$(record_line records.json action-record/v0 '" by \(.rail)"')
+  line=$(record_line records.json action-record/v0 '" on the \(.rail) rail"')
   check "and says how it was paid ($line)" contains_text "$did" "$line"
 }
 
