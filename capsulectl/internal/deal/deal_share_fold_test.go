@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"unicode"
 	"unicode/utf16"
 
+	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -281,4 +283,37 @@ func TestARulingsDigestsHoldNoSecret(t *testing.T) {
 	events = append(plantedEvents(), sealedEvent{Event: dealEvent{Kind: "evidence",
 		Evidence: &dealEvidence{Source: sourceDispute, About: "price_as_offered", Detail: `{"row":"price_as_offered","words":"order 7155 was wrong"}`}}})
 	assert.Error(t, dealPageGate(gatePage(t, "ruling ba0ce7155ca0"), events))
+}
+
+// The ruling id a receipt shows is the first rulingShown hex characters of a
+// digest: random hex, taken out like the deal's own id, so one that happens to
+// hold a private number does not refuse the copy (evidencebook#663: a buyer
+// whose order is ORDER-1001 had a copy refused when its ruling id held 1001).
+// The same number anywhere else on the page, or the id run on into more
+// letters or digits, still refuses.
+func TestARulingIDThatHoldsAPrivateNumberDoesNotRefuseTheCopy(t *testing.T) {
+	held := regexp.MustCompile(`(?:^|[^0-9])1001(?:[^0-9]|$)`)
+	var detail, id string
+	for i := 0; id == ""; i++ {
+		b, err := json.Marshal(rulingBody{Referee: fmt.Sprintf("desk %d", i), Row: "price_as_offered", Finding: "for_buyer",
+			Copies: []string{strings.Repeat("d", 64), strings.Repeat("e", 64)}, Dispute: strings.Repeat("c", 64)})
+		require.NoError(t, err)
+		if d := bodyDigest(string(b))[:rulingShown]; held.MatchString(d) {
+			detail, id = string(b), d
+		}
+	}
+	order := sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: "pay", Reference: "ORDER-1001"}}}
+	ruling := sealedEvent{Event: dealEvent{Kind: "evidence",
+		Evidence: &dealEvidence{Source: sourceRulingBuyer, About: "price_as_offered", Detail: detail}}}
+	events := append(plantedEvents(), order, ruling)
+	line := "Ruling " + id + ` on "price as offered": found for the buyer`
+	assert.NoError(t, dealShareGate(gatePage(t, line), events, cli.DealAudienceCounterparty), id)
+	// Without its ruling on record the id is text like any other, and holds the number.
+	assert.Error(t, dealShareGate(gatePage(t, line), append(plantedEvents(), order), cli.DealAudienceCounterparty), id)
+	assert.Error(t, dealShareGate(gatePage(t, line+", order 1001"), events, cli.DealAudienceCounterparty))
+	assert.Error(t, dealShareGate(gatePage(t, "Ruling "+id+"ab"), events, cli.DealAudienceCounterparty))
+	// The spending-limit gate takes the same ids out, and still reads the limit beside one.
+	limited := append(ceilingEvents(480000), ruling)
+	assert.NoError(t, dealShareGate(gatePage(t, line), limited, cli.DealAudienceCounterparty))
+	assert.ErrorContains(t, dealShareGate(gatePage(t, line+", my max is $4,800.00"), limited, cli.DealAudienceCounterparty), "your spending limit")
 }

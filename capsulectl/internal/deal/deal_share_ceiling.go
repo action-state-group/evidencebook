@@ -332,16 +332,26 @@ func dealCeilingGate(data []byte, events []sealedEvent, audience string, own ...
 }
 
 // dealOwnIDs are the deal's own identifiers, which every shared copy carries (the
-// x-deal-v0 deal_id and the log id deal/<deal_id>): random hex, never a private
-// value. An x-deal-v1 copy passes its deal id to dealShareGate itself, since a
-// v1 deal with no journey record has no event to carry it. The gate takes them out before it checks, or a deal id whose hex happens to
-// hold a Luhn-valid digit run reads as a card number and the deal can never be
-// shared.
+// x-deal-v0 deal_id and the log id deal/<deal_id>), and the ruling id a receipt
+// shows (the first rulingShown hex characters of the ruling's digest,
+// rulingLine): random hex, never a private value. An x-deal-v1 copy passes its
+// deal id to dealShareGate itself, since a v1 deal with no journey record has
+// no event to carry it. The gate takes them out before it checks, or a deal id
+// whose hex happens to hold a Luhn-valid digit run reads as a card number and
+// the deal can never be shared, and a ruling id that happens to hold a short
+// private number ("ab1001cdef12" for the order ORDER-1001) refuses the copy
+// (evidencebook#663).
 func dealOwnIDs(events []sealedEvent) []string {
-	if len(events) == 0 || events[0].Event.DealID == "" {
-		return nil
+	var own []string
+	if len(events) > 0 && events[0].Event.DealID != "" {
+		own = append(own, events[0].Event.DealID)
 	}
-	return []string{events[0].Event.DealID}
+	for _, se := range events {
+		if r, ok := rulingOfEvent(se.Event); ok {
+			own = append(own, r.Digest[:rulingShown])
+		}
+	}
+	return own
 }
 
 // dealShareGate is the last check before a shared copy is written or a share
