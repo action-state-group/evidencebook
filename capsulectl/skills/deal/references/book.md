@@ -139,8 +139,8 @@ capsulectl book result build --profile NAME --result RESULT.json --out SEALED.js
 Requires a jsonl profile with `log_id`, `log: book` (the owner the core requires; `--log book` when you create it), `operator`, a signing key the
 profile trusts and a checkpoint signing key it trusts (the same footing as
 `book close`). RESULT is an Evidence Result v0 document (agent-action-capsule
-`schemas/evidence-result-v0.json`, vendored in the binary with its digest
-pinned); the skill never writes one -- it seals what a judging step
+`schemas/evidence-result-v0.json`, checked by the core's gate,
+`evidenceresult.CheckRecords`); the skill never writes one -- it seals what a judging step
 produced. The verb refuses, in one sentence each: a document outside the
 schema; buckets that do not partition the claims under their own verdicts,
 or coverage counts that do not add up; a claim naming a contract other than
@@ -167,7 +167,9 @@ close or reconcile claim whose `period` is not the `period` its Close sealed;
 a reconcile claim citing a Close
 that sealed counts only (it cited no peer Close, so it holds no tallies); any
 headline count or tally written as other than an integer literal (`7.0`,
-`7e0`). On success one
+`7e0`), which has no canonical form; a calibration claim whose judge
+records were sealed as a record statement (the gate reads `record_version` at
+the top level of a record's header, agent-action-capsule#751). On success one
 `evidence_result` record is appended -- its statement is the document, its
 `cites` links name every resolved record -- and a checkpoint covers it.
 Output: `record_id`, `seq`, `contract_refs`, `claims`, `cites`,
