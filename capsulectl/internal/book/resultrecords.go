@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
+	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 )
 
@@ -16,9 +17,9 @@ import (
 // cites it by. Its payload is what a bundle over the book discloses of it
 // (section 4.1): the record's header, with book_id and links at the top and
 // the statement under "statement", so `result build` and `report build` read
-// one thing. A record with no statement, or one that carries a published
-// capsule (whose judge record is the capsule's payload, not read here), is
-// withheld. A judge record sealed as a statement has no top-level
+// one thing: a record that carries a published capsule is its capsule's
+// agent_input (withheld when none is retained), any other record its header.
+// A record with no statement is withheld. A judge record sealed as a statement has no top-level
 // record_version, so the gate refuses a calibration claim over it
 // (agent-action-capsule#751).
 
@@ -79,7 +80,7 @@ func citedDigests(doc map[string]interface{}) (digests []string, closes map[stri
 // and every record linking to a cited Close (its state is read from the
 // links of every record). A cited digest the book does not hold is left out;
 // the gate then refuses the claim as naming no record.
-func bookGateRecords(ctx context.Context, book *evidencebook.Book, doc map[string]interface{}) ([]evidenceresult.Record, error) {
+func bookGateRecords(ctx context.Context, book *evidencebook.Book, artifacts cli.BundleArtifacts, doc map[string]interface{}) ([]evidenceresult.Record, error) {
 	digests, closes := citedDigests(doc)
 	// The links of a record name its target by record id; a claim may cite
 	// the same record by its capsule id, so a link to a cited Close is
@@ -106,7 +107,11 @@ func bookGateRecords(ctx context.Context, book *evidencebook.Book, doc map[strin
 			continue
 		}
 		supplied[digest] = true
-		records = append(records, gateRecord(digest, record, cited))
+		gate, err := gateRecord(ctx, book, artifacts, digest, record, cited)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, gate)
 	}
 	for digest := range closes {
 		closeRecord, ok := resolved[digest]
@@ -123,31 +128,65 @@ func bookGateRecords(ctx context.Context, book *evidencebook.Book, doc map[strin
 					continue
 				}
 				supplied[record.RecordID] = true
-				records = append(records, gateRecord(record.RecordID, record, cited))
+				gate, err := gateRecord(ctx, book, artifacts, record.RecordID, record, cited)
+				if err != nil {
+					return nil, err
+				}
+				records = append(records, gate)
 			}
 		}
 	}
 	return records, nil
 }
 
-// gateRecord is one book record as the gate reads it, keyed by digest.
-func gateRecord(digest string, record evidencebook.Record, cited map[string]string) evidenceresult.Record {
-	statement := bytes.TrimSpace(record.Header.Statement)
-	_, carriesCapsule := capsuleIDOf(record)
-	if carriesCapsule || len(statement) == 0 || string(statement) == "null" {
-		return evidenceresult.Record{Digest: digest, Withheld: true}
+// gateRecord is one book record as the gate reads it, keyed by digest. A
+// record that carries a published capsule is read as a bundle discloses it:
+// the capsule's agent_input, when the book retains an original that hashes to
+// the capsule's commitment, else withheld (the retention rules inputOriginals
+// applies to a bundle). Any other record is its header, when it has a
+// statement.
+func gateRecord(ctx context.Context, book *evidencebook.Book, artifacts cli.BundleArtifacts, digest string, record evidencebook.Record, cited map[string]string) (evidenceresult.Record, error) {
+	withheld := evidenceresult.Record{Digest: digest, Withheld: true}
+	if capsuleID, carries := capsuleIDOf(record); carries {
+		if record.Header.RecordType == recordTypeOwn && len(record.Header.PayloadCommitments) > 0 {
+			state, err := book.Retention(ctx, record.RecordID)
+			if err != nil {
+				return withheld, err
+			}
+			if state == evidencebook.Withheld || state == evidencebook.Deleted {
+				return withheld, nil
+			}
+		}
+		stored, err := artifacts.Get(ctx, capsuleID)
+		if err != nil {
+			return withheld, err
+		}
+		original, err := verifiedInputOriginal(stored)
+		if err != nil {
+			return withheld, err
+		}
+		if original == nil {
+			return withheld, nil
+		}
+		var payload interface{}
+		if err := cli.DecodeJSONPreserveNumbers("the stored agent_input original", original, &payload); err != nil {
+			return withheld, err
+		}
+		return evidenceresult.Record{Digest: digest, Payload: payload}, nil
 	}
-	// A bundle discloses a book record as its header (agent_input), so the
-	// gate reads the header: book_id and links at the top, the statement
-	// under "statement". A bundle over this book is checked by report build
-	// against the same payload.
+	statement := bytes.TrimSpace(record.Header.Statement)
+	if len(statement) == 0 || string(statement) == "null" {
+		return withheld, nil
+	}
+	// A bundle discloses a book record as its header, so the gate reads the
+	// header: book_id and links at the top, the statement under "statement".
 	encoded, err := json.Marshal(record.Header)
 	if err != nil {
-		return evidenceresult.Record{Digest: digest, Withheld: true}
+		return withheld, nil
 	}
 	var payload interface{}
-	if err := json.Unmarshal(encoded, &payload); err != nil {
-		return evidenceresult.Record{Digest: digest, Withheld: true}
+	if err := cli.DecodeJSONPreserveNumbers("the record header", encoded, &payload); err != nil {
+		return withheld, nil
 	}
 	if object, ok := payload.(map[string]interface{}); ok {
 		links, _ := object["links"].([]interface{})
@@ -158,7 +197,7 @@ func gateRecord(digest string, record evidencebook.Record, cited map[string]stri
 			}
 		}
 	}
-	return evidenceresult.Record{Digest: digest, Payload: payload}
+	return evidenceresult.Record{Digest: digest, Payload: payload}, nil
 }
 
 func asSealedID(err error, target **sealedIDError) bool {
@@ -171,11 +210,11 @@ func asSealedID(err error, target **sealedIDError) bool {
 
 // checkResultInBook is the whole document gate for a Result with a close or
 // calibration claim: the records it cites are the book's.
-func checkResultInBook(ctx context.Context, book *evidencebook.Book, doc map[string]interface{}, contract string) (resultDocument, error) {
+func checkResultInBook(ctx context.Context, book *evidencebook.Book, artifacts cli.BundleArtifacts, doc map[string]interface{}, contract string) (resultDocument, error) {
 	if !needsRecords(doc) {
 		return checkResult(doc, contract, nil)
 	}
-	records, err := bookGateRecords(ctx, book, doc)
+	records, err := bookGateRecords(ctx, book, artifacts, doc)
 	if err != nil {
 		return resultDocument{}, err
 	}

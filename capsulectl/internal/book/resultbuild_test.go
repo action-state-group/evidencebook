@@ -53,9 +53,19 @@ func newResultBook(t *testing.T) resultBook {
 
 func publishCapsule(t *testing.T, p cli.Profile, key ed25519.PrivateKey, actionID string) string {
 	t.Helper()
+	return publishCapsuleWith(t, p, key, actionID, "")
+}
+
+// publishCapsuleWith publishes the fixture capsule with payload as its
+// agent_input (the fixture's own when empty).
+func publishCapsuleWith(t *testing.T, p cli.Profile, key ed25519.PrivateKey, actionID, payload string) string {
+	t.Helper()
 	request, err := cli.ParseRequest(requestFixture(t))
 	require.NoError(t, err)
 	request.Capsule.ActionID = actionID
+	if payload != "" {
+		request.Payload = json.RawMessage(payload)
+	}
 	target, err := cli.OpenTarget(t.Context(), p, cli.UsePublication)
 	require.NoError(t, err)
 	published, err := target.Publish(t.Context(), request, key)
@@ -326,24 +336,6 @@ func walkVector(t *testing.T, name string, doc resultDocument) error {
 		digests = append(digests, digest)
 	}
 	for _, claim := range doc.claims {
-		if claim.Type == claimTypeCalibration {
-			var cited []citedJudge
-			seen := make(map[string]bool)
-			for _, digest := range claim.Evidence {
-				record, ok := byDigest[digest]
-				require.True(t, ok, "%s: %s resolves in the sidecar", claim.Label(), digest)
-				if seen[digest] {
-					continue
-				}
-				seen[digest] = true
-				version, _ := record["record_version"].(string)
-				cited = append(cited, citedJudge{id: digest, version: version, disclosed: true})
-			}
-			if err := checkCalibrationClaim(claim, cited); err != nil {
-				return err
-			}
-			continue
-		}
 		if claim.Type != claimTypeClose {
 			continue
 		}
@@ -705,7 +697,8 @@ func TestResultBuildReadsCloseStateFromLinks(t *testing.T) {
 	assert.Contains(t, cli.SafeError(err), `names peer "someone-else", but Close `+closeID+` was sealed against counterparty "peer-b"`)
 
 	_, _, err = runResultBuild(t, p, resultDoc(closeClaim("close-1", "UNILATERAL", "", "", b.capsules[0])))
-	assert.Contains(t, cli.SafeError(err), "close.close_ref names a record whose payload is withheld; its state cannot be recomputed")
+	assert.Contains(t, cli.SafeError(err), "close.close_ref "+b.capsules[0]+" is a ")
+	assert.Contains(t, cli.SafeError(err), "record, not a Close")
 }
 
 // #140's walk rules: close_ref, and
@@ -1207,7 +1200,7 @@ func TestResultCitationsRefuseAnUnverifiedCloseOrLinker(t *testing.T) {
 	opened, err := openBook(t.Context(), p, false)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, opened.release()) }()
-	checked, err := checkResultInBook(t.Context(), opened.book, decodeJSONNumber(t, raw), "")
+	checked, err := checkResultInBook(t.Context(), opened.book, opened.originals, decodeJSONNumber(t, raw), "")
 	require.NoError(t, err)
 	_, err = resolveResultCitations(t.Context(), opened.book, opened.store, checked)
 	require.NoError(t, err, "every signer verifies: the walk reads UNILATERAL")
@@ -1325,22 +1318,6 @@ func TestResultBuildChecksACalibrationClaimsEvidence(t *testing.T) {
 	}
 }
 
-// A record that carries a published capsule counts as withheld even when
-// its statement is not empty: a backfilled capsule's statement is migration
-// provenance, not the judge record.
-func TestCitedJudgeRecordsTreatsACapsuleCarrierAsWithheld(t *testing.T) {
-	claim := resultClaim{Evidence: []string{"s", "b"}}
-	resolved := map[string]evidencebook.Record{
-		"s": {RecordID: "s", Header: evidencebook.Header{RecordType: "judge_record", Statement: json.RawMessage(`{"record_version":"calibration-summary/v1"}`)}},
-		"b": {RecordID: "b", Header: evidencebook.Header{RecordType: recordTypeBackfilled, SubjectRef: "cap", Statement: json.RawMessage(`{"capsule":true}`)}},
-	}
-	cited := citedJudgeRecords(claim, resolved)
-	require.Len(t, cited, 2)
-	assert.True(t, cited[0].disclosed)
-	assert.False(t, cited[1].disclosed)
-	assert.NoError(t, checkCalibrationClaim(claim, cited))
-}
-
 // A close claim over book records still builds: the gate reads the Close's
 // header (book_id, links) and those of the records linking to it, as a bundle
 // discloses them. The book's own acknowledgement of the Close is not a
@@ -1356,4 +1333,40 @@ func TestResultBuildSealsACloseClaimOverBookRecords(t *testing.T) {
 	_, _, err := runResultBuild(t, b.profile, resultDoc(closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)))
 	require.NoError(t, err)
 	assert.Greater(t, bookSize(t, b.profile), before, "the Result is sealed")
+}
+
+// A calibration claim over judge records that are published Capsules builds:
+// the gate reads each as a bundle discloses it, the capsule's agent_input
+// (retained here), so `result build` sees what `report build` sees. A
+// summary whose retained original is purged reads as withheld, which is no
+// summary, so that claim is refused.
+func TestResultBuildSealsACalibrationClaimOverPublishedCapsules(t *testing.T) {
+	b := newResultBook(t)
+	summary := publishCapsuleWith(t, b.profile, b.key, "cal-summary", `{"record_version":"calibration-summary/v1","record_id":"cal-1"}`)
+	rating := publishCapsuleWith(t, b.profile, b.key, "cal-rating", `{"record_version":"human-rating/v1","record_id":"hr-1"}`)
+	other := publishCapsuleWith(t, b.profile, b.key, "cal-other", `{"note":"not a judge record"}`)
+	build := func(digests ...string) error {
+		claim := testClaim("cal-1", "met", digests...)
+		claim["type"] = "calibration"
+		_, _, err := runResultBuild(t, b.profile, resultDoc(claim))
+		return err
+	}
+	require.NoError(t, build(summary, rating))
+	require.NoError(t, build(summary), "zero ratings")
+	require.NoError(t, build(summary, summary, rating), "a digest cited twice is one citation")
+
+	for name, c := range map[string]struct {
+		digests []string
+		want    string
+	}{
+		"no summary":      {[]string{rating}, "cites 0 calibration-summary/v1 record(s)"},
+		"another record":  {[]string{summary, other}, "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records"},
+		"neither summary": {[]string{other}, "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := build(c.digests...)
+			require.ErrorIs(t, err, cli.ErrInput)
+			assert.Contains(t, cli.SafeError(err), c.want)
+		})
+	}
 }

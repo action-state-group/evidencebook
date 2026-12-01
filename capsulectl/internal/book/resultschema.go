@@ -27,9 +27,6 @@ const (
 	// claimTypeCalibration is the Result v0 type of a claim that reports one
 	// judge's calibration summary (section 4.1).
 	claimTypeCalibration = evidenceresult.TypeCalibration
-
-	judgeSummaryVersion = "calibration-summary/v1"
-	judgeRatingVersion  = "human-rating/v1"
 )
 
 // resultClaim is one claim as the gate read it, flattened to the members the
