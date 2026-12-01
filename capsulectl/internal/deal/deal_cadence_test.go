@@ -1064,3 +1064,110 @@ func TestReportSaysCheckpointsStopped(t *testing.T) {
 	assert.Contains(t, bodies["text/plain"], "Checkpoints stopped at ")
 	assert.Contains(t, bodies["text/html"], "Checkpoints stopped at ")
 }
+
+// A delivery that reached the witness and timed out is sent again at once by
+// a tick someone asks for (no --wait-up-to, --now included), at most once a
+// minute after its last try, and keeps its backoff of up to an hour on a
+// scheduled tick (--wait-up-to), so a witness that stays down is not tried at
+// every tick (evidencebook#1195, capsule-cli#690).
+func TestAnAskedTickRetriesATimedOutDeliveryAtOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"tick", []string{"tick"}},
+		{"tick --now", []string{"tick", "--now"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			public, witnessKey, err := ed25519.GenerateKey(rand.Reader)
+			require.NoError(t, err)
+			p := cadenceFixture(t, "https://127.0.0.1:1", public, "1h", "0s", 0)
+			retailDeal(t)
+			tick := dealRun(t, "tick")
+			require.Equal(t, "ticked", tick["state"])
+			size := uint64(tick["checkpoint"].(float64))
+			service, err := cli.ServiceID(p)
+			require.NoError(t, err)
+
+			// timedOut stores the checkpoint's delivery as timed out at
+			// triedAt, with its backoff an hour away.
+			backoff := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+			timedOut := func(triedAt time.Time) {
+				t.Helper()
+				target, err := openOwnedTarget(t.Context(), p, cli.UseCLL, &dealStoreLock{held: true})
+				require.NoError(t, err)
+				defer func() { require.NoError(t, target.Close()) }()
+				state, err := target.Log.GetWitness(t.Context(), service, size)
+				require.NoError(t, err)
+				next := state
+				next.Permanent = false
+				// The time mark is capsule-cli's stored form (witnessTimedOutAt, df23859d).
+				next.LastError = "witness returned HTTP 503: " + cli.WitnessTimedOut + "; timed out at " + triedAt.UTC().Format(time.RFC3339)
+				next.NextAttemptAt = backoff
+				require.NoError(t, target.Log.CommitWitness(t.Context(), state.Attempts, next))
+			}
+			rowDue := func() time.Time {
+				t.Helper()
+				target, err := cli.OpenTarget(t.Context(), p, cli.UseCLLRead)
+				require.NoError(t, err)
+				defer func() { require.NoError(t, target.Close()) }()
+				state, err := target.Log.GetWitness(t.Context(), service, size)
+				require.NoError(t, err)
+				return state.NextAttemptAt
+			}
+
+			// The hook sends a row only once it is due, as DeliverWitnessBy does,
+			// and the witness, back, answers with a receipt.
+			old := dealDeliverWitness
+			t.Cleanup(func() { dealDeliverWitness = old })
+			var sent []uint64
+			dealDeliverWitness = func(_ context.Context, _ cli.Profile, store cll.WitnessStateStore, service string, size uint64, _ time.Time) (cll.WitnessState, error) {
+				state, err := store.GetWitness(t.Context(), service, size)
+				require.NoError(t, err)
+				if state.NextAttemptAt.After(time.Now()) {
+					return state, nil
+				}
+				record, err := checkpoint.ParseRecord(state.Checkpoint)
+				require.NoError(t, err)
+				entry, err := record.EntryHash()
+				require.NoError(t, err)
+				next := state
+				next.Attempts++
+				next.LastError = ""
+				next.Receipt = &cll.WitnessReceiptState{Bytes: mintReceipt(t, entry, witnessKey), EntryHash: hex.EncodeToString(entry), EntryHashScheme: witness.EntryHashSchemeCheckpointDigest, LeafIndex: ptr(int64(0)), TreeSize: ptr(int64(1))}
+				require.NoError(t, store.CommitWitness(t.Context(), state.Attempts, next))
+				sent = append(sent, size)
+				return next, nil
+			}
+
+			// A scheduled tick keeps the backoff: nothing is sent.
+			timedOut(time.Now().Add(-2 * time.Minute))
+			scheduled := dealRun(t, "tick", "--wait-up-to", "1s")
+			assert.Equal(t, "not_due", scheduled["state"])
+			assert.Empty(t, sent)
+			assert.Empty(t, scheduled["delivered"])
+			require.Len(t, scheduled["pending"], 1)
+			row := scheduled["pending"].([]any)[0].(map[string]any)
+			assert.Equal(t, "witness_timeout", row["reason"])
+			assert.Equal(t, true, row["not_tried_this_run"])
+			assert.Equal(t, backoff, rowDue().UTC(), "a scheduled tick does not re-arm it")
+
+			// An asked tick within a minute of the last try leaves it on its backoff.
+			timedOut(time.Now().Add(-10 * time.Second))
+			early := dealRun(t, "tick")
+			assert.Empty(t, sent)
+			assert.Empty(t, early["delivered"])
+			assert.Equal(t, backoff, rowDue().UTC(), "at most once a minute")
+
+			// A minute on, an asked tick sends it at once and its receipt lands.
+			timedOut(time.Now().Add(-2 * time.Minute))
+			asked := dealRun(t, tc.args...)
+			require.NotEmpty(t, sent)
+			assert.Equal(t, size, sent[0], "the timed-out checkpoint goes first")
+			delivered := asked["delivered"].([]any)
+			require.NotEmpty(t, delivered)
+			assert.Equal(t, float64(size), delivered[0])
+			assert.Empty(t, asked["pending"])
+		})
+	}
+}

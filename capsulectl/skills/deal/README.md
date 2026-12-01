@@ -304,7 +304,12 @@ cadence** (`cll checkpoint cadence`, scheduled) publishes on time alone:
 - A witness that is slow or down never stops a deal. The delivery stays
   pending and is retried by a later poll once its backoff has passed,
   or by hand with `capsulectl --profile deal deal tick`, which retries
-  pending deliveries whether or not a tick is due. They go oldest first,
+  pending deliveries whether or not a tick is due. A run without
+  `--wait-up-to` (by hand, `--now` included) does not wait out the
+  backoff for a delivery that reached the witness but got no answer in
+  time (`witness_timeout`): it sends it again, at most once a minute. A
+  witness that could not be reached keeps its backoff, and so does a
+  scheduled run. They go oldest first,
   since the witness takes a checkpoint only after its predecessor, and a
   run stops at the first one that gets no receipt and has not failed for
   good (one failed for good is passed over, and the witness decides on the

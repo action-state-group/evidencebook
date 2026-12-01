@@ -260,7 +260,7 @@ func dealCopiesRoundTrip(t *testing.T) {
 			assert.Equal(t, "derived_matches", join["result"])
 			for _, raw := range composed["members"].([]any) {
 				m := raw.(map[string]any)
-				assert.Equal(t, map[string]any{"status": "verified", "profile": cli.ResponseSignatureProfile}, m["response_signature"],
+				assert.Equal(t, map[string]any{"status": "verified", "profile": cli.DigestBoundResponseProfile}, m["response_signature"],
 					"each copy carries its responder's signed response, and it verifies")
 				member := memberByID(t, block, m["id"].(string))
 				response := member["response"].(map[string]any)
@@ -306,7 +306,7 @@ func dealCopiesRoundTrip(t *testing.T) {
 	composed := composedEntry(t, result)
 	for _, raw := range composed["members"].([]any) {
 		if m := raw.(map[string]any); m["id"] == stale.recordID {
-			assert.Equal(t, map[string]any{"status": "verified", "profile": cli.EvidenceBookRefusalProfile}, m["refusal_signature"],
+			assert.Equal(t, map[string]any{"status": "verified", "profile": cli.ThreeMemberRefusalProfile}, m["refusal_signature"],
 				"the refusal is signed by the seller and verifies")
 			assert.Equal(t, "refusal", m["outcome"])
 			assert.Equal(t, "INCOMPLETE", m["reads_as"])
@@ -375,7 +375,7 @@ func TestComposeCarriesOnlyTheSignedRefusal(t *testing.T) {
 	require.Error(t, err, "a refusal member reads INCOMPLETE")
 	for _, raw := range composedEntry(t, result)["members"].([]any) {
 		if m := raw.(map[string]any); m["id"] == refused.recordID {
-			assert.Equal(t, map[string]any{"status": "verified", "profile": cli.EvidenceBookRefusalProfile}, m["refusal_signature"])
+			assert.Equal(t, map[string]any{"status": "verified", "profile": cli.ThreeMemberRefusalProfile}, m["refusal_signature"])
 		}
 	}
 }
@@ -814,7 +814,7 @@ func TestAComposedCopysResponseMustBeSignedByItsResponder(t *testing.T) {
 	}
 
 	forged := edited(t, func(r map[string]any) { r["issued_at"] = "2000-01-01T00:00:00Z" })
-	assert.Equal(t, map[string]any{"status": "invalid", "profile": cli.ResponseSignatureProfile}, forged["response_signature"])
+	assert.Equal(t, map[string]any{"status": "invalid", "profile": cli.DigestBoundResponseProfile}, forged["response_signature"])
 
 	other := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
 	byAnother := edited(t, func(r map[string]any) {
@@ -827,7 +827,7 @@ func TestAComposedCopysResponseMustBeSignedByItsResponder(t *testing.T) {
 		r["key_id"] = hex.EncodeToString(other.Public().(ed25519.PublicKey))
 		r["sig"] = hex.EncodeToString(ed25519.Sign(other, body))
 	})
-	assert.Equal(t, map[string]any{"status": "verified", "profile": cli.ResponseSignatureProfile}, byAnother["response_signature"],
+	assert.Equal(t, map[string]any{"status": "verified", "profile": cli.DigestBoundResponseProfile}, byAnother["response_signature"],
 		"a good signature, by the wrong key")
 	assert.Contains(t, byAnother["findings"], "response_key_not_observer")
 }
