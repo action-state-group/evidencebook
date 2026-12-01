@@ -131,7 +131,7 @@ and takes their equality as the holder's word (the case lines say so).
 independently (never read from the bundle, as `CoverageOptions` requires), checks from the outer
 bundle alone:
 
-- **The outer bundle** passes `FullyVerified` (not only `VerifyBundle`, which refuses only a
+- **The outer bundle** passes the one Result gate (capsule-cli#473) over the records it discloses, and `FullyVerified` (not only `VerifyBundle`, which refuses only a
   `fail`; `FullyVerified`, `bundle.go:724`), is anchored under the holder's key (case bundles
   copied into a bundle another key signs are not the holder's set) and rooted at its one Result,
   which cites exactly one `case_set`, and every `case_bundle` it cites is listed there. The
@@ -160,7 +160,7 @@ bundle alone:
   `backfill_only` is true when the case has at least one published Capsule and every one was
   imported: an `own_capsule` whose Capsule's `provenance_mode.mode` is `backfilled` (a Capsule member,
   read with payloads withheld too), a `published_capsule` whose wrapped Capsule, its first
-  payload (`booklog.go:261-276`), says so (withheld, it cannot be read), or a `backfilled_entry`,
+  payload (`booklog.go:261-276`), says so and recomputes to its id (withheld, it cannot be read), or a `backfilled_entry`,
   whose own statement's `provenance_mode.mode` is `backfilled` (`booklog.go:421-446`). A
   published Capsule whose mode cannot be read is a finding, never skipped. The set's `backfill_only` is every case's. A Result whose
   `coverage_report` reads backfill-only by the viewer's rule (capsule-viewer

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/evidencebook"
 	"github.com/stretchr/testify/assert"
@@ -540,4 +541,30 @@ func TestACaseBookUnderAnotherKeyIsAFinding(t *testing.T) {
 	got, err := VerifyCaseSet(f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
 	require.NoError(t, err)
 	assert.Contains(t, joinAll(got.Findings), "is anchored under key")
+}
+
+func TestAWrappedCapsuleEditedUnderItsIDIsNotImported(t *testing.T) {
+	c := map[string]any{"format_version": "4", "canonicalization_id": canonical.CanonicalizationJCS, "action_id": "x", "provenance_mode": map[string]any{"mode": "contemporaneous"}}
+	id, err := canonical.ComputeCapsuleID(c)
+	require.NoError(t, err)
+	c["capsule_id"] = id
+	honest, err := json.Marshal(c)
+	require.NoError(t, err)
+	assert.True(t, wrappedCapsuleIs(honest, id))
+	c["provenance_mode"] = map[string]any{"mode": "backfilled"}
+	edited, err := json.Marshal(c)
+	require.NoError(t, err)
+	assert.False(t, wrappedCapsuleIs(edited, id), "the id no longer recomputes")
+}
+
+func TestAnInvalidResultIsNotReadAsACaseSet(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(caseResult(t, s.set, s.citedAll(), true), &doc))
+	doc["claims"].([]any)[0].(map[string]any)["verdict"] = "maybe"
+	raw, err := json.Marshal(doc)
+	require.NoError(t, err)
+	_, err = VerifyCaseSet(f.resultBundle(raw, s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.ErrorContains(t, err, "Result gate")
 }

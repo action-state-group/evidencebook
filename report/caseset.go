@@ -13,7 +13,10 @@ import (
 	"sort"
 	"strings"
 
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
+	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/evidencebook"
 )
@@ -250,7 +253,9 @@ func resultEvidence(result []byte) (map[string]int, error) {
 	return cited, nil
 }
 
-// CheckCaseSet checks a Result over a case set: it cites exactly one
+// CheckCaseSet checks a Result over a case set; the Result gate itself
+// (cli.CheckResult) is the caller's, run over its own records before this.
+// It checks that the Result cites exactly one
 // case_set, every case_bundle it cites is listed there, and every listed
 // case is cited; each listed case's bundle is checked by CheckCaseBundle
 // under key; the set's identities and selection hold; and the Result's
@@ -560,8 +565,11 @@ func publishedProvenance(r evidencebook.PeerRecord, capsules map[string]bundleCa
 			return false, true, false
 		}
 		raw, ok := payloads[h.PayloadCommitments[0]]
+		if !ok || !wrappedCapsuleIs(raw, h.SubjectRef) {
+			return false, true, false
+		}
 		var capsule bundleCapsule
-		if !ok || json.Unmarshal(raw, &capsule) != nil || capsule.CapsuleID != h.SubjectRef {
+		if json.Unmarshal(raw, &capsule) != nil {
 			return false, true, false
 		}
 		return capsule.ProvenanceMode != nil && capsule.ProvenanceMode.Mode == provenanceBackfilled, true, true
@@ -581,6 +589,22 @@ func publishedProvenance(r evidencebook.PeerRecord, capsules map[string]bundleCa
 		return st.ProvenanceMode.Mode == provenanceBackfilled, true, true
 	}
 	return false, false, true
+}
+
+// wrappedCapsuleIs reports whether raw is the Capsule id names: its id
+// recomputes from its content (canonical.ComputeCapsuleID), so a wrapped
+// Capsule's provenance cannot be edited under its old id. The payload
+// commitment binds the bytes to the holder's header, not the content to the
+// id.
+func wrappedCapsuleIs(raw []byte, id string) bool {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var capsule map[string]interface{}
+	if dec.Decode(&capsule) != nil {
+		return false
+	}
+	computed, err := canonical.ComputeCapsuleID(capsule)
+	return err == nil && computed == id && capsule["capsule_id"] == id
 }
 
 // bundleCapsule is the part of a carried record (a Capsule) a case set
@@ -689,8 +713,19 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 		return CaseSetCoverage{}, fmt.Errorf("the bundle is not rooted at its one Evidence Result (%d Results, root %s)", len(results), wire.root)
 	}
 	in.Result = results[0].Header.Statement
-	if _, err := resultEvidence(in.Result); err != nil {
-		return CaseSetCoverage{}, fmt.Errorf("the Result is not a valid Evidence Result v0: %w", err)
+	// The one Result gate (capsule-cli#473) over the records the bundle
+	// discloses, as Build runs it: a case set is read only from a Result that
+	// passes it.
+	value, err := cli.DecodeBundleJSON(bundle)
+	if err != nil {
+		return CaseSetCoverage{}, err
+	}
+	root, err := resultRootOf(value)
+	if err != nil {
+		return CaseSetCoverage{}, err
+	}
+	if _, err := cli.CheckResult(root.document, "", resultRecords(value, aacbundle.VerifyBundle(value).Disclosures)); err != nil {
+		return CaseSetCoverage{}, fmt.Errorf("the Result does not pass the Result gate: %s", cli.SafeError(err))
 	}
 	types := make(map[string]string, len(in.Sets)+len(in.Bundles))
 	for id := range in.Sets {
