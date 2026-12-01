@@ -678,6 +678,12 @@ func resultBuildCommand() *cobra.Command {
 		} else if planRaw, e = cli.ReadInput(planPath); e != nil {
 			return e
 		}
+		// The gate accepts a count spelled 2.0 or 2e0; the canonical form
+		// does not, so a document that has none is refused here, before the
+		// book is opened, locked or repaired.
+		if _, _, e := statementDigest(doc); e != nil {
+			return cli.Hint(cli.ErrInput, "the Result cannot be put in canonical (JCS) form: "+e.Error())
+		}
 		// A Result with a close or calibration claim is checked against the
 		// records it cites, which are the book's, so its gate runs once the
 		// book is open (resultrecords.go).

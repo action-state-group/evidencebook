@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/evidencebook"
@@ -12,11 +13,14 @@ import (
 // The core's gate (cli.CheckResult, capsule-cli#473) checks a Result's close
 // and calibration claims against the records they cite, and the caller
 // supplies them: here, the book's. A record is keyed by the digest the claim
-// cites it by. Its payload is what the book discloses of it, in the form the
-// gate reads (section 4.1): the statement a record carries, with the header
-// members the close walk reads -- book_id and links -- set from the header.
-// A record with no statement, or one that carries a published capsule (whose
-// judge record is the capsule's payload, not read here), is withheld.
+// cites it by. Its payload is what a bundle over the book discloses of it
+// (section 4.1): the record's header, with book_id and links at the top and
+// the statement under "statement", so `result build` and `report build` read
+// one thing. A record with no statement, or one that carries a published
+// capsule (whose judge record is the capsule's payload, not read here), is
+// withheld. A judge record sealed as a statement has no top-level
+// record_version, so the gate refuses a calibration claim over it
+// (agent-action-capsule#751).
 
 // needsRecords reports whether doc carries a close or calibration claim, the
 // two whose rules read the records they cite.
@@ -133,23 +137,26 @@ func gateRecord(digest string, record evidencebook.Record, cited map[string]stri
 	if carriesCapsule || len(statement) == 0 || string(statement) == "null" {
 		return evidenceresult.Record{Digest: digest, Withheld: true}
 	}
+	// A bundle discloses a book record as its header (agent_input), so the
+	// gate reads the header: book_id and links at the top, the statement
+	// under "statement". A bundle over this book is checked by report build
+	// against the same payload.
+	encoded, err := json.Marshal(record.Header)
+	if err != nil {
+		return evidenceresult.Record{Digest: digest, Withheld: true}
+	}
 	var payload interface{}
-	if err := json.Unmarshal(statement, &payload); err != nil {
+	if err := json.Unmarshal(encoded, &payload); err != nil {
 		return evidenceresult.Record{Digest: digest, Withheld: true}
 	}
 	if object, ok := payload.(map[string]interface{}); ok {
-		if record.Header.BookID != "" {
-			object["book_id"] = record.Header.BookID
-		}
-		links := make([]interface{}, 0, len(record.Header.Links))
-		for _, link := range record.Header.Links {
-			target := link.Target
-			if d, ok := cited[target]; ok {
-				target = d
+		links, _ := object["links"].([]interface{})
+		for _, item := range links {
+			link, _ := item.(map[string]interface{})
+			if d, ok := cited[fmt.Sprint(link["target"])]; ok {
+				link["target"] = d
 			}
-			links = append(links, map[string]interface{}{"type": string(link.Type), "target": target})
 		}
-		object["links"] = links
 	}
 	return evidenceresult.Record{Digest: digest, Payload: payload}
 }

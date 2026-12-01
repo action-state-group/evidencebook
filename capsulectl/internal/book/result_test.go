@@ -113,4 +113,7 @@ func TestResultOpenSkipsTheRecordRulesOfAFileOnly(t *testing.T) {
 	require.NoError(t, e, "the missing-summary rule needs the records, which result build supplies")
 	_, e = invoke(t, "", "result", "open", filepath.Join("testdata", "result", "neg-met-with-sufficiency-gap.json"))
 	require.ErrorIs(t, e, cli.ErrInput)
+	malformed := writeResultFixture(t, `{"claims":[{"type":"calibration"}]}`)
+	_, e = invoke(t, "", "result", "open", malformed)
+	require.ErrorIs(t, e, cli.ErrInput, "a close or calibration Result still has its schema checked")
 }

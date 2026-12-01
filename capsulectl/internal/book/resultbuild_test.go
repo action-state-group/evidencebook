@@ -1300,31 +1300,27 @@ func TestResultBuildChecksACalibrationClaimsEvidence(t *testing.T) {
 	summary2 := appendJudge(`{"record_version":"calibration-summary/v1","record_id":"cal-2"}`)
 	rating := appendJudge(`{"record_version":"human-rating/v1","record_id":"hr-1"}`)
 	withheld := appendJudge("")
-	other := appendJudge(`{"note":"not a judge record"}`)
 	build := func(digests ...string) error {
 		claim := testClaim("cal-1", "met", digests...)
 		claim["type"] = "calibration"
 		_, _, err := runResultBuild(t, b.profile, resultDoc(claim))
 		return err
 	}
-	require.NoError(t, build(summary1, rating))
-	require.NoError(t, build(summary1), "zero ratings")
-	require.NoError(t, build(summary1, summary1, rating), "a digest cited twice is one citation")
-	require.NoError(t, build(summary1, withheld), "a withheld record is checked for presence only")
-
-	for name, c := range map[string]struct {
-		digests []string
-		want    string
-	}{
-		"no summary":     {[]string{rating}, "cites 0 calibration-summary/v1 record(s)"},
-		"two summaries":  {[]string{summary1, summary2, rating}, "cites 2 calibration-summary/v1 record(s)"},
-		"only withheld":  {[]string{withheld}, "cites 0 calibration-summary/v1 record(s)"},
-		"another record": {[]string{summary1, other}, "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records"},
+	// The gate reads a record as a bundle discloses it: its header, which has
+	// no top-level record_version (a statement's sits under "statement"), so
+	// a judge record sealed as a statement is no summary and no rating for
+	// the owner's rule, and such a claim is refused here as `report build`
+	// refuses its bundle.
+	for name, digests := range map[string][]string{
+		"summary and rating": {summary1, rating},
+		"summary alone":      {summary1},
+		"two summaries":      {summary1, summary2, rating},
+		"only withheld":      {withheld},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := build(c.digests...)
+			err := build(digests...)
 			require.ErrorIs(t, err, cli.ErrInput)
-			assert.Contains(t, cli.SafeError(err), c.want)
+			assert.Contains(t, cli.SafeError(err), "calibration-summary/v1")
 		})
 	}
 }
@@ -1343,4 +1339,21 @@ func TestCitedJudgeRecordsTreatsACapsuleCarrierAsWithheld(t *testing.T) {
 	assert.True(t, cited[0].disclosed)
 	assert.False(t, cited[1].disclosed)
 	assert.NoError(t, checkCalibrationClaim(claim, cited))
+}
+
+// A close claim over book records still builds: the gate reads the Close's
+// header (book_id, links) and those of the records linking to it, as a bundle
+// discloses them. The book's own acknowledgement of the Close is not a
+// counterparty's, so the state stays UNILATERAL and the Result is sealed.
+func TestResultBuildSealsACloseClaimOverBookRecords(t *testing.T) {
+	b := newResultBook(t)
+	closeID := closeFixture(t, b)
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		_, err := book.Acknowledge(t.Context(), closeID, "peer-b")
+		require.NoError(t, err)
+	})
+	before := bookSize(t, b.profile)
+	_, _, err := runResultBuild(t, b.profile, resultDoc(closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)))
+	require.NoError(t, err)
+	assert.Greater(t, bookSize(t, b.profile), before, "the Result is sealed")
 }
