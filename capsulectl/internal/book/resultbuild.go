@@ -24,14 +24,14 @@ import (
 // the Result is sealed into the book as a record that cites the daily
 // reports and closes by digest; `bundle --disclose` roots on it). The book
 // has no judging engine, so v0 seals what it can check and refuses what it
-// cannot: the document must satisfy the vendored schema; its headline values
+// cannot: the document must satisfy the core's Result gate (the schema and its cross-checks, capsule-cli#473); its headline values
 // must recompute from its claims; every digest a claim cites must resolve to
 // a record this book holds; a close claim's close_ref must be in its
 // evidence and its close_state must be what the counterparty's links to that
 // Close read (checkCloseClaim); a reconcile claim's tallies must be what
 // the Close it cites recorded; a calibration claim must cite exactly one
 // calibration-summary/v1 record and otherwise only human-rating/v1 records
-// (checkCalibrationClaim). The record's header carries the document as
+// (the core's gate, over the records resultrecords.go gives it). The record's header carries the document as
 // its statement -- the member the book seals as the record capsule's
 // agent_input_digest -- and a `cites` link to every resolved record, which
 // is what the book's closure walk follows when a bundle is built on it.
@@ -302,76 +302,9 @@ func resolveResultCitations(ctx context.Context, book *evidencebook.Book, store 
 			if err := checkReconcileClaim(claim, resolved); err != nil {
 				return nil, err
 			}
-		case claimTypeCalibration:
-			if err := checkCalibrationClaim(claim, citedJudgeRecords(claim, resolved)); err != nil {
-				return nil, err
-			}
 		}
 	}
 	return links, nil
-}
-
-// citedJudge is one distinct record a calibration claim cites: its
-// record_version, and whether the book discloses a body to read it from.
-type citedJudge struct {
-	id        string
-	version   string
-	disclosed bool
-}
-
-// citedJudgeRecords reads each distinct record a calibration claim's
-// evidence cites. The body is the record's statement, as a Close's is; a
-// record with no statement, or one that carries a published capsule, has its
-// payload withheld and so no kind to read.
-// A digest cited twice, or two digests naming one record, is one citation.
-func citedJudgeRecords(claim resultClaim, resolved map[string]evidencebook.Record) []citedJudge {
-	var cited []citedJudge
-	seen := make(map[string]bool)
-	for _, digest := range claim.Evidence {
-		record, ok := resolved[digest]
-		if !ok || seen[record.RecordID] {
-			continue
-		}
-		seen[record.RecordID] = true
-		judge := citedJudge{id: record.RecordID}
-		// A record that carries a published capsule has its judge record in
-		// the capsule's payload, which is not read here; its statement (a
-		// backfill's provenance, say) is not the judge record.
-		_, carriesCapsule := capsuleIDOf(record)
-		if statement := bytes.TrimSpace(record.Header.Statement); !carriesCapsule && len(statement) > 0 && string(statement) != "null" {
-			judge.disclosed = true
-			var body struct {
-				RecordVersion string `json:"record_version"`
-			}
-			if json.Unmarshal(statement, &body) == nil {
-				judge.version = body.RecordVersion
-			}
-		}
-		cited = append(cited, judge)
-	}
-	return cited
-}
-
-// checkCalibrationClaim applies Result v0 section 4.1's evidence rule to a
-// calibration claim: every disclosed cited record is a calibration-summary/v1
-// or a human-rating/v1, and exactly one distinct cited record is a summary.
-// A record whose payload is withheld is checked only for presence, which the
-// resolution already did; the one summary must be disclosed.
-func checkCalibrationClaim(claim resultClaim, cited []citedJudge) error {
-	summaries := 0
-	for _, judge := range cited {
-		switch {
-		case !judge.disclosed || judge.version == judgeRatingVersion:
-		case judge.version == judgeSummaryVersion:
-			summaries++
-		default:
-			return cli.Hint(cli.ErrInput, fmt.Sprintf("%s is a calibration claim, but cites record %s with record_version %q; a calibration claim cites one %s and otherwise only %s records", claim.Label(), judge.id, judge.version, judgeSummaryVersion, judgeRatingVersion))
-		}
-	}
-	if summaries != 1 {
-		return cli.Hint(cli.ErrInput, fmt.Sprintf("%s is a calibration claim, but its evidence cites %d distinct %s records; it reports exactly one", claim.Label(), summaries, judgeSummaryVersion))
-	}
-	return nil
 }
 
 // checkCloseClaim applies #140's walk rules (section 4.1) to a close claim:
@@ -598,7 +531,9 @@ func priorResult(ctx context.Context, book *evidencebook.Book, digest string) (e
 const resultBuildLong = `Seal a caller-supplied Evidence Result v0 into the profile's book as one
 evidence_result record, after checking it. Nothing is sealed when a check fails.
 
-Checked: the vendored evidence-result-v0 schema; every headline count
+Checked: the core's evidence-result-v0 gate (schema and cross-checks; a close or
+calibration claim is checked against the records it cites and every record
+linking to a cited Close (this book's)); every headline count
 recomputes from the claims (counts must be integer literals: 7, not 7.0 or
 7e0); every cited digest resolves to a record in this book; a close claim's
 close_state is read from the links to its Close (#140 section 4.1) and every
@@ -677,9 +612,21 @@ func resultBuildCommand() *cobra.Command {
 		} else if planRaw, e = cli.ReadInput(planPath); e != nil {
 			return e
 		}
-		checked, e := checkResult(doc, contract)
-		if e != nil {
-			return e
+		// The gate accepts a count spelled 2.0 or 2e0; the canonical form
+		// does not, so a document that has none is refused here, before the
+		// book is opened, locked or repaired.
+		if _, _, e := statementDigest(doc); e != nil {
+			return cli.Hint(cli.ErrInput, "the Result cannot be put in canonical (JCS) form: "+e.Error())
+		}
+		// A Result with a close or calibration claim is checked against the
+		// records it cites, which are the book's, so its gate runs once the
+		// book is open (resultrecords.go).
+		inBook := needsRecords(doc)
+		var checked resultDocument
+		if !inBook {
+			if checked, e = checkResult(doc, contract, nil); e != nil {
+				return e
+			}
 		}
 		opened, e := openBook(c.Context(), p, false)
 		if e != nil {
@@ -687,6 +634,11 @@ func resultBuildCommand() *cobra.Command {
 		}
 		defer func() { err = errors.Join(err, opened.release()) }()
 		book := opened.book
+		if inBook {
+			if checked, e = checkResultInBook(c.Context(), book, opened.originals, doc, contract); e != nil {
+				return e
+			}
+		}
 		var run *planRun
 		if planRaw != nil {
 			ran, e := runPlan(c.Context(), book, opened.store, planRaw)
@@ -698,7 +650,7 @@ func resultBuildCommand() *cobra.Command {
 			}
 			// The document now carries both digests: it is checked again,
 			// and sealed in its canonical form.
-			if _, e = checkResult(doc, contract); e != nil {
+			if _, e = checkResultInBook(c.Context(), book, opened.originals, doc, contract); e != nil {
 				return e
 			}
 			run = &ran

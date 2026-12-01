@@ -284,7 +284,8 @@ func TestResultPlanDigestsAgreeWithTheAACVectors(t *testing.T) {
 	require.NoError(t, err)
 	doc := decodeJSONNumber(t, raw)
 	require.NoError(t, bindPlan(doc, &run))
-	require.NoError(t, checkResultSchema(doc))
+	_, err = checkResult(doc, "", nil)
+	require.NoError(t, err)
 
 	run.datasetDigest = strings.Repeat("0", 64)
 	err = bindPlan(decodeJSONNumber(t, raw), &run)

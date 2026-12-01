@@ -1,10 +1,12 @@
 package book
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/spf13/cobra"
@@ -75,7 +77,15 @@ func resultCommands() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			if e := checkResultSchema(doc); e != nil {
+			// A close or calibration claim is checked against the records
+			// it cites, which a file does not hold: `result build` checks
+			// that against the book. Its schema is checked here.
+			if needsRecords(doc) {
+				var refused *evidenceresult.Error
+				if _, e := evidenceresult.CheckRecords(doc, nil); errors.As(e, &refused) && refused.Schema {
+					return cli.Hint(cli.ErrInput, refused.Error())
+				}
+			} else if _, e := checkResult(doc, "", nil); e != nil {
 				return e
 			}
 			aggregate, coverage := resultAggregate(doc)

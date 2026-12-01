@@ -228,7 +228,7 @@ jq '.aggregate.buckets.met=["req-1"] | .aggregate.buckets.not_met=["close-1"]' "
 "$bin" book result build --profile "$profile" --result "$work/result-bad.json" --out "$work/result-bad.sealed.json" >/dev/null 2>"$work/result-bad.err"
 bad_status=$?
 set -e
-[[ "$bad_status" -eq 2 ]] && grep -q 'do not cross-check' "$work/result-bad.err" || {
+[[ "$bad_status" -eq 2 ]] && grep -q 'does not cross-check' "$work/result-bad.err" || {
   echo "FAIL: a Result whose buckets do not match its verdicts must be refused (exit 2), got $bad_status" >&2; exit 1; }
 echo "  sealed; verify accepts the record; a Result whose headline values do not recompute is refused" >&2
 

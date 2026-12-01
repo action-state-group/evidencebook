@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/stretchr/testify/assert"
@@ -51,9 +53,19 @@ func newResultBook(t *testing.T) resultBook {
 
 func publishCapsule(t *testing.T, p cli.Profile, key ed25519.PrivateKey, actionID string) string {
 	t.Helper()
+	return publishCapsuleWith(t, p, key, actionID, "")
+}
+
+// publishCapsuleWith publishes the fixture capsule with payload as its
+// agent_input (the fixture's own when empty).
+func publishCapsuleWith(t *testing.T, p cli.Profile, key ed25519.PrivateKey, actionID, payload string) string {
+	t.Helper()
 	request, err := cli.ParseRequest(requestFixture(t))
 	require.NoError(t, err)
 	request.Capsule.ActionID = actionID
+	if payload != "" {
+		request.Payload = json.RawMessage(payload)
+	}
 	target, err := cli.OpenTarget(t.Context(), p, cli.UsePublication)
 	require.NoError(t, err)
 	published, err := target.Publish(t.Context(), request, key)
@@ -155,46 +167,21 @@ func decodeJSONNumber(t *testing.T, raw []byte) map[string]interface{} {
 	return doc
 }
 
-func TestResultSchemaIsPinned(t *testing.T) {
-	sum := sha256.Sum256(cli.ResultSchemaBytes())
-	assert.Equal(t, cli.ResultSchemaDigest, hex.EncodeToString(sum[:]), "cli/schemas/evidence-result-v0.json changed: update ResultSchemaDigest and ResultSchemaSource together")
-	// The schema and the vectors in testdata/result come from the aac
-	// commits testdata/result/UPSTREAM names: every vector from the first,
-	// from the second only the plan_ref/dataset_ref vectors, and from the
-	// third only the calibration vectors, and from the fourth only the
-	// reason vectors, and from the fifth only the subject_bundle vectors, as the schema takes only those hunks from them.
-	upstream, err := os.ReadFile(filepath.Join("testdata", "result", "UPSTREAM"))
-	require.NoError(t, err)
-	lines := strings.Split(strings.TrimSpace(string(upstream)), "\n")
-	require.Len(t, lines, 5)
-	commit := func(line string) (string, string) {
-		fields := strings.Fields(line)
-		require.GreaterOrEqual(t, len(fields), 3)
-		return fields[0], fields[1]
-	}
-	repo, base := commit(lines[0])
-	_, hunk := commit(lines[1])
-	_, calibration := commit(lines[2])
-	_, reason := commit(lines[3])
-	_, subjectBundle := commit(lines[4])
-	assert.Equal(t, repo+" "+base+" schemas/evidence-result-v0.json, with "+hunk+"'s plan_ref and dataset_ref and "+calibration+"'s calibration claim type (aac #552) and "+reason+"'s optional claim member reason (aac #657, #658; spec section 4.4) and "+subjectBundle+"'s optional claim member subject_bundle (aac #673, #674; spec section 4.5)", cli.ResultSchemaSource, "ResultSchemaSource must name the commits the vectors were vendored from")
-}
-
 // walkNegatives are the upstream close vectors that SATISFY the schema by
 // design and are rejected only by the close walk (aac
 // schemas/check_evidence_result_examples.py LINK_NEGATIVES), each with the
 // refusal the walk gives it.
 var walkNegatives = map[string]string{
-	"neg-close-agreed-relabelled-contested.json": "states close_state AGREED, but the counterparty's links to Close",
-	"neg-close-agreed-self-acknowledged.json":    "is from this book, the Close's own",
-	"neg-close-agreed-third-book.json":           `is not the claim's named peer "example-org-sor"`,
-	"neg-close-agreed-bookless-close.json":       "the Close names no book, so nothing can be its counterparty",
+	"neg-close-agreed-relabelled-contested.json": "close_state is asserted AGREED but the cited Close's counterparty links read CONTESTED",
+	"neg-close-agreed-self-acknowledged.json":    "close_state is asserted AGREED but the cited Close's counterparty links read UNILATERAL",
+	"neg-close-agreed-third-book.json":           "close_state is asserted AGREED but the cited Close's counterparty links read UNILATERAL",
+	"neg-close-agreed-bookless-close.json":       "close_state is asserted AGREED but the cited Close's counterparty links read UNILATERAL",
 	"neg-close-ref-not-in-evidence.json":         "close.close_ref",
 	"neg-close-peer-ref-not-in-evidence.json":    "close.peer_close_ref",
 
-	"neg-calibration-without-summary.json":    "evidence cites 0 distinct calibration-summary/v1 records",
-	"neg-calibration-two-summaries.json":      "evidence cites 2 distinct calibration-summary/v1 records",
-	"neg-calibration-cites-other-record.json": `record_version ""`,
+	"neg-calibration-without-summary.json":    "cites 0 calibration-summary/v1 record(s)",
+	"neg-calibration-two-summaries.json":      "cites 2 calibration-summary/v1 record(s)",
+	"neg-calibration-cites-other-record.json": "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records",
 }
 
 // The committed upstream vectors: every positive passes the schema, the
@@ -215,24 +202,24 @@ func TestResultVectors(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join("testdata", "result", name))
 			require.NoError(t, err)
 			doc := decodeJSONNumber(t, raw)
-			err = checkResultSchema(doc)
+			// The gate is the core's: it reads the vector's records as a
+			// bundle carries them, keyed by their JSON digest.
+			checked, err := checkResult(doc, "", vectorRecords(t, name))
 			want, walkNegative := walkNegatives[name]
 			if strings.HasPrefix(name, "neg-") && !walkNegative {
 				require.ErrorIs(t, err, cli.ErrInput)
 				assert.Contains(t, cli.SafeError(err), "does not satisfy evidence-result-v0")
 				return
 			}
-			require.NoError(t, err)
-			checked, err := crossCheckResult(doc, "")
-			require.NoError(t, err)
-			err = walkVector(t, name, checked)
 			if walkNegative {
 				seenWalk++
-				require.ErrorIs(t, err, cli.ErrInput, "the walk must refuse %s", name)
+				require.ErrorIs(t, err, cli.ErrInput, "the gate must refuse %s", name)
 				assert.Contains(t, cli.SafeError(err), want)
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
+			// The book's own walk helpers agree with the gate on a positive.
+			assert.NoError(t, walkVector(t, name, checked))
 		})
 	}
 	assert.Equal(t, len(walkNegatives), seenWalk, "every walk negative is vendored and run")
@@ -252,8 +239,7 @@ func TestResultSchemaAdmitsExtensionMembers(t *testing.T) {
 	require.Contains(t, extended, "x-judged-selection")
 	claims, _ := extended["claims"].([]interface{})
 	require.Contains(t, claims[1], "x-judge-pin")
-	require.NoError(t, checkResultSchema(extended))
-	_, err := crossCheckResult(extended, "")
+	_, err := checkResult(extended, "", nil)
 	require.NoError(t, err)
 
 	// Without its x- members it is the claims positive: the slot is the only
@@ -266,10 +252,10 @@ func TestResultSchemaAdmitsExtensionMembers(t *testing.T) {
 	assert.Equal(t, read("pos-example-org-claims-result.json"), stripped)
 
 	for name, want := range map[string]string{
-		"neg-unprefixed-document-member.json": `at <root>: additional properties not allowed: "judged_selection"`,
-		"neg-unprefixed-claim-member.json":    `at claims/1: additional properties not allowed: "rule_id"`,
+		"neg-unprefixed-document-member.json": `does not satisfy evidence-result-v0: at /: validation failed`,
+		"neg-unprefixed-claim-member.json":    `does not satisfy evidence-result-v0: at /claims/1: validation failed`,
 	} {
-		err := checkResultSchema(read(name))
+		_, err := checkResult(read(name), "", nil)
 		require.ErrorIs(t, err, cli.ErrInput, name)
 		assert.Contains(t, cli.SafeError(err), want, name)
 	}
@@ -278,22 +264,45 @@ func TestResultSchemaAdmitsExtensionMembers(t *testing.T) {
 		mutate func(map[string]interface{})
 		want   string
 	}{
-		"on the aggregate": {func(d map[string]interface{}) { d["aggregate"].(map[string]interface{})["x-note"] = "n" }, `at aggregate: additional properties not allowed: "x-note"`},
+		"on the aggregate": {func(d map[string]interface{}) { d["aggregate"].(map[string]interface{})["x-note"] = "n" }, `at /aggregate: validation failed`},
 		"on a carrier": {func(d map[string]interface{}) {
 			d["claims"].([]interface{})[0].(map[string]interface{})["presentation"].(map[string]interface{})["x-note"] = "n"
-		}, `"x-note"`},
-		"on the view":                 {func(d map[string]interface{}) { d["view"].(map[string]interface{})["x-note"] = "n" }, `at view: additional properties not allowed: "x-note"`},
-		"capitalised on the document": {func(d map[string]interface{}) { d["X-note"] = "n" }, `at <root>: additional properties not allowed: "X-note"`},
+		}, `at /claims/0/presentation: validation failed`},
+		"on the view":                 {func(d map[string]interface{}) { d["view"].(map[string]interface{})["x-note"] = "n" }, `at /view: validation failed`},
+		"capitalised on the document": {func(d map[string]interface{}) { d["X-note"] = "n" }, `at /: validation failed`},
 		"capitalised on a claim": {func(d map[string]interface{}) {
 			d["claims"].([]interface{})[0].(map[string]interface{})["X-note"] = "n"
-		}, `at claims/0: additional properties not allowed: "X-note"`},
+		}, `at /claims/0: validation failed`},
 	} {
 		doc := read("pos-example-org-claims-result.json")
 		c.mutate(doc)
-		err := checkResultSchema(doc)
+		_, err := checkResult(doc, "", nil)
 		require.ErrorIs(t, err, cli.ErrInput, name)
 		assert.Contains(t, cli.SafeError(err), c.want, name)
 	}
+}
+
+// vectorRecords is a vector's records sidecar as the gate takes it: each
+// record keyed by the JSON digest of its header, disclosed as it stands. A
+// vector without a sidecar has none.
+func vectorRecords(t *testing.T, name string) []evidenceresult.Record {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "result", strings.TrimSuffix(name, ".json")+".records.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	require.NoError(t, err)
+	var records []map[string]interface{}
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.UseNumber()
+	require.NoError(t, decoder.Decode(&records))
+	out := make([]evidenceresult.Record, 0, len(records))
+	for _, record := range records {
+		digest, err := canonical.JSONDigest(record)
+		require.NoError(t, err)
+		out = append(out, evidenceresult.Record{Digest: digest, Payload: record})
+	}
+	return out
 }
 
 // walkVector runs result build's close walk -- checkCloseRefs,
@@ -327,24 +336,6 @@ func walkVector(t *testing.T, name string, doc resultDocument) error {
 		digests = append(digests, digest)
 	}
 	for _, claim := range doc.claims {
-		if claim.Type == claimTypeCalibration {
-			var cited []citedJudge
-			seen := make(map[string]bool)
-			for _, digest := range claim.Evidence {
-				record, ok := byDigest[digest]
-				require.True(t, ok, "%s: %s resolves in the sidecar", claim.Label(), digest)
-				if seen[digest] {
-					continue
-				}
-				seen[digest] = true
-				version, _ := record["record_version"].(string)
-				cited = append(cited, citedJudge{id: digest, version: version, disclosed: true})
-			}
-			if err := checkCalibrationClaim(claim, cited); err != nil {
-				return err
-			}
-			continue
-		}
 		if claim.Type != claimTypeClose {
 			continue
 		}
@@ -385,12 +376,12 @@ func TestResultCrossChecksRefuseUnrecomputableHeadlines(t *testing.T) {
 		mutate func(map[string]any)
 		want   string
 	}{
-		"bucket lists a claim under another verdict": {func(d map[string]any) { buckets(d)["met"] = []any{"c2"}; buckets(d)["not_met"] = []any{"c1"} }, `aggregate.buckets.met lists "c2", whose verdict is not_met`},
-		"claim in two buckets":                       {func(d map[string]any) { buckets(d)["not_met"] = []any{"c2", "c1"} }, `already lists`},
-		"claim in no bucket":                         {func(d map[string]any) { buckets(d)["not_met"] = []any{} }, `is in no bucket`},
-		"bucket names a non-claim":                   {func(d map[string]any) { buckets(d)["not_evaluable"] = []any{"ghost"} }, `names "ghost", which is not a claim`},
-		"evaluated_population off":                   {func(d map[string]any) { coverage(d)["evaluated_population"] = 3 }, `evaluated_population is 3, but the Result carries 2 claims`},
-		"unknown_count off":                          {func(d map[string]any) { coverage(d)["unknown_count"] = 1 }, `unknown_count is 1, but 0 claims have sufficiency UNKNOWN`},
+		"bucket lists a claim under another verdict": {func(d map[string]any) { buckets(d)["met"] = []any{"c2"}; buckets(d)["not_met"] = []any{"c1"} }, `c1 (met) is in buckets [not_met]`},
+		"claim in two buckets":                       {func(d map[string]any) { buckets(d)["not_met"] = []any{"c2", "c1"} }, `is in buckets [met not_met]`},
+		"claim in no bucket":                         {func(d map[string]any) { buckets(d)["not_met"] = []any{} }, `is in buckets []`},
+		"bucket names a non-claim":                   {func(d map[string]any) { buckets(d)["not_evaluable"] = []any{"ghost"} }, `buckets name "ghost", which has no claim`},
+		"evaluated_population off":                   {func(d map[string]any) { coverage(d)["evaluated_population"] = 3 }, `evaluated_population 3, but 2 in-force claim(s)`},
+		"unknown_count off":                          {func(d map[string]any) { coverage(d)["unknown_count"] = 1 }, `unknown_count 1, but 0 in-force UNKNOWN claim(s)`},
 		"duplicate claim id": {func(d map[string]any) {
 			d["claims"].([]map[string]any)[1]["id"] = "c1"
 			buckets(d)["not_met"] = []any{"c1"}
@@ -402,7 +393,7 @@ func TestResultCrossChecksRefuseUnrecomputableHeadlines(t *testing.T) {
 			tc.mutate(doc)
 			raw, err := json.Marshal(doc)
 			require.NoError(t, err)
-			_, err = checkResult(decodeJSONNumber(t, raw), "")
+			_, err = checkResult(decodeJSONNumber(t, raw), "", nil)
 			require.ErrorIs(t, err, cli.ErrInput)
 			assert.Contains(t, cli.SafeError(err), tc.want)
 			assert.NotContains(t, cli.SafeError(err), "\n", "one line")
@@ -410,17 +401,17 @@ func TestResultCrossChecksRefuseUnrecomputableHeadlines(t *testing.T) {
 	}
 	raw, err := json.Marshal(base())
 	require.NoError(t, err)
-	_, err = checkResult(decodeJSONNumber(t, raw), "ec:other@1")
+	_, err = checkResult(decodeJSONNumber(t, raw), "ec:other@1", nil)
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "not --contract ec:other@1")
-	checked, err := checkResult(decodeJSONNumber(t, raw), "")
+	checked, err := checkResult(decodeJSONNumber(t, raw), "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, testContract, checked.contractRef, "the one contract the claims name is the Result's")
 	mixed := base()
 	mixed["claims"].([]map[string]any)[1]["contract_ref"] = "ec:other@1"
 	raw, err = json.Marshal(mixed)
 	require.NoError(t, err)
-	checked, err = checkResult(decodeJSONNumber(t, raw), "")
+	checked, err = checkResult(decodeJSONNumber(t, raw), "", nil)
 	require.NoError(t, err, "claims may span contracts (the upstream close vectors do)")
 	assert.Empty(t, checked.contractRef)
 	assert.Equal(t, []string{testContract, "ec:other@1"}, checked.contracts)
@@ -562,9 +553,9 @@ func TestResultBuildRefusesBeforeOpeningTheBook(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Equal(t, 2, cli.ExitCode(err))
 	assert.Contains(t, cli.SafeError(err), "does not satisfy evidence-result-v0")
-	assert.Contains(t, cli.SafeError(err), "claims/0/verdict")
+	assert.Contains(t, cli.SafeError(err), "/claims/0")
 	_, _, err = runResultBuild(t, p, map[string]any{"result_version": resultVersion})
-	assert.Contains(t, cli.SafeError(err), "missing required propert")
+	assert.Contains(t, cli.SafeError(err), "does not satisfy evidence-result-v0")
 	_, err = invoke(t, "", "result", "build", "--profile", p.Name, "--result", "/missing.json", "--out", filepath.Join(t.TempDir(), "o.json"))
 	assert.Contains(t, cli.SafeError(err), "input file not found: /missing.json")
 	_, err = invoke(t, "", "result", "build", "--profile", p.Name)
@@ -591,7 +582,7 @@ func TestResultBuildRefusesACitationTheBookDoesNotHold(t *testing.T) {
 	// core gate enforces refuses it first (Result v0 section 1, aac #353).
 	_, _, err = runResultBuild(t, b.profile, resultDoc(testClaim("claim-1", "met")))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "does not satisfy evidence-result-v0: at claims/0/evidence")
+	assert.Contains(t, cli.SafeError(err), "does not satisfy evidence-result-v0: at /claims/0/evidence")
 	// The book's own rule still refuses one, should the gate ever let it by.
 	_, err = resolveResultCitations(context.Background(), nil, nil, resultDocument{claims: []resultClaim{{ID: "claim-1"}}})
 	require.ErrorIs(t, err, cli.ErrInput)
@@ -616,7 +607,7 @@ func TestResultBuildRefusesHeadlinesThatDoNotCrossCheck(t *testing.T) {
 	before := bookSize(t, b.profile)
 	_, _, err := runResultBuild(t, b.profile, doc)
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "do not cross-check: aggregate.coverage.evaluated_population is 7, but the Result carries 1 claims")
+	assert.Contains(t, cli.SafeError(err), "does not cross-check: evaluated_population 7, but 1 in-force claim(s)")
 	assert.Equal(t, before, bookSize(t, b.profile))
 	_, _, err = runResultBuild(t, b.profile, resultDoc(testClaim("claim-1", "met", b.capsules[0])), "--contract", "ec:other@2")
 	assert.Contains(t, cli.SafeError(err), "names contract "+testContract+", not --contract ec:other@2")
@@ -700,7 +691,7 @@ func TestResultBuildReadsCloseStateFromLinks(t *testing.T) {
 
 	_, _, err = runResultBuild(t, p, resultDoc(closeClaim("close-1", "AGREED", "peer-b", b.capsules[0], closeID)))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "states close_state AGREED, but the counterparty's links to Close "+closeID+" read UNILATERAL (no counterparty record acknowledges or rebuts it)")
+	assert.Contains(t, cli.SafeError(err), "close_state is asserted AGREED but the cited Close's counterparty links read UNILATERAL")
 
 	_, _, err = runResultBuild(t, p, resultDoc(closeClaim("close-1", "UNILATERAL", "someone-else", "", closeID)))
 	assert.Contains(t, cli.SafeError(err), `names peer "someone-else", but Close `+closeID+` was sealed against counterparty "peer-b"`)
@@ -722,19 +713,19 @@ func TestResultBuildRefsResolveInsideEvidence(t *testing.T) {
 	notInEvidence["presentation"].(map[string]any)["evidence"] = notInEvidence["evidence"]
 	_, _, err := runResultBuild(t, b.profile, resultDoc(notInEvidence))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), `claim "close-1" (claims[0]): close.close_ref `+closeID+" is not among its evidence[]; a claim reports only on a Close it puts in evidence")
+	assert.Contains(t, cli.SafeError(err), "claims[0].close.close_ref ("+closeID[:12]+"...) does not resolve inside the claim's evidence[]")
 
 	peerNotInEvidence := closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)
 	peerNotInEvidence["close"].(map[string]any)["peer_close_ref"] = map[string]any{"digest_alg": "SHA-256", "digest": b.capsules[0]}
 	_, _, err = runResultBuild(t, b.profile, resultDoc(peerNotInEvidence))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "close.peer_close_ref "+b.capsules[0]+" is not among its evidence[]")
+	assert.Contains(t, cli.SafeError(err), "claims[0].close.peer_close_ref ("+b.capsules[0][:12]+"...) does not resolve inside the claim's evidence[]")
 
 	missing := closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)
 	delete(missing["close"].(map[string]any), "close_ref")
 	_, _, err = runResultBuild(t, b.profile, resultDoc(missing))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), `missing required property "close_ref"`)
+	assert.Contains(t, cli.SafeError(err), `at /claims/0/close: validation failed`)
 	assert.Equal(t, before, bookSize(t, b.profile), "nothing is sealed")
 }
 
@@ -757,7 +748,7 @@ func TestResultBuildIgnoresThisBooksOwnLinksToItsClose(t *testing.T) {
 	before := bookSize(t, p)
 	_, _, err := runResultBuild(t, p, resultDoc(closeClaim("close-1", "AGREED", "peer-b", ackID, closeID)))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "states close_state AGREED, but the counterparty's links to Close "+closeID+" read UNILATERAL (no counterparty record acknowledges or rebuts it; record "+ackID+" acknowledges it but is ignored: it is from this book, the Close's own (a producer cannot agree with itself; the named peer's links are in the peer's book))")
+	assert.Contains(t, cli.SafeError(err), "close_state is asserted AGREED but the cited Close's counterparty links read UNILATERAL")
 	assert.Equal(t, before, bookSize(t, p), "a self-acknowledged AGREED seals nothing")
 	_, _, err = runResultBuild(t, p, resultDoc(closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)))
 	require.NoError(t, err, "the book's own acknowledgement is ignored: the Close reads UNILATERAL")
@@ -770,7 +761,7 @@ func TestResultBuildIgnoresThisBooksOwnLinksToItsClose(t *testing.T) {
 	})
 	_, _, err = runResultBuild(t, p, resultDoc(closeClaim("close-1", "CONTESTED", "peer-b", rebutID, closeID)))
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "record "+rebutID+" rebuts it but is ignored: it is from this book")
+	assert.Contains(t, cli.SafeError(err), "close_state is asserted CONTESTED but the cited Close's counterparty links read UNILATERAL")
 }
 
 // counterpartyReason is the three-part rule on its own: each part alone is
@@ -990,32 +981,25 @@ func TestBookBundleCarriesStoredProducerSignatures(t *testing.T) {
 	}
 }
 
-// A count the tool recomputes is compared only as an integer literal. The
-// schema accepts 2.0 and 2e0 as integers, so the cross-check records any
-// other spelling as a finding instead of skipping the comparison.
-func TestResultCrossChecksRefuseNonIntegerCounts(t *testing.T) {
+// The schema accepts 2.0 and 2e0 as integers, and the core's gate does not
+// refuse their spelling; a Result carrying one cannot be put in canonical
+// (JCS) form, so it is refused before anything is sealed or written.
+func TestResultRefusesNonIntegerCountSpellings(t *testing.T) {
 	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	raw, err := json.Marshal(resultDoc(testClaim("c1", "met", a), testClaim("c2", "not_met", b)))
 	require.NoError(t, err)
 	for _, spelling := range []string{"2.0", "2e0", "3.0"} {
 		mutated := strings.Replace(string(raw), `"evaluated_population":2`, `"evaluated_population":`+spelling, 1)
 		require.NotEqual(t, string(raw), mutated)
-		_, err := checkResult(decodeJSONNumber(t, []byte(mutated)), "")
-		require.ErrorIs(t, err, cli.ErrInput, spelling)
-		assert.Contains(t, cli.SafeError(err), "aggregate.coverage.evaluated_population is "+spelling+", not an integer literal")
+		_, _, err := statementDigest(decodeJSONNumber(t, []byte(mutated)))
+		require.Error(t, err, spelling)
 	}
-	mutated := strings.Replace(string(raw), `"unknown_count":0`, `"unknown_count":0e0`, 1)
-	_, err = checkResult(decodeJSONNumber(t, []byte(mutated)), "")
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "aggregate.coverage.unknown_count is 0e0, not an integer literal")
-
 	tallies := map[string]any{"matched": 1, "a_only": 0, "b_only": 0, "conflicting": 0, "insufficient": 0, "unresolved": 0}
 	raw, err = json.Marshal(resultDoc(reconcileClaim("r1", "peer-b", tallies, a)))
 	require.NoError(t, err)
-	mutated = strings.Replace(string(raw), `"matched":1`, `"matched":1.0`, 1)
-	_, err = checkResult(decodeJSONNumber(t, []byte(mutated)), "")
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "claims[0].reconcile.tallies.matched is 1.0, not an integer literal")
+	mutated := strings.Replace(string(raw), `"matched":1`, `"matched":1.0`, 1)
+	_, _, err = statementDigest(decodeJSONNumber(t, []byte(mutated)))
+	require.Error(t, err)
 }
 
 // End to end: result build refuses the float before the book is opened. The
@@ -1035,7 +1019,7 @@ func TestResultAndReportBuildRefuseANonIntegerHeadline(t *testing.T) {
 	_, err = invoke(t, "", "result", "build", "--profile", p.Name, "--result", input, "--out", filepath.Join(t.TempDir(), "o.json"))
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Equal(t, 2, cli.ExitCode(err))
-	assert.Contains(t, cli.SafeError(err), "evaluated_population is 1.0, not an integer literal")
+	assert.Contains(t, cli.SafeError(err), "cannot be put in canonical (JCS) form")
 	assert.Equal(t, before, bookSize(t, p), "nothing sealed")
 
 	bundle, err := os.ReadFile(sealedResultFixture)
@@ -1043,13 +1027,12 @@ func TestResultAndReportBuildRefuseANonIntegerHeadline(t *testing.T) {
 	value, err := cli.DecodeBundleJSON(bundle)
 	require.NoError(t, err)
 	document := value["disclosures"].(map[string]interface{})[value["root"].(string)].(map[string]interface{})["agent_input"].(map[string]interface{})
-	_, err = checkResult(document, "")
+	_, err = checkResult(document, "", nil)
 	require.NoError(t, err, "the fixture's Result cross-checks as sealed")
 	coverage := document["aggregate"].(map[string]interface{})["coverage"].(map[string]interface{})
 	coverage["evaluated_population"] = json.Number(coverage["evaluated_population"].(json.Number).String() + ".0")
-	_, err = checkResult(document, "")
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "not an integer literal")
+	_, _, err = statementDigest(document)
+	require.Error(t, err, "the respelled count has no canonical form")
 }
 
 func recordOfCapsuleIn(t *testing.T, book *evidencebook.Book, capsuleID string) string {
@@ -1214,12 +1197,11 @@ func TestResultCitationsRefuseAnUnverifiedCloseOrLinker(t *testing.T) {
 	})
 	raw, err := json.Marshal(resultDoc(closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)))
 	require.NoError(t, err)
-	checked, err := checkResult(decodeJSONNumber(t, raw), "")
-	require.NoError(t, err)
-
 	opened, err := openBook(t.Context(), p, false)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, opened.release()) }()
+	checked, err := checkResultInBook(t.Context(), opened.book, opened.originals, decodeJSONNumber(t, raw), "")
+	require.NoError(t, err)
 	_, err = resolveResultCitations(t.Context(), opened.book, opened.store, checked)
 	require.NoError(t, err, "every signer verifies: the walk reads UNILATERAL")
 
@@ -1311,26 +1293,84 @@ func TestResultBuildChecksACalibrationClaimsEvidence(t *testing.T) {
 	summary2 := appendJudge(`{"record_version":"calibration-summary/v1","record_id":"cal-2"}`)
 	rating := appendJudge(`{"record_version":"human-rating/v1","record_id":"hr-1"}`)
 	withheld := appendJudge("")
-	other := appendJudge(`{"note":"not a judge record"}`)
 	build := func(digests ...string) error {
 		claim := testClaim("cal-1", "met", digests...)
 		claim["type"] = "calibration"
 		_, _, err := runResultBuild(t, b.profile, resultDoc(claim))
 		return err
 	}
-	require.NoError(t, build(summary1, rating))
-	require.NoError(t, build(summary1), "zero ratings")
-	require.NoError(t, build(summary1, summary1, rating), "a digest cited twice is one citation")
-	require.NoError(t, build(summary1, withheld), "a withheld record is checked for presence only")
+	// The gate reads a record as a bundle discloses it: its header, which has
+	// no top-level record_version (a statement's sits under "statement"), so
+	// a judge record sealed as a statement is no summary and no rating for
+	// the owner's rule, and such a claim is refused here as `report build`
+	// refuses its bundle.
+	for name, digests := range map[string][]string{
+		"summary and rating": {summary1, rating},
+		"summary alone":      {summary1},
+		"two summaries":      {summary1, summary2, rating},
+		"only withheld":      {withheld},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := build(digests...)
+			require.ErrorIs(t, err, cli.ErrInput)
+			assert.Contains(t, cli.SafeError(err), "calibration-summary/v1")
+		})
+	}
+}
+
+// A close claim over book records still builds: the gate reads the Close's
+// header (book_id, links) and those of the records linking to it, as a bundle
+// discloses them. The book's own acknowledgement of the Close is not a
+// counterparty's, so the state stays UNILATERAL and the Result is sealed.
+func TestResultBuildSealsACloseClaimOverBookRecords(t *testing.T) {
+	b := newResultBook(t)
+	closeID := closeFixture(t, b)
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		_, err := book.Acknowledge(t.Context(), closeID, "peer-b")
+		require.NoError(t, err)
+	})
+	before := bookSize(t, b.profile)
+	_, _, err := runResultBuild(t, b.profile, resultDoc(closeClaim("close-1", "UNILATERAL", "peer-b", "", closeID)))
+	require.NoError(t, err)
+	assert.Greater(t, bookSize(t, b.profile), before, "the Result is sealed")
+}
+
+// A calibration claim over judge records that are published Capsules builds:
+// the gate reads each as a bundle discloses it, the capsule's agent_input
+// (retained here), so `result build` sees what `report build` sees. A
+// summary whose retained original is purged reads as withheld, which is no
+// summary, so that claim is refused.
+func TestResultBuildSealsACalibrationClaimOverPublishedCapsules(t *testing.T) {
+	b := newResultBook(t)
+	summary := publishCapsuleWith(t, b.profile, b.key, "cal-summary", `{"record_version":"calibration-summary/v1","record_id":"cal-1"}`)
+	rating := publishCapsuleWith(t, b.profile, b.key, "cal-rating", `{"record_version":"human-rating/v1","record_id":"hr-1"}`)
+	other := publishCapsuleWith(t, b.profile, b.key, "cal-other", `{"note":"not a judge record"}`)
+	purged := publishCapsuleWith(t, b.profile, b.key, "cal-purged", `{"record_version":"calibration-summary/v1","record_id":"cal-2"}`)
+	build := func(digests ...string) error {
+		claim := testClaim("cal-1", "met", digests...)
+		claim["type"] = "calibration"
+		_, _, err := runResultBuild(t, b.profile, resultDoc(claim))
+		return err
+	}
+	require.NoError(t, build(summary, rating))
+	require.NoError(t, build(summary), "zero ratings")
+	require.NoError(t, build(purged), "a summary whose original is retained builds")
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		_, err := book.SetRetention(t.Context(), recordOfCapsuleIn(t, book, purged), evidencebook.Withheld, "requester")
+		require.NoError(t, err)
+	})
+	err := build(purged)
+	require.ErrorIs(t, err, cli.ErrInput, "a withheld original is no summary")
+	assert.Contains(t, cli.SafeError(err), "cites 0 calibration-summary/v1")
+	require.NoError(t, build(summary, summary, rating), "a digest cited twice is one citation")
 
 	for name, c := range map[string]struct {
 		digests []string
 		want    string
 	}{
-		"no summary":     {[]string{rating}, "cites 0 distinct calibration-summary/v1 records"},
-		"two summaries":  {[]string{summary1, summary2, rating}, "cites 2 distinct calibration-summary/v1 records"},
-		"only withheld":  {[]string{withheld}, "cites 0 distinct calibration-summary/v1 records"},
-		"another record": {[]string{summary1, other}, `record_version ""`},
+		"no summary":      {[]string{rating}, "cites 0 calibration-summary/v1 record(s)"},
+		"another record":  {[]string{summary, other}, "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records"},
+		"neither summary": {[]string{other}, "a calibration claim cites only calibration-summary/v1 and human-rating/v1 records"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := build(c.digests...)
@@ -1338,20 +1378,4 @@ func TestResultBuildChecksACalibrationClaimsEvidence(t *testing.T) {
 			assert.Contains(t, cli.SafeError(err), c.want)
 		})
 	}
-}
-
-// A record that carries a published capsule counts as withheld even when
-// its statement is not empty: a backfilled capsule's statement is migration
-// provenance, not the judge record.
-func TestCitedJudgeRecordsTreatsACapsuleCarrierAsWithheld(t *testing.T) {
-	claim := resultClaim{Evidence: []string{"s", "b"}}
-	resolved := map[string]evidencebook.Record{
-		"s": {RecordID: "s", Header: evidencebook.Header{RecordType: "judge_record", Statement: json.RawMessage(`{"record_version":"calibration-summary/v1"}`)}},
-		"b": {RecordID: "b", Header: evidencebook.Header{RecordType: recordTypeBackfilled, SubjectRef: "cap", Statement: json.RawMessage(`{"capsule":true}`)}},
-	}
-	cited := citedJudgeRecords(claim, resolved)
-	require.Len(t, cited, 2)
-	assert.True(t, cited[0].disclosed)
-	assert.False(t, cited[1].disclosed)
-	assert.NoError(t, checkCalibrationClaim(claim, cited))
 }

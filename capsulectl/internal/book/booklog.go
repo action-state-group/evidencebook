@@ -1257,20 +1257,7 @@ func inputOriginals(ctx context.Context, book *evidencebook.Book, artifacts cli.
 		if !ok {
 			continue
 		}
-		if record.Header.RecordType == recordTypeOwn && len(record.Header.PayloadCommitments) > 0 {
-			state, err := book.Retention(ctx, record.RecordID)
-			if err != nil {
-				return nil, err
-			}
-			if state == evidencebook.Withheld || state == evidencebook.Deleted {
-				continue
-			}
-		}
-		stored, err := artifacts.Get(ctx, capsuleID)
-		if err != nil {
-			return nil, err
-		}
-		original, err := verifiedInputOriginal(stored)
+		stored, original, err := retainedInput(ctx, book, artifacts, record, capsuleID)
 		if err != nil {
 			return nil, err
 		}
@@ -1279,6 +1266,30 @@ func inputOriginals(ctx context.Context, book *evidencebook.Book, artifacts cli.
 		}
 	}
 	return json.Marshal(originals)
+}
+
+// retainedInput is the agent_input original of the capsule a record carries,
+// verified against the capsule's commitment, and the stored capsule it came
+// from; nil when none is to be shown: an own capsule whose retention state
+// is WITHHELD or DELETED (the book itself would withhold it), or one with no
+// original retained. A bundle's input originals and the records `result
+// build` gives the Result gate are both read through it.
+func retainedInput(ctx context.Context, book *evidencebook.Book, artifacts cli.BundleArtifacts, record evidencebook.Record, capsuleID string) (artifact.Record, []byte, error) {
+	if record.Header.RecordType == recordTypeOwn && len(record.Header.PayloadCommitments) > 0 {
+		state, err := book.Retention(ctx, record.RecordID)
+		if err != nil {
+			return artifact.Record{}, nil, err
+		}
+		if state == evidencebook.Withheld || state == evidencebook.Deleted {
+			return artifact.Record{}, nil, nil
+		}
+	}
+	stored, err := artifacts.Get(ctx, capsuleID)
+	if err != nil {
+		return artifact.Record{}, nil, err
+	}
+	original, err := verifiedInputOriginal(stored)
+	return stored, original, err
 }
 
 // verifiedInputOriginal is the record's retained agent_input original -- the
