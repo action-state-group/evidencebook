@@ -3,8 +3,8 @@ module github.com/action-state-group/evidencebook/report
 go 1.27.0
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.25.0
-	github.com/action-state-group/capsule-cli v0.1.3-0.20261128211136-0d3ef83f3b9d
+	github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261201135150-8e1260794ba5
+	github.com/action-state-group/capsule-cli v0.1.4-0.20261201144020-3b60c3bbdf14
 	github.com/action-state-group/capsule-engine/go v0.3.0
 	github.com/action-state-group/capsule-viewer/go v0.28.1-0.20261129141503-fbf08aaa44bc
 	github.com/action-state-group/evidencebook v0.26.1-0.20261127020945-c201d503da3d
@@ -14,7 +14,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/action-state-group/capsule-emit/go v0.3.1-0.20261027234055-9defe98af14b // indirect
+	github.com/action-state-group/capsule-emit/go v0.5.0 // indirect
 	github.com/action-state-group/checkpointed-local-log/go v0.4.0 // indirect
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1 // indirect
 	github.com/btcsuite/btcd/chainhash/v2 v2.0.0 // indirect

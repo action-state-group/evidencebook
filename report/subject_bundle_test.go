@@ -19,7 +19,7 @@ func TestTheRequiredCapsuleCLITakesASubjectBundle(t *testing.T) {
 	raw := mustRead(t, filepath.Join("testdata", "result", "pos-example-org-subject-bundle-result.json"))
 	doc, err := cli.DecodeBundleJSON(raw)
 	require.NoError(t, err)
-	checked, err := cli.CheckResult(doc, "")
+	checked, err := cli.CheckResult(doc, "", nil)
 	require.NoError(t, err)
 	assert.NotEmpty(t, checked.Claims)
 }

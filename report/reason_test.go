@@ -21,7 +21,7 @@ func TestTheRequiredCapsuleCLITakesAClaimReason(t *testing.T) {
 	raw := mustRead(t, filepath.Join("testdata", "result", "pos-example-org-reason-result.json"))
 	doc, err := cli.DecodeBundleJSON(raw) // integers stay literals, as in a sealed Result
 	require.NoError(t, err)
-	checked, err := cli.CheckResult(doc, "")
+	checked, err := cli.CheckResult(doc, "", nil)
 	require.NoError(t, err)
 	assert.Len(t, checked.Claims, 3)
 }

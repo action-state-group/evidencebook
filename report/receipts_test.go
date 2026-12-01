@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
@@ -262,7 +263,7 @@ func TestAReceiptCarryingAnOpeningIsRefused(t *testing.T) {
 // its refusal refuses the receipt; held and not-closed receipts carry no
 // bundle and are not handed to it (evidencebook#735).
 func TestTheCallersGateChecksEachCarriedReceipt(t *testing.T) {
-	claims := []cli.ResultClaim{{ID: "d1::paid", Evidence: []string{"ex1"}}, {ID: "d2::paid", Evidence: []string{"ex2"}}}
+	claims := []evidenceresult.Claim{{ID: "d1::paid", Evidence: []string{"ex1"}}, {ID: "d2::paid", Evidence: []string{"ex2"}}}
 	module := []emitter.Module{receiptModule(t, receiptModuleIDs[0])}
 	good := carried(t).Bundle
 	var seen []string
@@ -286,7 +287,7 @@ func TestTheCallersGateChecksEachCarriedReceipt(t *testing.T) {
 }
 
 func TestAMultiDealResultMapsEachReceiptToItsOwnDeal(t *testing.T) {
-	claims := []cli.ResultClaim{
+	claims := []evidenceresult.Claim{
 		{ID: "d1::paid", Evidence: []string{"ex1", "leg1"}}, {ID: "d1::served", Evidence: []string{"ex1"}},
 		{ID: "d2::paid", Evidence: []string{"ex2"}}, {ID: "d3::paid", Evidence: []string{"ex3"}},
 		{ID: "no-deal", Evidence: []string{"ex4"}},
@@ -411,7 +412,7 @@ func subjectRecords(t *testing.T) []evidencebook.PeerRecord {
 // supporting record keep their own receipts.
 func TestAClaimsDealIsTheSubjectOfTheMemberItCites(t *testing.T) {
 	records := subjectRecords(t)
-	claims := []cli.ResultClaim{
+	claims := []evidenceresult.Claim{
 		{ID: "conv-1::paid", Evidence: []string{"m-a", "shared"}},
 		{ID: "conv-2::paid", Evidence: []string{"shared", "m-b"}},
 		{ID: "d9::paid", Evidence: []string{"ex9"}},
@@ -437,12 +438,12 @@ func TestAClaimsDealIsTheSubjectOfTheMemberItCites(t *testing.T) {
 func TestAClaimCitingMembersOfTwoSubjectsIsRefused(t *testing.T) {
 	records := subjectRecords(t)
 	module := []emitter.Module{receiptModule(t, receiptModuleIDs[0])}
-	claims := []cli.ResultClaim{{ID: "conv-1::paid", Evidence: []string{"m-b", "m-a"}}}
+	claims := []evidenceresult.Claim{{ID: "conv-1::paid", Evidence: []string{"m-b", "m-a"}}}
 	_, err := checkReceipts(&Receipts{Modules: module, Deals: []Receipt{{Exchange: "m-a", Held: true}}}, claims, records)
 	assert.ErrorIs(t, err, ErrRefused)
 	assert.ErrorContains(t, err, `claim "conv-1::paid" cites members of more than one subject (deal-A, deal-B)`)
 
-	claims = []cli.ResultClaim{{ID: "conv-1::paid", Evidence: []string{"m-p"}}}
+	claims = []evidenceresult.Claim{{ID: "conv-1::paid", Evidence: []string{"m-p"}}}
 	_, err = checkReceipts(&Receipts{Modules: module, Deals: []Receipt{{Exchange: "m-p", Held: true}}}, claims, records)
 	assert.ErrorContains(t, err, `belongs to the deal "__proto__"`)
 }
