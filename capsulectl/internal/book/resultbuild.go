@@ -24,7 +24,7 @@ import (
 // the Result is sealed into the book as a record that cites the daily
 // reports and closes by digest; `bundle --disclose` roots on it). The book
 // has no judging engine, so v0 seals what it can check and refuses what it
-// cannot: the document must satisfy the vendored schema; its headline values
+// cannot: the document must satisfy the core's Result gate (the schema and its cross-checks, capsule-cli#473); its headline values
 // must recompute from its claims; every digest a claim cites must resolve to
 // a record this book holds; a close claim's close_ref must be in its
 // evidence and its close_state must be what the counterparty's links to that
@@ -598,7 +598,8 @@ func priorResult(ctx context.Context, book *evidencebook.Book, digest string) (e
 const resultBuildLong = `Seal a caller-supplied Evidence Result v0 into the profile's book as one
 evidence_result record, after checking it. Nothing is sealed when a check fails.
 
-Checked: the vendored evidence-result-v0 schema; every headline count
+Checked: the core's evidence-result-v0 gate (schema and cross-checks; a close or
+calibration claim is checked against the records it cites, which are this book's); every headline count
 recomputes from the claims (counts must be integer literals: 7, not 7.0 or
 7e0); every cited digest resolves to a record in this book; a close claim's
 close_state is read from the links to its Close (#140 section 4.1) and every
@@ -677,9 +678,15 @@ func resultBuildCommand() *cobra.Command {
 		} else if planRaw, e = cli.ReadInput(planPath); e != nil {
 			return e
 		}
-		checked, e := checkResult(doc, contract)
-		if e != nil {
-			return e
+		// A Result with a close or calibration claim is checked against the
+		// records it cites, which are the book's, so its gate runs once the
+		// book is open (resultrecords.go).
+		inBook := needsRecords(doc)
+		var checked resultDocument
+		if !inBook {
+			if checked, e = checkResult(doc, contract, nil); e != nil {
+				return e
+			}
 		}
 		opened, e := openBook(c.Context(), p, false)
 		if e != nil {
@@ -687,6 +694,11 @@ func resultBuildCommand() *cobra.Command {
 		}
 		defer func() { err = errors.Join(err, opened.release()) }()
 		book := opened.book
+		if inBook {
+			if checked, e = checkResultInBook(c.Context(), book, doc, contract); e != nil {
+				return e
+			}
+		}
 		var run *planRun
 		if planRaw != nil {
 			ran, e := runPlan(c.Context(), book, opened.store, planRaw)
@@ -698,7 +710,7 @@ func resultBuildCommand() *cobra.Command {
 			}
 			// The document now carries both digests: it is checked again,
 			// and sealed in its canonical form.
-			if _, e = checkResult(doc, contract); e != nil {
+			if _, e = checkResultInBook(c.Context(), book, doc, contract); e != nil {
 				return e
 			}
 			run = &ran

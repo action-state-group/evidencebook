@@ -183,7 +183,7 @@ func (s *dealSession) sealTermsResult(ctx context.Context, dealID string, result
 			}
 		}
 	}
-	checked, err := cli.CheckResult(doc, evidencebook.DealReconcileContractRef)
+	checked, err := cli.CheckResult(doc, evidencebook.DealReconcileContractRef, nil)
 	if err != nil {
 		return termsSeal{}, err
 	}

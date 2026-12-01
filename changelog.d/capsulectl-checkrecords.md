@@ -1,0 +1,6 @@
+### Changed: capsulectl checks a Result with capsule-cli's CheckRecords gate (capsule-cli#473)
+
+- `capsulectl-book result build` and `capsulectl-deal deal terms-result` check a Result with capsule-cli's `cli.CheckResult`, which runs agent-action-capsule's `evidenceresult.CheckRecords`. The plugins no longer vendor the Result schema or its vectors' pin. A Result with a close or calibration claim is checked against the records it cites, which `result build` supplies from the book (a record's statement, with its `book_id` and links), once the book is open; every other Result is still checked before the book is opened.
+- The gate's refusal messages are the core's, so a few differ from earlier releases: a close state that the counterparty's links do not support reads "close_state is asserted X but the cited Close's counterparty links read Y", and the schema errors name the failing location.
+- `capsulectl-book result open` checks a Result with a close or calibration claim for its schema no more: those claims are checked only by `result build`, against the book.
+- `capsulectl` requires capsule-cli at its merged main (c8cbbdb) and `evidencebook/report` at its CheckRecords release (83cecad).

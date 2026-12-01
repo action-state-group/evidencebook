@@ -75,8 +75,13 @@ func resultCommands() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			if e := checkResultSchema(doc); e != nil {
-				return e
+			// A close or calibration claim is checked against the records
+			// it cites, which a file does not hold: `result build` checks
+			// it against the book.
+			if !needsRecords(doc) {
+				if _, e := checkResult(doc, "", nil); e != nil {
+					return e
+				}
 			}
 			aggregate, coverage := resultAggregate(doc)
 			notRecomputed := dealReconcileClaimIDs(doc)

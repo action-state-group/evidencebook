@@ -100,3 +100,17 @@ func TestResultOpenMissingFile(t *testing.T) {
 	require.Error(t, e)
 	assert.Equal(t, 2, cli.ExitCode(e))
 }
+
+// `result open` reads a file and holds no records, so a Result with a close
+// or calibration claim is shown without the gate's record rules (they are
+// `result build`'s, against the book); one that breaks the schema is still
+// refused, as is a document with neither claim kind that breaks a rule.
+func TestResultOpenSkipsTheRecordRulesOfAFileOnly(t *testing.T) {
+	path := filepath.Join("testdata", "result", "pos-example-org-calibration-result.json")
+	_, e := invoke(t, "", "result", "open", path)
+	require.NoError(t, e)
+	_, e = invoke(t, "", "result", "open", filepath.Join("testdata", "result", "neg-calibration-without-summary.json"))
+	require.NoError(t, e, "the missing-summary rule needs the records, which result build supplies")
+	_, e = invoke(t, "", "result", "open", filepath.Join("testdata", "result", "neg-met-with-sufficiency-gap.json"))
+	require.ErrorIs(t, e, cli.ErrInput)
+}
