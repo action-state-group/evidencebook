@@ -368,7 +368,7 @@ anchor under the requester's own witness directory.
 
 **A hostile answer.** A responder can shape an answer to make the requester's
 checks expensive, so the requester states its limits and checks each before
-the work it bounds (`MaxReplyBytes`, `MaxReplyDepth`, `MaxReplyItems`,
+the work it bounds (`MaxReplyBytes`, `MaxBundleBytes`, `MaxReplyDepth`, `MaxReplyItems`,
 `MaxReplyReceipts`).
 
 - A limit on what nothing has authenticated yet (the reply's size and

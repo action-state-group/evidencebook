@@ -105,14 +105,14 @@ and takes their equality as the holder's word (the case lines say so).
   `VerifyCaseSet`'s per-case rules (§5), seals one `case_bundle` per case and the `case_set`, and
   prints the set's record id and each case's `{case, record}` for the evaluator. Before
   appending anything it prechecks size: the case bundles as they will sit inside the outer bundle
-  (base64) must leave room under `MaxReplyBytes` (8 MiB, `request_limits.go:33`, which every
-  reader's `VerifyBundle` enforces, `bundle.go:794-797`); over it, it refuses and names the size
+  (base64) must leave room under `MaxBundleBytes` (64 MiB since #1224, `request_limits.go`, which every
+  reader's `VerifyBundle` enforces; it was `MaxReplyBytes`, 8 MiB, when this was written); over it, it refuses and names the size
   in MiB and the narrower set (`--cases person=<id>`, or `--payloads none` when `selected` was
   asked). This is a precheck only: the
   Result and the profile book's interval up to the bundle's anchor (`bundle.go:260-292`) are not
   known yet. The authoritative check is where the bytes exist: the book plugin's bundle path
   (`bookBundle`) refuses to write a bundle whose root cites a `case_set` when it is over
-  `MaxReplyBytes`, naming its size, so no unverifiable bundle is ever written (its disclosure
+  `MaxBundleBytes`, naming its size, so no unverifiable bundle is ever written (its disclosure
   record is already sealed by then: the bundle is built, then measured). Measured on the
   tau2 airline results (evidencebook-skills `airline-data/`, gpt-4.1-mini, 200 simulations), the
   conversations alone are about 5.2 MB, so `selected` over all 200 does not fit one bundle; `none`
@@ -251,7 +251,7 @@ report flags and the page test, pinning (1), stacked on #1209's PR.
 - capsulectl: `case set seal`, `--cases person=<id>` (only that person's cases, the set's own
   commitment opening to `<id>`, a person with no case refused), `--payloads`; the seal precheck refusing before
   anything is appended; a set that passes the precheck whose final bundle is over
-  `MaxReplyBytes` refused by the bundle path with its size; repeat reuses, and `selected` then
+  `MaxBundleBytes` refused by the bundle path with its size; repeat reuses, and `selected` then
   `none` (and back) on one snapshot seals a new `case_bundle` each; a grown case gets a
   new `case_bundle`; `result build` refuses a raw case-record citation with the hint, an uncited
   case and a missing set; the bundle passes `verify --bundle`.

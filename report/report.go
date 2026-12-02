@@ -686,8 +686,18 @@ func (p *Page) Permalink(base string) (string, error) {
 	if base == "" {
 		base = cli.DefaultBundleURL
 	}
-	return strings.TrimRight(base, "#") + "#" + fragment, nil
+	link := strings.TrimRight(base, "#") + "#" + fragment
+	if len(link) > permalinkMaxLength {
+		return "", refusef("this bundle makes a permalink of %.1f MiB, longer than the %.1f MiB a browser takes in an address (the viewer plans for no more); a bundle this large is read from the offline page, which holds the same bundle", float64(len(link))/(1<<20), float64(permalinkMaxLength)/(1<<20))
+	}
+	return link, nil
 }
+
+// permalinkMaxLength is the longest permalink the viewer plans for
+// (capsule-viewer's FragmentURLMaxLength, 1 MiB, the smallest limit among the
+// major browsers). A bundle may be far larger than that (evidencebook#1224),
+// so its link is refused rather than minted; a test lowers it.
+var permalinkMaxLength = emitter.FragmentURLMaxLength
 
 // acceptHeldVerification is the acceptance rule: interval coverage and
 // per-record membership must pass, and no disclosed member may mismatch;
