@@ -198,3 +198,57 @@ func TestRecordedRowsFillAReportCalendarForAWeekAndAnOpenMonth(t *testing.T) {
 	}
 	_ = strings.TrimSpace
 }
+
+func TestRecordAppendRefusesAZeroTime(t *testing.T) {
+	b := newResultBook(t)
+	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
+	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "0001-01-01T00:00:00Z")
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, err.Error(), "zero time")
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		records, err := book.Query(t.Context(), evidencebook.Filter{RecordType: "daily_run"})
+		require.NoError(t, err)
+		assert.Empty(t, records)
+	})
+
+}
+
+// A Result sealed before its row records were cited has the same statement
+// as the one a rebuild would seal; it is not reused, or its bundle would
+// still withhold the rows.
+func TestResultBuildDoesNotReuseAResultThatCitesLess(t *testing.T) {
+	b := newResultBook(t)
+	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
+	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met", "--pack", "p1")
+	require.NoError(t, err)
+	bookID, last := bookIdentity(t, b)
+	plan := writeTestJSON(t, "plan.json", reportPlan(bookID, last, "2026-09-24", "2026-09-24"))
+	doc := resultDoc(testClaim("claim-1", "met", b.capsules[0]))
+	first, _, err := runResultBuild(t, b.profile, doc, "--plan", plan)
+	require.NoError(t, err)
+	again, _, err := runResultBuild(t, b.profile, doc, "--plan", plan)
+	require.NoError(t, err)
+	assert.True(t, again.AlreadyBuilt)
+	assert.Equal(t, first.RecordID, again.RecordID)
+
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		held, ok, err := priorResult(t.Context(), book, first.StatementDigest, []evidencebook.Link{{Type: evidencebook.Cites, Target: "an-uncited-record"}})
+		require.NoError(t, err)
+		assert.False(t, ok, "a held Result that does not cite what the rebuild would is not reused")
+		assert.Empty(t, held.RecordID)
+	})
+}
+
+// A repeat after the store rolls to the next window finds the row in the
+// window that holds it and adds nothing.
+func TestRecordAppendRepeatAfterAWindowRollAddsNothing(t *testing.T) {
+	b := newResultBook(t)
+	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
+	first, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met")
+	require.NoError(t, err)
+	b.set(time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC))
+	again, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met")
+	require.NoError(t, err)
+	assert.True(t, again.AlreadyRecorded)
+	assert.Equal(t, first.RecordID, again.RecordID)
+}

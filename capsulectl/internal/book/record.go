@@ -113,6 +113,9 @@ func appendRow(c *cobra.Command, recordType string, statement interface{}) (err 
 	if now := bookNow(); at.After(now) {
 		return cli.InputError(fmt.Sprintf("--at %s is later than now (%s): a row cannot be claimed for a time that has not happened", at.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)))
 	}
+	if at.IsZero() {
+		return cli.InputError("--at is the zero time, which a record cannot carry as its event time; give the day the row is about")
+	}
 	body, err := json.Marshal(statement)
 	if err != nil {
 		return err
@@ -123,7 +126,7 @@ func appendRow(c *cobra.Command, recordType string, statement interface{}) (err 
 	}
 	defer func() { err = errors.Join(err, opened.release()) }()
 	book := opened.book
-	record, held, err := heldRow(c.Context(), book, recordType, at, body)
+	record, held, err := heldRow(c.Context(), opened, recordType, at, body)
 	if err != nil {
 		return err
 	}
@@ -132,20 +135,25 @@ func appendRow(c *cobra.Command, recordType string, statement interface{}) (err 
 			return bookError(err)
 		}
 	}
-	if covered, err := book.CheckpointCovers(c.Context(), record.Seq); err != nil {
-		return bookError(err)
-	} else if !covered {
-		if _, err = book.Checkpoint(c.Context()); err != nil {
+	// A record of an earlier window is under that window's boundary
+	// checkpoint already.
+	if current, _ := book.Info(); record.Header.BookID == current {
+		if covered, err := book.CheckpointCovers(c.Context(), record.Seq); err != nil {
 			return bookError(err)
+		} else if !covered {
+			if _, err = book.Checkpoint(c.Context()); err != nil {
+				return bookError(err)
+			}
 		}
 	}
 	return cli.Output(c, recordAppendResult{RecordType: recordType, EventTimeClaim: at.UTC().Format(time.RFC3339Nano), RecordID: record.RecordID, Seq: record.Seq, Book: record.Header.BookID, AlreadyRecorded: held})
 }
 
-// heldRow finds the record of recordType this book already holds for the
-// same time and the same statement (compared as JSON values, not bytes).
-func heldRow(ctx context.Context, book *evidencebook.Book, recordType string, at time.Time, statement []byte) (evidencebook.Record, bool, error) {
-	records, err := book.Query(ctx, evidencebook.Filter{RecordType: recordType})
+// heldRow finds the record of recordType this profile already holds for the
+// same time and the same statement (compared as JSON values, not bytes); on
+// a windowed store, in any window, so a repeat after a roll adds nothing.
+func heldRow(ctx context.Context, opened openedBook, recordType string, at time.Time, statement []byte) (evidencebook.Record, bool, error) {
+	records, err := everyWindowQuery(ctx, opened, evidencebook.Filter{RecordType: recordType})
 	if err != nil {
 		return evidencebook.Record{}, false, err
 	}
