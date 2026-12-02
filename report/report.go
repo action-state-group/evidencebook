@@ -592,6 +592,10 @@ func Build(bundle []byte, view View) (*Page, error) {
 	}
 	options.Charts = charts
 	options.VerifierHint = view.VerifierHint
+	// Each case's first-source day, derived from the checked case set
+	// (evidencebook#1227); the page draws a conversation under it
+	// (capsule-viewer#828).
+	options.CaseDays = page.CaseDays
 	// A report page is made to send, sealed or draft: its times read the same
 	// in every reader's zone, named UTC (capsule-viewer
 	// docs/design/receipt-presentation.md R6, evidencebook#1170). Always the

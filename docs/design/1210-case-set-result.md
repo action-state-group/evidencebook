@@ -191,8 +191,9 @@ bundle alone:
   read as covering them (capsule-viewer#828).
 - **Each case's day** (`CaseLine.FirstSource`, the earliest `source_time_span.earliest` of the
   case's import records): `report.CaseDays` maps each case_bundle record id the claims cite to
-  that time's UTC day, a case with no timed row left out; `Build` puts it in `Page.CaseDays`; handing it to the viewer as the page setting `caseDays`
-  waits for the emitter field (capsule-viewer#828). No sealed field carries it.
+  that time's UTC day, a case with no timed row left out; `Build` puts it in `Page.CaseDays` and hands it to the viewer as the page setting `caseDays`
+  (`emitter.OfflineOptions.CaseDays`, capsule-viewer#828), which draws each conversation under its
+  case's day. No sealed field carries it.
 
 Each failure is a named finding; a set with any finding never passes. The limit, stated beside it
 on every page: *Each case is the holder's signed snapshot of its book at the tree listed: it does

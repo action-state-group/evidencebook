@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ import (
 const informationalDir = "4b-monthly-outcome-informational"
 
 var (
-	resolvedLine = regexp.MustCompile(`\d+ of \d+ conversations resolved: every rule that applied was met\. \d+ missed at least one\. \d+ could not be decided\.`)
+	resolvedLine = regexp.MustCompile(`\d+ of \d+ conversations met every rule that applied to them\. \d+ missed at least one\. \d+ could not be decided\.`)
 	sealedNote   = "The sealed result counts informational terms too; the lines this report derives leave them out."
 )
 
@@ -92,13 +93,15 @@ func TestAnInformationalNotMetKeepsTheMustHaveAnswer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, withContract.BundleDigest, withoutContract.BundleDigest, "the contract is a page input, not part of the bundle")
 
-	with := pageText(t, withContract.HTML)
+	// The page's lines are read with their whitespace collapsed: the viewer
+	// draws one sentence across several elements.
+	with := strings.Join(strings.Fields(pageText(t, withContract.HTML)), " ")
 	assert.Contains(t, with, sealedNote)
-	assert.Equal(t, []string{"6 of 8 conversations resolved: every rule that applied was met. 1 missed at least one. 1 could not be decided."}, resolvedLine.FindAllString(with, -1))
+	assert.Equal(t, []string{"6 of 8 conversations met every rule that applied to them. 1 missed at least one. 1 could not be decided."}, resolvedLine.FindAllString(with, -1))
 	assert.Contains(t, with, "Informational terms · 1")
 	assert.Contains(t, with, "Must-have terms · 3")
 
-	without := pageText(t, withoutContract.HTML)
+	without := strings.Join(strings.Fields(pageText(t, withoutContract.HTML)), " ")
 	assert.NotContains(t, without, sealedNote)
-	assert.Equal(t, []string{"3 of 8 conversations resolved: every rule that applied was met. 4 missed at least one. 1 could not be decided."}, resolvedLine.FindAllString(without, -1))
+	assert.Equal(t, []string{"3 of 8 conversations met every rule that applied to them. 4 missed at least one. 1 could not be decided."}, resolvedLine.FindAllString(without, -1))
 }
