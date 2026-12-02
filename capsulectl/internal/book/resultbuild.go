@@ -686,7 +686,11 @@ func resultBuildCommand() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			for _, link := range planLinks {
+			rowLinks, e := reportRowLinks(c.Context(), book, *run)
+			if e != nil {
+				return e
+			}
+			for _, link := range append(planLinks, rowLinks...) {
 				if !slices.Contains(links, link) {
 					links = append(links, link)
 				}
