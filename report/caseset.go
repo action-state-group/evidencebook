@@ -482,7 +482,11 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 		}
 		line.Capsules++
 		if !readable {
-			finding("record %d publishes a Capsule whose provenance mode its bundle does not carry", seq)
+			if st.Payloads == CasePayloadsNone && h.RecordType == recordTypePublishedCapsule {
+				finding("record %d wraps a Capsule sealed elsewhere, whose provenance mode is in its payload, withheld under payloads none: seal this case with payloads selected", seq)
+			} else {
+				finding("record %d publishes a Capsule whose provenance mode its bundle does not carry", seq)
+			}
 		}
 		backfill = backfill && imported
 	}
@@ -824,9 +828,11 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	if strings.Count(page, appElement) != 1 {
 		return "", fmt.Errorf("the page shell has no single %s to mark with its case set", appElement)
 	}
-	which := "every case book of the holder's shelf when the set was sealed"
+	n := len(c.Cases)
+	// lead holds markup and a number only, nothing from the bundle.
+	lead := fmt.Sprintf("Covers the %d case books the holder's shelf held when the set was sealed.", n)
 	if c.Selection == CaseSetSelectionPerson {
-		which = "the case books whose source names one person, a person the holder committed and does not show; that every case is that person's is the holder's word"
+		lead = fmt.Sprintf("Covers the %d case books whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.<strong>", n)
 	}
 	withheld := 0
 	for _, line := range c.Cases {
@@ -843,14 +849,14 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	}
 	imported := ""
 	if c.BackfillOnly {
-		imported = " Every record of every case was imported after the fact; none was recorded at the time."
+		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {
 		items.WriteString("<li>" + htmlstd.EscapeString(line.Line) + "</li>")
 	}
 	list := fmt.Sprintf(`<details><summary>%s</summary><ul>%s</ul></details>`, plural(len(c.Cases), "The case and what it carries", fmt.Sprintf("The %d cases and what each carries", len(c.Cases))), items.String())
-	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>Covers %s.</strong> Each of the %d cases is carried whole from its own book, at a tree the holder signed, and cited by the Result.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
-		len(c.Cases), htmlstd.EscapeString(which), len(c.Cases), text, imported, htmlstd.EscapeString(c.Limit), list)
+	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>%s</strong> Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
+		n, lead, text, imported, htmlstd.EscapeString(c.Limit), list)
 	return strings.Replace(page, appElement, banner+appElement, 1), nil
 }

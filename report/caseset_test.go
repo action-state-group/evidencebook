@@ -427,7 +427,8 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	html := string(page.HTML)
 	assert.Contains(t, html, `data-case-set="3"`)
 	assert.Contains(t, html, "The conversation text the cases were judged on is not in this copy")
-	assert.Contains(t, html, "Every record of every case was imported after the fact")
+	assert.Contains(t, html, "<strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong>")
+	assert.Contains(t, html, "Every published Capsule of every case is marked by the holder as imported after the fact.")
 	_, err = page.Permalink("")
 	require.ErrorContains(t, err, "no permalink")
 
@@ -475,7 +476,7 @@ func TestAWrappedCapsuleIsReadFromItsPayload(t *testing.T) {
 	// counted as imported.
 	st, raw = f.caseBundle(spec, book, CasePayloadsNone)
 	line, findings = CheckCaseBundle(st, raw, holderKeyID())
-	assert.Contains(t, joinAll(findings), "provenance mode its bundle does not carry")
+	assert.Contains(t, joinAll(findings), "withheld under payloads none: seal this case with payloads selected")
 	assert.False(t, line.BackfillOnly)
 }
 
@@ -567,4 +568,12 @@ func TestAnInvalidResultIsNotReadAsACaseSet(t *testing.T) {
 	require.NoError(t, err)
 	_, err = VerifyCaseSet(f.resultBundle(raw, s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
 	require.ErrorContains(t, err, "Result gate")
+}
+
+func TestAPersonsBannerKeepsThePersonTheHolders(t *testing.T) {
+	page := `<html>` + appElement + `</html>`
+	c := CaseSetCoverage{Selection: CaseSetSelectionPerson, Limit: CaseSetLimit, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsSelected, Line: "case a"}}}
+	got, err := markCaseSet(page, c)
+	require.NoError(t, err)
+	assert.Contains(t, got, "<strong>Covers the 1 case books whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.")
 }
