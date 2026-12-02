@@ -231,7 +231,9 @@ func fillChart(spec map[string]interface{}, dataset *chartspec.Dataset, window c
 	} else {
 		domainValues = []string{""}
 	}
-	var values []interface{}
+	// An empty list, never nil: a keyed chart that selects no rows adds no cell,
+	// and a nil slice marshals as null, which the viewer refuses (evidencebook#1226).
+	values := []interface{}{}
 	for _, day := range days {
 		for _, other := range domainValues {
 			v := map[string]interface{}{temporal: day}

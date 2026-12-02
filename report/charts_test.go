@@ -76,6 +76,23 @@ func TestFillChartsStatesWindowRunsAndValues(t *testing.T) {
 	assert.Len(t, entry.Lanes[1].Chart.Usermeta.Capsule.Values, 6)
 }
 
+func TestFillChartsKeyedLaneSelectingNoRowsWritesAnEmptyValuesList(t *testing.T) {
+	entry := strings.Replace(calendarEntry, `"oneOf":["resolved","missed"]`, `"oneOf":["none-such"]`, 1)
+	require.NotEqual(t, calendarEntry, entry)
+	dataset := chartDataset(1)
+	out, err := fillCharts([]json.RawMessage{json.RawMessage(entry)}, dataset)
+	require.NoError(t, err)
+	var decoded map[string]interface{}
+	require.NoError(t, json.Unmarshal(out[0], &decoded))
+	lane := decoded["lanes"].([]interface{})[1].(map[string]interface{})
+	chart := lane["chart"].(map[string]interface{})
+	capsule := chart["usermeta"].(map[string]interface{})["capsule"].(map[string]interface{})
+	assert.Equal(t, []interface{}{}, capsule["values"], "an empty list, not null")
+	assert.Contains(t, string(out[0]), `"values":[]`)
+	_, err = chartspec.Check(chart, dataset)
+	assert.NoError(t, err, "the viewer's check accepts the empty list")
+}
+
 func TestFillChartsRefusals(t *testing.T) {
 	entry := []json.RawMessage{json.RawMessage(calendarEntry)}
 	_, err := fillCharts(entry, nil)
