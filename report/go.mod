@@ -5,8 +5,10 @@ go 1.27.0
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261201135150-8e1260794ba5
 	github.com/action-state-group/capsule-cli v0.1.4-0.20261201194814-c8cbbdbd2583
+	github.com/action-state-group/capsule-emit/go v0.5.0
 	github.com/action-state-group/capsule-engine/go v0.3.0
 	github.com/action-state-group/capsule-viewer/go v0.28.1-0.20261129141503-fbf08aaa44bc
+	github.com/action-state-group/checkpointed-local-log/go v0.4.0
 	github.com/action-state-group/evidencebook v0.26.1-0.20261127020945-c201d503da3d
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.59.0
@@ -14,8 +16,6 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/action-state-group/capsule-emit/go v0.5.0 // indirect
-	github.com/action-state-group/checkpointed-local-log/go v0.4.0 // indirect
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1 // indirect
 	github.com/btcsuite/btcd/chainhash/v2 v2.0.0 // indirect
 	github.com/datatrails/go-datatrails-merklelog/mmr v0.4.2-0.20250428132117-275103a34a08 // indirect
