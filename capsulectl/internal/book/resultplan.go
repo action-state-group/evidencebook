@@ -40,6 +40,10 @@ type planRun struct {
 	plan, dataset             []byte
 	planDigest, datasetDigest string
 	rows                      int
+	// reportRows are the dataset's rows of the record types `book record
+	// append` writes, by seq: the Result cites their records, so a bundle
+	// rooted on it discloses the headers a report's calendar reads.
+	reportRows map[string]map[int64]bool
 }
 
 // runPlan runs the plan in raw over the book's committed records. It refuses
@@ -97,7 +101,20 @@ func runPlan(ctx context.Context, book *evidencebook.Book, store recordStore, ra
 	if out.datasetDigest, err = canonical.JSONDigest(dataset); err != nil {
 		return planRun{}, err
 	}
-	out.rows = len(dataset["rows"].([]interface{}))
+	rows := dataset["rows"].([]interface{})
+	out.rows = len(rows)
+	out.reportRows = map[string]map[int64]bool{}
+	for _, raw := range rows {
+		row, _ := raw.(map[string]interface{})
+		recordType, _ := row["record_type"].(string)
+		seq, ok := row["seq"].(json.Number)
+		if n, err := seq.Int64(); ok && err == nil && (recordType == recordTypeDailyRun || recordType == recordTypeCaseRow) {
+			if out.reportRows[recordType] == nil {
+				out.reportRows[recordType] = map[int64]bool{}
+			}
+			out.reportRows[recordType][n] = true
+		}
+	}
 	return out, nil
 }
 
@@ -167,4 +184,29 @@ func sealPlanRun(ctx context.Context, book *evidencebook.Book, run planRun) ([]e
 		return nil, err
 	}
 	return []evidencebook.Link{{Type: evidencebook.Cites, Target: plan.RecordID}, {Type: evidencebook.Cites, Target: dataset.RecordID}}, nil
+}
+
+// reportRowLinks cites each record of the dataset's daily_run and case rows.
+// The dataset names its rows by seq and digest and does not cite them (see
+// above), so without these links a bundle rooted on the Result would hold no
+// header a chart could read, and a report would refuse the chart as
+// withheld. Both types are written by `book record append` and cite
+// nothing, so the closure through them reaches no earlier Result.
+func reportRowLinks(ctx context.Context, book *evidencebook.Book, run planRun) ([]evidencebook.Link, error) {
+	var links []evidencebook.Link
+	for _, recordType := range []string{recordTypeDailyRun, recordTypeCaseRow} {
+		if len(run.reportRows[recordType]) == 0 {
+			continue
+		}
+		records, err := book.Query(ctx, evidencebook.Filter{RecordType: recordType})
+		if err != nil {
+			return nil, err
+		}
+		for _, record := range records {
+			if run.reportRows[recordType][int64(record.Seq)] {
+				links = append(links, evidencebook.Link{Type: evidencebook.Cites, Target: record.RecordID})
+			}
+		}
+	}
+	return links, nil
 }

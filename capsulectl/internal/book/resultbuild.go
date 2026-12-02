@@ -503,8 +503,11 @@ func checkReconcileClaim(claim resultClaim, resolved map[string]evidencebook.Rec
 }
 
 // priorResult finds an evidence_result record whose statement is this same
-// document, so a repeat seals no second record.
-func priorResult(ctx context.Context, book *evidencebook.Book, digest string) (evidencebook.Record, bool, error) {
+// document and that cites everything links names, so a repeat seals no
+// second record. A record sealed by an earlier build that cited less (a
+// Result over daily_run and case rows before their records were cited) is
+// not reused: its bundle would not disclose what a report reads.
+func priorResult(ctx context.Context, book *evidencebook.Book, digest string, links []evidencebook.Link) (evidencebook.Record, bool, error) {
 	records, err := book.Query(ctx, evidencebook.Filter{RecordType: resultRecordType})
 	if err != nil {
 		return evidencebook.Record{}, false, err
@@ -519,7 +522,7 @@ func priorResult(ctx context.Context, book *evidencebook.Book, digest string) (e
 			continue
 		}
 		sum := sha256.Sum256(encoded)
-		if hex.EncodeToString(sum[:]) == digest {
+		if hex.EncodeToString(sum[:]) == digest && containsAll(record.Header.Links, links) {
 			return record, true, nil
 		}
 	}
@@ -686,7 +689,11 @@ func resultBuildCommand() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			for _, link := range planLinks {
+			rowLinks, e := reportRowLinks(c.Context(), book, *run)
+			if e != nil {
+				return e
+			}
+			for _, link := range append(planLinks, rowLinks...) {
 				if !slices.Contains(links, link) {
 					links = append(links, link)
 				}
@@ -704,7 +711,7 @@ func resultBuildCommand() *cobra.Command {
 		// canonicalizes the header it seals); a repeat of the same document
 		// finds the record it sealed.
 		sealed, already, checkpoint, e := book.SealResult(c.Context(), raw, checked.contractRef, links, func() (evidencebook.Record, bool, error) {
-			return priorResult(c.Context(), book, digest)
+			return priorResult(c.Context(), book, digest, links)
 		}, func(entry evidencebook.Entry) (evidencebook.Record, error) {
 			// SealResult returns the append's error as it is; the book's
 			// own refusals stay input errors here, as they were.
@@ -748,4 +755,14 @@ func resultOutputs(c *cobra.Command, opened openedBook, p cli.Profile, result *r
 		result.Capsule = path
 	}
 	return nil
+}
+
+// containsAll reports whether have holds every link in want.
+func containsAll(have, want []evidencebook.Link) bool {
+	for _, link := range want {
+		if !slices.Contains(have, link) {
+			return false
+		}
+	}
+	return true
 }

@@ -180,7 +180,21 @@ func priorAnswer(ctx context.Context, p cli.Profile, opened openedBook, counterp
 	if recordType == evidencebook.RecordTypeRebuttal {
 		link = evidencebook.Rebuts
 	}
-	filter := evidencebook.Filter{RecordType: recordType, CounterpartyRef: counterparty}
+	records, err := profileQuery(ctx, p, opened, evidencebook.Filter{RecordType: recordType, CounterpartyRef: counterparty})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range records {
+		if slices.Contains(r.Header.LinksTo(link), peerClose) {
+			return &r, nil
+		}
+	}
+	return nil, nil
+}
+
+// profileQuery is filter over every record this profile holds: on a windowed
+// store, every window's book and the JSONL book it was converted from.
+func profileQuery(ctx context.Context, p cli.Profile, opened openedBook, filter evidencebook.Filter) ([]evidencebook.Record, error) {
 	records, err := everyWindowQuery(ctx, opened, filter)
 	if err != nil {
 		return nil, err
@@ -197,12 +211,7 @@ func priorAnswer(ctx context.Context, p cli.Profile, opened openedBook, counterp
 		}
 		records = append(before, records...)
 	}
-	for _, r := range records {
-		if slices.Contains(r.Header.LinksTo(link), peerClose) {
-			return &r, nil
-		}
-	}
-	return nil, nil
+	return records, nil
 }
 
 // sameReason reports whether two rebuttal statements state the same reason.
