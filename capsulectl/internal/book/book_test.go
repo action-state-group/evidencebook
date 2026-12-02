@@ -1131,6 +1131,50 @@ func TestSinceLastBetweenEmptyPeriodsBeforeTheFirstRecord(t *testing.T) {
 	assert.Equal(t, 1, third.Reconciliation.Tallies.Insufficient)
 }
 
+// The Close of a period before the first record names a head committed after
+// the period ended; no reader checks the head's time: verify and both bundle
+// verifiers accept it, and the window is read back as (2, 1).
+func TestCloseBeforeTheFirstRecordIsReadBack(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := bookClock(t, day0)
+	p, _ := bookProfile(t, "a")
+	appendHalves(t, p, half{"x1", "r1", "p1"})
+	set(day0.AddDate(0, 0, 3))
+
+	dir := t.TempDir()
+	capsulePath, bundlePath := filepath.Join(dir, "close.json"), filepath.Join(dir, "close-bundle.json")
+	result, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-23", "--counterparty", "b", "--capsule-out", capsulePath, "--bundle-out", bundlePath)
+	require.NoError(t, err)
+	out, err := invoke(t, "", "verify", "--profile", "a", "--capsule", capsulePath)
+	require.NoError(t, err, out)
+
+	bundleRaw, err := os.ReadFile(bundlePath)
+	require.NoError(t, err)
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(bundleRaw, &decoded))
+	verdict := aacbundle.VerifyBundle(decoded)
+	for name, claim := range map[string]aacbundle.ClaimResult{"graph_closure": verdict.GraphClosure, "interval_coverage": verdict.IntervalCoverage, "per_record_membership": verdict.PerRecordMembership} {
+		assert.Equal(t, "pass", claim.Status, "%s: %v", name, claim.Findings)
+	}
+	verified, err := evidencebook.VerifyBundle(bundleRaw)
+	require.NoError(t, err)
+	closeVerified := false
+	for _, r := range verified.Records {
+		closeVerified = closeVerified || (r.RecordID == result.RecordID && r.HeaderVerified && r.CapsuleOK)
+	}
+	assert.True(t, closeVerified)
+
+	opened, err := openBook(t.Context(), p, false)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, opened.release()) }()
+	closes, err := priorCloses(t.Context(), opened.book, "b")
+	require.NoError(t, err)
+	require.Len(t, closes, 1)
+	from, to, err := closes[0].window(t.Context(), opened.book)
+	require.NoError(t, err)
+	assert.Equal(t, [2]uint64{2, 1}, [2]uint64{from, to})
+}
+
 // capsulectlBinary is the real binary, with both plugins installed, so a
 // test can read what an operator reads: its stderr and its exit code.
 func capsulectlBinary(t *testing.T) string {
