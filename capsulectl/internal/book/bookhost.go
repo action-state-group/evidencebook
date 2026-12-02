@@ -35,6 +35,12 @@ func (BookBackend) Open(ctx context.Context, p cli.Profile, artifacts cli.Artifa
 // (capsule-cli's LogIDOwner, which the core asks only for ids of that form).
 // Any read error is false, which keeps the core's refusal.
 func (BookBackend) OwnsLogID(p cli.Profile, logID string) bool {
+	if ownsCaseLogID(p, logID) {
+		// A book of the profile's case shelf (evidencebook#1209), signed
+		// under the profile's own keys.
+		exists, err := hasCaseShelf(p)
+		return err == nil && exists
+	}
 	label, ok := strings.CutPrefix(logID, p.LogID+"/")
 	if !ok {
 		return false
@@ -60,6 +66,9 @@ func (BookBackend) List(ctx context.Context, p cli.Profile, after, through uint6
 // WitnessStore keeps a book's checkpoint deliveries in book/witness.json,
 // or on a windowed store the current window's in book/witness/<label>.json.
 func (BookBackend) WitnessStore(p cli.Profile) cll.WitnessStateStore {
+	if onCaseShelf(p) {
+		return caseWitnessStore(p)
+	}
 	windowed, err := isWindowedStore(p)
 	if err == nil && !windowed {
 		return newBookWitnessStore(p)

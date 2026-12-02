@@ -75,6 +75,12 @@ type openedBook struct {
 	// current is then the current window's book, which takes the rest.
 	inGrace bool
 	current *evidencebook.Book
+	// caseShelf is the case shelf the book belongs to, when it is a case
+	// book or the pass book (evidencebook#1209); nil otherwise. It is not
+	// shelf, which means a windowed store.
+	caseShelf *evidencebook.Shelf
+	// caseClock is the clock every book of caseShelf stamps with.
+	caseClock *monotonicClock
 }
 
 // refuseDisplacedClose keeps a Close from being sealed over times that
@@ -97,6 +103,9 @@ func (o openedBook) refuseDisplacedClose() error {
 func (o openedBook) release() error {
 	if o.shelf != nil {
 		return o.shelf.Release()
+	}
+	if o.caseShelf != nil {
+		return o.caseShelf.Release()
 	}
 	return o.book.Release()
 }
@@ -190,6 +199,11 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	signer, err := evidencebook.NewEd25519Signer(recordKey)
 	if err != nil {
 		return openedBook{}, err
+	}
+	if onCaseShelf(p) {
+		// A view of the profile on one of its case shelf's books (--case,
+		// or backfill's pass book): never the profile's own store.
+		return openCaseShelfBook(ctx, p, signer, checkpointKey, artifacts, ephemeral, create)
 	}
 	if windowed, err := isWindowedStore(p); err != nil {
 		return openedBook{}, err
@@ -806,7 +820,7 @@ func periodAndPeer(c *cobra.Command) (periodArgs, error) {
 
 func reconcileCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "reconcile", Short: "Reconcile a period against a held peer bundle as of this book's latest checkpoint; adds no record", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}
@@ -1000,7 +1014,7 @@ func currentPeerClose(peer evidencebook.VerifiedBundle, ownBook string, p period
 
 func closeCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "close", Short: "Seal the book's Close for one ended period and counterparty (signs; a repeat seals no second Close)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-		p, e := cli.Selected(c)
+		p, e := selectedProfile(c)
 		if e != nil {
 			return e
 		}
@@ -1260,6 +1274,10 @@ func exportRecord(ctx context.Context, store recordStore, p cli.Profile, recordI
 // capsulectl-deal's `deal request` shares.
 func requestCommand() *cobra.Command {
 	cmd := cli.EvidenceRequestCommand(func(c *cobra.Command, p cli.Profile, in cli.EvidenceRequestInput) (err error) {
+		// The core hands its own selection: --case views it on a case book.
+		if p, err = caseView(c, p); err != nil {
+			return err
+		}
 		// The witnesses whose receipts count on the answer's anchor
 		// (ResponderKeys.Witnesses). Read before the book opens, so a bad
 		// directory records nothing.
@@ -1370,6 +1388,9 @@ type bookResponseResult struct {
 // book's signed artifact or refusal, under the share policy.
 func respondCommand() *cobra.Command {
 	cmd := cli.EvidenceRespondCommand(func(c *cobra.Command, p cli.Profile, in cli.EvidenceRespondInput) (err error) {
+		if p, err = caseView(c, p); err != nil {
+			return err
+		}
 		policy := evidencebook.DefaultSharePolicy()
 		if in.PolicyPath != "" {
 			raw, e := cli.ReadInput(in.PolicyPath)

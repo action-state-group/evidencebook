@@ -326,7 +326,8 @@ func TestBackfillDeclaresGaps(t *testing.T) {
 // edited to claim it fails Class 1 as provenance_time_rung_overclaim.
 func TestBackfillTimeRungOverclaimFails(t *testing.T) {
 	p := backfillProfile(t)
-	rows, _, _, err := readBackfillSource(strings.NewReader(toolRow("tc-1", 1, "2026-09-27T18:00:00Z", "succeeded")))
+	src, err := readBackfillSource(strings.NewReader(toolRow("tc-1", 1, "2026-09-27T18:00:00Z", "succeeded")))
+	rows := src.rows
 	require.NoError(t, err)
 	digest, err := rows[0].sourceDigest()
 	require.NoError(t, err)
@@ -412,13 +413,14 @@ func TestBackfillSharesDealExecutionFieldsButNotAmount(t *testing.T) {
 	shared := `{"id":"sa-1","at":"2026-09-27T18:00:40Z","task":"agent-worker","parent_task":"agent-main","tool":"spend_request","merchant_domain":"www.stickers.example","currency":"usd"`
 
 	row := strings.Replace(shared, `{"id"`, `{"kind":"row","source":"spend_approvals","cursor":1,"record_kind":"spend_approval","raw_digest":"`+rawDigest("sa-1")+`","status":"closed","id"`, 1)
-	rows, _, _, err := readBackfillSource(strings.NewReader(row + `,"approved_ceiling_minor":1100}`))
+	src, err := readBackfillSource(strings.NewReader(row + `,"approved_ceiling_minor":1100}`))
+	rows := src.rows
 	require.NoError(t, err)
 	assert.Equal(t, "USD", rows[0].Currency)
 
-	_, _, _, err = readBackfillSource(strings.NewReader(row + `,"amount_minor":1100}`))
+	_, err = readBackfillSource(strings.NewReader(row + `,"amount_minor":1100}`))
 	require.ErrorIs(t, err, cli.ErrInput, "a charged-amount field is not accepted")
-	_, _, _, err = readBackfillSource(strings.NewReader(strings.Replace(row, `"task":"agent-worker"`, `"task":"+15550100123"`, 1) + `,"approved_ceiling_minor":1100}`))
+	_, err = readBackfillSource(strings.NewReader(strings.Replace(row, `"task":"agent-worker"`, `"task":"+15550100123"`, 1) + `,"approved_ceiling_minor":1100}`))
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "task must be an identifier")
 }
@@ -458,7 +460,8 @@ func TestBackfillNeverRetainsRowStampedAtOrAfterPassClock(t *testing.T) {
 // fails Class 1 as provenance_time_laundering_shape.
 func TestBackfillTimeLaunderingShapeFails(t *testing.T) {
 	p := backfillProfile(t)
-	rows, _, _, err := readBackfillSource(strings.NewReader(toolRow("tc-1", 1, "2026-09-27T18:00:00Z", "succeeded")))
+	src, err := readBackfillSource(strings.NewReader(toolRow("tc-1", 1, "2026-09-27T18:00:00Z", "succeeded")))
+	rows := src.rows
 	require.NoError(t, err)
 	digest, err := rows[0].sourceDigest()
 	require.NoError(t, err)
@@ -500,13 +503,13 @@ func TestBackfillTimeLaunderingShapeFails(t *testing.T) {
 // A source line's member names are read exactly and once (evidencebook#1072).
 func TestBackfillSourceExactNames(t *testing.T) {
 	row := toolRow("tc-1", 1, "2026-09-27T18:00:00Z", "succeeded")
-	_, _, _, err := readBackfillSource(strings.NewReader(row))
+	_, err := readBackfillSource(strings.NewReader(row))
 	require.NoError(t, err)
 	for _, bad := range []string{
 		strings.Replace(row, `"status"`, `"STATUS"`, 1),
 		strings.Replace(row, `{"kind":"row",`, `{"kind":"row","kind":"gap",`, 1),
 	} {
-		_, _, _, err := readBackfillSource(strings.NewReader(bad))
+		_, err := readBackfillSource(strings.NewReader(bad))
 		assert.ErrorIs(t, err, cli.ErrInput, bad)
 	}
 }

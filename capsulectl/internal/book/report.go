@@ -144,7 +144,7 @@ func reportCommands() *cobra.Command {
 		}
 		var sealProfile *cli.Profile
 		if seal, _ := c.Flags().GetBool("seal"); seal && !dryRun {
-			p, err := cli.Selected(c)
+			p, err := selectedProfile(c)
 			if err != nil {
 				return err
 			}

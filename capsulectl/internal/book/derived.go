@@ -50,7 +50,7 @@ func resultDerivedInputsCommand() *cobra.Command {
 			if response == "" {
 				return cli.InputError("--response is required: the response record `book request --response` printed as record_id")
 			}
-			p, e := cli.Selected(c)
+			p, e := selectedProfile(c)
 			if e != nil {
 				return e
 			}
@@ -104,6 +104,9 @@ func reportDeriveCommand() *cobra.Command {
 				return cli.InputError("--response, --pack, --result and --out are required")
 			}
 			if chainPath != "" {
+				if v, _ := c.Flags().GetString(caseFlag); v != "" {
+					return cli.InputError("--case with --chain: a case book is not split into windows; derive over one case book's answer without --chain")
+				}
 				if allowUnproven {
 					return cli.InputError("--allow-unproven does not apply with --chain: a report over windows needs every answer's proofs")
 				}
@@ -120,7 +123,7 @@ func reportDeriveCommand() *cobra.Command {
 			if e != nil {
 				return e
 			}
-			p, e := cli.Selected(c)
+			p, e := selectedProfile(c)
 			if e != nil {
 				return e
 			}
@@ -227,7 +230,7 @@ func deriveOverWindows(c *cobra.Command, chainPath string, responses []string, p
 	if err = cli.DecodeJSONAs("--chain "+chainPath, rawChain, &chain); err != nil {
 		return err
 	}
-	p, err := cli.Selected(c)
+	p, err := selectedProfile(c)
 	if err != nil {
 		return err
 	}
