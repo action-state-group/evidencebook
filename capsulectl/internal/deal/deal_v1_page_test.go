@@ -179,7 +179,7 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 	assert.Contains(t, got.Text, "Signed by both sides: this copy carries the other party's signed agreement")
 	// Rung 7 of the ladder says it once (capsule-viewer#796, 145aadc5, which
 	// removed the file-scoped witness line).
-	assert.Contains(t, got.Text, "this bundle carries no witness receipt")
+	assert.Regexp(t, `NOT_PRESENT[^.]*this bundle carries no witness receipt`, got.Text, "rung 7 is not passed: no witness receipt is carried")
 	assert.NotContains(t, got.Text, "has vouched for this log")
 	assert.Contains(t, got.Text, "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 ", "the footer names the viewer's pack (evidencebook#956)")
 	assert.Empty(t, got.Errors)
