@@ -172,8 +172,13 @@ func TestSeqWindow(t *testing.T) {
 	// the last record before and the first record after, so both are inside.
 	assert.Equal(t, [3]any{uint64(2), uint64(3), true}, window([]placed{{1, before}, {4, after}}, 4))
 
-	_, _, _, err := seqWindow([]placed{{1, after}}, p, 1)
-	assert.ErrorIs(t, err, cli.ErrInput, "to == 0 would read as an open end")
+	// A period wholly before the first record is the empty window (2, 1):
+	// (1, 0) would read as an open end, and a Close needs a head to name.
+	w = window([]placed{{1, after}}, 1)
+	assert.Equal(t, [3]any{uint64(2), uint64(1), true}, w, "the first record is after the period")
+	assert.Equal(t, [3]any{uint64(2), uint64(1), true}, window([]placed{{1, after}, {2, after}, {3, after}}, 3))
+	_, _, _, err := seqWindow(nil, p, 0)
+	assert.ErrorIs(t, err, cli.ErrInput, "a log with no record has no head to name")
 	_, _, _, err = seqWindow([]placed{{1, before}, {2, inside}, {3, before.Add(-time.Hour)}, {4, after}}, p, 4)
 	assert.ErrorIs(t, err, cli.ErrInput, "a commit time that goes backwards is refused, not mapped")
 }
@@ -404,6 +409,19 @@ func TestPeerWindowWithAnUnplaceableRecordIsIncomplete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [2]uint64{2, 4}, [2]uint64{from, to},
 		"an unverified header is never used to place a record, so the end is unproven: one past the interval")
+}
+
+// A peer whose first record is after the period gets the same empty window.
+func TestPeerWindowBeforeThePeersFirstRecordIsEmpty(t *testing.T) {
+	p := period{start: day0, end: day0.AddDate(0, 0, 1)}
+	later := day0.AddDate(0, 0, 3).Format(time.RFC3339Nano)
+	peer := evidencebook.VerifiedBundle{IntervalFirst: 1, IntervalLast: 2, Records: []evidencebook.PeerRecord{
+		{Seq: 1, Header: &evidencebook.Header{Seq: 1, CommittedAt: later}, HeaderVerified: true, CapsuleOK: true},
+		{Seq: 2, Header: &evidencebook.Header{Seq: 2, CommittedAt: later}, HeaderVerified: true, CapsuleOK: true},
+	}}
+	from, to, err := peerWindow(peer, p)
+	require.NoError(t, err)
+	assert.Equal(t, [2]uint64{2, 1}, [2]uint64{from, to})
 }
 
 // A record committed on a day nobody closed is picked up by the next
@@ -1035,6 +1053,59 @@ func TestAQuietDayStillCloses(t *testing.T) {
 	result, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-25", "--counterparty", "b")
 	require.NoError(t, err)
 	assert.Equal(t, evidencebook.Tallies{}, result.Reconciliation.Tallies)
+}
+
+// A period that ends before the book's first record closes as an empty
+// window, once: a second close finds it. A week that starts before the first
+// record but holds it counts it.
+func TestClosePeriodBeforeTheFirstRecord(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := bookClock(t, day0)
+	p, _ := bookProfile(t, "a")
+	appendHalves(t, p, half{"x1", "r1", "p1"}) // Thursday 2026-09-24
+	set(day0.AddDate(0, 0, 14))
+
+	for _, tc := range []struct{ name, period, date string }{
+		{"a day before the first record", "day", "2026-09-23"},
+		{"a week wholly before it", "week", "2026-09-14"},
+	} {
+		first, err := runClose(t, "--profile", "a", "--period", tc.period, "--date", tc.date, "--counterparty", "b")
+		require.NoError(t, err, tc.name)
+		assert.False(t, first.AlreadyClosed, tc.name)
+		assert.Equal(t, [2]uint64{2, 1}, [2]uint64{first.Reconciliation.FromSeq, first.Reconciliation.ToSeq}, tc.name)
+		assert.Equal(t, evidencebook.Tallies{}, first.Reconciliation.Tallies, tc.name)
+		var body evidencebook.CloseStatement
+		require.NoError(t, json.Unmarshal(first.Close, &body))
+		assert.Empty(t, body.CountsByKind, tc.name)
+		again, err := runClose(t, "--profile", "a", "--period", tc.period, "--date", tc.date, "--counterparty", "b")
+		require.NoError(t, err, tc.name)
+		assert.True(t, again.AlreadyClosed, tc.name)
+		assert.Equal(t, first.RecordID, again.RecordID, tc.name)
+	}
+
+	week, err := runClose(t, "--profile", "a", "--period", "week", "--date", "2026-09-21", "--counterparty", "b")
+	require.NoError(t, err)
+	assert.Equal(t, "week:2026-W39", week.Period)
+	assert.Equal(t, 1, week.Reconciliation.Tallies.Insufficient, "the week starts before the first record and counts it")
+	assert.Equal(t, uint64(1), week.Reconciliation.FromSeq)
+}
+
+// An empty Close before the first record reached no position, so a later
+// --since-last Close still starts at the first record.
+func TestSinceLastAfterAnEmptyCloseBeforeTheFirstRecord(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := bookClock(t, day0)
+	p, _ := bookProfile(t, "a")
+	appendHalves(t, p, half{"x1", "r1", "p1"})
+	set(day0.AddDate(0, 0, 3))
+
+	empty, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-23", "--counterparty", "b")
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), empty.Reconciliation.FromSeq)
+	next, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-24", "--counterparty", "b", "--since-last")
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), next.Reconciliation.FromSeq, "the first record was never reached")
+	assert.Equal(t, 1, next.Reconciliation.Tallies.Insufficient)
 }
 
 // capsulectlBinary is the real binary, with both plugins installed, so a
