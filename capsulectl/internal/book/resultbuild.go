@@ -662,6 +662,11 @@ func resultBuildCommand() *cobra.Command {
 		if run != nil {
 			raw = encoded
 		}
+		// A record of a case book is cited through its case_bundle record
+		// (evidencebook#1210); naming the right record beats "not in this book".
+		if e := refuseCaseBookCitations(c.Context(), p, book, checked); e != nil {
+			return e
+		}
 		links, e := resolveResultCitations(c.Context(), book, opened.store, checked)
 		if e != nil {
 			return e
@@ -678,6 +683,13 @@ func resultBuildCommand() *cobra.Command {
 					links = append(links, link)
 				}
 			}
+		}
+		// A Result over case books is checked against its set before it is
+		// sealed: every case cited, carried whole under the holder's key.
+		if holderKey, e := holderCheckpointKey(p); e != nil {
+			return e
+		} else if e = checkCaseSetResult(c.Context(), book, holderKey, encoded, links); e != nil {
+			return e
 		}
 		result := resultBuildResult{ContractRef: checked.contractRef, ContractRefs: checked.contracts, Claims: len(checked.claims), StatementDigest: digest, Cites: make([]string, 0, len(links))}
 		if run != nil {

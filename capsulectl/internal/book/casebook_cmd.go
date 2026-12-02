@@ -124,7 +124,7 @@ func caseCommands() *cobra.Command {
 	for _, cmd := range []*cobra.Command{publish, checkpoint} {
 		addCaseFlag(cmd)
 	}
-	group.AddCommand(list, publish, checkpoint)
+	group.AddCommand(list, publish, checkpoint, caseSetCommand())
 	return group
 }
 
