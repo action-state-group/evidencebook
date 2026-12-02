@@ -1171,7 +1171,7 @@ func bookBundle(ctx context.Context, book *evidencebook.Book, artifacts cli.Bund
 	if len(bundle.JSON) > caseSetSizeLimit && citesCaseSet(ctx, book, request.Root) {
 		// The case bundles ride inside it; `case set seal` could only
 		// precheck their share (evidencebook#1210).
-		return evidencebook.Bundle{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this Result over case books makes a bundle of %d bytes, over the %d every reader verifies: seal a narrower set (`book case set seal --cases person=<id>`, or `--payloads none`) and build the Result over it", len(bundle.JSON), caseSetSizeLimit))
+		return evidencebook.Bundle{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this Result over case books makes a bundle of %s, and a bundle over %s cannot be verified by its reader (the evidencebook limit). Nothing was written: seal a narrower set (`book case set seal --cases person=<id>`, or `--payloads none`) and build the Result over it", mib(len(bundle.JSON)), mib(caseSetSizeLimit)))
 	}
 	if _, err = evidencebook.VerifyBundle(bundle.JSON); err != nil {
 		return evidencebook.Bundle{}, err

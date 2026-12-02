@@ -144,7 +144,7 @@ func TestACaseSetResultCoversItsSet(t *testing.T) {
 	require.NoError(t, opened.release())
 	doc := resultDoc(testClaim("claim-1", "met", first[0].RecordID))
 	_, _, err = runResultBuild(t, p, doc)
-	require.ErrorContains(t, err, "cite case "+sealed.Cases[0].Case+"'s case_bundle record "+sealed.Cases[0].Record)
+	require.ErrorContains(t, err, "case "+sealed.Cases[0].Case+"'s record "+first[0].RecordID+": cite its case_bundle record "+sealed.Cases[0].Record)
 }
 
 // TestACaseSetOfOnePerson: --cases person=<id> takes that person's case
@@ -286,7 +286,7 @@ func TestACaseSetsSizeIsCheckedBeforeAndAfter(t *testing.T) {
 	t.Cleanup(func() { caseSetSizeLimit = limit })
 	caseSetSizeLimit = 10
 	_, err := sealSet(t, p)
-	require.ErrorContains(t, err, "nothing was sealed")
+	require.ErrorContains(t, err, "Nothing was sealed")
 	withBook(t, p, func(book *evidencebook.Book) {
 		held, err := book.Query(t.Context(), evidencebook.Filter{RecordType: report.RecordTypeCaseBundle})
 		require.NoError(t, err)

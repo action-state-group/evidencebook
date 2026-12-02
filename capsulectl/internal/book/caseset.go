@@ -18,7 +18,7 @@ import (
 
 // A case set (evidencebook#1210, docs/design/1210-case-set-result.md): one
 // Result over many case books. `book case set seal` bundles each case book
-// whole at a fresh checkpoint and seals, in the profile's own book, one
+// every record at a checkpoint covering it and seals, in the profile's own book, one
 // case_bundle record per case (its payload that bundle) and one case_set
 // listing them. An evaluator's Result cites those in-book records, so its
 // bundle is an ordinary bundle of the profile's book; `result build` checks
@@ -58,11 +58,11 @@ func caseSetCommand() *cobra.Command {
 	set := &cobra.Command{Use: "set", Short: "One Result over many case books: seal the set an evaluator's Result cites"}
 	seal := &cobra.Command{
 		Use:   "seal",
-		Short: "Bundle every case book (or one person's) whole at a fresh checkpoint and seal the case set a Result over them cites (signs; a repeat over unchanged books seals nothing new)",
-		Long: "Seals, in the profile's own book, one case_bundle record per case book, whose payload is an Evidence Bundle of that book at a fresh checkpoint, and one case_set record listing them. " +
+		Short: "Bundle every case book (or those whose source names one person), every record at a checkpoint covering it, and seal the case set a Result over them cites (signs; a repeat over unchanged books seals nothing new)",
+		Long: "Seals, in the profile's own book, one case_bundle record per case book, whose payload is an Evidence Bundle of every record of that book (at its latest checkpoint when that covers the book, else at a new one signed now), and one case_set record listing them. " +
 			"An evaluator's Result cites each case's case_bundle record (the case it judges) and the case_set; `result build` checks that every case is cited, and `report build --holder-checkpoint-key` states the set on the page. " +
 			"--payloads none (the default) carries every record's Capsule and header and withholds the payloads, the conversation text, by digest; the page then says the text is not in the copy. --payloads selected carries the text too. " +
-			"--cases person=<id> takes the case books whose source names that person, from this holder's own openings; the set commits the person, never in clear text.",
+			"--cases person=<id> takes the case books whose source names that person (the id as the source gives it), from this holder's own openings; the set commits the person, never written to the book in clear text.",
 		Args: cli.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) (err error) {
 			p, err := cli.Selected(c)
@@ -220,8 +220,15 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		result.Size.CaseBundles += (len(raw) + 2) / 3 * 4
 	}
 	if result.Size.CaseBundles > result.Size.Limit {
-		return caseSetSealResult{}, cli.InputError(fmt.Sprintf("the case bundles alone would be %d bytes inside the Result's bundle, over the %d every reader verifies: nothing was sealed; narrow the set with --cases person=<id>%s",
-			result.Size.CaseBundles, result.Size.Limit, map[bool]string{true: ", or carry headers only with --payloads none", false: ""}[payloads == report.CasePayloadsSelected]))
+		narrower := "seal one person's cases with --cases person=<id>"
+		switch {
+		case payloads == report.CasePayloadsSelected:
+			narrower += ", or carry headers only with --payloads none"
+		case person != "":
+			narrower = "this person's cases do not fit one bundle even with headers only"
+		}
+		return caseSetSealResult{}, cli.InputError(fmt.Sprintf("the case bundles alone would be %s inside the Result's bundle, and a bundle over %s cannot be verified by its reader (the evidencebook limit). Nothing was sealed: %s",
+			mib(result.Size.CaseBundles), mib(result.Size.Limit), narrower))
 	}
 	statement := report.CaseSetStatement{RecordVersion: report.CaseSetVersion, Base: base, Selection: selection}
 	var links []evidencebook.Link
@@ -264,7 +271,7 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 	return result, nil
 }
 
-// bundleCaseBook bundles a case book whole (seq 1 to a fresh checkpoint),
+// bundleCaseBook bundles every record of a case book (seq 1 to a covering checkpoint),
 // rooted at its subject_root, and returns its case_bundle statement and the
 // bundle's bytes. The bundle records no disclosure in the case book: the
 // case_bundle record in the profile's book is that record.
@@ -400,6 +407,7 @@ func refuseCaseBookCitations(ctx context.Context, p cli.Profile, book *evidenceb
 	if err != nil {
 		return err
 	}
+	var cited []string
 	for _, r := range held.Records {
 		if !slices.Contains(missing, r.RecordID) {
 			continue
@@ -408,13 +416,16 @@ func refuseCaseBookCitations(ctx context.Context, p cli.Profile, book *evidenceb
 		if !ok {
 			continue
 		}
-		hint := "run `book case set seal`, then cite the case_bundle record it prints for case " + caseID
+		what := "case " + caseID + "'s record " + r.RecordID + ": run `book case set seal` and cite the case_bundle record it prints for the case"
 		if id, ok := bundles[r.BookID]; ok {
-			hint = "cite case " + caseID + "'s case_bundle record " + id + " (and the case_set that lists it)"
+			what = "case " + caseID + "'s record " + r.RecordID + ": cite its case_bundle record " + id + " (and the case_set that lists it)"
 		}
-		return cli.Hint(cli.ErrInput, fmt.Sprintf("the Result cites %s, a record of case book %s, not of this profile's book: a Result over case books cites each case through its case_bundle record, so its one bundle carries every citation; %s", r.RecordID, r.BookID, hint))
+		cited = append(cited, what)
 	}
-	return nil
+	if len(cited) == 0 {
+		return nil
+	}
+	return cli.Hint(cli.ErrInput, "the Result cites records of case books, not of this profile's book; a Result over case books cites each case through its case_bundle record, so its one bundle carries every citation: "+strings.Join(cited, "; "))
 }
 
 // heldCaseBundlesByLog is the newest case_bundle record of each case book
@@ -437,7 +448,7 @@ func heldCaseBundlesByLog(ctx context.Context, book *evidencebook.Book) (map[str
 // checkCaseSetResult runs report.CheckCaseSet over a Result that cites a
 // case_set or case_bundle record of the profile's book, with the records
 // the book holds: exactly one set, every listed case cited and carried
-// whole under the holder's key, nothing cited outside the set, and the
+// with every record under the holder's key, nothing cited outside the set, and the
 // coverage_report's backfill-only reading backed by the records. A Result
 // citing neither passes untouched.
 func checkCaseSetResult(ctx context.Context, book *evidencebook.Book, holderKey string, result []byte, links []evidencebook.Link) error {
@@ -540,7 +551,7 @@ func caseSetView(bundle []byte, holderKey, witnessDirectory string, diagnostic, 
 	case diagnostic:
 		return nil, cli.InputError("--diagnostic does not apply to a report over case books whose bundle verifies")
 	case permalink:
-		return nil, cli.InputError("--permalink cannot be used with a report over case books: the permalink carries the bundle alone, and the viewer would state no case")
+		return nil, cli.InputError("--permalink cannot be used with a report over case books: a permalink carries the bundle alone, so the page could not show that the cases were checked")
 	case witnessDirectory != "":
 		return nil, cli.InputError("--witness-directory applies to a report over a holder's windows, not over case books")
 	case holderKey == "":
@@ -610,3 +621,6 @@ func reusableCaseBundle(ctx context.Context, book *evidencebook.Book, id string,
 	}
 	return id, nil
 }
+
+// mib is a byte count in MiB, for a person reading a refusal.
+func mib(n int) string { return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20)) }
