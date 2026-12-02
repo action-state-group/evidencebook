@@ -60,9 +60,8 @@ meaning a windowed store, so no window branch sees a case book (plan review P1).
   (`record.go:215-218`): the header carries a salted commitment, the opening stays in the
   holder's artifact store. No new record kind and no new name: the support ticket's customer is
   the agent's counterparty, the concept the header already names (Sherlock2, R16).
-- **Decision** (Steven's door, taken under Non-stop decisions;
-  company-internal-all#177, comment 7329214592; Sherlock2's recommendation,
-  buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=cda144307ef683e3d9603d57ffaf7509877bcdd9ce4843dd853e5ca1139082ae&thread=c17f6c6a3ad0d832ba5808210a22853511139c0d1c39666ddd5b93ce551f2820):
+- **Decision** (Steven's door, taken under Non-stop decisions with Sherlock2's recommendation;
+  recorded on [#1209](https://github.com/action-state-group/evidencebook/issues/1209#issuecomment-7330029499)):
   the id only as a committed field; a copy for any other reader carries the commitment only
   (book bundles carry field commitments and never openings); the opening is purgeable by
   retention without touching the log; the id comes from the source only, never inferred or
