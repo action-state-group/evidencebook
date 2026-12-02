@@ -343,7 +343,7 @@ jobs:
       - name: A claim's reason and a deal's receipt on the report page
         env:
           EVIDENCEBOOK_CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: go test -count=1 -v -run '^(TestContractReportDrawsAClaimReason|TestTheBrowserOpensACarriedReceiptAndReadsAHeldOne)$' ./internal/book
+        run: go test -count=1 -v -run '^(TestContractReportDrawsAClaimReason|TestTheBrowserOpensACarriedReceiptAndReadsAHeldOne|TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment)$' ./internal/book
       # The Chrome half of the x-deal-v1 receipt page tests returns early when
       # CAPSULECTL_CHROME is empty, so a viewer pin that broke the witness
       # sentences (capsule-viewer#513, own_witness) would pass without it

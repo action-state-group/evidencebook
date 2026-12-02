@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -568,6 +569,15 @@ func TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment(t *testing.T
 	html, err := os.ReadFile(page)
 	require.NoError(t, err)
 	assert.Contains(t, string(html), "The 1 other published record is not marked as imported")
-	assert.Contains(t, string(html), `"caseDays"`, "the CLI-built page carries each case's first-source day")
+	// Both cases' first source records fall on 2026-09-27 (twoTickets).
+	want := map[string]string{}
+	for _, c := range sealed.Cases {
+		want[c.Record] = "2026-09-27"
+	}
+	m := regexp.MustCompile(`"caseDays":(\{[^}]*\})`).FindSubmatch(html)
+	require.NotNil(t, m, "the CLI-built page carries caseDays")
+	var got map[string]string
+	require.NoError(t, json.Unmarshal(m[1], &got))
+	assert.Equal(t, want, got, "each case's first-source UTC day, keyed by its case_bundle record")
 	assert.Contains(t, reasonPageText(t, html), "Imported: the records behind this result were all backfilled")
 }
