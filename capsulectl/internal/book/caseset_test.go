@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -535,4 +536,48 @@ func TestAResultOverAPeriodSetIsCheckedAgainstTheSetsPeriod(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
 	require.NoError(t, err)
+}
+
+// TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment
+// (evidencebook#1227): a judgment published into a case book is the
+// holder's own record, no provenance mode. result build still seals a Result
+// that reads backfill-only for the conversations, and the page draws the
+// Imported stamp and says what the other records are (headless Chrome,
+// EVIDENCEBOOK_CHROME).
+func TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment(t *testing.T) {
+	p := caseSetProfile(t)
+	judgment := writeTestJSON(t, "judgment.json", map[string]any{
+		"spec_version": "capsule-seal-request/v1",
+		"capsule":      map[string]any{"ActionID": "urn:judge:" + caseA, "ActionType": "fyi", "Operator": "effects-operator", "Developer": "judge", "Timestamp": "2026-09-27T23:59:59Z"},
+		"payload":      map[string]any{"clause": "c1", "verdict": "met"},
+	})
+	out, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseA, "--request", judgment)
+	require.NoError(t, err, out)
+	sealed, err := sealSet(t, p)
+	require.NoError(t, err)
+
+	built, _, err := runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, false))
+	require.NoError(t, err, "the Result reads backfill-only and every case holds an imported conversation")
+
+	bundlePath := filepath.Join(t.TempDir(), "bundle.json")
+	out, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
+	require.NoError(t, err, out)
+	holderKey, err := holderCheckpointKey(p)
+	require.NoError(t, err)
+	_, page, err := runReportBuild(t, bundlePath, "--card", "outcome", "--holder-checkpoint-key", holderKey)
+	require.NoError(t, err)
+	html, err := os.ReadFile(page)
+	require.NoError(t, err)
+	assert.Contains(t, string(html), "The 1 other published record is not marked as imported")
+	// Both cases' first source records fall on 2026-09-27 (twoTickets).
+	want := map[string]string{}
+	for _, c := range sealed.Cases {
+		want[c.Record] = "2026-09-27"
+	}
+	m := regexp.MustCompile(`"caseDays":(\{[^}]*\})`).FindSubmatch(html)
+	require.NotNil(t, m, "the CLI-built page carries caseDays")
+	var got map[string]string
+	require.NoError(t, json.Unmarshal(m[1], &got))
+	assert.Equal(t, want, got, "each case's first-source UTC day, keyed by its case_bundle record")
+	assert.Contains(t, reasonPageText(t, html), "Imported: the records behind this result were all backfilled")
 }
