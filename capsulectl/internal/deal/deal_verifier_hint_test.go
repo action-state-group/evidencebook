@@ -17,21 +17,27 @@ import (
 // holds it.
 type hintView struct {
 	Hints   []string `json:"hints"`
-	Holders []string `json:"holders"`
-	Errors  []any    `json:"errors"`
+	Holders []struct {
+		Page    string `json:"page"`
+		Checked bool   `json:"checked"`
+		Title   string `json:"title"`
+	} `json:"holders"`
+	Errors []any `json:"errors"`
 }
 
 const hintViewScript = `(() => {
   const nodes = [...document.querySelectorAll("[data-verifier-hint]")];
   return {
     hints: nodes.map((n) => n.textContent),
+    // The command sits in the core's Verification page, inside its
+    // checked-by block (.cv-checked: a details with a summary, or on the v1
+    // page a section with an h4), not under another page or block
+    // (capsule-viewer#796, 145aadc5, removed the "Verification" heading).
     holders: nodes.map((n) => {
-      // The core's Verification page is named by its data-page id: the
-      // command sits in its "How this page was checked" details, and the
-      // "Verification" heading went with capsule-viewer#796 (145aadc5).
       const page = n.closest("[data-page]");
       const checked = n.closest(".cv-checked");
-      return (page ? page.getAttribute("data-page") : "") + " / " + (checked ? "cv-checked" : "");
+      const title = checked && checked.querySelector(":scope > summary, :scope > h4");
+      return { page: page ? page.getAttribute("data-page") : "", checked: checked !== null, title: title ? title.tagName.toLowerCase() : "" };
     }),
     errors: window.__renderErrors || [],
   };
@@ -57,7 +63,10 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		t.Helper()
 		want := dealVerifyCommand(page)
 		require.Equal(t, []string{want}, got.Hints, "the page names its re-check command once")
-		assert.Contains(t, got.Holders[0], "verification / cv-checked", "in the core's Verification page, the one that tells a checker what to run")
+		require.Len(t, got.Holders, 1)
+		assert.Equal(t, "verification", got.Holders[0].Page, "in the core's Verification page, the one that tells a checker what to run")
+		assert.True(t, got.Holders[0].Checked, "inside its checked-by block")
+		assert.Contains(t, []string{"summary", "h4"}, got.Holders[0].Title, "under that block's own title")
 	}
 
 	t.Run("x-deal-v0 copy", func(t *testing.T) {

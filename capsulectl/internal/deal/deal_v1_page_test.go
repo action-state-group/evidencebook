@@ -156,9 +156,14 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 		Cannot int    `json:"cannot"`
 		Verify string `json:"verify"`
 		Text   string `json:"text"`
-		Errors []any  `json:"errors"`
+		Rung7  []struct {
+			Status string `json:"status"`
+			Text   string `json:"text"`
+		} `json:"rung7"`
+		Errors []any `json:"errors"`
 	}
 	page.eval(t, `(() => ({
+  rung7: [...document.querySelectorAll('tr[data-rung="7"]')].map((r) => ({ status: r.getAttribute("data-rung-status"), text: r.textContent })),
   module: document.querySelectorAll('[data-receipt-module="capsuleviewer.receipt.deal/v1"]').length,
   cannot: document.querySelectorAll('[data-cannot-check-reason]').length,
   verify: (document.querySelector("[data-verify]") || {}).getAttribute?.("data-verify") || "",
@@ -179,7 +184,9 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 	assert.Contains(t, got.Text, "Signed by both sides: this copy carries the other party's signed agreement")
 	// Rung 7 of the ladder says it once (capsule-viewer#796, 145aadc5, which
 	// removed the file-scoped witness line).
-	assert.Regexp(t, `NOT_PRESENT[^.]*this bundle carries no witness receipt`, got.Text, "rung 7 is not passed: no witness receipt is carried")
+	require.Len(t, got.Rung7, 1, "the ladder's witness rung is drawn once")
+	assert.Equal(t, "NOT_PRESENT", got.Rung7[0].Status, "rung 7 is not passed: no witness receipt is carried")
+	assert.Contains(t, got.Rung7[0].Text, "this bundle carries no witness receipt")
 	assert.NotContains(t, got.Text, "has vouched for this log")
 	assert.Contains(t, got.Text, "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 ", "the footer names the viewer's pack (evidencebook#956)")
 	assert.Empty(t, got.Errors)
