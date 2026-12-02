@@ -211,7 +211,7 @@ type CaseLine struct {
 	// Capsules is how many published Capsules the case holds (its
 	// bookkeeping aside), Imported how many of them the holder marked as
 	// imported, Own the rest (the holder's other published records, such as
-	// its judgments: the records alone do not tell a judgment from a
+	// such as judgments: the records alone do not tell a judgment from a
 	// conversation published live), and BackfillOnly whether every one was
 	// imported (Own is 0).
 	Capsules     int    `json:"capsules"`
@@ -466,7 +466,7 @@ func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 		out.SourceBackfillOnly = out.SourceBackfillOnly && line.Imported > 0
 		out.Own += line.Own
 	}
-	// The holder's other published records (its judgments among them) may
+	// The holder's other published records (judgments, say) may
 	// sit beside the imported ones: a Result reads backfill-only for the
 	// conversations the cases hold, so only a case with no imported record
 	// contradicts it (evidencebook#1227).
@@ -998,7 +998,8 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	case c.BackfillOnly:
 		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
 	case c.SourceBackfillOnly:
-		imported = fmt.Sprintf(" Every case holds records the holder marked as imported after the fact. The %d other published records are not marked as imported; this page does not check what they are.", c.Own)
+		imported = fmt.Sprintf(" Every case holds records the holder marked as imported after the fact. The %d other published %s as imported; this page does not check what %s.", c.Own,
+			plural(c.Own, "record is not marked", "records are not marked"), plural(c.Own, "it is", "they are"))
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {

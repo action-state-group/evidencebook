@@ -743,6 +743,10 @@ func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, got, "Every case holds records the holder marked as imported after the fact. The 4 other published records are not marked as imported; this page does not check what they are.")
 	assert.NotContains(t, got, "Every published Capsule of every case")
+	c.Own = 1
+	got, err = markCaseSet(page, c)
+	require.NoError(t, err)
+	assert.Contains(t, got, "The 1 other published record is not marked as imported; this page does not check what it is.")
 	c.BackfillOnly, c.Own = true, 0
 	got, err = markCaseSet(page, c)
 	require.NoError(t, err)
