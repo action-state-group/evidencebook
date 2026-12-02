@@ -1,0 +1,1 @@
+`capsulectl-book result build` and `book report build` over a case set now use the report module that states a case set as imported beside the holder's own records and hands the viewer each case's first-source day (evidencebook#1227, 3 of 3). A test builds a Result over backfilled cases that also hold a judgment and reads the Imported stamp, its banner and `caseDays` on the page.
