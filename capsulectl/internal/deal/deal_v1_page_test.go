@@ -319,6 +319,9 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
+	// The proof row's own sentence (the runtime's "checked by your verifier" wording) carries no such note either.
+	assert.NotContains(t, text, "The directory entry for the witness does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
+	assert.NotContains(t, text, "Its directory entry does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
 	assert.NotContains(t, text, "so this page could not check a time-stamp itself", "the header line is left out on this page (capsule-viewer#424)")
 	// The demo's own copy draws the receipt design's top line and its seal
 	// (capsule-viewer#442; the seal's cases:
