@@ -575,5 +575,6 @@ func TestAPersonsBannerKeepsThePersonTheHolders(t *testing.T) {
 	c := CaseSetCoverage{Selection: CaseSetSelectionPerson, Limit: CaseSetLimit, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsSelected, Line: "case a"}}}
 	got, err := markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "<strong>Covers the 1 case books whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.")
+	assert.NotContains(t, got, "<strong></strong>")
+	assert.Contains(t, got, "<strong>Covers the 1 case book whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.")
 }

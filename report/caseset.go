@@ -829,10 +829,13 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 		return "", fmt.Errorf("the page shell has no single %s to mark with its case set", appElement)
 	}
 	n := len(c.Cases)
-	// lead holds markup and a number only, nothing from the bundle.
-	lead := fmt.Sprintf("Covers the %d case books the holder's shelf held when the set was sealed.", n)
+	// The lead and the sentence after it are fixed text and a number,
+	// nothing from the bundle.
+	books := plural(n, "the 1 case book", fmt.Sprintf("the %d case books", n))
+	lead, after := "Covers "+books+" the holder's shelf held when the set was sealed.", ""
 	if c.Selection == CaseSetSelectionPerson {
-		lead = fmt.Sprintf("Covers the %d case books whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.<strong>", n)
+		lead = "Covers " + books + " whose source names one person."
+		after = " The holder keeps who that person is; that each case is theirs is the holder's word."
 	}
 	withheld := 0
 	for _, line := range c.Cases {
@@ -856,7 +859,7 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 		items.WriteString("<li>" + htmlstd.EscapeString(line.Line) + "</li>")
 	}
 	list := fmt.Sprintf(`<details><summary>%s</summary><ul>%s</ul></details>`, plural(len(c.Cases), "The case and what it carries", fmt.Sprintf("The %d cases and what each carries", len(c.Cases))), items.String())
-	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>%s</strong> Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
-		n, lead, text, imported, htmlstd.EscapeString(c.Limit), list)
+	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>%s</strong>%s Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
+		n, lead, after, text, imported, htmlstd.EscapeString(c.Limit), list)
 	return strings.Replace(page, appElement, banner+appElement, 1), nil
 }
