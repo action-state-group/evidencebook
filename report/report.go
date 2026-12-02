@@ -324,6 +324,10 @@ type Page struct {
 	// CaseSet is what Build's check of a report over a case set found, when
 	// View.CaseSet asked for it: every case's line.
 	CaseSet *CaseSetCoverage
+	// CaseDays is the page setting `caseDays` (CaseDays), set for a report
+	// over a case set only: case_bundle record id to the UTC day of the
+	// case's first source row.
+	CaseDays map[string]string
 
 	bundle map[string]interface{}
 	// failure is what kept a diagnostic page's bundle from VALID, with the

@@ -73,7 +73,7 @@ const (
 
 // CaseSetLimit is what no report over a case set shows, stated once per
 // report beside its case lines (as evidencebook.ReportLimit is for windows).
-const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
+const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. That a record is marked as imported is the holder's word too. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
 
 // CaseBundleStatement is the statement of a case_bundle record.
 // BundleDigest is the case bundle's own digest (evidencebook.VerifyBundle's
@@ -193,6 +193,9 @@ type CaseLine struct {
 	Case    string `json:"case"`
 	LogID   string `json:"log_id"`
 	Entries uint64 `json:"entries"`
+	// Record is the id of the case_bundle record the set lists for the case,
+	// which the Result's claims cite.
+	Record string `json:"record,omitempty"`
 	// Person says the case's root commits the person it is about.
 	Person bool `json:"person"`
 	// FirstSource is the time of the case's first source row, read from the
@@ -206,8 +209,14 @@ type CaseLine struct {
 	// the conversation text the case was judged on is not in the copy.
 	Payloads string `json:"payloads"`
 	// Capsules is how many published Capsules the case holds (its
-	// bookkeeping aside), and BackfillOnly whether every one was imported.
+	// bookkeeping aside), Imported how many of them the holder marked as
+	// imported, Own the rest (the holder's other published records, such as
+	// its judgments: the records alone do not tell a judgment from a
+	// conversation published live), and BackfillOnly whether every one was
+	// imported (Own is 0).
 	Capsules     int    `json:"capsules"`
+	Imported     int    `json:"imported"`
+	Own          int    `json:"own"`
 	BackfillOnly bool   `json:"backfill_only"`
 	Line         string `json:"line"`
 }
@@ -224,9 +233,17 @@ type CaseSetCoverage struct {
 	// on evidencebook#1210, rule R13).
 	TextWithheld bool `json:"text_withheld"`
 	// BackfillOnly is true when every case is (and there is at least one).
-	BackfillOnly bool     `json:"backfill_only"`
-	Findings     []string `json:"findings"`
-	Limit        string   `json:"limit"`
+	BackfillOnly bool `json:"backfill_only"`
+	// SourceBackfillOnly is true when every case holds at least one record
+	// the holder marked as imported (and there is at least one case): the
+	// imported mark is the holder's own claim, and the check does not read the
+	// holder's other published records as conversations or as judgments. A
+	// Result may read backfill-only (coverage_report) only when it holds.
+	SourceBackfillOnly bool `json:"source_backfill_only"`
+	// Own is the number of published records no case marks as imported.
+	Own      int      `json:"own"`
+	Findings []string `json:"findings"`
+	Limit    string   `json:"limit"`
 }
 
 // CaseSetOptions is what a verifier of a case set brings: the holder's
@@ -443,15 +460,21 @@ func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 		}
 	}
 	out.BackfillOnly = len(out.Cases) > 0
+	out.SourceBackfillOnly = len(out.Cases) > 0
 	for _, line := range out.Cases {
 		out.BackfillOnly = out.BackfillOnly && line.BackfillOnly
+		out.SourceBackfillOnly = out.SourceBackfillOnly && line.Imported > 0
+		out.Own += line.Own
 	}
-	if stated := ResultBackfillOnly(in.Result); stated != out.BackfillOnly {
-		if stated {
-			finding("the Result's coverage_report reads backfill-only, but the case set holds records that were not imported")
-		} else {
-			finding("every record of the case set was imported, but the Result's coverage_report does not read backfill-only")
-		}
+	// The holder's other published records (its judgments among them) may
+	// sit beside the imported ones: a Result reads backfill-only for the
+	// conversations the cases hold, so only a case with no imported record
+	// contradicts it (evidencebook#1227).
+	switch stated := ResultBackfillOnly(in.Result); {
+	case stated && !out.SourceBackfillOnly:
+		finding("the Result's coverage_report reads backfill-only, but a case of the set holds no record marked as imported")
+	case !stated && out.BackfillOnly:
+		finding("every record of the case set was imported, but the Result's coverage_report does not read backfill-only")
 	}
 	return out, nil
 }
@@ -472,7 +495,7 @@ func checkCaseBundleRecord(entry CaseSetEntry, record CaseBundleRecord, key stri
 		return line, append(findings, fmt.Sprintf("case %s's bundle is not carried", entry.Case))
 	}
 	checked, more := CheckCaseBundle(st, record.Payload, key)
-	checked.Case, checked.LogID, checked.Entries = entry.Case, entry.LogID, entry.Entries
+	checked.Case, checked.LogID, checked.Entries, checked.Record = entry.Case, entry.LogID, entry.Entries, entry.Record
 	return checked, append(findings, more...)
 }
 
@@ -542,7 +565,7 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 			}
 		}
 	}
-	backfill := true
+	imported, own := 0, 0
 	var imports [][]byte
 	for seq := uint64(1); seq <= st.Entries; seq++ {
 		r, ok := bySeq[seq]
@@ -570,7 +593,7 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 		if h.RecordType == recordTypeBackfillImport {
 			imports = append(imports, h.Statement)
 		}
-		imported, publishes, readable := publishedProvenance(r, wire.capsules, verified.Payloads)
+		isImported, publishes, readable := publishedProvenance(r, wire.capsules, verified.Payloads)
 		if !publishes {
 			continue
 		}
@@ -582,17 +605,27 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 				finding("record %d publishes a Capsule whose provenance mode its bundle does not carry", seq)
 			}
 		}
-		backfill = backfill && imported
+		if isImported {
+			imported++
+		} else {
+			own++
+		}
 	}
-	line.BackfillOnly = backfill && line.Capsules > 0
+	line.Imported, line.Own = imported, own
+	line.BackfillOnly = own == 0 && line.Capsules > 0
 	if first, ok, err := CaseSourceStart(imports); err != nil {
 		line.firstSourceErr = err.Error()
 	} else if ok {
 		line.FirstSource = first.Format(time.RFC3339Nano)
 	}
 	how := "not all imported"
-	if line.BackfillOnly {
+	switch {
+	case line.BackfillOnly:
 		how = "all imported"
+	case line.Imported == 0:
+		how = "no record marked as imported"
+	default:
+		how = fmt.Sprintf("%d marked as imported, %d other published records (the holder's own, not marked as imported)", line.Imported, line.Own)
 	}
 	text := ""
 	if st.Payloads != CasePayloadsSelected {
@@ -916,6 +949,7 @@ func checkCaseSetView(bundle []byte, view View, page *Page) error {
 		return refusal("the report does not cover its case set, so no page was rendered: " + strings.Join(coverage.Findings, "; "))
 	}
 	page.CaseSet = &coverage
+	page.CaseDays = CaseDays(coverage)
 	return nil
 }
 
@@ -960,8 +994,11 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 		text = fmt.Sprintf(" The conversation text %d of the %d cases were judged on is not in this copy: those cases carry their records' Capsules and headers, with their payloads withheld by digest; their lines below say so.", withheld, len(c.Cases))
 	}
 	imported := ""
-	if c.BackfillOnly {
+	switch {
+	case c.BackfillOnly:
 		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
+	case c.SourceBackfillOnly:
+		imported = fmt.Sprintf(" Every case holds conversation records the holder marked as imported after the fact. The %d other published records are the holder's own and are not marked as imported; this page does not check what they are.", c.Own)
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {
@@ -971,4 +1008,22 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>%s</strong>%s Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
 		n, lead, after, text, imported, htmlstd.EscapeString(c.Limit), list)
 	return strings.Replace(page, appElement, banner+appElement, 1), nil
+}
+
+// CaseDays is the page setting that gives the viewer each case's day
+// (evidencebook#1227, capsule-viewer#828): the case_bundle record id the
+// Result's claims cite, to the UTC day (YYYY-MM-DD) of the case's first
+// source row, read by the set's check from the import records the case
+// bundle carries. It is derived from what the page's bundle seals, never
+// stated by a caller; a case with no timed source row has no entry.
+func CaseDays(c CaseSetCoverage) map[string]string {
+	days := map[string]string{}
+	for _, line := range c.Cases {
+		first, err := time.Parse(time.RFC3339Nano, line.FirstSource)
+		if line.Record == "" || err != nil {
+			continue
+		}
+		days[line.Record] = first.UTC().Format(time.DateOnly)
+	}
+	return days
 }

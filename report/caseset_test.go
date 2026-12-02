@@ -362,7 +362,7 @@ func TestACaseSetNamesEveryGap(t *testing.T) {
 		"a person set holding a case with no person": {selection: CaseSetSelection{Kind: CaseSetSelectionPerson}, fields: map[string]string{PersonField: "user-7"},
 			want: "names no person, so it cannot be in one person's set"},
 		"a coverage_report the records contradict": {specs: []caseSpec{threeCases[0], {id: "urn:tau2:airline:m:task-9:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeContemporaneous}}},
-			want: "reads backfill-only, but the case set holds records that were not imported"},
+			want: "reads backfill-only, but a case of the set holds no record marked as imported"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newCaseFixture(t)
@@ -694,4 +694,88 @@ func TestAnUnreadableSourceTimeIsAFindingOnlyForAPeriod(t *testing.T) {
 	got := verifyPeriodSet(t, bad, CasePayloadsNone, week)
 	require.Len(t, got.Findings, 1)
 	assert.Contains(t, got.Findings[0], `case bad-time: an import record's first source time "yesterday" does not read`)
+}
+
+// A case book holds the holder's own published records beside the imported
+// conversations (evidencebook#1227): the Result may read backfill-only for
+// the conversations, the check counts both, and the banner says what is
+// imported and what is not.
+func TestAResultMayReadBackfillOnlyBesideTheHoldersOwnRecords(t *testing.T) {
+	specs := []caseSpec{
+		{id: "urn:tau2:airline:m:task-1:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled, emit.ProvenanceModeContemporaneous, emit.ProvenanceModeContemporaneous}},
+		{id: "urn:tau2:airline:m:task-2:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+	}
+	for _, stated := range []bool{true, false} {
+		f := newCaseFixture(t)
+		s := f.sealSet(specs, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+		bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), stated), s.links())
+		got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+		require.NoError(t, err)
+		assert.Empty(t, got.Findings, "stated backfill-only: %v", stated)
+		assert.False(t, got.BackfillOnly)
+		assert.True(t, got.SourceBackfillOnly)
+		assert.Equal(t, 2, got.Own)
+		require.Len(t, got.Cases, 2)
+		assert.Equal(t, 1, got.Cases[0].Imported)
+		assert.Equal(t, 2, got.Cases[0].Own)
+		assert.Equal(t, 3, got.Cases[0].Capsules)
+		assert.Contains(t, got.Cases[0].Line, "1 marked as imported, 2 other published records (the holder's own, not marked as imported)")
+		assert.Equal(t, got.Cases[0].Record, s.bundles[specs[0].id])
+	}
+}
+
+func TestACaseWithNoImportedRecordIsNotCoveredByABackfillOnlyResult(t *testing.T) {
+	f := newCaseFixture(t)
+	specs := []caseSpec{threeCases[1], {id: "urn:tau2:airline:m:task-9:trial-0", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeContemporaneous, emit.ProvenanceModeContemporaneous}}}
+	s := f.sealSet(specs, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), false), s.links())
+	got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.NoError(t, err)
+	assert.Empty(t, got.Findings, "a Result that does not read backfill-only is not contradicted")
+	assert.False(t, got.SourceBackfillOnly)
+	assert.Contains(t, got.Cases[1].Line, "no record marked as imported")
+}
+
+func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
+	page := `<html>` + appElement + `</html>`
+	c := CaseSetCoverage{Selection: CaseSetSelectionAll, Limit: CaseSetLimit, SourceBackfillOnly: true, Own: 4, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsNone, Line: "case a"}}}
+	got, err := markCaseSet(page, c)
+	require.NoError(t, err)
+	assert.Contains(t, got, "Every case holds conversation records the holder marked as imported after the fact. The 4 other published records are the holder's own and are not marked as imported; this page does not check what they are.")
+	assert.NotContains(t, got, "Every published Capsule of every case")
+	c.BackfillOnly, c.Own = true, 0
+	got, err = markCaseSet(page, c)
+	require.NoError(t, err)
+	assert.Contains(t, got, "Every published Capsule of every case is marked by the holder as imported after the fact.")
+}
+
+// A page over a 2-day, 3-case set carries each case's UTC day as its page
+// setting (evidencebook#1227, capsule-viewer#828): two cases on one day, one
+// whose offset time crosses UTC midnight, and a case with no timed row left
+// out.
+func TestAPageOverACaseSetCarriesEachCasesFirstSourceDay(t *testing.T) {
+	b := []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}
+	specs := []caseSpec{
+		{id: "urn:t:a", first: "2026-11-23T01:00:00Z", capsules: b},
+		{id: "urn:t:b", first: "2026-11-23T23:59:59Z", capsules: b},
+		{id: "urn:t:c", first: "2026-11-23T20:30:00-05:00", capsules: b},
+	}
+	f := newCaseFixture(t)
+	s := f.sealSet(specs, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	page, err := Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		s.bundles["urn:t:a"]: "2026-11-23",
+		s.bundles["urn:t:b"]: "2026-11-23",
+		s.bundles["urn:t:c"]: "2026-11-24",
+	}, page.CaseDays, "two cases on 11-23, one crossing UTC midnight onto 11-24")
+
+	untimed := []caseSpec{specs[0], {id: "urn:t:u", capsules: b}}
+	f = newCaseFixture(t)
+	s = f.sealSet(untimed, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle = f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	page, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{s.bundles["urn:t:a"]: "2026-11-23"}, page.CaseDays, "a case with no timed source row has no day")
 }
