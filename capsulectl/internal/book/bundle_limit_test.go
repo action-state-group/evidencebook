@@ -33,7 +33,7 @@ func TestAnOverLimitBundleNamesItsSizeLimitAndHowToNarrow(t *testing.T) {
 	_, err = invoke(t, "", "disclose", "--profile", "a", "--root", published.CapsuleID, "--closure-depth", "2", "--payloads", "all", "--attach-input-originals", "--out", overPath)
 	require.ErrorIs(t, err, cli.ErrInput)
 	message := cli.SafeError(err)
-	for _, want := range []string{"this bundle is ", "over 0.0 MiB", "cannot be verified by its reader", "drop --attach-input-originals", "--payloads selected", "lower --closure-depth"} {
+	for _, want := range []string{"this bundle is ", "over 0.0 MiB", "cannot be verified by its reader", "drop --attach-input-originals", "--payloads selected with --suppress", "lower --closure-depth"} {
 		assert.Contains(t, message, want)
 	}
 	assert.NoFileExists(t, overPath)
@@ -48,6 +48,7 @@ func TestAnOverLimitBundleNamesItsSizeLimitAndHowToNarrow(t *testing.T) {
 }
 
 func TestNarrowOverLimitNamesOnlyTheOptionsInUse(t *testing.T) {
-	assert.Equal(t, "narrow it: root the bundle at fewer records (a narrower window or set)", narrowOverLimit(1, "selected", true, false))
-	assert.Contains(t, narrowOverLimit(2, "all", true, true), "drop --attach-input-originals, or disclose fewer payloads (--payloads selected), or lower --closure-depth")
+	assert.Equal(t, "narrow it: root the bundle at fewer records (a narrower window or set)", narrowOverLimit(1, false, false, false))
+	assert.Contains(t, narrowOverLimit(2, true, true, false), "drop --attach-input-originals, or withhold payloads (--payloads selected with --suppress agent_input or agent_output), or lower --closure-depth")
+	assert.NotContains(t, narrowOverLimit(1, true, false, true), "--suppress")
 }

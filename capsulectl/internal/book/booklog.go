@@ -1181,7 +1181,7 @@ func bookBundle(ctx context.Context, book *evidencebook.Book, artifacts cli.Bund
 		// Any other bundle: the self-check below would refuse it with a bare
 		// limit error that reaches the caller as the generic suppressed text
 		// (evidencebook#1216).
-		return evidencebook.Bundle{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this bundle is %s, and a bundle over %s cannot be verified by its reader (the evidencebook limit). The bundle was not written: %s", mib(len(bundle.JSON)), mib(caseSetSizeLimit), narrowOverLimit(depth, payloads, disclose, attachOriginals)))
+		return evidencebook.Bundle{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this bundle is %s, and a bundle over %s cannot be verified by its reader (the evidencebook limit). The bundle was not written: %s", mib(len(bundle.JSON)), mib(caseSetSizeLimit), narrowOverLimit(depth, disclose, attachOriginals, len(suppress) > 0)))
 	}
 	if _, err = evidencebook.VerifyBundle(bundle.JSON); err != nil {
 		return evidencebook.Bundle{}, err
@@ -1191,13 +1191,15 @@ func bookBundle(ctx context.Context, book *evidencebook.Book, artifacts cli.Bund
 
 // narrowOverLimit names what shrinks a bundle that is over the limit, from
 // the options that made it large: input originals, payloads, closure depth.
-func narrowOverLimit(depth int, payloads string, disclose, attachOriginals bool) string {
+func narrowOverLimit(depth int, disclose, attachOriginals, suppressing bool) string {
 	var ways []string
 	if attachOriginals {
 		ways = append(ways, "drop --attach-input-originals")
 	}
-	if disclose && payloads == "all" {
-		ways = append(ways, "disclose fewer payloads (--payloads selected)")
+	if disclose && !suppressing {
+		// --payloads selected alone discloses every available payload; it
+		// narrows only beside --suppress, which withholds what it names.
+		ways = append(ways, "withhold payloads (--payloads selected with --suppress agent_input or agent_output)")
 	}
 	if depth > 1 {
 		ways = append(ways, "lower --closure-depth")
