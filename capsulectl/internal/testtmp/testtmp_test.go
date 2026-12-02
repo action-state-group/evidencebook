@@ -1,7 +1,6 @@
 package testtmp_test
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +17,9 @@ import (
 const (
 	childEnv = "TESTTMP_CHILD"
 	readyEnv = "TESTTMP_READY"
+	// startedEnv names the file the child's command writes once it is running,
+	// so the child says ready only after its command has started.
+	startedEnv = "TESTTMP_STARTED"
 	// prefix is shared by the child's folders and the sentinel the parent
 	// makes: only the former may be removed.
 	prefix = "testtmp-check-"
@@ -78,29 +80,60 @@ func (c childMain) Run() int {
 		return 0
 	case "execret":
 		// The run ends as soon as the killed command returns, while the signal
-		// handler is still removing a large folder: the exit must wait for it.
-		for i := range 3000 {
-			if err := os.WriteFile(filepath.Join(dir, fmt.Sprint("f", i)), nil, 0o600); err != nil {
-				panic(err)
-			}
-		}
+		// handler is still inside Cleanup: the exit must wait for the removal.
+		// A hook that holds Cleanup until the run has ended makes that overlap
+		// certain; without the wait the process would exit with the folder
+		// still there.
 		finished := make(chan struct{})
-		go func() { _, _ = testtmp.Exec("sleep", "60"); close(finished) }()
-		time.Sleep(200 * time.Millisecond)
+		ended := os.Getenv(readyEnv) + ".ended"
+		testtmp.OnCleanup(func() {
+			// The run has ended once its goroutine has written the marker; the
+			// pause gives its own Cleanup call time to start waiting for ours.
+			for range 6000 {
+				if _, err := os.Stat(ended); err == nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			time.Sleep(200 * time.Millisecond)
+		})
+		go func() { _, _ = startCommand(); close(finished) }()
+		waitStarted()
 		ready()
 		<-finished
+		if err := os.WriteFile(ended, nil, 0o600); err != nil {
+			panic(err)
+		}
 		return 1
 	case "wait":
 		ready()
 		select {}
 	case "exec":
 		// A command that outlives the test: Cleanup kills and awaits it.
-		go func() { _, _ = testtmp.Exec("sleep", "60") }()
-		time.Sleep(200 * time.Millisecond) // let the command start
+		go func() { _, _ = startCommand() }()
+		waitStarted()
 		ready()
 		select {}
 	}
 	panic("unknown scenario " + string(c))
+}
+
+// startCommand runs, through testtmp.Exec, a command that writes startedEnv's
+// file and then sleeps for a minute.
+func startCommand() ([]byte, error) {
+	return testtmp.Exec("sh", "-c", `echo > "$1"; exec sleep 60`, "sh", os.Getenv(startedEnv))
+}
+
+// waitStarted returns once the command has written startedEnv's file.
+func waitStarted() {
+	deadline := time.Now().Add(time.Minute)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(os.Getenv(startedEnv)); err == nil {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	panic("the command never started")
 }
 
 // ready tells the parent the folder exists.
@@ -118,14 +151,16 @@ func runChild(t *testing.T, scenario string, env ...string) (string, string, *ex
 	tmp := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(tmp, prefix+"sentinel"), 0o700))
 	cmd := exec.Command(os.Args[0])
-	readyFile := filepath.Join(t.TempDir(), "ready")
+	flags := t.TempDir()
+	readyFile := filepath.Join(flags, "ready")
+	startedFile := filepath.Join(flags, "started")
 	var inherited []string
 	for _, kv := range os.Environ() { // the child keeps its folder only when the scenario says
 		if !strings.HasPrefix(kv, testtmp.KeepEnv+"=") {
 			inherited = append(inherited, kv)
 		}
 	}
-	cmd.Env = append(inherited, append(env, childEnv+"="+scenario, "TMPDIR="+tmp, readyEnv+"="+readyFile)...)
+	cmd.Env = append(inherited, append(env, childEnv+"="+scenario, "TMPDIR="+tmp, readyEnv+"="+readyFile, startedEnv+"="+startedFile)...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	return tmp, readyFile, cmd, &stderr
@@ -178,26 +213,47 @@ func TestASignalRemovesItsFolderAndKeepsOthers(t *testing.T) {
 		t.Run(tc.scenario+"/"+tc.sig.String(), func(t *testing.T) {
 			tmp, readyFile, cmd, stderr := runChild(t, tc.scenario)
 			require.NoError(t, cmd.Start())
+			waited := make(chan error, 1)
+			go func() { waited <- cmd.Wait() }()
+			// A child that is still running when the test ends (it never said
+			// ready, or the signal did not end it) is killed and reaped, and its
+			// stderr is read only after Wait has returned.
+			var result error
+			var reaped bool
+			reap := func(d time.Duration) bool {
+				if !reaped {
+					select {
+					case result = <-waited:
+						reaped = true
+					case <-time.After(d):
+					}
+				}
+				return reaped
+			}
+			t.Cleanup(func() {
+				if !reap(0) {
+					_ = cmd.Process.Kill()
+					reap(time.Minute)
+				}
+				if reaped && t.Failed() {
+					t.Logf("child stderr: %s", stderr.String())
+				}
+			})
+			// The child says ready after its folder exists and, for the exec
+			// scenarios, after its command has written its own started file, so
+			// the signal never comes before the command is running.
 			require.Eventually(t, func() bool {
 				_, err := os.Stat(readyFile)
 				return err == nil
-			}, 20*time.Second, 20*time.Millisecond, stderr.String())
+			}, 20*time.Second, 20*time.Millisecond, "the child never said ready")
 			require.NoError(t, cmd.Process.Signal(tc.sig))
 			// The command is `sleep 60`: a run that ends sooner killed it.
-			waited := make(chan error, 1)
-			go func() { waited <- cmd.Wait() }()
-			var code int
-			select {
-			case err := <-waited:
-				code = exitCode(err)
-			case <-time.After(30 * time.Second):
-				_ = cmd.Process.Kill()
-				t.Fatalf("the run did not end within 30s of the signal: %s", stderr.String())
-			}
+			require.True(t, reap(30*time.Second), "the run did not end within 30s of the signal")
+			code := exitCode(result)
 			if tc.code == -1 {
-				require.Contains(t, []int{130, 1}, code, stderr.String())
+				require.Contains(t, []int{130, 1}, code)
 			} else {
-				require.Equal(t, tc.code, code, stderr.String())
+				require.Equal(t, tc.code, code)
 			}
 			require.Equal(t, []string{prefix + "sentinel"}, left(t, tmp))
 		})
