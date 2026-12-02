@@ -349,15 +349,22 @@ var openedToday = regexp.MustCompile(`(worked out by this page when you opened i
 // checkedNow is the time a report page says it checked the records, from the
 // clock it is opened on ("Checked by this page Nov 29, 2026, 1:09 PM UTC:",
 // capsule-viewer#612, or "Nov 30, 2026, 00:27 UTC:" since report pages print
-// named UTC, #1170): it changes with every open, so the goldens compare it
+// named UTC, #1170; the colon is its own text node since v0.30.0, so a space
+// may come before it): it changes with every open, so the goldens compare it
 // as a placeholder too.
-var checkedNow = regexp.MustCompile(`(Checked by this page )[A-Z][a-z]{2} \d+, \d{4}, (?:\d+:\d{2} [AP]M|\d{2}:\d{2}) UTC(:)`)
+var checkedNow = regexp.MustCompile(`(Checked by this page )[A-Z][a-z]{2} \d+, \d{4}, (?:\d+:\d{2} [AP]M|\d{2}:\d{2}) UTC( ?:)`)
+
+// ranAt is the time a report page says its checks ran ("The checks ran on
+// 2026-12-02T19:40:06Z.", capsule-viewer#770, 68438cd8, in v0.30.0): the clock
+// of the page's own run, so the goldens compare it as a placeholder too.
+var ranAt = regexp.MustCompile(`(The checks ran on )\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`)
 
 func assertSameWords(t *testing.T, want, got []string) {
 	t.Helper()
 	norm := func(text []string) []string {
 		words := openedToday.ReplaceAllString(strings.Join(text, " "), "${1}${3}[today].")
-		return strings.Fields(checkedNow.ReplaceAllString(words, "${1}[now]${2}"))
+		words = checkedNow.ReplaceAllString(words, "${1}[now]${2}")
+		return strings.Fields(ranAt.ReplaceAllString(words, "${1}[now]"))
 	}
 	w, g := norm(want), norm(got)
 	for i := 0; i < len(w) && i < len(g); i++ {

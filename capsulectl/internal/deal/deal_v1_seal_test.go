@@ -46,12 +46,14 @@ func reportTop(t *testing.T, chrome *headlessChrome, dealID string) receiptTop {
 	return got
 }
 
-// The receipt's seal draws only in the ruling's two cases (capsule-viewer#382,
-// https://github.com/action-state-group/capsule-viewer/issues/382#issuecomment-7190374309):
-// "Done" when the deal is settled, every term is met and both sides say the
-// same, and the holder's settle record is held (TestPresentationV1ReceiptDesign);
-// "Didn't go as agreed" on a final ruling of not met. Every other case draws
-// no seal and says where the deal stands in words (evidencebook#993;
+// The receipt's seal: "Done" when the deal is settled, every term is met and
+// both sides say the same, and the holder's settle record is held
+// (TestPresentationV1ReceiptDesign); "Didn't go as agreed" on a final ruling
+// of not met (capsule-viewer#382,
+// https://github.com/action-state-group/capsule-viewer/issues/382#issuecomment-7190374309).
+// Since capsule-viewer#709 (c5d7eec6, "every receipt and owner History page
+// draws the mood its own facts support", #690, #705) every other case draws a
+// waiting seal and says where the deal stands in words (evidencebook#993;
 // CAPSULECTL_CHROME).
 func TestPresentationV1ReceiptSeal(t *testing.T) {
 	binary := os.Getenv("CAPSULECTL_CHROME")
@@ -66,9 +68,12 @@ func TestPresentationV1ReceiptSeal(t *testing.T) {
 		// open (paidLegs stops at 2026-11-04 10:20; the window ends 23:59).
 		h := paidLegs(t, "6000")
 		got := reportTop(t, chrome, h.dealID)
-		assert.Equal(t, "all.agreed_so_far", got.Line)
-		assert.Equal(t, "Both sides say the same so far; still open to dispute", strings.TrimSpace(got.Text))
-		assert.Empty(t, got.Seals)
+		// Every receipt draws the mood its own facts support (capsule-viewer#709,
+		// c5d7eec6): the holder's settle record is held and the other side has
+		// not said anything yet, so the line is paid_only and the seal waits.
+		assert.Equal(t, "paid_only", got.Line)
+		assert.Equal(t, "Payment recorded as received", strings.TrimSpace(got.Text))
+		assert.Equal(t, []string{"waiting"}, got.Seals)
 	})
 
 	t.Run("paid, waiting for the seller", func(t *testing.T) {
@@ -94,9 +99,11 @@ func TestPresentationV1ReceiptSeal(t *testing.T) {
 		clockAt(t, time.Date(2026, 11, 2, 10, 20, 0, 0, time.UTC))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		got := reportTop(t, chrome, h.dealID)
-		assert.Equal(t, "paid_waiting", got.Line)
-		assert.Equal(t, "Payment recorded. Waiting for the seller to say it too", strings.TrimSpace(got.Text))
-		assert.Empty(t, got.Seals)
+		// The seal's waiting head reads "Waiting" alone (capsule-viewer#811,
+		// eb425518) and a waiting seal is drawn (#709, c5d7eec6).
+		assert.Equal(t, "paid_only", got.Line)
+		assert.Equal(t, "Payment recorded", strings.TrimSpace(got.Text))
+		assert.Equal(t, []string{"waiting"}, got.Seals)
 	})
 
 	t.Run("not as agreed", func(t *testing.T) {

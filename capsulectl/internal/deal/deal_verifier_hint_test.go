@@ -26,9 +26,11 @@ const hintViewScript = `(() => {
   return {
     hints: nodes.map((n) => n.textContent),
     holders: nodes.map((n) => {
-      const holder = n.closest("details, section");
-      const title = holder && (holder.querySelector("summary, .cv-section__title, h2, h3"));
-      return title ? title.textContent : "";
+      // The core's Verification page is named by its data-page id: the
+      // command sits in its "How this page was checked" details, and the
+      // "Verification" heading went with capsule-viewer#796 (145aadc5).
+      const holder = n.closest("[data-page]");
+      return holder ? holder.getAttribute("data-page") : "";
     }),
     errors: window.__renderErrors || [],
   };
@@ -54,7 +56,7 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		t.Helper()
 		want := dealVerifyCommand(page)
 		require.Equal(t, []string{want}, got.Hints, "the page names its re-check command once")
-		assert.Equal(t, "Verification", got.Holders[0], "in the core's Verification section, the one that tells a checker what to run")
+		assert.Equal(t, "verification", got.Holders[0], "in the core's Verification page, the one that tells a checker what to run")
 	}
 
 	t.Run("x-deal-v0 copy", func(t *testing.T) {
