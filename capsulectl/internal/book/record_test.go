@@ -252,3 +252,23 @@ func TestRecordAppendRepeatAfterAWindowRollAddsNothing(t *testing.T) {
 	assert.True(t, again.AlreadyRecorded)
 	assert.Equal(t, first.RecordID, again.RecordID)
 }
+
+// A repeat after `window convert` finds the row in the JSONL book the store
+// was converted from.
+func TestRecordAppendRepeatAfterConversionAddsNothing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := bookClock(t, time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC))
+	p, _ := bookProfile(t, "b")
+	_, err := invoke(t, "", "book", "window", "init", "--profile", "b", "--period", "none")
+	require.NoError(t, err)
+	first, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met")
+	require.NoError(t, err)
+	_, err = invoke(t, "", "book", "window", "convert", "--profile", "b", "--yes")
+	require.NoError(t, err)
+	set(time.Date(2026, 9, 25, 10, 0, 0, 0, time.UTC))
+	again, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met")
+	require.NoError(t, err)
+	assert.True(t, again.AlreadyRecorded)
+	assert.Equal(t, first.RecordID, again.RecordID)
+	_ = p
+}

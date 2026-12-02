@@ -126,7 +126,7 @@ func appendRow(c *cobra.Command, recordType string, statement interface{}) (err 
 	}
 	defer func() { err = errors.Join(err, opened.release()) }()
 	book := opened.book
-	record, held, err := heldRow(c.Context(), opened, recordType, at, body)
+	record, held, err := heldRow(c.Context(), p, opened, recordType, at, body)
 	if err != nil {
 		return err
 	}
@@ -151,9 +151,9 @@ func appendRow(c *cobra.Command, recordType string, statement interface{}) (err 
 
 // heldRow finds the record of recordType this profile already holds for the
 // same time and the same statement (compared as JSON values, not bytes); on
-// a windowed store, in any window, so a repeat after a roll adds nothing.
-func heldRow(ctx context.Context, opened openedBook, recordType string, at time.Time, statement []byte) (evidencebook.Record, bool, error) {
-	records, err := everyWindowQuery(ctx, opened, evidencebook.Filter{RecordType: recordType})
+// a windowed store, in any window or the JSONL book it was converted from, so a repeat after a roll or the conversion adds nothing.
+func heldRow(ctx context.Context, p cli.Profile, opened openedBook, recordType string, at time.Time, statement []byte) (evidencebook.Record, bool, error) {
+	records, err := profileQuery(ctx, p, opened, evidencebook.Filter{RecordType: recordType})
 	if err != nil {
 		return evidencebook.Record{}, false, err
 	}
