@@ -133,7 +133,8 @@ Status: decided in spec; ER -02 §4.7 merged in agent-action-capsule#476 (`d3bd6
 
 | Limit | Go | Value |
 |---|---|---|
-| Reply or bundle size | `MaxReplyBytes` | 8 MiB |
+| Reply size | `MaxReplyBytes` | 8 MiB |
+| Evidence Bundle size | `MaxBundleBytes` | 64 MiB (#1224; 8 MiB until then) |
 | JSON nesting | `MaxReplyDepth` | 32 |
 | Verification entries, checkpoints, history entries, records | `MaxReplyItems` | 10,000 |
 | Carried witness receipts | `MaxReplyReceipts` | 64 |

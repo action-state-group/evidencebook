@@ -101,6 +101,13 @@ func TestBuildRendersABookFormResultRoot(t *testing.T) {
 	decoded, err := aacbundle.DecodeFragment(strings.TrimPrefix(link, cli.DefaultBundleURL+"#"))
 	require.NoError(t, err)
 	assert.Equal(t, jcs(t, embedded), jcs(t, decoded))
+	// A bundle whose link is longer than the viewer plans for gets none, and says why.
+	maxLength := permalinkMaxLength
+	permalinkMaxLength = len(link) - 1
+	_, err = page.Permalink("")
+	permalinkMaxLength = maxLength
+	require.ErrorContains(t, err, "longer than the")
+	require.ErrorContains(t, err, "offline page")
 	other, err := page.Permalink("https://viewer.example/bundle#")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(other, "https://viewer.example/bundle#"), "one # between base and fragment")
