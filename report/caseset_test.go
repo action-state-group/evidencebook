@@ -719,7 +719,7 @@ func TestAResultMayReadBackfillOnlyBesideTheHoldersOwnRecords(t *testing.T) {
 		assert.Equal(t, 1, got.Cases[0].Imported)
 		assert.Equal(t, 2, got.Cases[0].Own)
 		assert.Equal(t, 3, got.Cases[0].Capsules)
-		assert.Contains(t, got.Cases[0].Line, "1 marked as imported, 2 other published records (the holder's own, not marked as imported)")
+		assert.Contains(t, got.Cases[0].Line, "1 marked as imported, 2 not marked as imported")
 		assert.Equal(t, got.Cases[0].Record, s.bundles[specs[0].id])
 	}
 }
@@ -741,7 +741,7 @@ func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
 	c := CaseSetCoverage{Selection: CaseSetSelectionAll, Limit: CaseSetLimit, SourceBackfillOnly: true, Own: 4, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsNone, Line: "case a"}}}
 	got, err := markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "Every case holds conversation records the holder marked as imported after the fact. The 4 other published records are the holder's own and are not marked as imported; this page does not check what they are.")
+	assert.Contains(t, got, "Every case holds records the holder marked as imported after the fact. The 4 other published records are not marked as imported; this page does not check what they are.")
 	assert.NotContains(t, got, "Every published Capsule of every case")
 	c.BackfillOnly, c.Own = true, 0
 	got, err = markCaseSet(page, c)

@@ -172,22 +172,27 @@ bundle alone:
   a case holding a wrapper is sealed with `payloads: selected`, and the finding says so), or a `backfilled_entry`,
   whose own statement's `provenance_mode.mode` is `backfilled` (`booklog.go:421-446`). A
   published Capsule whose mode cannot be read is a finding, never skipped. The set's `backfill_only` is every case's. Each case line also
-  counts `imported` (the published Capsules marked backfilled) and `own` (the others: the holder's
-  own published records, its judgments among them; the records alone do not tell a judgment from a
-  conversation published live, so the page never calls them judgments). The set's
+  counts `imported` (the published Capsules marked backfilled) and `own` (the others, "not marked as
+  imported" on the page; the records alone do not tell a judgment from a conversation published
+  live, so the page never calls them either, nor "the holder's own": every record of a case book is
+  the holder's). The set's
   `source_backfill_only` is true when every case has at least one imported Capsule
   (evidencebook#1227). A Result whose `coverage_report` reads backfill-only by the viewer's rule
   (capsule-viewer `ts/src/core-strip.ts:528-555`) is a finding unless `source_backfill_only` holds,
   so a case with no imported record cannot stand behind it; one that does not read backfill-only
   is a finding only when every published Capsule of the set was imported (`backfill_only`). Beside
-  the holder's own records the Imported stamp therefore stays, and the banner says: "Every case
-  holds conversation records the holder marked as imported after the fact. The K other published
-  records are the holder's own and are not marked as imported; this page does not check what they
-  are." With no other record the earlier sentence stays.
+  the holder's own records the Imported stamp therefore stays, and the banner says (Sherlock2's wording,
+  evidencebook#1227): "Every case holds records the holder marked as imported after the fact. The K
+  other published records are not marked as imported; this page does not check what they are." The
+  case line reads "I marked as imported, O not marked as imported" (no imported record: "no record
+  marked as imported"), and the limit adds "The imported mark is the holder's own word; this page
+  does not check it." With no other record the earlier sentence stays. The viewer's "backfilled
+  after the fact" stamp sits with the banner, since a stamp alone above unmarked records would
+  read as covering them (capsule-viewer#828).
 - **Each case's day** (`CaseLine.FirstSource`, the earliest `source_time_span.earliest` of the
   case's import records): `report.CaseDays` maps each case_bundle record id the claims cite to
-  that time's UTC day, a case with no timed row left out; `Build` puts it in `Page.CaseDays` and
-  hands the viewer the page setting `caseDays` (capsule-viewer#828). No sealed field carries it.
+  that time's UTC day, a case with no timed row left out; `Build` puts it in `Page.CaseDays`; handing it to the viewer as the page setting `caseDays`
+  waits for the emitter field (capsule-viewer#828). No sealed field carries it.
 
 Each failure is a named finding; a set with any finding never passes. The limit, stated beside it
 on every page: *Each case is the holder's signed snapshot of its book at the tree listed: it does
@@ -269,6 +274,7 @@ report flags and the page test, pinning (1), stacked on #1209's PR.
   new `case_bundle`; `result build` refuses a raw case-record citation with the hint, an uncited
   case and a missing set; the bundle passes `verify --bundle`.
 - Page (headless Chrome): a Result over tau2-shaped case books (imported records only) draws the
-  Imported line (`data-imported`); one contemporaneous record turns `backfill_only` off and the
-  mismatched `coverage_report` is refused.
+  Imported line (`data-imported`); a case holding only records not marked as imported is refused beside a
+  backfill-only `coverage_report`, while a case holding imported records beside other published
+  records passes and the banner says what is not marked (evidencebook#1227).
 - Existing one-book `result build`, `report build` and window reports unchanged.

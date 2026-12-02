@@ -73,7 +73,7 @@ const (
 
 // CaseSetLimit is what no report over a case set shows, stated once per
 // report beside its case lines (as evidencebook.ReportLimit is for windows).
-const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. That a record is marked as imported is the holder's word too. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
+const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The imported mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
 
 // CaseBundleStatement is the statement of a case_bundle record.
 // BundleDigest is the case bundle's own digest (evidencebook.VerifyBundle's
@@ -625,7 +625,7 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	case line.Imported == 0:
 		how = "no record marked as imported"
 	default:
-		how = fmt.Sprintf("%d marked as imported, %d other published records (the holder's own, not marked as imported)", line.Imported, line.Own)
+		how = fmt.Sprintf("%d marked as imported, %d not marked as imported", line.Imported, line.Own)
 	}
 	text := ""
 	if st.Payloads != CasePayloadsSelected {
@@ -998,7 +998,7 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	case c.BackfillOnly:
 		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
 	case c.SourceBackfillOnly:
-		imported = fmt.Sprintf(" Every case holds conversation records the holder marked as imported after the fact. The %d other published records are the holder's own and are not marked as imported; this page does not check what they are.", c.Own)
+		imported = fmt.Sprintf(" Every case holds records the holder marked as imported after the fact. The %d other published records are not marked as imported; this page does not check what they are.", c.Own)
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {
