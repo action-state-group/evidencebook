@@ -287,6 +287,8 @@ func TestACaseSetsSizeIsCheckedBeforeAndAfter(t *testing.T) {
 	caseSetSizeLimit = 10
 	_, err := sealSet(t, p)
 	require.ErrorContains(t, err, "Nothing was sealed")
+	require.ErrorContains(t, err, "too many cases: 2 cases take ")
+	require.ErrorContains(t, err, "at that size about 0 cases fit")
 	withBook(t, p, func(book *evidencebook.Book) {
 		held, err := book.Query(t.Context(), evidencebook.Filter{RecordType: report.RecordTypeCaseBundle})
 		require.NoError(t, err)
@@ -302,7 +304,42 @@ func TestACaseSetsSizeIsCheckedBeforeAndAfter(t *testing.T) {
 	bundlePath := filepath.Join(t.TempDir(), "bundle.json")
 	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
 	require.ErrorContains(t, err, "its cases already carry headers only")
+	require.ErrorContains(t, err, "too many cases: 2 cases take ")
 	assert.NoFileExists(t, bundlePath)
+}
+
+// TestTooManyCasesNamesHowManyFit: a refusal states the cases, their average
+// size and the count that fits the limit, from the sizes seen (evidencebook#1224).
+func TestTooManyCasesNamesHowManyFit(t *testing.T) {
+	assert.Equal(t, 40, casesThatFit(50, 10<<20, 8<<20))
+	assert.Equal(t, 0, casesThatFit(0, 10, 100))
+	assert.Equal(t, 0, casesThatFit(3, 0, 100))
+	assert.Equal(t, "too many cases: 50 cases take 10.0 MiB (about 0.2 MiB each), and a reader verifies at most 8.0 MiB; at that size about 40 cases fit", tooManyCases(50, 10<<20, 8<<20))
+	// not a whole division: the estimate rounds down, and it is only an estimate
+	assert.Equal(t, 32, casesThatFit(7, 3<<20, 14<<20))
+	assert.Equal(t, 0, casesThatFit(7, 3<<20, 0))
+}
+
+// TestACaseBundleOverTheRecordLimitIsRefusedBeforeAnythingIsSealed: the
+// reader's bundle limit is larger than what one case_bundle record holds, so
+// a case bundle over the record's bound refuses the whole seal before any case
+// is written, never leaving some cases sealed (evidencebook#1224).
+func TestACaseBundleOverTheRecordLimitIsRefusedBeforeAnythingIsSealed(t *testing.T) {
+	p := caseSetProfile(t)
+	over := caseBundleOverRecordLimit
+	t.Cleanup(func() { caseBundleOverRecordLimit = over })
+	// The first case's bundle fits, the second's does not.
+	calls := 0
+	caseBundleOverRecordLimit = func([]byte) bool { calls++; return calls == 2 }
+	_, err := sealSet(t, p)
+	require.ErrorContains(t, err, "one case_bundle record holds at most")
+	require.ErrorContains(t, err, "Nothing was sealed")
+	assert.Equal(t, 2, calls, "the second case was the one refused, after the first passed")
+	withBook(t, p, func(book *evidencebook.Book) {
+		held, err := book.Query(t.Context(), evidencebook.Filter{RecordType: report.RecordTypeCaseBundle})
+		require.NoError(t, err)
+		assert.Empty(t, held)
+	})
 }
 
 // TestACaseBookResultCitingNothingKnownDoesNotWait: on a case book (--case)
