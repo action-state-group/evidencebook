@@ -156,9 +156,14 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 		Cannot int    `json:"cannot"`
 		Verify string `json:"verify"`
 		Text   string `json:"text"`
-		Errors []any  `json:"errors"`
+		Rung7  []struct {
+			Status string `json:"status"`
+			Text   string `json:"text"`
+		} `json:"rung7"`
+		Errors []any `json:"errors"`
 	}
 	page.eval(t, `(() => ({
+  rung7: [...document.querySelectorAll('tr[data-rung="7"]')].map((r) => ({ status: r.getAttribute("data-rung-status"), text: r.textContent })),
   module: document.querySelectorAll('[data-receipt-module="capsuleviewer.receipt.deal/v1"]').length,
   cannot: document.querySelectorAll('[data-cannot-check-reason]').length,
   verify: (document.querySelector("[data-verify]") || {}).getAttribute?.("data-verify") || "",
@@ -169,12 +174,19 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 	assert.Zero(t, got.Cannot, "no can't-check line")
 	assert.Equal(t, "verified", got.Verify)
 	assert.Contains(t, got.Text, "capsulectl verify reported its signature check as: pass. This page did not check the signature itself.")
-	assert.NotContains(t, got.Text, "This page checked it itself")
+	// A two-sided copy's "Signed by both sides" row says the page checked the
+	// other side's agreement itself (capsule-viewer#703, 77c33b1a); the page
+	// still did not check the holder's own signature (the line above).
+	assert.Contains(t, got.Text, "This page checked it itself: the signature, the keys each side names, and that both agreements seal the same deal, offer and terms.")
 	// A two-sided copy: the other party's half as capsulectl reported it, and
 	// the file-scoped witness line in place of the log line (capsule-viewer
 	// #420, #421).
 	assert.Contains(t, got.Text, "Signed by both sides: this copy carries the other party's signed agreement")
-	assert.Contains(t, got.Text, "This file carries no witness receipt, so this page could not check a time-stamp itself.")
+	// Rung 7 of the ladder says it once (capsule-viewer#796, 145aadc5, which
+	// removed the file-scoped witness line).
+	require.Len(t, got.Rung7, 1, "the ladder's witness rung is drawn once")
+	assert.Equal(t, "NOT_PRESENT", got.Rung7[0].Status, "rung 7 is not passed: no witness receipt is carried")
+	assert.Contains(t, got.Rung7[0].Text, "this bundle carries no witness receipt")
 	assert.NotContains(t, got.Text, "has vouched for this log")
 	assert.Contains(t, got.Text, "This page's words: wording pack capsuleviewer.receipt.wording.en/v1, sha256 ", "the footer names the viewer's pack (evidencebook#956)")
 	assert.Empty(t, got.Errors)
@@ -315,10 +327,13 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// The sample's directory marks the witness as its own (u655), so the page
 	// draws no capsule-viewer#513 sentence for it; a row without the mark
 	// still does (TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed).
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC, as the verifier reported on your own book. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by the witness at Nov 25, 2026, 2:41 PM UTC: checked by your verifier on your own book. The witness's receipt is in your book, not in this file, so someone you send this file to can't check it from the file.")
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
+	// The proof row's own sentence (the runtime's "checked by your verifier" wording) carries no such note either.
+	assert.NotContains(t, text, "The directory entry for the witness does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
+	assert.NotContains(t, text, "Its directory entry does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
 	assert.NotContains(t, text, "so this page could not check a time-stamp itself", "the header line is left out on this page (capsule-viewer#424)")
 	// The demo's own copy draws the receipt design's top line and its seal
 	// (capsule-viewer#442; the seal's cases:
@@ -357,7 +372,7 @@ func TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed(t *testing.T) {
 	opened := chrome.open(t, "file://"+file, presentationViews[1])
 	var text string
 	opened.eval(t, `document.getElementById("app").textContent`, &text)
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC, as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by the witness at Nov 25, 2026, 2:41 PM UTC: checked by your verifier on your own book. The directory entry for the witness does not list it as independent of the parties. The witness's receipt is in your book, not in this file, so someone you send this file to can't check it from the file.")
 }
 
 // The receipt design (capsule-viewer#442, Steven 2026-11-26: "we had these
@@ -428,9 +443,15 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
     errors: window.__renderErrors || [],
   };
 })()`, &got)
-	assert.Equal(t, []string{"header", "asof", "party", "top", "tiles", "badges", "action", "steps", "payment-steps", "trust", "payment-note", "closing"}, got.Surfaces)
+	// The receipt's surfaces in the v0.30.0 viewer: the other side's half and
+	// "next" are their own surfaces (capsule-viewer#712, 3c2787ed; #699,
+	// 8736e589), the payment steps fold into the steps and the payment
+	// sentence moves to the closing (#729, ffe3b648).
+	assert.Equal(t, []string{"header", "asof", "party", "top", "tiles", "badges", "steps", "halves", "trust", "next", "action", "share", "closing", "payment-note"}, got.Surfaces)
 	assert.Contains(t, got.Header, "Sale receipt")
-	assert.Contains(t, got.Header, "🔒 Your private copy")
+	// No emoji in the private tag (capsule-viewer#731, 8e0d439b).
+	assert.Contains(t, got.Header, "Your private copy")
+	assert.NotContains(t, got.Header, "🔒")
 	assert.Equal(t, "settled", got.TopLine)
 	assert.Equal(t, []string{"done"}, got.Seals)
 	assert.Equal(t, []string{"item", "amount", "state", "challenge"}, got.Cards)
@@ -439,7 +460,7 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 	// each once (the receipt view-model note, section 2, steps[]).
 	assert.Equal(t, []string{"agree", "settle", "settle"}, got.Steps, "one step per record the copy carries")
 	assert.Equal(t, "passed", got.Proof)
-	assert.Contains(t, got.NotProven, "This page does not show that the payment was made")
+	assert.Contains(t, got.NotProven, "this page checks no payment proof")
 	// The proof file's download action is the "Save proof" surface now
 	// (capsule-viewer#598); it names the file it saves.
 	assert.Contains(t, got.Action, "Save proof")

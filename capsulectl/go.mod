@@ -6,7 +6,7 @@ require (
 	github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261201135150-8e1260794ba5
 	github.com/action-state-group/capsule-cli v0.1.4-0.20261201194814-c8cbbdbd2583
 	github.com/action-state-group/capsule-emit/go v0.5.0
-	github.com/action-state-group/capsule-viewer/go v0.28.1-0.20261129141503-fbf08aaa44bc
+	github.com/action-state-group/capsule-viewer/go v0.30.0
 	github.com/action-state-group/checkpointed-local-log/go v0.4.0
 	github.com/action-state-group/evidencebook v0.26.1-0.20261202134849-9e2841de6000
 	github.com/action-state-group/evidencebook/report v0.9.1-0.20261202134849-9e2841de6000
