@@ -353,7 +353,7 @@ func reportCoverageCommand() *cobra.Command {
 			if bundlePath == "" || holderKey == "" {
 				return cli.InputError("--bundle and --holder-checkpoint-key are required")
 			}
-			raw, err := cli.ReadInput(bundlePath)
+			raw, err := cli.ReadBundleInput(bundlePath)
 			if err != nil {
 				return err
 			}

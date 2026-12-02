@@ -1,7 +1,10 @@
 package book
 
 import (
+	"bytes"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -51,4 +54,16 @@ func TestNarrowOverLimitNamesOnlyTheOptionsInUse(t *testing.T) {
 	assert.Equal(t, "narrow it: root the bundle at fewer records (a narrower window or set)", narrowOverLimit(1, false, false, false))
 	assert.Contains(t, narrowOverLimit(2, true, true, false), "drop --attach-input-originals, or withhold payloads (--payloads selected with --suppress agent_input or agent_output), or lower --closure-depth")
 	assert.NotContains(t, narrowOverLimit(1, true, false, true), "--suppress")
+}
+
+// TestReportCoverageReadsABundleAsLargeAsAnyOtherBundleReader: `report
+// coverage --bundle` reads a bundle file with the bundle reader's bound, not
+// the 12 MiB of a request or Result file (evidencebook#1224). A 13 MiB file
+// that is no bundle is refused for what it is, never for its size.
+func TestReportCoverageReadsABundleAsLargeAsAnyOtherBundleReader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.json")
+	require.NoError(t, os.WriteFile(path, bytes.Repeat([]byte(" "), 13<<20), 0o600))
+	_, err := invoke(t, "", "report", "coverage", "--bundle", path, "--holder-checkpoint-key", strings.Repeat("ab", 32))
+	require.Error(t, err)
+	assert.NotContains(t, cli.SafeError(err), "12 MiB")
 }

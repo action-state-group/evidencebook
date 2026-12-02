@@ -43,9 +43,21 @@ type caseSetSealed struct {
 	Reused  bool   `json:"reused"`
 }
 
+// caseBundleRecordMargin is what a case_bundle record's Capsule and producer
+// envelope take of the 8 MiB the artifact store allows it (the envelope is at
+// most 65,535 octets).
+const caseBundleRecordMargin = 128 << 10
+
+// caseBundleRecordLimit is the most one case bundle may hold.
+const caseBundleRecordLimit = evidencebook.MaxReplyBytes - caseBundleRecordMargin
+
+// caseBundleOverRecordLimit reports whether one case's bundle is too large for
+// its case_bundle record; a test replaces it.
+var caseBundleOverRecordLimit = func(raw []byte) bool { return len(raw) > caseBundleRecordLimit }
+
 // caseSetSizeLimit is the bundle size every reader verifies
-// (evidencebook.MaxReplyBytes); a test lowers it.
-var caseSetSizeLimit = evidencebook.MaxReplyBytes
+// (evidencebook.MaxBundleBytes); a test lowers it.
+var caseSetSizeLimit = evidencebook.MaxBundleBytes
 
 // caseSetSizeCheck is the seal's precheck of the Result bundle's size: the
 // case bundles as they will sit in it, base64. The bundle verb checks the
@@ -280,6 +292,13 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		if err != nil {
 			return caseSetSealResult{}, fmt.Errorf("case %s: %w", e.Case, err)
 		}
+		// A case bundle is held whole in one case_bundle record, which the
+		// artifact store bounds at 8 MiB with its Capsule and envelope; the
+		// reader's larger bundle limit does not lift that, and it is checked
+		// here before any case is written (evidencebook#1224).
+		if caseBundleOverRecordLimit(raw) {
+			return caseSetSealResult{}, cli.InputError(fmt.Sprintf("case %s: its bundle is %s, and one case_bundle record holds at most %s. Nothing was sealed: the case has too many records or too much text; carry headers only with --payloads none", e.Case, mib(len(raw)), mib(caseBundleRecordLimit)))
+		}
 		if _, findings := report.CheckCaseBundle(statement, raw, holderKey); len(findings) > 0 {
 			return caseSetSealResult{}, cli.InputError("case " + e.Case + " cannot be sealed into a set: " + strings.Join(findings, "; "))
 		}
@@ -298,8 +317,8 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		case person != "":
 			narrower = "this person's cases do not fit one bundle even with headers only"
 		}
-		return caseSetSealResult{}, cli.InputError(fmt.Sprintf("the case bundles alone would be %s inside the Result's bundle, and a bundle over %s cannot be verified by its reader (the evidencebook limit). Nothing was sealed: %s",
-			mib(result.Size.CaseBundles), mib(result.Size.Limit), narrower))
+		return caseSetSealResult{}, cli.InputError(fmt.Sprintf("%s (the case bundles alone, inside the Result's bundle). Nothing was sealed: %s",
+			tooManyCases(len(items), result.Size.CaseBundles, result.Size.Limit), narrower))
 	}
 	statement := report.CaseSetStatement{RecordVersion: report.CaseSetVersion, Base: base, Selection: selection}
 	var links []evidencebook.Link
@@ -582,11 +601,12 @@ func addCaseBundle(ctx context.Context, book *evidencebook.Book, record evidence
 }
 
 // citesCaseSet reports whether the record is a Result citing a case_set,
-// and whether every case_bundle that set lists carries headers only.
-func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) (cites, headersOnly bool) {
+// whether every case_bundle that set lists carries headers only, and how many
+// cases it lists.
+func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) (cites, headersOnly bool, cases int) {
 	record, err := book.Get(ctx, root)
 	if err != nil || record.Header.RecordType != resultRecordType {
-		return false, false
+		return false, false, 0
 	}
 	for _, target := range record.Header.LinksTo(evidencebook.Cites) {
 		set, err := book.Get(ctx, target)
@@ -594,15 +614,34 @@ func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) (ci
 			continue
 		}
 		headersOnly = true
+		cases = len(set.Header.LinksTo(evidencebook.Cites))
 		for _, id := range set.Header.LinksTo(evidencebook.Cites) {
 			var st report.CaseBundleStatement
 			if cb, err := book.Get(ctx, id); err != nil || json.Unmarshal(cb.Header.Statement, &st) != nil || st.Payloads != report.CasePayloadsNone {
 				headersOnly = false
 			}
 		}
-		return true, headersOnly
+		return true, headersOnly, cases
 	}
-	return false, false
+	return false, false, 0
+}
+
+// casesThatFit is how many cases of the average size seen fit under limit:
+// total cases took size octets. It is the count a refusal names so a person
+// knows how far to narrow, never less than 0.
+func casesThatFit(total, size, limit int) int {
+	if total <= 0 || size <= 0 {
+		return 0
+	}
+	return int(int64(limit) * int64(total) / int64(size))
+}
+
+// tooManyCases is the sentence an over-limit refusal opens with when a set of
+// cases makes the bundle too large: how many there are, how large each is on
+// average, and how many fit the limit (evidencebook#1224).
+func tooManyCases(total, size, limit int) string {
+	return fmt.Sprintf("too many cases: %d cases take %s (about %s each), and the most a reader verifies is %s, so at most %d cases fit",
+		total, mib(size), mib(size/max(total, 1)), mib(limit), casesThatFit(total, size, limit))
 }
 
 // caseSetView is report build's View.CaseSet for a bundle whose Result
