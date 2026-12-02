@@ -98,27 +98,35 @@ and takes their equality as the holder's word (the case lines say so).
 
 - `capsulectl book case set seal [--cases all|person=<id>] [--payloads none|selected] [--out FILE]`
   (new; beside #1209's `book case list`): lists every case book of the shelf, or those whose
-  opening names `<id>` (`book case list --person`), checkpoints and bundles each, checks each case bundle by
+  opening names `<id>` (`book case list --person`; a person's set is refused when any case's
+  opening was removed by retention, since it could then not be shown complete), bundles each
+  at a checkpoint covering it under the holder's key (the latest one when it does, else a new
+  one), with the profile's conduct packs kept out as every disclosure keeps them, checks each case bundle by
   `VerifyCaseSet`'s per-case rules (§5), seals one `case_bundle` per case and the `case_set`, and
   prints the set's record id and each case's `{case, record}` for the evaluator. Before
   appending anything it prechecks size: the case bundles as they will sit inside the outer bundle
   (base64) must leave room under `MaxReplyBytes` (8 MiB, `request_limits.go:33`, which every
   reader's `VerifyBundle` enforces, `bundle.go:794-797`); over it, it refuses and names the size
-  and `--payloads none` when `selected` was asked. This is a precheck only: the
+  in MiB and the narrower set (`--cases person=<id>`, or `--payloads none` when `selected` was
+  asked). This is a precheck only: the
   Result and the profile book's interval up to the bundle's anchor (`bundle.go:260-292`) are not
   known yet. The authoritative check is where the bytes exist: the book plugin's bundle path
-  (`bookBundle`, `booklog.go:1099`) refuses to write a bundle whose root cites a `case_set` when it
-  is over `MaxReplyBytes`, naming its size, so no unverifiable bundle is ever written. Measured on the
+  (`bookBundle`) refuses to write a bundle whose root cites a `case_set` when it is over
+  `MaxReplyBytes`, naming its size, so no unverifiable bundle is ever written (its disclosure
+  record is already sealed by then: the bundle is built, then measured). Measured on the
   tau2 airline results (evidencebook-skills `airline-data/`, gpt-4.1-mini, 200 simulations), the
   conversations alone are about 5.2 MB, so `selected` over all 200 does not fit one bundle; `none`
   carries Capsules and headers only. A repeat over an unchanged shelf finds the records it sealed
-  (a `case_bundle` is reused only for the same `{log_id, entries, root, payloads}`, so a
-  `--payloads` change never reuses a bundle of the other mode); a case book that grew gets a new
+  (a `case_bundle` is reused only for the same `{log_id, entries, root, payloads}`, and only
+  while it still carries its bundle, so neither a `--payloads` change nor retention ever lists a
+  bundle a reader cannot open); a case book that grew gets a new
   `case_bundle` and the set a new `case_set`.
 - `capsulectl book result build` (changed): a citation of a case book's own record (found in a
   case book, not in the profile's) is refused with the hint naming that case's `case_bundle`
-  record to cite. A Result that cites a `case_bundle` or `case_set` is checked by
-  `VerifyCaseSet`'s set rules before sealing, and the core gate (capsule-cli#473) runs over the
+  record to cite, every such record named at once (a Result built in one case book, `--case`,
+  resolves in that book as #1209 has it). A Result that cites a `case_bundle` or `case_set` is
+  checked by `VerifyCaseSet`'s set rules (`report.CheckCaseSet`) before anything is sealed, its
+  plan run included, and the core gate (capsule-cli#473) runs over the
   profile book's records as today, which include the `case_bundle` and `case_set` records the
   claims cite: the cross-book citation passes through the one gate.
 - `capsulectl book bundle` / the core's `bundle --disclose` rooted on the Result, unchanged:
@@ -195,7 +203,9 @@ Readers:
   `ts/src/result-root.ts:1938-1951` resolves them) and the Imported stamp reads the Result's
   `coverage_report` as today. A headless-Chrome page test (as capsulectl's deal page tests run)
   checks the drawn `data-imported` line on a real built bundle.
-- `docs/THIRD-PARTY-VERIFIER.md` gains the case-set check.
+- A third-party verifier runs `capsulectl book report coverage --bundle --holder-checkpoint-key`
+  (no profile needed), which prints the set's selection, each case's line, `backfill_only`,
+  whether the text is withheld, and every finding.
 
 Owner: the `report` module (`report/caseset.go`): the record types, their statements and
 `VerifyCaseSet`, which `report.Build` and capsulectl-book both call. It needs nothing new from
