@@ -301,7 +301,7 @@ func TestACaseSetsSizeIsCheckedBeforeAndAfter(t *testing.T) {
 	caseSetSizeLimit = sealed.Size.CaseBundles + 1
 	bundlePath := filepath.Join(t.TempDir(), "bundle.json")
 	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
-	require.ErrorContains(t, err, "seal a narrower set")
+	require.ErrorContains(t, err, "its cases already carry headers only")
 	assert.NoFileExists(t, bundlePath)
 }
 

@@ -510,18 +510,28 @@ func addCaseBundle(ctx context.Context, book *evidencebook.Book, record evidence
 	return nil
 }
 
-// citesCaseSet reports whether the record is a Result citing a case_set.
-func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) bool {
+// citesCaseSet reports whether the record is a Result citing a case_set,
+// and whether every case_bundle that set lists carries headers only.
+func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) (cites, headersOnly bool) {
 	record, err := book.Get(ctx, root)
 	if err != nil || record.Header.RecordType != resultRecordType {
-		return false
+		return false, false
 	}
 	for _, target := range record.Header.LinksTo(evidencebook.Cites) {
-		if cited, err := book.Get(ctx, target); err == nil && cited.Header.RecordType == report.RecordTypeCaseSet {
-			return true
+		set, err := book.Get(ctx, target)
+		if err != nil || set.Header.RecordType != report.RecordTypeCaseSet {
+			continue
 		}
+		headersOnly = true
+		for _, id := range set.Header.LinksTo(evidencebook.Cites) {
+			var st report.CaseBundleStatement
+			if cb, err := book.Get(ctx, id); err != nil || json.Unmarshal(cb.Header.Statement, &st) != nil || st.Payloads != report.CasePayloadsNone {
+				headersOnly = false
+			}
+		}
+		return true, headersOnly
 	}
-	return false
+	return false, false
 }
 
 // caseSetView is report build's View.CaseSet for a bundle whose Result
