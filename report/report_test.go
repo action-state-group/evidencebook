@@ -530,3 +530,11 @@ func TestBuildCarriesTheHostsVerifierHint(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(without.HTML), `"verifierHint":`, "no host hint, none in the options")
 }
+
+// report reads a bundle with evidencebook's VerifyBundle, so the pinned
+// evidencebook must be one that holds a bundle to its own limit, not a reply's
+// 8 MiB: this module's own users read a case set's bundle of 9 MiB and more
+// (evidencebook#1224).
+func TestTheEvidencebookThisModulePinsHoldsABundleToItsOwnLimit(t *testing.T) {
+	assert.Greater(t, evidencebook.MaxBundleBytes, evidencebook.MaxReplyBytes)
+}

@@ -626,9 +626,10 @@ func citesCaseSet(ctx context.Context, book *evidencebook.Book, root string) (ci
 	return false, false, 0
 }
 
-// casesThatFit is how many cases of the average size seen fit under limit:
-// total cases took size octets. It is the count a refusal names so a person
-// knows how far to narrow, never less than 0.
+// casesThatFit estimates how many cases of the average size seen fit under
+// limit: total cases took size octets. It is an estimate, never less than 0:
+// the cases left may be larger or smaller than the average and the Result's
+// own records add a fixed share.
 func casesThatFit(total, size, limit int) int {
 	if total <= 0 || size <= 0 {
 		return 0
@@ -638,9 +639,9 @@ func casesThatFit(total, size, limit int) int {
 
 // tooManyCases is the sentence an over-limit refusal opens with when a set of
 // cases makes the bundle too large: how many there are, how large each is on
-// average, and how many fit the limit (evidencebook#1224).
+// average, and about how many fit the limit (evidencebook#1224).
 func tooManyCases(total, size, limit int) string {
-	return fmt.Sprintf("too many cases: %d cases take %s (about %s each), and the most a reader verifies is %s, so at most %d cases fit",
+	return fmt.Sprintf("too many cases: %d cases take %s (about %s each), and a reader verifies at most %s; at that size about %d cases fit",
 		total, mib(size), mib(size/max(total, 1)), mib(limit), casesThatFit(total, size, limit))
 }
 

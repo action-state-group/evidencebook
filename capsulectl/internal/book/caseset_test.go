@@ -288,7 +288,7 @@ func TestACaseSetsSizeIsCheckedBeforeAndAfter(t *testing.T) {
 	_, err := sealSet(t, p)
 	require.ErrorContains(t, err, "Nothing was sealed")
 	require.ErrorContains(t, err, "too many cases: 2 cases take ")
-	require.ErrorContains(t, err, "so at most 0 cases fit")
+	require.ErrorContains(t, err, "at that size about 0 cases fit")
 	withBook(t, p, func(book *evidencebook.Book) {
 		held, err := book.Query(t.Context(), evidencebook.Filter{RecordType: report.RecordTypeCaseBundle})
 		require.NoError(t, err)
@@ -314,7 +314,10 @@ func TestTooManyCasesNamesHowManyFit(t *testing.T) {
 	assert.Equal(t, 40, casesThatFit(50, 10<<20, 8<<20))
 	assert.Equal(t, 0, casesThatFit(0, 10, 100))
 	assert.Equal(t, 0, casesThatFit(3, 0, 100))
-	assert.Equal(t, "too many cases: 50 cases take 10.0 MiB (about 0.2 MiB each), and the most a reader verifies is 8.0 MiB, so at most 40 cases fit", tooManyCases(50, 10<<20, 8<<20))
+	assert.Equal(t, "too many cases: 50 cases take 10.0 MiB (about 0.2 MiB each), and a reader verifies at most 8.0 MiB; at that size about 40 cases fit", tooManyCases(50, 10<<20, 8<<20))
+	// not a whole division: the estimate rounds down, and it is only an estimate
+	assert.Equal(t, 32, casesThatFit(7, 3<<20, 14<<20))
+	assert.Equal(t, 0, casesThatFit(7, 3<<20, 0))
 }
 
 // TestACaseBundleOverTheRecordLimitIsRefusedBeforeAnythingIsSealed: the
