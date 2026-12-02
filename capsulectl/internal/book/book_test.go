@@ -1108,6 +1108,29 @@ func TestSinceLastAfterAnEmptyCloseBeforeTheFirstRecord(t *testing.T) {
 	assert.Equal(t, 1, next.Reconciliation.Tallies.Insufficient)
 }
 
+// Two empty periods before the first record, the second --since-last, both
+// stay empty; the period that holds the record, --since-last, still starts at it.
+func TestSinceLastBetweenEmptyPeriodsBeforeTheFirstRecord(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	set := bookClock(t, day0)
+	p, _ := bookProfile(t, "a")
+	appendHalves(t, p, half{"x1", "r1", "p1"}) // 2026-09-24
+	set(day0.AddDate(0, 0, 3))
+
+	first, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-22", "--counterparty", "b")
+	require.NoError(t, err)
+	second, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-23", "--counterparty", "b", "--since-last")
+	require.NoError(t, err)
+	for _, r := range []closeResult{first, second} {
+		assert.Equal(t, [2]uint64{2, 1}, [2]uint64{r.Reconciliation.FromSeq, r.Reconciliation.ToSeq})
+		assert.Equal(t, evidencebook.Tallies{}, r.Reconciliation.Tallies)
+	}
+	third, err := runClose(t, "--profile", "a", "--period", "day", "--date", "2026-09-24", "--counterparty", "b", "--since-last")
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), third.Reconciliation.FromSeq)
+	assert.Equal(t, 1, third.Reconciliation.Tallies.Insufficient)
+}
+
 // capsulectlBinary is the real binary, with both plugins installed, so a
 // test can read what an operator reads: its stderr and its exit code.
 func capsulectlBinary(t *testing.T) string {

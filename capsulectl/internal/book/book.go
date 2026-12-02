@@ -944,7 +944,26 @@ func (c sealedClose) reach(ctx context.Context, book *evidencebook.Book) (uint64
 // position any earlier Close with this counterparty reached, so an unclosed
 // day between two Closes is not skipped. A previous Close that already
 // reached into this window (a period closed out of order) is refused.
-func sinceLastFrom(ctx context.Context, book *evidencebook.Book, closes []sealedClose, from uint64) (uint64, error) {
+//
+// An empty window whose last position was committed after the period ended
+// (a period before the book's first record) is left as it is: moving its
+// start back would put that later record inside it.
+func sinceLastFrom(ctx context.Context, book *evidencebook.Book, closes []sealedClose, p period, from, to uint64) (uint64, error) {
+	if from > to {
+		last, err := book.Query(ctx, evidencebook.Filter{FromSeq: to, ToSeq: to})
+		if err != nil {
+			return 0, err
+		}
+		if len(last) == 1 {
+			at, err := committedAt(last[0].Header)
+			if err != nil {
+				return 0, err
+			}
+			if !at.Before(p.end) {
+				return from, nil
+			}
+		}
+	}
 	var reached uint64
 	for _, c := range closes {
 		to, err := c.reach(ctx, book)
@@ -1118,7 +1137,7 @@ func closeCommand() *cobra.Command {
 				closeIn.PeerClose, in.PeerFromSeq, in.PeerToSeq = cited.record.RecordID, peerFrom, peerTo
 			}
 			if sinceLast && len(closes) > 0 {
-				if in.FromSeq, e = sinceLastFrom(c.Context(), book, closes, in.FromSeq); e != nil {
+				if in.FromSeq, e = sinceLastFrom(c.Context(), book, closes, a.period, in.FromSeq, in.ToSeq); e != nil {
 					return e
 				}
 			}
