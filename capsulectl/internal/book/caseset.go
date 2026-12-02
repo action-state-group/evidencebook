@@ -26,12 +26,13 @@ import (
 // build` states the set on the page.
 
 type caseSetSealResult struct {
-	Set       string           `json:"set"`
-	Selection string           `json:"selection"`
-	Payloads  string           `json:"payloads"`
-	Cases     []caseSetSealed  `json:"cases"`
-	Reused    bool             `json:"reused"`
-	Size      caseSetSizeCheck `json:"size"`
+	Set       string             `json:"set"`
+	Selection string             `json:"selection"`
+	Period    *report.CasePeriod `json:"period,omitempty"`
+	Payloads  string             `json:"payloads"`
+	Cases     []caseSetSealed    `json:"cases"`
+	Reused    bool               `json:"reused"`
+	Size      caseSetSizeCheck   `json:"size"`
 }
 
 type caseSetSealed struct {
@@ -62,7 +63,8 @@ func caseSetCommand() *cobra.Command {
 		Long: "Seals, in the profile's own book, one case_bundle record per case book, whose payload is an Evidence Bundle of every record of that book (at its latest checkpoint when that covers the book, else at a new one signed now), and one case_set record listing them. " +
 			"An evaluator's Result cites each case's case_bundle record (the case it judges) and the case_set; `result build` checks that every case is cited, and `report build --holder-checkpoint-key` states the set on the page. " +
 			"--payloads none (the default) carries every record's Capsule and header and withholds the payloads, the conversation text, by digest; the page then says the text is not in the copy. --payloads selected carries the text too. " +
-			"--cases person=<id> takes the case books whose source names that person (the id as the source gives it), from this holder's own openings; the set commits the person, never written to the book in clear text.",
+			"--cases person=<id> takes the case books whose source names that person (the id as the source gives it), from this holder's own openings; the set commits the person, never written to the book in clear text. " +
+			"--from and --to (UTC dates, YYYY-MM-DD, both days included, given together) keep the case books of one period. The time that decides is the case's first source row: the earliest row time its import records carry (not when it was imported), so each case belongs to exactly one of any run of consecutive periods. A case with no timed row cannot be placed and refuses the seal. The set records the period, and a reader's check finds a case whose first source row is outside it.",
 		Args: cli.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) (err error) {
 			p, err := cli.Selected(c)
@@ -82,6 +84,12 @@ func caseSetCommand() *cobra.Command {
 			payloads, _ := c.Flags().GetString("payloads")
 			out, _ := c.Flags().GetString("out")
 			person, err := caseSelection(cases)
+			if err != nil {
+				return err
+			}
+			from, _ := c.Flags().GetString("from")
+			to, _ := c.Flags().GetString("to")
+			period, err := casePeriod(from, to, c.Flags().Changed("from") || c.Flags().Changed("to"))
 			if err != nil {
 				return err
 			}
@@ -116,7 +124,7 @@ func caseSetCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			result, err := sealCaseSet(c.Context(), profile, shelf, p.LogID, holderKey, person, payloads, conduct)
+			result, err := sealCaseSet(c.Context(), profile, shelf, p.LogID, holderKey, person, period, payloads, conduct)
 			if err != nil {
 				return err
 			}
@@ -133,6 +141,8 @@ func caseSetCommand() *cobra.Command {
 		},
 	}
 	seal.Flags().String("cases", report.CaseSetSelectionAll, "Which case books: all, or person=<id> (the case books whose source names that person)")
+	seal.Flags().String("from", "", "With --to: keep the case books whose first source row is on or after this UTC date (YYYY-MM-DD)")
+	seal.Flags().String("to", "", "With --from: keep the case books whose first source row is on or before this UTC date (YYYY-MM-DD, the whole day)")
 	seal.Flags().String("payloads", report.CasePayloadsNone, "none: every record's Capsule and header, payloads withheld by digest; selected: the payloads (the conversation text) too")
 	seal.Flags().String("out", "", "Also write what was sealed (the set and each case's record id) to this file, for the evaluator")
 	set.AddCommand(seal)
@@ -150,6 +160,59 @@ func caseSelection(cases string) (person string, err error) {
 	return "", cli.InputError(fmt.Sprintf("--cases is %q or person=<id>; got %q", report.CaseSetSelectionAll, cases))
 }
 
+// casePeriod reads --from and --to: both or neither. given says either flag
+// was passed, so an empty value (a script's unset variable) is refused
+// rather than read as no period, which would seal every case.
+func casePeriod(from, to string, given bool) (*report.CasePeriod, error) {
+	if !given {
+		return nil, nil
+	}
+	if from == "" || to == "" {
+		return nil, cli.InputError("--from and --to are given together (UTC dates, YYYY-MM-DD, both days included)")
+	}
+	period := report.CasePeriod{From: from, To: to}
+	if _, _, err := report.ParseCasePeriod(period); err != nil {
+		return nil, cli.InputError("--from/--to: " + err.Error())
+	}
+	return &period, nil
+}
+
+// inPeriod keeps the entries whose case's first source row is in period. A
+// case with no timed row cannot be placed, so the seal refuses rather than
+// leave it out of a set that would then read as complete.
+func inPeriod(ctx context.Context, shelf openedBook, entries []caseEntry, period report.CasePeriod) ([]caseEntry, error) {
+	start, end, err := report.ParseCasePeriod(period)
+	if err != nil {
+		return nil, cli.InputError(err.Error())
+	}
+	kept := []caseEntry{}
+	for _, e := range entries {
+		book, err := shelf.caseBook(ctx, e.LogID)
+		if err != nil {
+			return nil, err
+		}
+		imports, err := book.Query(ctx, evidencebook.Filter{RecordType: recordTypeBackfillImport})
+		if err != nil {
+			return nil, err
+		}
+		var statements [][]byte
+		for _, r := range imports {
+			statements = append(statements, r.Header.Statement)
+		}
+		first, ok, err := report.CaseSourceStart(statements)
+		if err != nil {
+			return nil, fmt.Errorf("case %s: %w", e.Case, err)
+		}
+		if !ok {
+			return nil, cli.InputError(fmt.Sprintf("case %s has no timed source row, so it cannot be placed in a period and a set of one period could not be shown complete: seal without --from/--to", e.Case))
+		}
+		if !first.Before(start) && first.Before(end) {
+			kept = append(kept, e)
+		}
+	}
+	return kept, nil
+}
+
 // holderCheckpointKey is the key id the profile's checkpoints are signed
 // under, which every case book's checkpoints share.
 func holderCheckpointKey(p cli.Profile) (string, error) {
@@ -160,7 +223,7 @@ func holderCheckpointKey(p cli.Profile) (string, error) {
 	return hex.EncodeToString(key.Public().(ed25519.PublicKey)), nil
 }
 
-func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey, person, payloads string, conduct []string) (caseSetSealResult, error) {
+func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey, person string, period *report.CasePeriod, payloads string, conduct []string) (caseSetSealResult, error) {
 	all, err := listCases(ctx, shelf, base, "")
 	if err != nil {
 		return caseSetSealResult{}, err
@@ -178,6 +241,14 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 			entries = append(entries, e)
 		}
 	}
+	if period != nil && len(entries) > 0 {
+		if entries, err = inPeriod(ctx, shelf, entries, *period); err != nil {
+			return caseSetSealResult{}, err
+		}
+		if len(entries) == 0 {
+			return caseSetSealResult{}, cli.InputError(fmt.Sprintf("no case book's first source row is on %s to %s (UTC): nothing was sealed", period.From, period.To))
+		}
+	}
 	if len(entries) == 0 {
 		if person != "" {
 			return caseSetSealResult{}, cli.InputError("no case book's source names that person (`book case list --person` lists them)")
@@ -185,11 +256,11 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		return caseSetSealResult{}, cli.InputError("this profile's case shelf holds no case book yet: `book backfill run --case-books` places them")
 	}
 	slices.SortFunc(entries, func(a, b caseEntry) int { return strings.Compare(a.LogID, b.LogID) })
-	selection := report.CaseSetSelection{Kind: report.CaseSetSelectionAll}
+	selection := report.CaseSetSelection{Kind: report.CaseSetSelectionAll, Period: period}
 	if person != "" {
 		selection.Kind = report.CaseSetSelectionPerson
 	}
-	result := caseSetSealResult{Selection: selection.Kind, Payloads: payloads, Cases: []caseSetSealed{}, Size: caseSetSizeCheck{Limit: caseSetSizeLimit}}
+	result := caseSetSealResult{Selection: selection.Kind, Period: period, Payloads: payloads, Cases: []caseSetSealed{}, Size: caseSetSizeCheck{Limit: caseSetSizeLimit}}
 	type prepared struct {
 		statement report.CaseBundleStatement
 		raw       []byte
