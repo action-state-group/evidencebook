@@ -12,6 +12,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -66,6 +67,7 @@ const (
 	recordTypeOwnCapsule       = "own_capsule"
 	recordTypePublishedCapsule = "published_capsule"
 	recordTypeBackfilledEntry  = "backfilled_entry"
+	recordTypeBackfillImport   = "backfill_import"
 	provenanceBackfilled       = "backfilled"
 )
 
@@ -115,6 +117,66 @@ type CaseSetStatement struct {
 // object so a later kind needs no new version.
 type CaseSetSelection struct {
 	Kind string `json:"kind"`
+	// Period, when set, keeps only the cases whose first source row falls
+	// in it (evidencebook#1219); a set sealed without one has none.
+	Period *CasePeriod `json:"period,omitempty"`
+}
+
+// CasePeriod is a UTC period of whole calendar days, both ends inclusive:
+// from 00:00:00Z of From to the end of To. A case belongs to the period its
+// first source row happened in (CaseSourceStart), so the cases of two
+// consecutive periods never overlap. The import window and a record's
+// committed_at say when the case was imported, never when it happened.
+type CasePeriod struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+const casePeriodDay = "2006-01-02"
+
+// ParseCasePeriod reads a period's two UTC dates (YYYY-MM-DD) into its
+// half-open interval [start, end).
+func ParseCasePeriod(p CasePeriod) (start, end time.Time, err error) {
+	from, err := time.Parse(casePeriodDay, p.From)
+	if err != nil {
+		return start, end, fmt.Errorf("period from %q is not a UTC date YYYY-MM-DD", p.From)
+	}
+	to, err := time.Parse(casePeriodDay, p.To)
+	if err != nil {
+		return start, end, fmt.Errorf("period to %q is not a UTC date YYYY-MM-DD", p.To)
+	}
+	if to.Before(from) {
+		return start, end, fmt.Errorf("period from %s is after its to %s", p.From, p.To)
+	}
+	return from, to.AddDate(0, 0, 1), nil
+}
+
+// CaseSourceStart is the time that decides which period a case belongs to:
+// the earliest first-row time (source_time_span.earliest) over the
+// backfill_import statements of its book. ok is false when no import
+// statement carries a timed row, so the case cannot be placed in a period.
+func CaseSourceStart(importStatements [][]byte) (start time.Time, ok bool, err error) {
+	for _, raw := range importStatements {
+		var st struct {
+			Span *struct {
+				Earliest string `json:"earliest"`
+			} `json:"source_time_span"`
+		}
+		if err := json.Unmarshal(raw, &st); err != nil {
+			return time.Time{}, false, fmt.Errorf("an import record's statement does not read: %w", err)
+		}
+		if st.Span == nil || st.Span.Earliest == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339Nano, st.Span.Earliest)
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("an import record's first source time %q does not read: %w", st.Span.Earliest, err)
+		}
+		if !ok || t.Before(start) {
+			start, ok = t.UTC(), true
+		}
+	}
+	return start, ok, nil
 }
 
 // The selection kinds.
@@ -133,6 +195,13 @@ type CaseLine struct {
 	Entries uint64 `json:"entries"`
 	// Person says the case's root commits the person it is about.
 	Person bool `json:"person"`
+	// FirstSource is the time of the case's first source row, read from the
+	// import records its bundle carries; empty when none carries a timed row.
+	FirstSource string `json:"first_source,omitempty"`
+	// firstSourceErr is why FirstSource could not be read. It is a finding
+	// only for a set that states a period: a set without one never read the
+	// time, and an unreadable one must not newly refuse it.
+	firstSourceErr string
 	// Payloads is the case bundle's payloads mode: under CasePayloadsNone
 	// the conversation text the case was judged on is not in the copy.
 	Payloads string `json:"payloads"`
@@ -146,8 +215,10 @@ type CaseLine struct {
 // CaseSetCoverage is what a case set's check found. A set passes only when
 // Findings is empty.
 type CaseSetCoverage struct {
-	Selection string     `json:"selection"`
-	Cases     []CaseLine `json:"cases"`
+	Selection string `json:"selection"`
+	// Period is the UTC period the set states, nil for a set of no period.
+	Period *CasePeriod `json:"period,omitempty"`
+	Cases  []CaseLine  `json:"cases"`
 	// TextWithheld is true when any case's payloads are withheld: the page
 	// must then say the conversation text is not in this copy (Sherlock2
 	// on evidencebook#1210, rule R13).
@@ -301,6 +372,15 @@ func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 		return out, nil
 	}
 	out.Selection = set.Selection.Kind
+	var periodStart, periodEnd time.Time
+	if p := set.Selection.Period; p != nil {
+		out.Period = p
+		var err error
+		if periodStart, periodEnd, err = ParseCasePeriod(*p); err != nil {
+			finding("case set states a period that cannot be read: %v", err)
+			out.Period = nil
+		}
+	}
 	byPerson := set.Selection.Kind == CaseSetSelectionPerson
 	switch {
 	case set.Selection.Kind != CaseSetSelectionAll && !byPerson:
@@ -343,6 +423,16 @@ func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 		out.Findings = append(out.Findings, caseFindings...)
 		if byPerson && !line.Person {
 			finding("case %s names no person, so it cannot be in one person's set", entry.Case)
+		}
+		if out.Period != nil && record.Payload != nil {
+			switch first, err := time.Parse(time.RFC3339Nano, line.FirstSource); {
+			case line.firstSourceErr != "":
+				finding("case %s: %s", entry.Case, line.firstSourceErr)
+			case line.FirstSource == "":
+				finding("case %s carries no timed source row, so it cannot be placed in the period %s to %s", entry.Case, out.Period.From, out.Period.To)
+			case err == nil && (first.Before(periodStart) || !first.Before(periodEnd)):
+				finding("case %s's first source row is %s, outside the set's period %s to %s (UTC)", entry.Case, line.FirstSource, out.Period.From, out.Period.To)
+			}
 		}
 		out.TextWithheld = out.TextWithheld || line.Payloads != CasePayloadsSelected
 		out.Cases = append(out.Cases, line)
@@ -453,6 +543,7 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 		}
 	}
 	backfill := true
+	var imports [][]byte
 	for seq := uint64(1); seq <= st.Entries; seq++ {
 		r, ok := bySeq[seq]
 		if !ok || r.Header == nil || !r.HeaderVerified || !r.CapsuleOK {
@@ -476,6 +567,9 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 			line.Person = h.FieldCommitments[PersonField] != ""
 			continue
 		}
+		if h.RecordType == recordTypeBackfillImport {
+			imports = append(imports, h.Statement)
+		}
 		imported, publishes, readable := publishedProvenance(r, wire.capsules, verified.Payloads)
 		if !publishes {
 			continue
@@ -491,6 +585,11 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 		backfill = backfill && imported
 	}
 	line.BackfillOnly = backfill && line.Capsules > 0
+	if first, ok, err := CaseSourceStart(imports); err != nil {
+		line.firstSourceErr = err.Error()
+	} else if ok {
+		line.FirstSource = first.Format(time.RFC3339Nano)
+	}
 	how := "not all imported"
 	if line.BackfillOnly {
 		how = "all imported"
@@ -836,6 +935,16 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	if c.Selection == CaseSetSelectionPerson {
 		lead = "Covers " + books + " whose source names one person."
 		after = " The holder keeps who that person is; that each case is theirs is the holder's word."
+	}
+	if c.Period != nil {
+		// Both dates were read as dates by the set's check, so they carry
+		// no markup.
+		when := " whose first source row is on " + c.Period.From + " to " + c.Period.To + " (UTC, both days included)"
+		if c.Selection == CaseSetSelectionPerson {
+			lead = "Covers " + books + " whose source names one person and" + strings.TrimPrefix(when, " whose") + "."
+		} else {
+			lead = "Covers " + books + when + "; the holder's shelf may hold others outside it."
+		}
 	}
 	withheld := 0
 	for _, line := range c.Cases {

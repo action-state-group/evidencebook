@@ -1,0 +1,4 @@
+### Added: a case set can state the UTC period it covers (#1219, 1 of 2)
+
+- `report.CaseSetSelection` gains an optional `period` (`report.CasePeriod`: `from` and `to`, UTC dates, both days included). A case belongs to the period its first source row is on (`report.CaseSourceStart`: the earliest `source_time_span.earliest` of its `backfill_import` records, never the import time), so consecutive periods never share a case. A set sealed without a period is unchanged.
+- `report.CheckCaseSet` reads each case's first source row from the import records its bundle carries (headers travel under `--payloads none` too), reports a case outside the set's period or with no timed row as a finding, and returns the period in `CaseSetCoverage.Period` and each case's `CaseLine.FirstSource`. The page's banner states the period and that the shelf may hold other cases outside it.

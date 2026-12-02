@@ -47,6 +47,10 @@ type caseSpec struct {
 	// wrapped adds a published_capsule wrapping an imported Capsule sealed
 	// elsewhere (`cll append`), the Capsule and its envelope its payloads.
 	wrapped bool
+	// first is the time of the case's first source row (the import
+	// record's source_time_span.earliest); empty writes an import record
+	// with no timed row.
+	first string
 }
 
 type caseFixture struct {
@@ -108,7 +112,7 @@ func (f *caseFixture) writeCase(spec caseSpec) *evidencebook.Book {
 	// The import record carries the imported rows as its payload, so a
 	// case bundle has payloads to carry or withhold.
 	_, err = book.Append(f.ctx, evidencebook.Entry{RecordType: "backfill_import", EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{},
-		Statement: json.RawMessage(`{"schema":"backfill-import/v0","note":"fixture"}`), Payloads: [][]byte{[]byte(`{"rows":["a conversation of ` + spec.id + `"]}`)}})
+		Statement: json.RawMessage(importStatement(spec.first)), Payloads: [][]byte{[]byte(`{"rows":["a conversation of ` + spec.id + `"]}`)}})
 	require.NoError(t, err)
 	identity, err := emit.NewEd25519SigningIdentity(caseKey(1))
 	require.NoError(t, err)
@@ -145,6 +149,13 @@ func (f *caseFixture) writeCase(spec caseSpec) *evidencebook.Book {
 		require.NoError(t, err)
 	}
 	return book
+}
+
+func importStatement(first string) string {
+	if first == "" {
+		return `{"schema":"backfill-import/v0","note":"fixture","source_time_span":null}`
+	}
+	return `{"schema":"backfill-import/v0","note":"fixture","source_time_span":{"earliest":"` + first + `","latest":"2026-12-01T00:00:00Z"}}`
 }
 
 // caseBundle bundles a case book whole at a fresh checkpoint, as `book case
@@ -577,4 +588,110 @@ func TestAPersonsBannerKeepsThePersonTheHolders(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, got, "<strong></strong>")
 	assert.Contains(t, got, "<strong>Covers the 1 case book whose source names one person.</strong> The holder keeps who that person is; that each case is theirs is the holder's word.")
+}
+
+var periodCases = []caseSpec{
+	{id: "in-first", first: "2026-11-23T00:00:00Z", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+	{id: "in-last", first: "2026-11-29T23:59:59.5Z", person: "user-7", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+	{id: "out-after", first: "2026-11-30T00:00:00Z", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+	{id: "out-before", first: "2026-11-22T23:59:59Z", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}},
+}
+
+var week = &CasePeriod{From: "2026-11-23", To: "2026-11-29"}
+
+func verifyPeriodSet(t *testing.T, specs []caseSpec, payloads string, period *CasePeriod) CaseSetCoverage {
+	t.Helper()
+	f := newCaseFixture(t)
+	s := f.sealSet(specs, payloads, CaseSetSelection{Kind: CaseSetSelectionAll, Period: period}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.NoError(t, err)
+	return got
+}
+
+func TestACaseSetOfAPeriodStatesItAndChecksEachCaseAgainstIt(t *testing.T) {
+	for _, payloads := range []string{CasePayloadsNone, CasePayloadsSelected} {
+		t.Run(payloads, func(t *testing.T) {
+			got := verifyPeriodSet(t, periodCases[:2], payloads, week)
+			assert.Empty(t, got.Findings, "both ends of the period are inside it, the last to the end of its day")
+			assert.Equal(t, week, got.Period)
+			require.Len(t, got.Cases, 2)
+			assert.Equal(t, "2026-11-23T00:00:00Z", got.Cases[0].FirstSource)
+			assert.Equal(t, "2026-11-29T23:59:59.5Z", got.Cases[1].FirstSource)
+		})
+	}
+}
+
+func TestACaseOutsideTheSetsPeriodIsAFinding(t *testing.T) {
+	for _, outside := range periodCases[2:] {
+		got := verifyPeriodSet(t, []caseSpec{periodCases[0], outside}, CasePayloadsNone, week)
+		require.Len(t, got.Findings, 1, outside.id)
+		assert.Contains(t, got.Findings[0], "case "+outside.id+"'s first source row is "+outside.first)
+		assert.Contains(t, got.Findings[0], "outside the set's period 2026-11-23 to 2026-11-29 (UTC)")
+	}
+}
+
+func TestACaseWithNoTimedRowCannotBeInAPeriod(t *testing.T) {
+	got := verifyPeriodSet(t, []caseSpec{periodCases[0], {id: "undated", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}}}, CasePayloadsNone, week)
+	require.Len(t, got.Findings, 1)
+	assert.Contains(t, got.Findings[0], "case undated carries no timed source row, so it cannot be placed in the period 2026-11-23 to 2026-11-29")
+}
+
+func TestASetWithoutAPeriodDoesNotCheckCaseTimes(t *testing.T) {
+	got := verifyPeriodSet(t, periodCases, CasePayloadsNone, nil)
+	assert.Empty(t, got.Findings)
+	assert.Nil(t, got.Period)
+}
+
+func TestAnUnreadablePeriodIsAFinding(t *testing.T) {
+	for name, period := range map[string]*CasePeriod{
+		"backwards":  {From: "2026-11-29", To: "2026-11-23"},
+		"not a date": {From: "last week", To: "2026-11-29"},
+		"a time":     {From: "2026-11-23", To: "2026-11-29T10:00:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := verifyPeriodSet(t, periodCases[:1], CasePayloadsNone, period)
+			require.Len(t, got.Findings, 1)
+			assert.Contains(t, got.Findings[0], "case set states a period that cannot be read")
+			assert.Nil(t, got.Period)
+		})
+	}
+}
+
+func TestACaseSourceStartIsTheEarliestTimedRow(t *testing.T) {
+	got, ok, err := CaseSourceStart([][]byte{
+		[]byte(`{"source_time_span":{"earliest":"2026-11-25T10:00:00+02:00"}}`),
+		[]byte(`{"source_time_span":null}`),
+		[]byte(`{"source_time_span":{"earliest":"2026-11-26T00:00:00Z"}}`),
+	})
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "2026-11-25T08:00:00Z", got.Format(time.RFC3339Nano), "read in UTC")
+	_, ok, err = CaseSourceStart([][]byte{[]byte(`{"source_time_span":null}`)})
+	require.NoError(t, err)
+	assert.False(t, ok)
+	_, _, err = CaseSourceStart([][]byte{[]byte(`{"source_time_span":{"earliest":"yesterday"}}`)})
+	assert.Error(t, err)
+}
+
+func TestABannerStatesTheSetsPeriod(t *testing.T) {
+	page := `<html>` + appElement + `</html>`
+	cases := []CaseLine{{Case: "a", Payloads: CasePayloadsSelected, Line: "case a"}}
+	got, err := markCaseSet(page, CaseSetCoverage{Selection: CaseSetSelectionAll, Period: week, Limit: CaseSetLimit, Cases: cases})
+	require.NoError(t, err)
+	assert.Contains(t, got, "<strong>Covers the 1 case book whose first source row is on 2026-11-23 to 2026-11-29 (UTC, both days included); the holder's shelf may hold others outside it.</strong>")
+	got, err = markCaseSet(page, CaseSetCoverage{Selection: CaseSetSelectionPerson, Period: week, Limit: CaseSetLimit, Cases: cases})
+	require.NoError(t, err)
+	assert.Contains(t, got, "<strong>Covers the 1 case book whose source names one person and first source row is on 2026-11-23 to 2026-11-29 (UTC, both days included).</strong>")
+}
+
+// A set sealed before periods existed (or without one) is judged as it was:
+// an import record whose time does not read is no finding there, and a
+// finding only where a period needs it.
+func TestAnUnreadableSourceTimeIsAFindingOnlyForAPeriod(t *testing.T) {
+	bad := []caseSpec{{id: "bad-time", first: "yesterday", capsules: []emit.ProvenanceModeValue{emit.ProvenanceModeBackfilled}}}
+	assert.Empty(t, verifyPeriodSet(t, bad, CasePayloadsNone, nil).Findings)
+	got := verifyPeriodSet(t, bad, CasePayloadsNone, week)
+	require.Len(t, got.Findings, 1)
+	assert.Contains(t, got.Findings[0], `case bad-time: an import record's first source time "yesterday" does not read`)
 }
