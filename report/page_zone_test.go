@@ -44,7 +44,7 @@ var (
 	// in the reader's zone after drawing.
 	zonedSpan = regexp.MustCompile(`<[a-z]+[^>]*\bdata-time="\d{4}-[^>]*>`)
 	utcSpan   = regexp.MustCompile(`\bdata-zone="utc"`)
-	checkedAt = regexp.MustCompile(`Checked by this page \w+ \d+, \d{4}, \d\d:\d\d UTC:`)
+	checkedAt = regexp.MustCompile(`Checked by this page \w+ \d+, \d{4}, \d\d:\d\d UTC ?:`)
 	generated = regexp.MustCompile(`generated \w+ \d+, \d{4}, \d\d:\d\d UTC`)
 )
 

@@ -774,6 +774,12 @@ func TestAPageOverACaseSetCarriesEachCasesFirstSourceDay(t *testing.T) {
 		s.bundles["urn:t:b"]: "2026-11-23",
 		s.bundles["urn:t:c"]: "2026-11-24",
 	}, page.CaseDays, "two cases on 11-23, one crossing UTC midnight onto 11-24")
+	html := string(page.HTML)
+	assert.Contains(t, html, `"caseDays"`, "the page carries the setting")
+	for record, day := range page.CaseDays {
+		assert.Contains(t, html, `"`+record+`":"`+day+`"`)
+	}
+	assert.Contains(t, html, "marked by the holder as imported after the fact", "the case-set banner is on the same page as the setting")
 
 	untimed := []caseSpec{specs[0], {id: "urn:t:u", capsules: b}}
 	f = newCaseFixture(t)
@@ -782,4 +788,5 @@ func TestAPageOverACaseSetCarriesEachCasesFirstSourceDay(t *testing.T) {
 	page, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{s.bundles["urn:t:a"]: "2026-11-23"}, page.CaseDays, "a case with no timed source row has no day")
+	assert.NotContains(t, string(page.HTML), s.bundles["urn:t:u"]+`":"`)
 }
