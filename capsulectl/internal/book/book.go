@@ -538,7 +538,13 @@ type placed struct {
 // period's end; when none does, to is last and the caller decides what an
 // unproven end means. Commit times that go backwards in log order are
 // refused: no position then separates the period from its neighbours.
-// to == 0 would read as an open end to the log, so it is refused too.
+//
+// A period wholly before the log's first record has no position to end its
+// window at: to == 0 would read as an open end to the log, and a Close needs
+// a head record at the window's last position. It is the empty window (2, 1)
+// instead: it holds nothing, like any other from > to window, and its head
+// is record 1, which was committed after the period ended. A log with no
+// record at all has no head to name and is refused.
 func seqWindow(records []placed, p period, last uint64) (from, to uint64, ended bool, err error) {
 	from, to = 1, last
 	var prev placed
@@ -553,8 +559,11 @@ func seqWindow(records []placed, p period, last uint64) (from, to uint64, ended 
 			to, ended = r.seq-1, true
 		}
 	}
+	if last == 0 {
+		return 0, 0, false, cli.Hint(cli.ErrInput, "the log holds no record; there is nothing to close")
+	}
 	if to == 0 {
-		return 0, 0, false, cli.Hint(cli.ErrInput, "the log holds nothing committed before the period ends; there is nothing to close for it")
+		from, to = 2, 1
 	}
 	return from, to, ended, nil
 }
@@ -908,14 +917,56 @@ func refuseExchangelessWindowWithPinnedTail(ctx context.Context, book *evidenceb
 	return nil
 }
 
+// reach is the furthest position c covers. An empty window ends at its head,
+// except one whose head was committed after the period ended (a period before
+// the book's first record): it covered no position before its head, so its
+// reach is one less.
+func (c sealedClose) reach(ctx context.Context, book *evidencebook.Book) (uint64, error) {
+	from, to, err := c.window(ctx, book)
+	if err != nil || c.v1 == nil || from <= to {
+		return to, err
+	}
+	head, err := book.Get(ctx, c.v1.Head.Digest)
+	if err != nil {
+		return 0, fmt.Errorf("close %s: head: %w", c.record.RecordID, err)
+	}
+	at, err := committedAt(head.Header)
+	if err != nil {
+		return 0, err
+	}
+	if !at.Before(c.v1.Period.End) {
+		to--
+	}
+	return to, nil
+}
+
 // sinceLastFrom moves a window's start back to just after the furthest
 // position any earlier Close with this counterparty reached, so an unclosed
 // day between two Closes is not skipped. A previous Close that already
 // reached into this window (a period closed out of order) is refused.
-func sinceLastFrom(ctx context.Context, book *evidencebook.Book, closes []sealedClose, from uint64) (uint64, error) {
+//
+// An empty window whose last position was committed after the period ended
+// (a period before the book's first record) is left as it is: moving its
+// start back would put that later record inside it.
+func sinceLastFrom(ctx context.Context, book *evidencebook.Book, closes []sealedClose, p period, from, to uint64) (uint64, error) {
+	if from > to {
+		last, err := book.Query(ctx, evidencebook.Filter{FromSeq: to, ToSeq: to})
+		if err != nil {
+			return 0, err
+		}
+		if len(last) == 1 {
+			at, err := committedAt(last[0].Header)
+			if err != nil {
+				return 0, err
+			}
+			if !at.Before(p.end) {
+				return from, nil
+			}
+		}
+	}
 	var reached uint64
 	for _, c := range closes {
-		_, to, err := c.window(ctx, book)
+		to, err := c.reach(ctx, book)
 		if err != nil {
 			return 0, err
 		}
@@ -1086,7 +1137,7 @@ func closeCommand() *cobra.Command {
 				closeIn.PeerClose, in.PeerFromSeq, in.PeerToSeq = cited.record.RecordID, peerFrom, peerTo
 			}
 			if sinceLast && len(closes) > 0 {
-				if in.FromSeq, e = sinceLastFrom(c.Context(), book, closes, in.FromSeq); e != nil {
+				if in.FromSeq, e = sinceLastFrom(c.Context(), book, closes, a.period, in.FromSeq, in.ToSeq); e != nil {
 					return e
 				}
 			}
