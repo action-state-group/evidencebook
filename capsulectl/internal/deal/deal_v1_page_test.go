@@ -315,10 +315,13 @@ func TestV1ReportPageCarriesTheWitnessedResultOnly(t *testing.T) {
 	// The sample's directory marks the witness as its own (u655), so the page
 	// draws no capsule-viewer#513 sentence for it; a row without the mark
 	// still does (TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed).
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC, as the verifier reported on your own book. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by the witness at Nov 25, 2026, 2:41 PM UTC: checked by your verifier on your own book. The witness's receipt is in your book, not in this file, so someone you send this file to can't check it from the file.")
 	// Both of #513's witness sentences, not the ladder's static rung text.
 	assert.NotContains(t, text, "The directory entry for Action State's witness does not list it as independent")
 	assert.NotRegexp(t, `Witness time stamp: Action State's witness[^.]*\. Its directory entry does not list it as independent`, text)
+	// The proof row's own sentence (the runtime's "checked by your verifier" wording) carries no such note either.
+	assert.NotContains(t, text, "The directory entry for the witness does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
+	assert.NotContains(t, text, "Its directory entry does not list it as independent", "the sample's witness is marked as its own, so no row says otherwise")
 	assert.NotContains(t, text, "so this page could not check a time-stamp itself", "the header line is left out on this page (capsule-viewer#424)")
 	// The demo's own copy draws the receipt design's top line and its seal
 	// (capsule-viewer#442; the seal's cases:
@@ -357,7 +360,7 @@ func TestV1ReportPageSaysAnUnmarkedWitnessIsNotListed(t *testing.T) {
 	opened := chrome.open(t, "file://"+file, presentationViews[1])
 	var text string
 	opened.eval(t, `document.getElementById("app").textContent`, &text)
-	assert.Contains(t, text, "Time-stamped by Action State's witness at Nov 25, 2026, 2:41 PM UTC, as the verifier reported on your own book. The directory entry for Action State's witness does not list it as independent of the parties. The witness's receipt is in your book, not in this file, so this page did not check it itself.")
+	assert.Contains(t, text, "Time-stamped by the witness at Nov 25, 2026, 2:41 PM UTC: checked by your verifier on your own book. The directory entry for the witness does not list it as independent of the parties. The witness's receipt is in your book, not in this file, so someone you send this file to can't check it from the file.")
 }
 
 // The receipt design (capsule-viewer#442, Steven 2026-11-26: "we had these
