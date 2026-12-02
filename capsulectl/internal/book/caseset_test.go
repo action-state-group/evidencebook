@@ -336,3 +336,166 @@ func TestAPersonsSetRefusesWhenAnOpeningIsGone(t *testing.T) {
 	_, err := sealSet(t, p, "--cases", "person=mia_li_3668")
 	require.ErrorContains(t, err, "whose opening retention removed")
 }
+
+// periodProfile is a profile whose case A starts on 2026-09-27 (17:00:00Z)
+// and case B on 2026-09-28 (00:00:00Z, the first instant of its day).
+func periodProfile(t *testing.T) cli.Profile {
+	t.Helper()
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-10-01T00:00:00Z")
+	source := writeSource(t,
+		caseLine(caseA, "mia_li_3668"),
+		caseLine(caseB, ""),
+		caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false),
+		caseRow(caseA, "call-a2", 1, "2026-09-29T10:00:00Z", false),
+		caseRow(caseB, "call-b1", 2, "2026-09-28T00:00:00Z", false),
+		caseHorizon(0, "2026-09-27T17:00:00Z"),
+	)
+	_, err := runCaseBackfillCmd(t, p, source)
+	require.NoError(t, err)
+	return p
+}
+
+func sealedCases(r caseSetSealResult) []string {
+	var out []string
+	for _, c := range r.Cases {
+		out = append(out, c.Case)
+	}
+	return out
+}
+
+func caseSetCount(t *testing.T, p cli.Profile) (n int) {
+	t.Helper()
+	withBook(t, p, func(book *evidencebook.Book) {
+		records, err := book.Query(t.Context(), evidencebook.Filter{RecordType: report.RecordTypeCaseSet})
+		require.NoError(t, err)
+		n = len(records)
+	})
+	return n
+}
+
+// TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt: a case is in the UTC
+// day its first source row is on, wherever its later rows fall, so two
+// periods side by side never both take a case; the period is in the sealed
+// set and a repeat of it reuses the set.
+func TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt(t *testing.T) {
+	p := periodProfile(t)
+	for name, tc := range map[string]struct {
+		from, to string
+		want     []string
+	}{
+		"the day of A, whose later row is two days on": {"2026-09-27", "2026-09-27", []string{caseA}},
+		"B's first instant is inside its own day":      {"2026-09-28", "2026-09-28", []string{caseB}},
+		"both days":                         {"2026-09-27", "2026-09-28", []string{caseA, caseB}},
+		"a wider period":                    {"2026-09-01", "2026-09-30", []string{caseA, caseB}},
+		"A's later row's day takes no case": {"2026-09-29", "2026-09-29", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sealed, err := sealSet(t, p, "--from", tc.from, "--to", tc.to)
+			if tc.want == nil {
+				require.ErrorContains(t, err, "no case book's first source row is on "+tc.from+" to "+tc.to+" (UTC): nothing was sealed")
+				return
+			}
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tc.want, sealedCases(sealed))
+			assert.Equal(t, &report.CasePeriod{From: tc.from, To: tc.to}, sealed.Period)
+			again, err := sealSet(t, p, "--from", tc.from, "--to", tc.to)
+			require.NoError(t, err)
+			assert.True(t, again.Reused)
+			assert.Equal(t, sealed.Set, again.Set)
+		})
+	}
+
+	sealed, err := sealSet(t, p, "--from", "2026-09-27", "--to", "2026-09-27")
+	require.NoError(t, err)
+	withBook(t, p, func(book *evidencebook.Book) {
+		set, err := book.Get(t.Context(), sealed.Set)
+		require.NoError(t, err)
+		assert.Contains(t, string(set.Header.Statement), `"selection":{"kind":"all","period":{"from":"2026-09-27","to":"2026-09-27"}}`)
+	})
+
+	whole, err := sealSet(t, p)
+	require.NoError(t, err)
+	assert.Nil(t, whole.Period)
+	assert.NotEqual(t, sealed.Set, whole.Set, "the set of no period is its own set")
+	assert.Len(t, whole.Cases, 2)
+}
+
+// TestAnEmptyPeriodSealsNothing: a period no case starts in is refused, and
+// the book gains no set.
+func TestAnEmptyPeriodSealsNothing(t *testing.T) {
+	p := periodProfile(t)
+	_, err := sealSet(t, p, "--from", "2026-01-01", "--to", "2026-01-31")
+	require.ErrorContains(t, err, "no case book's first source row is on 2026-01-01 to 2026-01-31 (UTC): nothing was sealed")
+	assert.Zero(t, caseSetCount(t, p))
+}
+
+// TestAPeriodComposesWithAPerson: the period narrows one person's cases.
+func TestAPeriodComposesWithAPerson(t *testing.T) {
+	p := periodProfile(t)
+	sealed, err := sealSet(t, p, "--cases", "person=mia_li_3668", "--from", "2026-09-27", "--to", "2026-09-28")
+	require.NoError(t, err)
+	assert.Equal(t, []string{caseA}, sealedCases(sealed))
+	assert.Equal(t, report.CaseSetSelectionPerson, sealed.Selection)
+	_, err = sealSet(t, p, "--cases", "person=mia_li_3668", "--from", "2026-09-28", "--to", "2026-09-28")
+	require.ErrorContains(t, err, "no case book's first source row is on 2026-09-28 to 2026-09-28")
+}
+
+func TestAPeriodNeedsBothDates(t *testing.T) {
+	p := periodProfile(t)
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"only from":    {[]string{"--from", "2026-09-27"}, "--from and --to are given together"},
+		"only to":      {[]string{"--to", "2026-09-27"}, "--from and --to are given together"},
+		"backwards":    {[]string{"--from", "2026-09-28", "--to", "2026-09-27"}, "period from 2026-09-28 is after its to 2026-09-27"},
+		"not a date":   {[]string{"--from", "last week", "--to", "2026-09-27"}, `period from "last week" is not a UTC date`},
+		"a time":       {[]string{"--from", "2026-09-27", "--to", "2026-09-27T10:00:00Z"}, "is not a UTC date"},
+		"only a blank": {[]string{"--from", "2026-09-27", "--to", ""}, "--from and --to are given together"},
+		"both blank":   {[]string{"--from", "", "--to", ""}, "--from and --to are given together"},
+		"from blank":   {[]string{"--from", ""}, "--from and --to are given together"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := sealSet(t, p, tc.args...)
+			require.ErrorContains(t, err, tc.want)
+		})
+	}
+	assert.Zero(t, caseSetCount(t, p))
+}
+
+// TestACaseWithNoTimedRowRefusesAPeriod: a case that cannot be placed would
+// be left out of a set that then read as complete, so the seal refuses and
+// names it; the set of no period still takes it.
+func TestACaseWithNoTimedRowRefusesAPeriod(t *testing.T) {
+	p := periodProfile(t)
+	profile, err := openBook(t.Context(), p, false)
+	require.NoError(t, err)
+	shelf, err := openBookWith(t.Context(), caseProfile(p, passLogID(p)), false, profile.originals)
+	require.NoError(t, err)
+	book, err := shelf.caseBook(t.Context(), "effects/case/undated")
+	require.NoError(t, err)
+	_, err = book.SealSubjectRoot(t.Context(), evidencebook.SubjectRootStatement{SubjectKind: caseSubjectKind, SubjectID: "undated", Membership: evidencebook.MembershipLog}, evidencebook.Entry{})
+	require.NoError(t, err)
+	_, err = book.Append(t.Context(), evidencebook.Entry{RecordType: recordTypeBackfillImport, EpistemicType: evidencebook.ProducerClaim, Statement: json.RawMessage(`{"source_time_span":null}`)})
+	require.NoError(t, err)
+	require.NoError(t, shelf.release())
+	require.NoError(t, profile.release())
+	_, err = sealSet(t, p, "--from", "2026-09-01", "--to", "2026-09-30")
+	require.ErrorContains(t, err, "case undated has no timed source row")
+	assert.Zero(t, caseSetCount(t, p))
+	whole, err := sealSet(t, p)
+	require.NoError(t, err)
+	assert.Len(t, whole.Cases, 3)
+}
+
+// TestAResultOverAPeriodSetIsCheckedAgainstTheSetsPeriod: result build runs
+// the reader's check, which reads each case's first source row from the
+// bundle and finds a set that lists a case outside its own period.
+func TestAResultOverAPeriodSetIsCheckedAgainstTheSetsPeriod(t *testing.T) {
+	p := periodProfile(t)
+	sealed, err := sealSet(t, p, "--from", "2026-09-27", "--to", "2026-09-27")
+	require.NoError(t, err)
+	_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
+	require.NoError(t, err)
+}
