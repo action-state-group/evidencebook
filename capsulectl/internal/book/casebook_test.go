@@ -257,6 +257,7 @@ func TestCaseBooksSourceFormat(t *testing.T) {
 		"person on a row":   {caseLine(caseA, "x"), strings.Replace(row, `"case":`, `"person":"x","case":`, 1)},
 		"unknown member":    {`{"kind":"case","case":"` + caseA + `","person":"x","email":"a@b.example"}`},
 		"email as reason":   {`{"kind":"case","case":"` + caseA + `","no_person":"ask a@b.example"}`},
+		"person in case id": {`{"kind":"case","case":"jsmith:ticket-12","person":"JSmith"}`, strings.ReplaceAll(row, caseA, "jsmith:ticket-12")},
 	} {
 		_, err := runCaseBackfillCmd(t, p, writeSource(t, lines...))
 		require.ErrorIs(t, err, cli.ErrInput, name)

@@ -73,7 +73,10 @@ meaning a windowed store, so no window branch sees a case book (plan review P1).
 ## 3. `backfill run --case-books`
 
 **Input** (backfill-source-record/v0, `capsulectl/BACKFILL.md`): a `case` line, `{"kind":
-"case", "case", "person" | "no_person"}`, exactly one of the two; a row's `case`. A file with
+"case", "case", "person" | "no_person"}`, exactly one of the two; a row's `case`. The case id is
+in clear in every copy (the log id, the root's `subject_id`) while the person is only committed,
+so a case line whose `case` contains its `person`, ignoring case, is refused (Sherlock2's PR
+review). The line is not yet in AAC text (#1212). A file with
 either needs `--case-books`, and the flag needs such a file; each case is declared once; every
 row names a declared case. A file with neither reads as before.
 

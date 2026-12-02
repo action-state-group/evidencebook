@@ -211,6 +211,14 @@ file then declares each case once, and every row names its case:
 letters, digits and `. _ : @ + -`) and `no_person` (a short plain sentence on
 why the source names none). No other field.
 
+The case id is in clear in every copy of the case's book (its log id and its
+first record), while the person is only ever committed: a case id must not
+be or carry the person's id, and a case line whose `case` contains its
+`person` (ignoring case) is refused.
+
+The `case` line is not yet in AAC text, and may change before it is
+specified (evidencebook#1212).
+
 A row may then carry `case`, naming a declared case. A file with case lines
 or a row naming a case needs `--case-books`, and `--case-books` needs such a
 file: every row names a declared case, and a case is declared once per file.
@@ -224,8 +232,10 @@ beside its store:
   `subject_root` of kind `case` naming the case id. When the source names the
   person, that root commits it as the field `counterparty_ref`: the record
   carries a salted commitment, and the id itself stays in this holder's
-  artifact store, so a copy for anyone else carries only the commitment and
-  retention can purge the id without touching the log. The person is fixed
+  artifact store, so a copy for anyone else carries only the commitment, and
+  a purge of the opening by the book's retention (`Book.SetRetention` in the
+  evidencebook library; capsulectl-book has no verb for it yet) leaves the
+  log unchanged. The person is fixed
   once written: a later pass naming another person, or none, for the case
   is refused;
 - each case's book holds its own `backfill_import` record per pass that

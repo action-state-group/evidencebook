@@ -194,6 +194,12 @@ func (r *backfillSourceRecord) validate(line int) error {
 		if r.Person != "" && !backfillPerson.MatchString(r.Person) {
 			return backfillLineError(line, "person", "must be the source's id for the person, up to 128 letters, digits and . _ : @ + -")
 		}
+		// The case id is in clear in every copy (its book's log id and
+		// root); the person is only ever committed. A case id carrying the
+		// person would put them back in clear.
+		if r.Person != "" && strings.Contains(strings.ToLower(r.Case), strings.ToLower(r.Person)) {
+			return backfillLineError(line, "case", "carries the person's id, and a case id is in clear in every copy: name the case by something other than its person")
+		}
 		if r.NoPerson != "" && (!backfillReason.MatchString(r.NoPerson) || personalShape(r.NoPerson)) {
 			return backfillLineError(line, "no_person", "must be a short plain sentence")
 		}
