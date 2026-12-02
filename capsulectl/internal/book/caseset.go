@@ -42,6 +42,10 @@ type caseSetSealed struct {
 	Reused  bool   `json:"reused"`
 }
 
+// caseSetSizeLimit is the bundle size every reader verifies
+// (evidencebook.MaxReplyBytes); a test lowers it.
+var caseSetSizeLimit = evidencebook.MaxReplyBytes
+
 // caseSetSizeCheck is the seal's precheck of the Result bundle's size: the
 // case bundles as they will sit in it, base64. The bundle verb checks the
 // real size when the bundle exists.
@@ -106,7 +110,13 @@ func caseSetCommand() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, shelf.release()) }()
-			result, err := sealCaseSet(c.Context(), profile, shelf, p.LogID, holderKey, person, payloads)
+			// The same conduct packs every disclosure honours: a case
+			// book's private conduct record never rides in a case bundle.
+			conduct, err := conductPacks(p)
+			if err != nil {
+				return err
+			}
+			result, err := sealCaseSet(c.Context(), profile, shelf, p.LogID, holderKey, person, payloads, conduct)
 			if err != nil {
 				return err
 			}
@@ -150,10 +160,23 @@ func holderCheckpointKey(p cli.Profile) (string, error) {
 	return hex.EncodeToString(key.Public().(ed25519.PublicKey)), nil
 }
 
-func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey, person, payloads string) (caseSetSealResult, error) {
-	entries, err := listCases(ctx, shelf, base, person)
+func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey, person, payloads string, conduct []string) (caseSetSealResult, error) {
+	all, err := listCases(ctx, shelf, base, "")
 	if err != nil {
 		return caseSetSealResult{}, err
+	}
+	var entries []caseEntry
+	for _, e := range all {
+		switch {
+		case person == "":
+			entries = append(entries, e)
+		case e.Person != nil && e.Person.Purged:
+			// Whose it is can no longer be read, so a person's set could
+			// silently leave it out.
+			return caseSetSealResult{}, cli.InputError(fmt.Sprintf("case %s names a person whose opening retention removed, so no set of one person's cases can be shown complete: seal --cases all", e.Case))
+		case e.Person != nil && e.Person.Named && e.Person.ID == person:
+			entries = append(entries, e)
+		}
 	}
 	if len(entries) == 0 {
 		if person != "" {
@@ -166,13 +189,13 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 	if person != "" {
 		selection.Kind = report.CaseSetSelectionPerson
 	}
-	result := caseSetSealResult{Selection: selection.Kind, Payloads: payloads, Cases: []caseSetSealed{}, Size: caseSetSizeCheck{Limit: evidencebook.MaxReplyBytes}}
+	result := caseSetSealResult{Selection: selection.Kind, Payloads: payloads, Cases: []caseSetSealed{}, Size: caseSetSizeCheck{Limit: caseSetSizeLimit}}
 	type prepared struct {
 		statement report.CaseBundleStatement
 		raw       []byte
 		existing  string
 	}
-	var all []prepared
+	var items []prepared
 	held, err := heldCaseBundles(ctx, profile.book)
 	if err != nil {
 		return caseSetSealResult{}, err
@@ -182,14 +205,18 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		if err != nil {
 			return caseSetSealResult{}, err
 		}
-		statement, raw, err := bundleCaseBook(ctx, book, e, payloads)
+		statement, raw, err := bundleCaseBook(ctx, book, e, payloads, holderKey, conduct)
 		if err != nil {
 			return caseSetSealResult{}, fmt.Errorf("case %s: %w", e.Case, err)
 		}
 		if _, findings := report.CheckCaseBundle(statement, raw, holderKey); len(findings) > 0 {
 			return caseSetSealResult{}, cli.InputError("case " + e.Case + " cannot be sealed into a set: " + strings.Join(findings, "; "))
 		}
-		all = append(all, prepared{statement: statement, raw: raw, existing: held[caseBundleKey(statement)]})
+		existing, err := reusableCaseBundle(ctx, profile.book, held[caseBundleKey(statement)], statement)
+		if err != nil {
+			return caseSetSealResult{}, err
+		}
+		items = append(items, prepared{statement: statement, raw: raw, existing: existing})
 		result.Size.CaseBundles += (len(raw) + 2) / 3 * 4
 	}
 	if result.Size.CaseBundles > result.Size.Limit {
@@ -198,7 +225,7 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 	}
 	statement := report.CaseSetStatement{RecordVersion: report.CaseSetVersion, Base: base, Selection: selection}
 	var links []evidencebook.Link
-	for _, item := range all {
+	for _, item := range items {
 		record := item.existing
 		if record == "" {
 			body, err := json.Marshal(item.statement)
@@ -241,11 +268,11 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 // rooted at its subject_root, and returns its case_bundle statement and the
 // bundle's bytes. The bundle records no disclosure in the case book: the
 // case_bundle record in the profile's book is that record.
-func bundleCaseBook(ctx context.Context, book *evidencebook.Book, e caseEntry, payloads string) (report.CaseBundleStatement, []byte, error) {
+func bundleCaseBook(ctx context.Context, book *evidencebook.Book, e caseEntry, payloads, holderKey string, conduct []string) (report.CaseBundleStatement, []byte, error) {
 	// The latest checkpoint is reused when it covers every record, so a
 	// repeat over an unchanged book bundles the same tree (a new checkpoint
 	// can write index records and grow the book).
-	cp, err := latestCoveringCheckpoint(ctx, book)
+	cp, err := latestCoveringCheckpoint(ctx, book, holderKey)
 	if err != nil {
 		return report.CaseBundleStatement{}, nil, bookError(err)
 	}
@@ -253,7 +280,7 @@ func bundleCaseBook(ctx context.Context, book *evidencebook.Book, e caseEntry, p
 	if err != nil {
 		return report.CaseBundleStatement{}, nil, err
 	}
-	req := evidencebook.BundleRequest{At: &cp, DisclosureRecordedElsewhere: true, Payloads: evidencebook.PayloadsSelected, WithholdPayloads: payloads == report.CasePayloadsNone}
+	req := evidencebook.BundleRequest{At: &cp, DisclosureRecordedElsewhere: true, Payloads: evidencebook.PayloadsSelected, WithholdPayloads: payloads == report.CasePayloadsNone, ConductPacks: conduct}
 	for _, r := range records {
 		if r.Seq > cp.Entries {
 			continue
@@ -341,6 +368,11 @@ func canonicalJSON(raw []byte) ([]byte, error) {
 // books cites each case through its case_bundle record, so the page resolves
 // every citation in the one bundle. The hint names what to cite.
 func refuseCaseBookCitations(ctx context.Context, p cli.Profile, book *evidencebook.Book, doc resultDocument) error {
+	if onCaseShelf(p) {
+		// A Result built in a case book (--case) resolves in that book; the
+		// shelf is the caller's, already locked.
+		return nil
+	}
 	if exists, err := hasCaseShelf(p); err != nil || !exists {
 		return err
 	}
@@ -518,13 +550,13 @@ func caseSetView(bundle []byte, holderKey, witnessDirectory string, diagnostic, 
 }
 
 // latestCoveringCheckpoint is the book's latest checkpoint when it covers
-// every record, else a new one.
-func latestCoveringCheckpoint(ctx context.Context, book *evidencebook.Book) (evidencebook.Checkpoint, error) {
+// every record under the holder's current key, else a new one.
+func latestCoveringCheckpoint(ctx context.Context, book *evidencebook.Book, holderKey string) (evidencebook.Checkpoint, error) {
 	checkpoints, err := book.Checkpoints(ctx)
 	if err != nil {
 		return evidencebook.Checkpoint{}, err
 	}
-	if n := len(checkpoints); n > 0 && checkpoints[n-1].Entries == book.Size() {
+	if n := len(checkpoints); n > 0 && checkpoints[n-1].Entries == book.Size() && checkpoints[n-1].KeyID == holderKey {
 		return checkpoints[n-1], nil
 	}
 	return book.Checkpoint(ctx)
@@ -555,4 +587,26 @@ func caseSetCoverageOutput(c *cobra.Command, bundle []byte, holderKey string) er
 	}
 	printed.Limits = []string{coverage.Limit}
 	return cli.Output(c, printed)
+}
+
+// reusableCaseBundle is id when that case_bundle record still carries its
+// bundle, the one statement names: retention may have withheld or deleted
+// it, and a set must never list a case its reader cannot open. "" seals a
+// new one.
+func reusableCaseBundle(ctx context.Context, book *evidencebook.Book, id string, statement report.CaseBundleStatement) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	record, err := book.Get(ctx, id)
+	if err != nil || len(record.Header.PayloadCommitments) != 1 {
+		return "", nil
+	}
+	held, err := book.ResolvePayload(ctx, id, record.Header.PayloadCommitments[0])
+	if err != nil {
+		return "", nil
+	}
+	if verified, err := evidencebook.VerifyBundle(held); err != nil || verified.Digest != statement.BundleDigest {
+		return "", nil
+	}
+	return id, nil
 }

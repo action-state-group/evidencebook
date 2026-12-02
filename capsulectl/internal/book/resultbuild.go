@@ -671,6 +671,14 @@ func resultBuildCommand() *cobra.Command {
 		if e != nil {
 			return e
 		}
+		// A Result over case books is checked against its set before
+		// anything is sealed (its plan run included): every case cited,
+		// carried whole under the holder's key.
+		if holderKey, e := holderCheckpointKey(p); e != nil {
+			return e
+		} else if e = checkCaseSetResult(c.Context(), book, holderKey, encoded, links); e != nil {
+			return e
+		}
 		if run != nil {
 			// Sealed only once every check has passed; a repeat finds the
 			// records an earlier run sealed.
@@ -683,13 +691,6 @@ func resultBuildCommand() *cobra.Command {
 					links = append(links, link)
 				}
 			}
-		}
-		// A Result over case books is checked against its set before it is
-		// sealed: every case cited, carried whole under the holder's key.
-		if holderKey, e := holderCheckpointKey(p); e != nil {
-			return e
-		} else if e = checkCaseSetResult(c.Context(), book, holderKey, encoded, links); e != nil {
-			return e
 		}
 		result := resultBuildResult{ContractRef: checked.contractRef, ContractRefs: checked.contracts, Claims: len(checked.claims), StatementDigest: digest, Cites: make([]string, 0, len(links))}
 		if run != nil {
