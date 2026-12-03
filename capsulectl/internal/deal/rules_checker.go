@@ -1437,13 +1437,13 @@ func checkCurrency(state dealState, snap dealSnapshot) string {
 }
 
 // oneCurrency reports whether every amount of the deal is in currency: it is
-// stated, and neither the deal's terms, its opening terms (an act's amount
-// with no currency of its own is in them, actionBody), nor any step's terms,
-// change or act state another. A price row's offer was an earlier step whose
-// amount the finding carries with no currency, so its figures are said only
-// then.
+// stated by the deal's opening, which every amount that states none is in
+// (actionBody), and neither the deal's terms nor any step's terms, change or
+// act states another. A price row's offer was an earlier step whose amount
+// the finding carries with no currency, so its figures are said only then: a
+// deal whose opening states no currency has amounts of no known currency.
 func oneCurrency(state dealState, events []sealedEvent, currency string) bool {
-	if currency == "" {
+	if currency == "" || len(events) == 0 || events[0].Event.Open == nil || !strings.EqualFold(events[0].Event.Open.Terms.Currency, currency) {
 		return false
 	}
 	same := func(c string) bool { return c == "" || strings.EqualFold(c, currency) }

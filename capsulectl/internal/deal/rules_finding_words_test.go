@@ -105,21 +105,36 @@ func TestAPriceInADealOfTwoCurrenciesKeepsItsReason(t *testing.T) {
 
 	usd, jpy := &dealTerms{Currency: "usd"}, &dealTerms{Currency: "JPY"}
 	state := dealState{terms: dealTerms{Currency: "USD"}}
+	opened := func(currency string, rest ...sealedEvent) []sealedEvent {
+		return append([]sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{Terms: dealTerms{Currency: currency}}}}}, rest...)
+	}
 	offer := sealedEvent{Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: offerAction, Terms: usd}}}
-	assert.True(t, oneCurrency(state, []sealedEvent{offer}, "USD"), "a currency's case does not matter")
-	assert.False(t, oneCurrency(state, []sealedEvent{offer}, ""), "an unstated currency is not one")
-	assert.False(t, oneCurrency(state, []sealedEvent{offer, {Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Terms: jpy}}}}, "USD"))
-	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "change", Change: &dealChange{Terms: jpy}}}}, "USD"))
-	assert.False(t, oneCurrency(dealState{terms: dealTerms{Currency: "JPY"}}, nil, "USD"))
-	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}}, "USD"), "an act's own currency")
-	assert.True(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction}}}}, "USD"), "an act with none is in the opening's")
-	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{Terms: dealTerms{Currency: "JPY"}}}}}, "USD"), "the opening's currency")
+	assert.True(t, oneCurrency(state, opened("USD", offer), "USD"), "a currency's case does not matter")
+	assert.False(t, oneCurrency(state, opened("USD", offer), ""), "an unstated currency is not one")
+	assert.False(t, oneCurrency(state, opened("USD", offer, sealedEvent{Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Terms: jpy}}}), "USD"))
+	assert.False(t, oneCurrency(state, opened("USD", sealedEvent{Event: dealEvent{Kind: "change", Change: &dealChange{Terms: jpy}}}), "USD"))
+	assert.False(t, oneCurrency(dealState{terms: dealTerms{Currency: "JPY"}}, opened("USD"), "USD"))
+	assert.False(t, oneCurrency(state, opened("USD", sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}), "USD"), "an act's own currency")
+	unstated := sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction}}}
+	assert.True(t, oneCurrency(state, opened("USD", unstated), "USD"), "an act with none is in the opening's")
+	assert.False(t, oneCurrency(state, opened("", unstated), "USD"), "an opening that states none leaves an act's currency unknown")
+	assert.False(t, oneCurrency(state, []sealedEvent{unstated}, "USD"), "no opening, no known currency")
+	assert.False(t, oneCurrency(state, opened("JPY"), "USD"), "the opening's currency")
 
-	// Through the check's output: an offer act in another currency keeps the reason.
-	events := []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}}
-	shown := rulesShown(cli.BuiltinWording(), r, state, dealSnapshot{}, events)
+	// Through the check's output: an offer act in another currency, and an
+	// offer of no known currency, keep the reason; a deal all in USD says the
+	// amounts.
+	for _, events := range [][]sealedEvent{
+		opened("USD", sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}),
+		opened("", unstated),
+	} {
+		shown := rulesShown(cli.BuiltinWording(), r, state, dealSnapshot{}, events)
+		require.Len(t, shown.Findings, 1)
+		assert.Equal(t, "the commit price is not the price offered", shown.Findings[0].Words)
+	}
+	shown := rulesShown(cli.BuiltinWording(), r, state, dealSnapshot{}, opened("USD", unstated))
 	require.Len(t, shown.Findings, 1)
-	assert.Equal(t, "the commit price is not the price offered", shown.Findings[0].Words)
+	assert.Equal(t, "the commit price is not the price offered (the commit was $60, the offer $0.50)", shown.Findings[0].Words)
 }
 
 // A price row is never a spending limit on the card, whatever its id.
