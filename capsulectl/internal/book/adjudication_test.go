@@ -57,16 +57,16 @@ func appendAdjudication(t *testing.T, b regradeBook, at, rating string, extra ..
 func TestRecordAppendSealsAnAdjudicationRow(t *testing.T) {
 	b := newRegradeBook(t, "met")
 	concurs := b.rate(t, "r-1", "met", "2026-09-24T15:00:00Z")
-	differs := b.rate(t, "r-2", "not_met", "2026-09-24T16:00:00-05:00")
+	differs := b.rate(t, "r-2", "not_met", "2026-09-24T10:00:00-05:00")
 	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
 
 	first, err := appendAdjudication(t, b, "2026-09-24T15:00:00Z", concurs)
 	require.NoError(t, err)
 	assert.Equal(t, "adjudication", first.RecordType)
 	assert.False(t, first.AlreadyRecorded)
-	// A second rating of the same report is a second row, dated by its own
-	// rated_at (the same instant in UTC).
-	second, err := appendAdjudication(t, b, "2026-09-24T21:00:00Z", differs)
+	// A second rating of the same report at the same instant (written in
+	// another zone) and pack is a second row: the rating tells them apart.
+	second, err := appendAdjudication(t, b, "2026-09-24T15:00:00Z", differs)
 	require.NoError(t, err)
 	assert.False(t, second.AlreadyRecorded)
 	assert.NotEqual(t, first.RecordID, second.RecordID)
@@ -74,7 +74,7 @@ func TestRecordAppendSealsAnAdjudicationRow(t *testing.T) {
 	withBook(t, b.profile, func(book *evidencebook.Book) {
 		for _, c := range []struct{ id, at, rating, agreement string }{
 			{first.RecordID, "2026-09-24T15:00:00Z", concurs, "concur"},
-			{second.RecordID, "2026-09-24T21:00:00Z", differs, "differs"},
+			{second.RecordID, "2026-09-24T15:00:00Z", differs, "differs"},
 		} {
 			record, err := book.Get(t.Context(), c.id)
 			require.NoError(t, err)
@@ -111,6 +111,10 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 	otherReport := publishCapsuleWith(t, b.profile, b.key, "report-c-2", clauseReportBody("c-2", "met"))
 	ofOther := publishCapsuleWith(t, b.profile, b.key, "rating-r-2", humanRatingBody("urn:test:rating:r-2", otherReport, "met", "2026-09-24T15:00:00Z"))
 	notARating := publishCapsuleWith(t, b.profile, b.key, "not-a-rating", `{"record_version":"sample-manifest/v1","rated_at":"2026-09-24T15:00:00Z"}`)
+	missingReport := publishCapsuleWith(t, b.profile, b.key, "rating-r-6", humanRatingBody("urn:test:rating:r-6", strings.Repeat("ab", 32), "met", "2026-09-24T15:00:00Z"))
+	notBlind := publishCapsuleWith(t, b.profile, b.key, "rating-r-7", strings.Replace(humanRatingBody("urn:test:rating:r-7", b.report, "met", "2026-09-24T15:00:00Z"), `"blind":true`, `"blind":false`, 1))
+	noRater := publishCapsuleWith(t, b.profile, b.key, "rating-r-8", strings.Replace(humanRatingBody("urn:test:rating:r-8", b.report, "met", "2026-09-24T15:00:00Z"), `"rater_ref":"rater:opaque-1",`, "", 1))
+	notRatedCase := publishCapsuleWith(t, b.profile, b.key, "rating-r-9", strings.Replace(humanRatingBody("urn:test:rating:r-9", b.report, "met", "2026-09-24T15:00:00Z"), `"rated_case"`, `"sampling_policy"`, 1))
 	unlabelled := publishCapsuleWith(t, b.profile, b.key, "rating-r-3", strings.Replace(humanRatingBody("urn:test:rating:r-3", b.report, "", "2026-09-24T15:00:00Z"), `,"label":""`, "", 1))
 	noVerdict := publishCapsuleWith(t, b.profile, b.key, "report-c-3", `{"record_type":"clause-report/v1","case_id":"c-3"}`)
 	ofNoVerdict := publishCapsuleWith(t, b.profile, b.key, "rating-r-4", humanRatingBody("urn:test:rating:r-4", noVerdict, "met", "2026-09-24T15:00:00Z"))
@@ -145,12 +149,15 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 		{"uppercase --rating-capsule-id", flags(b.report, strings.ToUpper(rating)), "--rating-capsule-id"},
 		{"no --pack", without(flags(b.report, rating), "--pack"), "--pack is required"},
 		{"no --at", without(flags(b.report, rating), "--at"), "--at is required"},
-		{"a rating not in the book", flags(b.report, absent), "is not published in this book"},
-		{"a report not in the book", flags(absent, ofOther), "rates " + otherReport},
-		{"not a human rating", flags(b.report, notARating), "is not a human-rating/v1 record"},
+		{"a rating not in the book", flags(b.report, absent), "is not published in this profile"},
+		{"a report not in the book", flags(absent, missingReport), "the judged report " + absent + " is not published"},
+		{"not a human rating", flags(b.report, notARating), "has record_version sample-manifest/v1"},
 		{"a rating of another report", flags(b.report, ofOther), "rates " + otherReport},
 		{"another rated_at", append(flags(b.report, rating)[:1], append([]string{"--at", "2026-09-24T15:00:01Z"}, flags(b.report, rating)[3:]...)...), "is not the rating's rated_at"},
 		{"a rating with no label", flags(b.report, unlabelled), "states no label"},
+		{"a rating that is not blind", flags(b.report, notBlind), "is not blind"},
+		{"a rating with no rater_ref", flags(b.report, noRater), "names no rater_ref"},
+		{"a rating whose case is not its rated_case", flags(b.report, notRatedCase), "not rated_case"},
 		{"a report with no verdict", flags(noVerdict, ofNoVerdict), "states no verdict"},
 		{"a withheld rating", flags(b.report, withheld), "retains no body"},
 	} {
@@ -288,4 +295,47 @@ func TestResultBuildPlanCollectsAdjudicationRows(t *testing.T) {
 	} {
 		assert.Contains(t, html, value)
 	}
+}
+
+// A rating sealed before the store rolled to the next window is found in
+// its window on the first append after the roll.
+func TestRecordAppendAdjudicationAfterAWindowRoll(t *testing.T) {
+	b := newRegradeBook(t, "met")
+	rating := b.rate(t, "r-1", "met", "2026-09-24T15:00:00Z")
+	b.set(time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC))
+	row, err := appendAdjudication(t, b, "2026-09-24T15:00:00Z", rating)
+	require.NoError(t, err)
+	assert.False(t, row.AlreadyRecorded)
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		record, err := book.Get(t.Context(), row.RecordID)
+		require.NoError(t, err)
+		assert.Contains(t, string(record.Header.Statement), `"agreement":"concur"`)
+	})
+}
+
+// In a case set the judged report is published into its case book and the
+// rating into the profile's own book (evidencebook-skills run_case_set.py and
+// run_weekly.py): the append reads the report from the case book.
+func TestRecordAppendAdjudicationReadsAReportInACaseBook(t *testing.T) {
+	p := caseSetProfile(t)
+	request := func(action, payload string) string {
+		return writeTestJSON(t, action+".json", map[string]any{
+			"spec_version": "capsule-seal-request/v1",
+			"capsule":      map[string]any{"ActionID": action, "ActionType": "fyi", "Operator": "effects-operator", "Developer": "judge", "Timestamp": "2026-09-27T12:00:00Z"},
+			"payload":      json.RawMessage(payload),
+		})
+	}
+	out, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseA, "--request", request("urn:judge:"+caseA, clauseReportBody(caseA, "not_met")))
+	require.NoError(t, err, out)
+	var report publishedOut
+	require.NoError(t, json.Unmarshal([]byte(out), &report))
+	rating := publishFile(t, p.Name, request("urn:rating:1", humanRatingBody("urn:test:rating:1", report.CapsuleID, "not_met", "2026-09-27T12:00:00Z")))
+
+	row, err := runRecordAppend(t, p.Name, "adjudication", "--at", "2026-09-27T12:00:00Z", "--report-digest", report.CapsuleID, "--rating-capsule-id", rating.CapsuleID, "--pack", "p1")
+	require.NoError(t, err)
+	withBook(t, p, func(book *evidencebook.Book) {
+		record, err := book.Get(t.Context(), row.RecordID)
+		require.NoError(t, err)
+		assert.Contains(t, string(record.Header.Statement), `"agreement":"concur"`)
+	})
 }

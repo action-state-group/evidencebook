@@ -126,7 +126,7 @@ func recordCommands() *cobra.Command {
 	caseRow.Flags().String("case-id", "", "The conversation or session the row is about, sealed as statement.case (--case is the case-book flag every book verb takes); tells two cases with one verdict on one day apart")
 	caseRow.Flags().String("pack", "", "The pack the row belongs to, sealed as statement.pack; a plan's filter selects on it")
 
-	adjudication := &cobra.Command{Use: "adjudication", Short: "Append an adjudication row: the day --at a person re-graded the judged report --report-digest, in the rating --rating-capsule-id this book holds (signs; a repeat adds nothing)", Long: "Seals a calendar index of one human re-grade: a human-rating/v1 capsule this book publishes, rating a judged report this book publishes. --at is the rating's rated_at, so the report puts the row on the day the person re-graded, not the day the case was judged. The append reads both capsules' retained bodies and refuses, writing nothing, unless the rating is a human-rating/v1 whose case.digest is --report-digest and whose rated_at is --at, and the report states a verdict. It seals statement.agreement itself: concur when the rating's label equals the report's verdict, else differs; no flag states it. The row carries no rater, label or verdict. Two ratings of one report are two rows.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	adjudication := &cobra.Command{Use: "adjudication", Short: "Append an adjudication row: the day --at a person re-graded the judged report --report-digest, in the rating --rating-capsule-id this book holds (signs; a repeat adds nothing)", Long: "Seals a calendar index of one human re-grade: a human-rating/v1 capsule this profile publishes (in its book, any window of it, or a case book), rating a judged report it publishes. --at is the rating's rated_at, so the report puts the row on the day the person re-graded, not the day the case was judged. The append reads both capsules' retained bodies and refuses, sealing no row, unless the rating is a blind human-rating/v1 with a rater_ref whose rated_case digest is --report-digest and whose rated_at is --at, and the report states a verdict; a withheld or purged body refuses it. It seals statement.agreement itself: concur when the rating's label equals the report's verdict, else differs; no flag states it. The row carries no rater, label or verdict. Two ratings of one report are two rows.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		report, _ := c.Flags().GetString("report-digest")
 		rating, _ := c.Flags().GetString("rating-capsule-id")
 		pack, _ := c.Flags().GetString("pack")
@@ -146,8 +146,8 @@ func recordCommands() *cobra.Command {
 		// row is returned without reading them (they may be in an earlier
 		// window by then).
 		stated := map[string]string{"report_digest": report, "rating_capsule_id": rating, "pack": pack}
-		return appendRow(c, recordTypeAdjudication, stated, "agreement", func(ctx context.Context, opened openedBook, at time.Time) (interface{}, error) {
-			agreement, err := regradeAgreement(ctx, opened, report, rating, at)
+		return appendRow(c, recordTypeAdjudication, stated, "agreement", func(ctx context.Context, p cli.Profile, opened openedBook, at time.Time) (interface{}, error) {
+			agreement, err := regradeAgreement(ctx, p, opened, report, rating, at)
 			if err != nil {
 				return nil, err
 			}
@@ -156,7 +156,7 @@ func recordCommands() *cobra.Command {
 	}}
 	adjudication.Flags().String("at", "", "The rating's rated_at, RFC 3339 (required; not later than now; must equal the rating's own); the report puts the row on this UTC day, the re-grade day")
 	adjudication.Flags().String("report-digest", "", "The judged report's capsule id (required), as the rating's case.digest cites it, sealed as statement.report_digest")
-	adjudication.Flags().String("rating-capsule-id", "", "The human-rating/v1 capsule's id (required), published in this book, sealed as statement.rating_capsule_id")
+	adjudication.Flags().String("rating-capsule-id", "", "The human-rating/v1 capsule's id (required), published by this profile, sealed as statement.rating_capsule_id")
 	adjudication.Flags().String("pack", "", "The pack the re-grade belongs to (required), sealed as statement.pack; a plan's filter selects on it")
 
 	appendCmd.AddCommand(daily, caseRow, adjudication)
@@ -166,25 +166,41 @@ func recordCommands() *cobra.Command {
 
 // rowStatement builds a row's whole statement once the book is open and
 // --at is read, from what the flags state and the one member the append
-// works out itself; an error refuses the append before anything is written.
-type rowStatement func(ctx context.Context, opened openedBook, at time.Time) (interface{}, error)
+// works out itself; an error refuses the append before its row is sealed.
+type rowStatement func(ctx context.Context, p cli.Profile, opened openedBook, at time.Time) (interface{}, error)
 
 // regradeAgreement checks an adjudication row's claim against the two
-// capsules it names and returns its agreement: the rating must be a
-// human-rating/v1 this book publishes, whose case.digest is report and whose
-// rated_at is at, and the report a capsule this book publishes that states a
-// verdict. concur when the rating's label equals that verdict, else differs.
-// Both bodies are read as retained and checked against their capsules'
-// commitments (retainedInput), so a withheld or purged body refuses the row.
-func regradeAgreement(ctx context.Context, opened openedBook, report, rating string, at time.Time) (string, error) {
-	rated, err := retainedBody(ctx, opened, rating, "the rating")
+// capsules it names and returns its agreement: the rating must be a blind
+// human-rating/v1 this profile publishes, with a rater_ref, citing report as
+// its rated_case, rated at at and stating a label; the report a capsule this
+// profile publishes that states a verdict. concur when the label equals that
+// verdict, else differs. Both bodies are read as retained and checked
+// against their capsules' commitments, so a withheld or purged body refuses
+// the row (the agreement would disclose a bit of it).
+func regradeAgreement(ctx context.Context, p cli.Profile, opened openedBook, report, rating string, at time.Time) (string, error) {
+	rated, err := retainedBody(ctx, p, opened, rating, "the rating")
 	if err != nil {
 		return "", err
 	}
+	refuse := func(why string) (string, error) {
+		return "", cli.InputError(fmt.Sprintf("the rating %s %s; an adjudication row indexes a %s record", rating, why, humanRatingVersion))
+	}
 	if rated["record_version"] != humanRatingVersion {
-		return "", cli.InputError(fmt.Sprintf("the rating %s is not a %s record (its record_version is %v)", rating, humanRatingVersion, rated["record_version"]))
+		return refuse(fmt.Sprintf("has record_version %v", rated["record_version"]))
+	}
+	// The members a human-rating/v1 fixes (agent-action-capsule
+	// spec/judge-record-family-v1.md section 5): blind is the constant true,
+	// rater_ref an opaque reference, case a rated_case citation.
+	if rated["blind"] != true {
+		return refuse("is not blind (blind is not true)")
+	}
+	if ref, _ := rated["rater_ref"].(string); strings.TrimSpace(ref) == "" {
+		return refuse("names no rater_ref")
 	}
 	ratedCase, _ := rated["case"].(map[string]interface{})
+	if ratedCase["citation_purpose"] != "rated_case" {
+		return refuse(fmt.Sprintf("cites its case with citation_purpose %v, not rated_case", ratedCase["citation_purpose"]))
+	}
 	if ratedCase["digest"] != report {
 		return "", cli.InputError(fmt.Sprintf("the rating %s rates %v, not --report-digest %s", rating, ratedCase["digest"], report))
 	}
@@ -194,9 +210,9 @@ func regradeAgreement(ctx context.Context, opened openedBook, report, rating str
 	}
 	label, _ := rated["label"].(string)
 	if label == "" {
-		return "", cli.InputError(fmt.Sprintf("the rating %s states no label", rating))
+		return refuse("states no label")
 	}
-	judged, err := retainedBody(ctx, opened, report, "the judged report")
+	judged, err := retainedBody(ctx, p, opened, report, "the judged report")
 	if err != nil {
 		return "", err
 	}
@@ -210,20 +226,60 @@ func regradeAgreement(ctx context.Context, opened openedBook, report, rating str
 	return agreementDiffers, nil
 }
 
-// retainedBody is the retained body (agent_input original) of a capsule this
-// book's current window publishes, decoded as a JSON object, or an input
-// error naming what is missing.
-func retainedBody(ctx context.Context, opened openedBook, capsuleID, what string) (map[string]interface{}, error) {
-	record, ok, err := publishedRecord(ctx, opened.book, capsuleID)
-	if err != nil {
+// retainedBody is the retained body (agent_input original) of a capsule
+// this profile publishes, decoded as a JSON object, or an input error naming
+// what is missing. The capsule is looked for in this book, in each window of
+// a windowed store (a rating sealed before a roll), and in each case book of
+// the profile's case shelf (where a case set's judged reports are
+// published); the book that publishes it decides its retention, for a
+// wrapped capsule too.
+func retainedBody(ctx context.Context, p cli.Profile, opened openedBook, capsuleID, what string) (map[string]interface{}, error) {
+	var original []byte
+	found := false
+	read := func(book *evidencebook.Book, artifacts cli.ArtifactStore) error {
+		record, ok, err := publishedRecord(ctx, book, capsuleID)
+		if err != nil || !ok {
+			return err
+		}
+		found = true
+		state, err := book.Retention(ctx, record.RecordID)
+		if err != nil {
+			return err
+		}
+		if state == evidencebook.Withheld || state == evidencebook.Deleted {
+			return nil
+		}
+		_, original, err = retainedInput(ctx, book, artifacts, record, capsuleID)
+		return err
+	}
+	if err := read(opened.book, opened.originals); err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, cli.InputError(fmt.Sprintf("%s %s is not published in this book's current window; an adjudication row indexes a rating and a report this book holds", what, capsuleID))
+	if !found && opened.shelf != nil {
+		windows, err := opened.shelf.Windows(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range windows {
+			book, _, err := opened.shelf.WindowBook(ctx, w.Label)
+			if err != nil {
+				return nil, err
+			}
+			if err := read(book, opened.originals); err != nil || found {
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
 	}
-	_, original, err := retainedInput(ctx, opened.book, opened.originals, record, capsuleID)
-	if err != nil {
-		return nil, err
+	if !found {
+		if err := readCaseBooks(ctx, p, opened, read, &found); err != nil {
+			return nil, err
+		}
+	}
+	if !found {
+		return nil, cli.InputError(fmt.Sprintf("%s %s is not published in this profile's book or case books; an adjudication row indexes a rating and a report this profile holds", what, capsuleID))
 	}
 	var decoded map[string]interface{}
 	if original != nil {
@@ -232,9 +288,37 @@ func retainedBody(ctx context.Context, opened openedBook, capsuleID, what string
 		}
 	}
 	if decoded == nil {
-		return nil, cli.InputError(fmt.Sprintf("this book retains no body for %s %s (withheld, purged or never retained), so the row cannot be checked against it", what, capsuleID))
+		return nil, cli.InputError(fmt.Sprintf("this profile retains no body for %s %s (withheld, purged or never retained), so the row cannot be checked against it", what, capsuleID))
 	}
 	return decoded, nil
+}
+
+// readCaseBooks runs read over each case book of the profile's case shelf,
+// when it has one, until found; the shelf shares the profile's artifact
+// store, as `book case set seal` opens it.
+func readCaseBooks(ctx context.Context, p cli.Profile, opened openedBook, read func(*evidencebook.Book, cli.ArtifactStore) error, found *bool) (err error) {
+	if exists, err := hasCaseShelf(p); err != nil || !exists {
+		return err
+	}
+	shelf, err := openBookWith(ctx, caseProfile(p, passLogID(p)), false, opened.originals)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, shelf.release()) }()
+	cases, err := listCases(ctx, shelf, p.LogID, "")
+	if err != nil {
+		return err
+	}
+	for _, entry := range cases {
+		book, err := shelf.caseBook(ctx, entry.LogID)
+		if err != nil {
+			return err
+		}
+		if err := read(book, shelf.originals); err != nil || *found {
+			return err
+		}
+	}
+	return nil
 }
 
 // appendRow seals one recordType record dated by --at, or returns the record
@@ -280,7 +364,7 @@ func appendRow(c *cobra.Command, recordType string, stated interface{}, derived 
 		return err
 	}
 	if !held && build != nil {
-		statement, err := build(c.Context(), opened, at)
+		statement, err := build(c.Context(), p, opened, at)
 		if err != nil {
 			return err
 		}
