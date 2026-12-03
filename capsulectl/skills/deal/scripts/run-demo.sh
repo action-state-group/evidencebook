@@ -12,7 +12,7 @@ set -euo pipefail
 # money. The admission decisions (demo/lamp/admission-*.json) are
 # capsule-engine's real output, kept so the demo needs no engine install; a
 # real deal seals the engine's output for its own counterparty and amount.
-# demo/jet-ski and run-demo-x-deal-v0.sh are the legacy x-deal-v0 demo.
+# demo/jet-ski is the legacy x-deal-v0 demo, which the Go tests read.
 
 skill_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 demo="$skill_dir/demo/lamp"

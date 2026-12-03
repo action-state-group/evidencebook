@@ -5,8 +5,8 @@ and show. The commands here sit outside the five; their instructions are kept as
 they were taught before, and SKILL.md points here where a step needs one.
 The setup commands are in [setup.md](setup.md), the book's own expert commands
 (`book close`, `book result derived-inputs`, the window commands) in
-[book.md](book.md), and the x-deal-v0 sale (`deal sale ...`) in
-[LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md).
+[book.md](book.md), and what an x-deal-v0 sale opened before can still do
+in [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md).
 
 ## Reading at the last checkpoint
 

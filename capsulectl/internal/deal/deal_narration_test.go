@@ -286,17 +286,11 @@ func TestAFailedDealStepSaysWhetherItHappened(t *testing.T) {
 		deal.AddCommand(c)
 		return c
 	}
-	sale := &cobra.Command{Use: "sale"}
-	saleClose := &cobra.Command{Use: "close"}
-	sale.AddCommand(saleClose)
-	deal.AddCommand(sale)
-	assert.Equal(t, "other", dealErrorPhase(saleClose), "a sale's close records no step of the user's own")
 	for _, tc := range []struct {
 		cmd   *cobra.Command
 		phase string
 	}{
 		{under("check"), "before"},
-		{under("open"), "before"},
 		{note("approval"), "before"},
 		{note("intent"), "before"},
 		{note("disclosure"), "before"},
@@ -454,7 +448,6 @@ func TestTheRealDealTreeKnowsWhetherAStepHappened(t *testing.T) {
 	assert.Equal(t, "after", dealErrorPhase(note))
 	assert.Equal(t, "after", dealErrorPhase(find("close")))
 	assert.Equal(t, "before", dealErrorPhase(find("check")))
-	assert.Equal(t, "other", dealErrorPhase(find("sale", "close")))
 }
 
 // Dropping what the buyer must be told is on the card beside the floor.

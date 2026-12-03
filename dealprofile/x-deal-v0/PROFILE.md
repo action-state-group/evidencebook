@@ -2,11 +2,15 @@
 
 **Status: draft, v0, frozen. Not registered. Not the default.** New deals are x-deal-v1
 ([../x-deal-v1/PROFILE.md](../x-deal-v1/PROFILE.md)) from capsulectl-deal capsulectl/v0.1.0-rc50 (evidencebook#626).
-This profile gets no new features. A deal opened under it before the switch finishes under it,
-and an x-deal-v0 deal is started only under the legacy setting
-(`deal set-version x-deal-v0`, which `deal canary run` also sets on a profile that has none),
-until evidencebook#656 removes it. Books and records sealed under it stay readable and verifiable,
-unchanged, by the checks this document defines.
+This profile gets no new features. A deal opened under it before the switch finishes under it.
+No new x-deal-v0 deal or sale is started: capsulectl-deal's `deal open` and `deal sale`
+commands, which this document names as the producers of a deal's opening and of a sale's
+records, were removed after capsulectl/v0.1.4 (evidencebook#1279). The records they sealed keep
+the meaning given here. With no producer left to seal a `post` or a `sale_unpost`, a sale's
+listings stay as last sealed: a thread's later `offer` or `commit` check carries the
+`listing_classes` of the listings live in that state (section 6, rule 15). Books and records
+sealed under this profile stay readable and verifiable, unchanged, by the checks this document
+defines.
 
 This profile ships with EvidenceBook
 (`evidencebook/dealprofile/x-deal-v0/`; before evidencebook#93 it shipped inside the deal skill,

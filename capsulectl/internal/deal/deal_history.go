@@ -59,8 +59,11 @@ func dealHistoryCommand() *cobra.Command {
 		}
 		seen := map[string]bool{}
 		for _, id := range ids {
+			if cli.SaleIDPattern.MatchString(id) {
+				return cli.InputError("--deal " + id + " is a sale, not a deal: pick its buyers' threads, which `deal list` lists")
+			}
 			if !cli.DealIDPattern.MatchString(id) {
-				return cli.InputError("--deal must be a deal id as printed by `deal list`: deal- followed by 16 hex characters (a sale has its own copy: `deal sale bundle`)")
+				return cli.InputError("--deal must be a deal id as printed by `deal list`: deal- followed by 16 hex characters")
 			}
 			if seen[id] {
 				return cli.InputError("--deal " + id + " is picked twice")

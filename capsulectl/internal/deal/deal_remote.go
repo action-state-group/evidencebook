@@ -100,19 +100,6 @@ func dealRemotePost(ctx context.Context, base, path string, body []byte) ([]byte
 	return b, nil
 }
 
-// dealRemoteWarm asks a configured checker to get ready while the deal is
-// still being negotiated. Its result never affects the deal.
-func dealRemoteWarm(ctx context.Context) string {
-	base, e := dealRemoteBase()
-	if e != nil || base == "" {
-		return "not_configured"
-	}
-	if _, e = dealRemotePost(ctx, base, "/v1/warm", []byte(`{}`)); e != nil {
-		return "unavailable"
-	}
-	return "sent"
-}
-
 func dealRemoteCheck(ctx context.Context, s dealState, snap dealSnapshot, local dealCheckResult) (dealRemoteResult, error) {
 	base, e := dealRemoteBase()
 	if e != nil {

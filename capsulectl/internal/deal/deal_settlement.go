@@ -207,7 +207,7 @@ func checkSettlementNote(events []sealedEvent, ev *dealEvent, kind string) error
 		return cli.InputError(kind + " is the payee's leg: it is recorded on a deal where the user sells (intent.party_role seller)")
 	}
 	if dealRecordSet(dealEvent{}, events) != recordsTyped {
-		return cli.InputError(kind + " is recorded in typed deals (deal open --records typed)")
+		return cli.InputError(kind + " is recorded only in an x-deal-v0 deal opened in the typed records")
 	}
 	switch kind {
 	case noteKindPaymentReceived:
@@ -313,6 +313,6 @@ func dealSettlementCommand() *cobra.Command {
 		})
 	}}
 	cli.AddSettlementStatusFlags(cmd)
-	cmd.Flags().String("deal", "", "The deal id (`deal offer` or `deal receive` printed it; `deal open` for an x-deal-v0 deal)")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	return cmd
 }

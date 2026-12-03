@@ -866,7 +866,7 @@ func TestDealHistoryRefusesAStaleOwnReport(t *testing.T) {
 
 // The builder takes only deals from `deal list`, each once, and only the
 // history copy, for whom --to names (or keep, the user's own, for no one):
-// a copy for someone in the deal is refused; a sale has its own copy.
+// a copy for someone in the deal is refused; a sale is not a deal.
 func TestDealHistoryRefusesWhatIsNotAPickedDeal(t *testing.T) {
 	d := historyStore(t)
 	sale, _ := newSale(t)
@@ -876,7 +876,7 @@ func TestDealHistoryRefusesWhatIsNotAPickedDeal(t *testing.T) {
 	}{
 		"unknown":        {[]string{"--to", "B", "--deal", "deal-0000000000000000"}, "unknown deal: deal-0000000000000000"},
 		"twice":          {[]string{"--to", "B", "--deal", d.closed, "--deal", d.closed}, "is picked twice"},
-		"a sale":         {[]string{"--to", "B", "--deal", sale}, "a sale has its own copy"},
+		"a sale":         {[]string{"--to", "B", "--deal", sale}, "is a sale, not a deal: pick its buyers' threads"},
 		"none":           {[]string{"--to", "B"}, "--deal (one per picked deal"},
 		"not a deal":     {[]string{"--to", "B", "--deal", "not-a-deal"}, "must be a deal id"},
 		"counterparty":   {[]string{"--to", "B", "--deal", d.closed, "--audience", "counterparty"}, "a History may be sent to anyone"},

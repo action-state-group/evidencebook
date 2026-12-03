@@ -91,8 +91,7 @@ without `--json` prints lines). `--help` on each gives every flag.
 |---|---|
 | `deal init --dir DIR [--no-witness] [--materiality FILE\|builtin:neutral]` | Creates a SQLite deal profile: store plus signing and checkpoint seeds, each mode 0600, and the profile's cadence log. The public witness is configured by default. `--materiality` pins the materiality predicate its checks evaluate, by digest: a file, or `builtin:neutral`, the one capsulectl ships (see EvidenceBook's [`dealprofile/x-deal-v0/materiality-predicate/`](https://github.com/action-state-group/evidencebook/tree/v0.10.0/dealprofile/x-deal-v0/materiality-predicate); change it later with `profile update --materiality FILE`, the user's to run); without one, every attribute the agent picked pauses a check. |
 | `cll checkpoint cadence [--wait-up-to D]` | The checkpoint cadence's poll. Schedule it every 5 minutes with `--wait-up-to 5m` (or every D with `--wait-up-to D`); a run with no tick due publishes nothing new. When a tick is due (every 5m, give or take 1m, by default), cuts every live deal's checkpoint locally (see Witness cadence), appends one entry to the cadence log and publishes its checkpoint to the witness; retries any delivery still pending once its backoff has passed. Deal steps never publish. |
-| `deal open --input FILE` | Starts a legacy x-deal-v0 deal; x-deal-v1 deals (the default) start with `deal offer`, so set `deal set-version x-deal-v0` first (evidencebook#656 tracks its removal). Seals the baseline: the user's verbatim words, who, terms, claims (each with its source) and recourse. Cuts a checkpoint. |
-| `deal open --input FILE --records typed` | The same, sealing the deal's authority steps as typed action records (`task-authority/v0`, `proposed-action/v0`, `action-evaluation/v0`, `action-approval/v0`, `action-record/v0`, `action-outcome/v0`) beside its x-deal-v0 evidence records; the user's task authority is sealed right after the baseline, and the user's answer to a check that asked needs `--shown-card`. Without the flag a deal is x-deal-v0 throughout. See the profile, section 9. |
+| `deal open`, `deal sale new`, `deal sale export`, `deal sale bundle`, `deal sale unpost`, `deal sale close` | Removed (evidencebook#1279): no new x-deal-v0 deal or sale starts, a sale's listings can no longer be posted or taken down, and a sale is no longer closed, bundled or exported. An x-deal-v0 deal capsulectl-deal v0.1.4 or earlier opened keeps every command below. Of a sale it opened, `deal list` lists the sale and its buyer threads, each thread goes on as a deal, the sale's own log takes no more steps, and `deal verify --bundle` verifies a sale bundle written before. A sale's listings stay as last recorded: a thread's `offer` or `commit` check carries the classes of the listings recorded live. |
 | `deal note --kind message\|claim\|evidence\|change --input FILE` | Seals what happened. A message may carry `sent_at`, the platform's own time for it, sealed beside the time it was noted. |
 | `deal check --input FILE [--stale-after 15m] [--received CARDS.json] [--history FILE --counterparty-key HEX --checkpoint-key HEX]` | Seals a snapshot of what is about to happen, asks the four questions, seals the result, returns `approval_text`, the one block to show (on a pause, also as `card`, the text the answer is sealed against), with the check time and when it goes stale. Each finding of the user's rules in `rules.findings[]` carries `words`, the finding in the card's words (a limit as the card says it, with what a period's total comes to; a failed price row with its amounts), for a host to print instead of wording it; the words are shown, never sealed. Where the user sells, an offer's snapshot may name the buyer's message it answers (`answering`, that message's capsule id); an offer before any buyer message is sealed as answering no proposal. `--received` is for a host: a JSON array of cards it received about the counterparty (at most 64, 1 MiB; the profile must pin a rules checker). The sealed rules come from a run given no cards; when that run was evaluated, a second run given them is read for its one-line `notice` alone, returned as `rules_notice` (or `rules_notice_unavailable` and why), never stored, sealed or shared. `--history` is for a host too, on an x-deal-v1 deal: the counterparty's stapled `history_card/2`, verified under exactly one `--counterparty-key` (from the host's deployment policy, never from the History) and `--checkpoint-key` (the key its checkpoints are signed by) before anything runs, then handed to the run whose rules are sealed as `received_history`. A History that does not verify refuses the check, and nothing is sealed. A staple that answers no request of ours (a published commitment) reaches the checker with `request_binding: "NOT_PRESENT"`: it was not made for this deal and can be replayed, so a ruleset weighs it accordingly. |
 | `deal note --kind approval --check ID --choice OPT [--said WORDS] [--shown-card FILE]` | Seals the answer to a check: the user's, with their words, or else the card's (`agent_card`). `--shown-card` commits to the exact card text shown, which must be the check's. Cuts a checkpoint. |
@@ -102,7 +101,7 @@ without `--json` prints lines). `--help` on each gives every flag.
 | `deal note --kind dispute --row ROW --words TEXT` | The buyer disputes one row of the seller's terms on a deal, once, before any ruling. Prints `dispute_digest`. |
 | `deal note --kind ruling --row ROW --finding for_buyer\|for_seller --referee NAME --dispute-digest D --copy FILE --copy FILE` | The referee's one ruling, after `terms-result --check` over both parties' copies. Cannot be changed once sealed. Prints `ruling_digest`; the receipt reads `Ruling <12 hex> on "<row>": found for the buyer`, and the History card's `disputes` tally counts it. |
 | `deal note --kind act --input FILE` | Seals what the agent did and whether a passing check or approval covered it. |
-| `deal close --input FILE` | Compares what was delivered with what was agreed: `completed`, `mismatch` or `open`. Cuts a checkpoint. A buyer's thread that ends `completed` or `mismatch` also closes its sale (printing `sale_closed`), since the sale holds one item, unless a listing is still live: then the sale stays open and the output lists `sale_open_listings` (take each down, `deal sale unpost` it, then `deal sale close`). |
+| `deal close --input FILE` | Compares what was delivered with what was agreed: `completed`, `mismatch` or `open`. Cuts a checkpoint. A sale's buyer thread closes as any deal does, and its sale is left as it was. |
 | `deal note --kind intent --input FILE` | Seals a change to what the user asked. It may lower the limit or drop actions; a higher limit or a new action is only a proposal until the user confirms it. |
 | `deal note --kind evidence --email FILE [--key-record FILE]` | Seals a merchant's own email (raw RFC 822, headers intact) with the DKIM key records read from DNS at that moment, checks the signature, and cuts a checkpoint. See [The merchant's own email](#the-merchants-own-email). |
 | `deal note --kind evidence --input FILE` with `obligation` | Seals a cancel-by date (a trial that becomes paid, a renewal, the end of free cancellation, a payment on a date) with its source: the merchant's email (with `--email`) or a page snapshot. Cuts a checkpoint. |
@@ -120,11 +119,6 @@ without `--json` prints lines). `--help` on each gives every flag.
 | `deal history --deal ID [--deal ID ...] --out FILE --to WHO [--audience history\|keep]` | One file, a History, holding the deals you pick (ids from `deal list`) for someone who was in none of them; `--to` names who it is for and is sealed as the selection's `recipient` (keep takes no `--to`). Each deal is its history copy: every record's payload withheld, so each record shows only its time and, for an act, its effect's status. A deal's outcome and its acts' action classes sit in payloads beside the other party's details and are not proven: `verify --bundle` says `"not_proven": ["outcome", "action_class"]` on a VALID History. The pick is sealed, signed by your key, on a log of the History's own (`deal-history/<nonce>`), so it carries nothing of any other History; no deal's log is written, and each deal stops at its latest checkpoint, its selection entry sealing how many steps came after (`steps_after_checkpoint`). `recipient` and `steps_after_checkpoint` are your own word: verify lists them as `holder_stated`. A share's copy of one deal, for someone in it (`deal report --share`), is refused for a History; `--audience keep` is your own copy, never one to send. A History shows that the holder of one key picked these copies; it does not prove that key's holder made the deals. |
 | `disclose --deal ID --share counterparty --to WHO --out FILE` | A bundle file for someone else: a share, exactly as `deal report --share` (see [Sharing a copy](#sharing-a-copy)). The copy withholds what that reader may not see, the final bytes pass the share gate, and the share is on record on `deal/<deal_id>/disclosures` before the file is written. A deal is not shared as a link: `permalink --deal` refuses and names the report file to hand over instead. When the deal closed as received, this copy for the counterparty also carries `field_openings`: the openings of the final close's amount and currency, so the other party can run `deal terms-result`. The command's output says whether the copy carries them and, when it does not, why. Neither a report page, the user's own bundle, nor a `deal respond` answer carries them; a `deal respond` requester is checked by nothing. |
 | `deal export --output FILE` | Writes the sealed x-deal-v0 records (no raw values) as one JSON array. |
-| `deal sale new --input FILE` | A legacy x-deal-v0 sale (set `deal set-version x-deal-v0` first; on x-deal-v1 each buyer sends an offer and the others are declined with `deal offer decline`). Where the user sells one item to one of several buyers: seals the sale's own log, what is for sale and the seller's request (`type`, `intent`, `terms`, `recourse`; no buyer), then its one task authority. Mints the sale's item reference, kept on this device and sealed only as a commitment. Prints the sale id. |
-| `deal open --sale ID --input FILE` | Opens one buyer's thread under the sale: the input names the buyer (`who`, `channel`) and the terms with them; the request, limits, item and currency are the sale's, and the thread is sealed in the typed records. Its task authority names the sale's by digest, salted per thread (`sale_authority_commitment`); each check seals the item reference salted per check, and the local rules checker is given it as `item_ref`. |
-| `deal sale export --sale ID --output FILE` | Writes the sale's own sealed records (its root and its task authority) as one JSON array. |
-| `deal sale unpost --sale ID --platform SITE` | Records that the sale's live listing on SITE was taken down: a sealed `sale_unpost` on the sale's log (platform only, referring to the post it takes down). Needs no check or approval; refused for a site with no live listing, and after the sale's close. A later `post` on the site makes it live again. Run it only once the listing is down (or the user has confirmed it is): it records that, and nothing checks it. The site no longer counts toward a thread's `listing_classes`; with no live listing left the value is absent. |
-| `deal sale close --sale ID` | Ends the sale: no buyer's thread opens on it after this, while a thread already open goes on and closes on its own. It first seals the opening of any thread a crash left without one, then the sale's `sale_close`, and prints that the sale "stops taking new buyers" and how many negotiations are still open. It refuses while any listing is live, naming each site: take each down and `deal sale unpost` it first (close never seals a takedown itself). A sold thread's close (`deal close`) then leaves the sale open and lists `sale_open_listings`. `deal open --sale` refuses a new buyer on a sale whose item is sold, open or not. `deal sale bundle` still writes the sale's copy afterwards. A closed sale stops being re-checkpointed once a witnessed tick covers it. |
 | `deal report [--html FILE]` | The three-part report: what you asked, what the agent did, anomalies on either side. `--html` writes it as one local page that checks itself. In a typed deal (`--records typed`) it adds an Authority block for each action: every layer it relied on, in order, with its time (your request, the rules check's DO or ASK with its reasons, your own approval, a platform's own approval as observed, and what was done), never collapsed into "you approved". The block is in your own copy (the page and the email), not in a shared one. |
 | `deal report --email FILE [--bundle FILE]` | Writes the receipt as a ready-to-send email (.eml, no sender or recipient) for the agent host's own email tool: a plain and a static HTML body that read on a phone, with `receipt.html` and `bundle.json` attached. `--bundle` writes the Evidence Bundle for `capsulectl deal verify --bundle`. Nothing is sent by capsulectl. |
 | `deal report --bundle FILE --withheld` | On an x-deal-v1 deal: writes the withheld form of your deal book's bundle, the file you ask a countersigner to sign with `capsulectl countersign request --bundle FILE`. It carries your deal book's records as signed Capsules, including your operator name, the book's log id, each record's time and digests, and each payment you recorded (amount, fees, payment reference, status; never the preimage) ([COUNTERSIGN.md](COUNTERSIGN.md) lists every member), with the checkpoint and its proofs, and none of their other contents, the report or the other side's records. See [ASSURANCE.md](ASSURANCE.md). |
@@ -145,7 +139,7 @@ verified again, so a dropped or edited step is reported as a conflict.
 
 The SQLite file is an evidencebook **shelf**: one evidence book per deal, each
 book its deal's own log.
-- A deal opened now is a book. Each step is a record the profile seals
+- A deal opened since is a book. Each step is a record the profile seals
   itself, and its Capsule carries the record header the book assigned
   (`evidence_record_header`, see the profile's `PROFILE.md`). Each copy's report is
   a signed Capsule on no log, carried in the copy and bound to the deal's
@@ -161,7 +155,7 @@ Concurrent writers (sub-agents) are serialized by a lock file beside the
 store, which the shelf holds. `deal` commands run on Linux and macOS.
 
 **Upgrading a store a released build wrote.** The first deal command that
-writes, or that opens the store for writing, such as `deal tick`, `deal open` or
+writes, or that opens the store for writing, such as `deal tick` or
 `deal note`, moves it onto its shelf, once. A read-only command (`deal list`,
 `deal checkpoint status`) never moves a store: on one not yet moved it refuses
 and says to run a deal command on the writable profile first. The move:
@@ -245,8 +239,7 @@ hashes, once a tick.
   that grows by the same amount every tick, at a time on the profile's
   cadence: never content, how many deals there are, or when they happen.
 - **Remote checker (optional).** When `CAPSULE_DEAL_CHECK_URL` is set
-  (HTTPS, or HTTP on loopback), `deal open` sends `POST /v1/warm` and
-  `deal check` sends `POST /v1/check` with minimal fields: deal type, action,
+  (HTTPS, or HTTP on loopback), `deal check` sends `POST /v1/check` with minimal fields: deal type, action,
   website domain, amount, currency, rail, refundable, website age, and the
   local rule ids that fired. Never message text, names, contact details or
   card numbers. `CAPSULE_DEAL_CHECK_TOKEN`, if set, is sent as a bearer
@@ -283,9 +276,8 @@ cadence** (`cll checkpoint cadence`, scheduled) publishes on time alone:
   random position.
   - A deal stays live until it has finally closed and a witnessed tick holds
     its last checkpoint. A later write, such as evidence after the close,
-    makes it live again. A sale stays live until `deal sale close` (or a sold thread's close, once no listing is live) and a
-    witnessed tick holding its last checkpoint; a later sale bundle's cut
-    makes it live again.
+    makes it live again. A sale opened before evidencebook#1279 takes no more steps; it stays
+    live until a witnessed tick holds its last checkpoint.
   - The tree always holds as many leaves as there are logs the profile ever
     had (its deals, its sales and its deals' results books), plus one, made
     up with filler leaves. So the tree says nothing about how many are live.
@@ -435,7 +427,8 @@ user's own and is never sent by default.
     one pinned);
   - `not_configured`: the profile has no rules checker;
   - `not_applicable`: no rules checker runs on the check, pinned or not (a
-    sale's listing post, which always asks);
+    sale's listing post, sealed before posting was removed, which always
+    asked);
   - `unrecorded`: a check sealed before checks recorded the rules.
 
   Each set of counts adds up to the number of checks. `rulesets` counts the
@@ -778,8 +771,9 @@ chooses to disclose: a receipt or bundle the user shares or publishes.
 
 ## Which instructions were present
 
-`deal open --skill FILE` (or `CAPSULE_DEAL_SKILL`) takes the SKILL.md the
-agent says it is following. It seals the file's SHA-256 in the deal's
+On an x-deal-v0 deal, `deal open --skill FILE` (or `CAPSULE_DEAL_SKILL`) took
+the SKILL.md the agent said it was following, when it opened (capsulectl-deal
+v0.1.4 and earlier). It seals the file's SHA-256 in the deal's
 baseline, with how many other copies of the same skill (the same `name:`)
 sit in the folders beside it. The paths stay on this device. The report, the
 page and the assurance line say "Instructions present when the deal opened:
@@ -1131,9 +1125,10 @@ instead of building from source). The card it must produce is in
 `demo/lamp/expected-card.txt`. Its admission decisions are capsule-engine's
 real output, kept so the demo needs no engine install.
 
-The legacy x-deal-v0 demo is `demo/jet-ski/`, a rental with a payee switch
-to Zelle: `scripts/run-demo-x-deal-v0.sh [report.html]`. The Go tests run
-both demos and assert both cards.
+The Go tests run the demo and assert its card. `demo/jet-ski/`, a rental
+with a payee switch to Zelle, is the legacy x-deal-v0 demo the Go tests
+still read; it has no script since `deal open` was removed
+(evidencebook#1279).
 
 `demo/retail-checkout/` is a DEMO retail order from a known merchant at a
 fixed price, where nothing differs. The user's request does not name the

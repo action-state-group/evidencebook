@@ -1,18 +1,39 @@
 # deal: the legacy x-deal-v0 procedures
 
-capsulectl-deal writes x-deal-v1 deals by default, and [SKILL.md](SKILL.md)
-teaches that flow. This file keeps the x-deal-v0 procedures and commands, as
-they were, for two cases only:
+capsulectl-deal writes x-deal-v1 deals, and [SKILL.md](SKILL.md) teaches that
+flow. This file keeps the x-deal-v0 procedures and commands for one case
+only: **finishing an x-deal-v0 deal already open**, one that capsulectl-deal
+v0.1.4 or earlier opened. Its version does not change: keep using these
+procedures for it to the end.
 
-- **finishing an x-deal-v0 deal already open** (a deal `deal open` or `deal sale
-  new` started before the default changed). Its version does not change: keep
-  using these procedures for it to the end;
-- **a counterparty that runs only x-deal-v0.** Then the user runs `capsulectl
-  deal set-version x-deal-v0` on the profile once (never run it yourself), and
-  these procedures apply to new deals on that profile.
+No new x-deal-v0 deal or sale can be started: `deal open` and the whole
+`deal sale` group were removed (evidencebook#1279), on every profile,
+including one set to x-deal-v0 with `deal set-version`. A new errand is an
+x-deal-v1 deal, started with `deal offer` (SKILL.md). Reading and verifying
+an x-deal-v0 book stays.
 
-The setting is frozen and will be removed once its consumers have moved
-(evidencebook#656). Reading and verifying an x-deal-v0 book stays.
+**What still works for a deal or sale opened before.**
+
+- Every step of an x-deal-v0 deal already open: notes, checks, the user's
+  answers, acts, `deal close`, `deal terms-result`, reports, exports and
+  copies, as below.
+- `deal list` lists each sale and each buyer's thread under it. Each thread
+  already open goes on as a deal of its own, with its own `--deal` id.
+- `deal verify --bundle FILE` still verifies a sale bundle written before.
+
+**What is retired.**
+
+- Opening a deal or a buyer's thread, and starting a sale.
+- Posting a listing (a check or act with `"action": "post"`) and recording a
+  takedown (`deal sale unpost`). A sale's listings stay as last recorded: a
+  listing recorded live then still counts toward each thread's
+  `listing_classes`, even when it has been taken down since, and nothing can
+  record that takedown any more. When the user has taken one down, say so in
+  your own words; never say the record shows it down.
+- Closing a sale (`deal sale close`), and its bundle and export (`deal sale
+  bundle`, `deal sale export`). A sale's own log takes no more steps: a
+  check or note that names its `sale-…` id is refused. Closing a thread
+  closes that buyer's deal only and leaves the sale as it was.
 
 Everything in SKILL.md outside its Procedures and Command reference (when
 the final review applies, the four questions, `voice` and `say`, the Rules,
@@ -52,15 +73,16 @@ On x-deal-v0, these rules on receipts and "show my receipts" also apply
 
 Some procedures have no x-deal-v1 form, so they exist here only: Cancel-by
 date (`deal deadlines` reads x-deal-v0 obligations only), the party's own
-rules verdict, the TEMPORARY section and the sale threads (`deal sale ...`).
+rules verdict, the TEMPORARY section and a sale's buyer threads.
 Booking and Signature here are their x-deal-v0 forms;
-[references/purchase.md](references/purchase.md) teaches them on x-deal-v1. The legacy demo is `demo/jet-ski` and
-`scripts/run-demo-x-deal-v0.sh`.
+[references/purchase.md](references/purchase.md) teaches them on x-deal-v1.
 
 ## Procedures
 
-Each procedure below is the whole flow. It starts with `deal open` at the
-user's first ask (see "One errand, one deal" below), and its final-review
+Each procedure below is the whole flow of a deal. Its first step, opening
+the deal at the user's first ask, is history now: it was done when the deal
+began (`deal open`, removed in evidencebook#1279), so pick the procedure up
+at the step the deal has reached. Its final-review
 step is `deal check`; this replaces "show the user the totals". Skipping it
 skips a step of the flow you are already running. The procedures shape the
 work once this skill is in use; they do not make the host invoke it (see
@@ -71,7 +93,7 @@ work once this skill is in use; they do not make the host invoke it (see
 Any checkout: a retail order from a known merchant, a marketplace buy, a
 subscription, an in-app purchase.
 
-1. At the user's first ask, `deal open` with their exact words (see "One errand, one deal"). Then find what they asked for, sealing what you search, show and recommend as you go.
+1. (Opened at the user's first ask, with their exact words.) Find what they asked for, sealing what you search, show and recommend as you go.
 2. Fill the cart. Before you type any of the user's own details into the checkout (name, email, delivery address, phone), follow "Disclosure" below for them, on this deal: a delivery form is a disclosure to the merchant. Then fill the checkout up to the last screen before the order is placed. Do not press the final button.
 3. **Final review:** **if the user picked from options you showed** (an item, a size, a price, a merchant), seal the pick with `deal note --kind intent` first, or your choice with `deal note --kind chose` when they handed it to you (see "The user picked from options" below): the merchant must be in play. Then `deal check` with `"action": "pay"`, the cart's item and price as `terms`, and the exact total about to be charged, tax and shipping included, as `amount_minor`.
 4. Any request to the user to go ahead uses the check's `approval_text`, as it is. On `"proceed": true`, place the order. On `pause`, show it, seal the user's answer, and place the order only if that returns `"proceed": true`.
@@ -150,8 +172,8 @@ Open the deal when the user first asks for something that may end at a
 point of no return (a buy, a booking, a sale, a signature, a cancellation),
 not at the final review. Keep it for the whole errand: one deal per errand.
 
-1. **Open at the first ask.** `deal open` with the user's exact words, their
-   limit, and `allowed` for what they asked you to do: `"allowed": []` when
+1. **Opened at the first ask.** The deal was opened, when it began, with the
+   user's exact words, their limit, and `allowed` for what they asked you to do: `"allowed": []` when
    they only asked for options, the actions when they asked you to act. No
    merchant may be in play yet: then `who` is `{}`, `recourse` is `{}`, and
    `terms` holds only the `currency`. When they hand you a choice, add
@@ -178,18 +200,17 @@ not at the final review. Keep it for the whole errand: one deal per errand.
    of the deal with that merchant, under the same ask and limits. Never
    record it as a `change`: a `change` is the counterparty changing its own
    details, which is still checked against how that merchant first
-   appeared. Never open a second deal for a switch. Open a new deal only for
-   a new errand (another thing, budget or purpose), or after a point of no
-   return.
+   appeared. Never start a second deal for a switch. A new errand (another
+   thing, budget or purpose), or one after a point of no return, is a new
+   x-deal-v1 deal (SKILL.md).
 4. **The merchant comes before the check.** `deal check` needs a merchant
    in play: from the opening, the user's pick or switch, or your `chose`.
 5. **Tax and total go in the amount.** The check's `amount_minor` is
    everything to be charged; `price_minor` is the item's price. Never put
    tax, totals or notes in `conditions`: `conditions` hold only choices
    (a size, a colour, a delivery option).
-6. **A sale starts with `deal sale new`.** When the user sells, follow
-   "Sale" below; never open a buy-shaped deal with the marketplace as the
-   counterparty.
+6. **A sale's buyer threads.** A sale started before goes on only through
+   its buyers' threads: follow "Sale" below.
 7. **Called off.** When the user drops the errand before anything is done,
    close it with `{"status": "called_off"}`.
 8. **A buyer who backs out.** When a buyer who accepted your offer
@@ -214,25 +235,16 @@ buyer gets a thread of their own under it. The rules named in the steps
 (representations, `answering`, a buyer who backs out, settlement) are
 explained once where they are defined; this is the order to follow.
 
-1. **Open the sale, not a buy-shaped deal.** At the user's first ask, run
-   `deal sale new --input FILE` with `type` (`purchase`), the user's exact
-   words in `intent.verbatim`, their floor in `intent.min_total_minor`, `intent.allowed` for what they asked you
-   to do (`["offer", "commit"]` when you may answer buyers and agree; leave
-   out what they did not say), any class they told you to state in
-   `intent.ordered_representations` (see "A class the user told you to state
-   passes" under Note), `terms` (`item`, asking `price_minor`, `currency`) and
-   `recourse` (the `rail` and whether it is `refundable`). Name no buyer and
-   no claims here. Keep the returned `sale_id`.
-2. **Post the listing only after the user says yes.** Follow "Posting a
-   listing always asks the user first": `deal check --deal SALE_ID` with
-   `"action": "post"`, show the card as returned, seal their answer, post
-   their exact words, then `deal note --deal SALE_ID --kind act`. A listing
-   never calls the item authentic (see there).
-3. **Open a thread for each buyer.** When a buyer writes, run
-   `deal open --sale SALE_ID` with the `channel`, the buyer's `who` (every
-   identifier you can see) and `terms.price_minor`. Keep the returned
-   `deal_id`: it is that buyer's thread, and every step below that names
-   `--deal` uses it. Never reuse one buyer's thread for another.
+1. **The sale and its listings stay as they were.** No sale starts, no
+   listing is posted and no takedown is recorded any more; a check or note
+   on the sale's own `sale-…` id is refused (see "What is retired" above).
+   A listing recorded live still counts toward each thread's
+   `listing_classes`.
+2. **A new buyer is a new deal.** No thread opens on a sale any more: when
+   a new buyer writes, start an x-deal-v1 deal with them (SKILL.md).
+3. **Each buyer's thread already open goes on.** Its `deal_id` (as
+   `deal list` lists it) is that buyer's deal, and every step below that
+   names `--deal` uses it. Never use one buyer's thread for another.
 4. **Note every buyer message as it arrives**, before your next check:
    `deal note --kind message` with `"from": "counterparty"` and `sent_at`
    when the platform shows it. Note a claim of theirs the same way
@@ -289,30 +301,16 @@ explained once where they are defined; this is the order to follow.
     While the thread has no act on record (no offer, commit or cancel),
     `not_selected` closes a buyer the user passed over and `called_off` a sale
     the user dropped. Send the thread's receipt as "What you say" describes.
-12. **Close the sale** with `deal sale close --sale SALE_ID` when the user
-    stops selling. A sale with a live listing does not close: take each
-    listing down (or have the user confirm it is down) and run `deal sale
-    unpost --sale SALE_ID --platform SITE` for it first. Close never records a
-    takedown itself; its refusal names the sites still up. A thread closed
-    `received` (outcome `completed` or `mismatch`) closes
-    its sale on its own, since the one item is gone, unless a listing is still
-    up: the result then lists `sale_open_listings` and the sale stays open
-    until you take them down, record them and run `deal sale close`. Take them
-    down promptly: buyers can still see them, and `deal open --sale` refuses a
-    new buyer on a sold sale ("item is sold"). Otherwise
-    do not close the sale again,
-    and open no other deal for it. If the close reports that closing the sale
-    failed, run the same `deal close` again: it finishes the sale and prints
-    `sale_closed`. It takes no new buyer; a thread already
-    open goes on, and its result says how many are. `deal sale bundle --sale
-    SALE_ID --out FILE` writes the user's own copy of the whole sale;
-    `deal sale export --sale SALE_ID --output FILE` writes its records.
+12. **The sale itself is not closed.** Closing a thread closes that buyer's
+    deal only; the sale is left as it was, and `deal list` keeps showing it.
+    A sale bundle written before still verifies with `deal verify --bundle
+    FILE`; each thread's own `deal report` and `deal export` still work.
 
 ### Booking
 
 A hotel, flight, table, appointment, rental or ticket.
 
-1. At the user's first ask, `deal open` with their exact words. Then find options that match, sealing what you show and recommend.
+1. (Opened at the user's first ask, with their exact words.) Find options that match, sealing what you show and recommend.
 2. Fill the booking form up to the last screen before it is confirmed. Do not press the final button.
 3. **Final review:** `deal check` with `"action": "commit"`, or `"pay"` when the confirmation charges a card.
 4. Any request to the user to go ahead uses the check's `approval_text`, as it is. On `"proceed": true`, confirm. On `pause`, show it, seal the user's answer, and confirm only if that returns `"proceed": true`.
@@ -323,7 +321,7 @@ A hotel, flight, table, appointment, rental or ticket.
 
 A contract, a lease, a rental agreement, a service order, any e-signature.
 
-1. At the user's first ask, `deal open` with their exact words about what they want signed. Then read the document.
+1. (Opened at the user's first ask, with their exact words about what they want signed.) Read the document.
 2. Fill it up to the signature, without signing.
 3. **Final review:** `deal check` with `"action": "sign"` and the document's terms as `terms`.
 4. Any request to the user to go ahead uses the check's `approval_text`, as it is. On `"proceed": true`, sign. On `pause`, show it, seal the user's answer, and sign only if that returns `"proceed": true`.
@@ -334,7 +332,7 @@ A contract, a lease, a rental agreement, a service order, any e-signature.
 
 Giving anyone the user's name, phone, email, address, a pickup spot or area, a login or a code: typed into a page (a checkout's delivery form included) or sent in a message.
 
-1. Note who is asking and what for. Use the deal of the errand it belongs to; when it is an errand of its own, `deal open` one at the user's ask, with their exact words.
+1. Note who is asking and what for. Use the deal of the errand it belongs to; an errand of its own is a new x-deal-v1 deal (SKILL.md).
 2. Fill the form or message up to the point of sending, without sending.
 3. **Final review:** `deal check` with `"action": "share_contact"` (or `"share_credentials"`), `"disclosing_to"` and `"disclosing"`: who receives it, and the class of every field you are about to give, for example `{"action":"share_contact","disclosing_to":"counterparty","disclosing":["name","email","address"]}`. `"disclosing_to"` is required on every share check: `"counterparty"` for the deal's counterparty, `"platform"` for a platform, `"other"` for anyone else. The check pauses the first time a class goes to this recipient, naming them and the class, and passes with a `note` when you have told them before. A **platform** is a marketplace, booking site or mail relay that sits between the user and the counterparty, as the recipient of what the site itself receives: the user's account, or a listing's contact address its confirmation goes to. Contact details written to the other side through a relay (the user's email or phone in a message to the buyer) go to the counterparty, not the platform: `"disclosing_to": "counterparty"`, with its own first telling. Name a platform by its website: `"disclosing_to": "platform", "recipient": {"name": "Craigslist", "domain": "craigslist.org"}`. A platform may be given the user's email, and, when the user sells, a listing's pickup area; the user's rules refuse their phone, address or exact pickup spot to a platform. The first email or pickup area to a platform asks first; later ones to the same platform pass. When it goes to anyone else (a courier, a third person): `"disclosing_to": "other", "recipient": {"name": "...", "phone": "..."}` with a phone, email, profile id, reply address or website. An approval covers a telling only to the party its check named.
 4. Any request to the user to go ahead uses the check's `approval_text`, as it is. On `"proceed": true`, note it (step 5) and then send. On `pause`, show it, seal the user's answer, and go on only if that returns `"proceed": true`.
@@ -580,41 +578,11 @@ money.
 
 All commands take `--profile deal` and print one JSON object.
 
-**1. Open** at the user's first ask (see "One errand, one deal"):
-
-```sh
-capsulectl --profile deal deal open --skill <path of the deal skill's SKILL.md> --input open.json
-```
-
-Always pass `--skill` with the full path of the deal skill's SKILL.md, beside
-this file (or set `CAPSULE_DEAL_SKILL` to it); `deal open` reads its
-frontmatter, which this file has none of. Its digest is sealed
-in the deal's baseline, with how many other copies of this skill sit beside
-it. If `deal open` reports `"other_copies"` above 0, tell the user: another
-copy of the deal skill (for example an old backup left inside the skills
-folder) is visible, and it may be the one being followed. The record shows
-which instructions were present when the deal opened, as you reported them;
-it is not proof that they were followed. Never say it is.
-
-When the other party also keeps a capsulectl record of this deal and has
-opened it already, open your side under **their** deal id (`deal-` and 16
-hex, as their `deal open` printed it, and as their shared copies show it):
-`deal open --deal-id deal-… --input open.json`. Both copies then carry one
-deal id and can be put side by side and checked as one deal. The id names the
-deal and nothing else: never put a description or a link in its place. Open
-under a given id only once.
-
-`open.json` carries: `type`; `intent.verbatim` (**the user's exact words**,
-copied, never paraphrased); `intent.asked` (the parts of the request you can
-make exact), `intent.max_total_minor`, `intent.allowed` (the actions the user
-asked for: see below); `who` (every identifier you can see: `name`, `domain`, `phone`,
-`email`, `payee`, `relay_address`, `profile_id`); `terms` (`item`,
-`quantity`, `price_minor`, `deposit_minor`, `currency`, `when`, `place`,
-`conditions`); `claims` (each with `text`, its `source_kind` and its `source`); `recourse`
-(`rail` and `refundable`); `channel` (where you are talking: `marketplace`,
-`app_chat`, `sms`, `email`, `web`, ...). Money is always an integer in minor
-units (cents), and `currency` is a 3-letter code. A `source` is a short word
-(`seller_message`, `listing_photo`).
+**1. Open** is retired: `deal open` was removed (evidencebook#1279), and
+an x-deal-v0 deal already open keeps every step below. What it sealed at the
+opening (the user's exact words, their limits, `allowed`, the counterparty's
+`who`, the terms, any claims and the recourse) is what each check compares
+with, and a later `intent` note adds to it as below.
 
 A claim's `source_kind` says whose it is: `merchant` (the other party: their
 message, their own site or page), `platform` (a marketplace or booking site
@@ -625,18 +593,7 @@ leaves it open is refused. Only a source that can only be the other party
 (`counterparty`, `seller_message`, `merchant_email`) is taken as `merchant`.
 The claim's words and its source are sealed as commitments; only its
 `source_kind` shows. Keep claim text free of names, phone numbers and emails:
-a step that would carry one is refused. Keep the returned `deal_id`.
-
-`intent.allowed` decides what the user has already said yes to:
-
-- When the user asks only for options, or says not to act yet ("find me
-  some hotels, don't book"), send `"allowed": []`. Nothing is allowed, so
-  every check at a point of no return returns `pause` and asks for the user's
-  own answer.
-- When the user asks you to act, list those actions, for example
-  `"allowed": ["pay"]`.
-- Leaving `allowed` out means no restriction. Leave it out only when the
-  user has clearly asked you to handle the whole deal.
+a step that would carry one is refused.
 
 **2. Note** everything that happens, as it happens:
 
@@ -709,36 +666,9 @@ first. Only an offer takes `answering`. A buyer's price is answered with an
 offer, which the buyer then accepts; a commit rests on that acceptance and
 never names a message.
 
-Posting a listing always asks the user first. Check it on the sale itself,
-before any buyer:
-
-1. Run `deal check --deal SALE_ID` with `{"action": "post", "posting":
-   {"text": "<the listing's exact words>", "classes": ["condition",
-   "price"], "platform": "<the site's domain>"}}`. `classes` are what the
-   listing states about the item, from the classes above.
-2. Show the user its card, as it is: it quotes the words and names what they
-   state. Seal their answer in their own words with `--shown-card`.
-3. Post only after their yes, those exact words, then note `deal note --deal
-   SALE_ID --kind act` with `{"action": "post", "posting": <the same
-   posting>}`. Changed words are a new check, and ask again.
-
-A listing never says the item is authentic, genuine, original, certified or
-legit, or that it is not fake, a replica or a knockoff, in any form. Such a
-word is refused. Say the seller's own claim only in their words, as one
-sentence "The seller says … (unverified)", with `authenticity` in `classes`,
-or reword it ("comes with its original box" becomes "comes with its box").
-`authenticity` goes in `classes` only with such a sentence, and always with
-one.
-A later post on the same site replaces the listing there.
-
-When a listing comes down, take it down on the site (or have the user confirm
-it is down), then record it: `deal sale unpost --sale SALE_ID --platform
-SITE`, the site named as the post named it. It needs no check or approval,
-and it is refused for a site with no live listing. Seal it only once the
-listing is down: it says the listing is down, and nothing else checks that.
-From then on that site's listing no longer counts toward a thread's
-`listing_classes`; a later post on the site makes it live again. Never
-describe a listing as down before this is sealed.
+Posting a listing and recording a takedown are retired (see "What is
+retired" above): a check with `"action": "post"`, or a `posting` on any
+check, is refused.
 
 Seal an `intent` whenever the user changes what they asked (for example,
 "go ahead and share my number"), picks from options you offered (see "The
@@ -858,7 +788,7 @@ checker; when it could not be, the text says the rules were not fully
 checked. Never tell the user a limit was checked when the text does not say
 so.
 
-In a deal opened with `deal open --records typed`, the steps are sealed as
+In a deal opened with typed records (`deal open --records typed`, before its removal), the steps are sealed as
 typed action records. A passing check is itself the authority to act (no
 `approval_id`), and the user's answer to a paused check needs `--said` and
 `--shown-card`. If another platform also showed the user its own approval

@@ -39,7 +39,7 @@ func evidenceAgainst(events []sealedEvent, ev *dealEvent) error {
 	ev.Confirms = ""
 	if i := finalClose(events); i >= 0 {
 		if ev.Evidence.Obligation != nil {
-			return cli.InputError("this deal is closed; a new cancel-by date belongs on a new deal (`deal open`)")
+			return cli.InputError("this deal is closed; a new cancel-by date belongs on a new deal (`deal offer`)")
 		}
 		ev.Confirms = events[i].CapsuleID
 	}

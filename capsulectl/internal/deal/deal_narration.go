@@ -18,18 +18,12 @@ import (
 // on #345 and in TestEveryDealCommandSpeaks.
 
 // dealErrorPhase says, for a failed deal command, whether the user's step
-// had happened yet: before it (check, open, intent, approval, a disclosure
+// had happened yet: before it (check, intent, approval, a disclosure
 // noted before it is sent), after it (it happened outside: act, payment,
 // delivery, close, evidence), or neither.
 func dealErrorPhase(c *cobra.Command) string {
-	for p := c.Parent(); p != nil; p = p.Parent() {
-		if p.Name() == "sale" {
-			// A sale's commands record no step of the user's own.
-			return "other"
-		}
-	}
 	switch c.Name() {
-	case "check", "open":
+	case "check":
 		return "before"
 	case "close":
 		return "after"
@@ -581,15 +575,6 @@ func countersignLine(w cli.Wording, view dealCountersignView) cli.Narration {
 		return line(w.Line("say.countersign.failed", cli.V{"who": who}))
 	}
 	return line(w.Line("say.countersign.failed.unnamed", nil))
-}
-
-// saleLine is a new sale's line: what is listed, at its price when it has
-// one.
-func saleLine(w cli.Wording, terms dealTerms) cli.Narration {
-	if terms.PriceMinor == nil {
-		return line(w.Line("say.sale.new.no_price", cli.V{"item": shortTitle(terms.Item)}))
-	}
-	return line(w.Line("say.sale.new", cli.V{"item": shortTitle(terms.Item), "price": spokenMoney(*terms.PriceMinor, terms.Currency)}))
 }
 
 // verifyEmailLine is a merchant email's recheck: whose email (the deal's

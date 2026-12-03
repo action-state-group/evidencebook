@@ -33,10 +33,10 @@ func dealCheckpointStatusCommand() *cobra.Command {
 		}
 		dealID, _ := c.Flags().GetString("deal")
 		if dealID == "" {
-			return cli.InputError("--deal is required: a deal id as printed by `deal open`")
+			return cli.InputError("--deal is required: " + dealIDHint)
 		}
 		if !cli.DealIDPattern.MatchString(dealID) {
-			return cli.InputError("--deal must be a deal id as printed by `deal open`: deal- followed by 16 hex characters")
+			return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 		}
 		s, err := openDealSessionRead(c.Context(), p, dealID)
 		if err != nil {
@@ -111,10 +111,10 @@ func runDealRead(c *cobra.Command, _ bool, fn func(ctx context.Context, s *dealS
 	}
 	dealID, _ := c.Flags().GetString("deal")
 	if dealID == "" {
-		return cli.InputError("--deal is required: a deal id as printed by `deal open`")
+		return cli.InputError("--deal is required: " + dealIDHint)
 	}
 	if !cli.DealIDPattern.MatchString(dealID) {
-		return cli.InputError("--deal must be a deal id as printed by `deal open`: deal- followed by 16 hex characters")
+		return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 	}
 	ctx := c.Context()
 	s, err := openDealSessionRead(ctx, p, dealID)

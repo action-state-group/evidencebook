@@ -227,7 +227,7 @@ jobs:
     # job failed or was cancelled (a job the plan skipped counts as passed).
     name: capsulectl result
     if: always()
-    needs: [plan, quality, tests, skill, interop-at-resolved-versions, deal-pages, portability, studio-replay, presentation-pass]
+    needs: [plan, quality, tests, skill, interop-at-resolved-versions, deal-pages, portability, presentation-pass]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -403,23 +403,6 @@ jobs:
           CHROME: google-chrome
         run: bash scripts/check-portability.sh
 
-  studio-replay:
-    # The Terms Pack Studio replay fixture lands in fresh seller and buyer stores
-    # (scripts/check-studio-replay.sh).
-    name: studio replay fixture lands in both stores
-    needs: [plan]
-    if: needs.plan.outputs.run == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: capsulectl/go.mod
-          cache-dependency-path: capsulectl/go.sum
-      - name: Replay ten sticker trades into a seller and a buyer store
-        run: bash scripts/check-studio-replay.sh
-
   presentation-pass:
     # The presentation goldens' bundles through `presentation list` and
     # `presentation build` (internal/deal/presentation_pass_test.go), each
@@ -462,7 +445,7 @@ jobs:
     # or comments on one issue. A cancelled run is not reported.
     name: report a red main or nightly run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
-    needs: [plan, quality, tests, skill, interop-at-resolved-versions, deal-pages, portability, studio-replay, presentation-pass]
+    needs: [plan, quality, tests, skill, interop-at-resolved-versions, deal-pages, portability, presentation-pass]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

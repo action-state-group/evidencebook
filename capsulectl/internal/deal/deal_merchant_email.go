@@ -1059,7 +1059,7 @@ func dealVerifyEmailCommand() *cobra.Command {
 			return nil
 		})
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().Int64("step", 0, "Only the evidence step with this number")
 	cmd.Flags().String("email", "", "Check this copy of the email instead of the sealed bytes (it must match them byte for byte)")
 	return cmd

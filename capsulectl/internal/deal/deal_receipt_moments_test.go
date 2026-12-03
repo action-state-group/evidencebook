@@ -211,14 +211,6 @@ func TestASellersFirstReceiptIsTheThreadsClose(t *testing.T) {
 	assert.Regexp(t, `^example bicycle \(demo\): sold, [A-Z][a-z]{2} \d{1,2}\.$`, listings(t, "--json")[id])
 }
 
-// A sale whose listing ended says so, dated when it ended.
-func TestAnEndedSaleListsAsEnded(t *testing.T) {
-	dealFixture(t)
-	sale, _ := newSale(t)
-	dealRun(t, "sale", "close", "--sale", sale)
-	assert.Regexp(t, `^[^:]+: listing ended, [A-Z][a-z]{2} \d{1,2}\.$`, listings(t, "--json")[sale])
-}
-
 // A seller's open offer in one deal does not take the first receipt from a
 // purchase in another, and the purchase's then takes it from the sale.
 func TestASellersOfferLeavesTheFirstReceiptToAPurchase(t *testing.T) {

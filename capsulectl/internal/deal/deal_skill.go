@@ -2,16 +2,7 @@ package deal
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"io"
-	"os"
-	"path/filepath"
-	"sort"
-
-	"github.com/action-state-group/capsule-cli/cli"
 )
 
 // Which skill instructions were present when a deal opened.
@@ -28,63 +19,11 @@ import (
 // dealSkillCaveat is said wherever the digest is shown.
 const dealSkillCaveat = "This records which skill instructions were present when the exchange began, as the agent reported them: a marker for accidents such as a stale copy, not proof the agent followed them."
 
-// dealSkillEnv names the SKILL.md when --skill is not given.
-const dealSkillEnv = "CAPSULE_DEAL_SKILL"
-
 type dealSkill struct {
 	Digest      string   `json:"skill_md_digest"`
 	OtherCopies int      `json:"other_copies"`
 	Path        string   `json:"path,omitempty"`   // local only
 	Others      []string `json:"others,omitempty"` // local only
-}
-
-func readSkillFile(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, 1<<20+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > 1<<20 {
-		return nil, errors.New("too large for a SKILL.md")
-	}
-	return raw, nil
-}
-
-// readDealSkill digests the SKILL.md at path and finds the other copies of
-// the same skill in the folders beside its own.
-func readDealSkill(path string) (*dealSkill, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	raw, err := readSkillFile(abs)
-	if err != nil {
-		return nil, cli.Hint(cli.ErrInput, "--skill: cannot read the SKILL.md ("+err.Error()+")")
-	}
-	name := cli.SkillName(abs)
-	if name == "" {
-		return nil, cli.Hint(cli.ErrInput, "--skill: the file has no frontmatter name: line; pass the SKILL.md the agent is following")
-	}
-	sum := sha256.Sum256(raw)
-	s := &dealSkill{Digest: hex.EncodeToString(sum[:]), Path: abs}
-	own := filepath.Dir(abs)
-	entries, _ := os.ReadDir(filepath.Dir(own))
-	for _, e := range entries {
-		dir := filepath.Join(filepath.Dir(own), e.Name())
-		if dir == own || !e.IsDir() {
-			continue
-		}
-		if cli.SkillName(filepath.Join(dir, "SKILL.md")) == name {
-			s.Others = append(s.Others, filepath.Join(dir, "SKILL.md"))
-		}
-	}
-	sort.Strings(s.Others)
-	s.OtherCopies = len(s.Others)
-	return s, nil
 }
 
 func shortDigest(digest string) string {

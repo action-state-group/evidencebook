@@ -522,8 +522,8 @@ func TestDealPayAnywayThenTermsChangeAgain(t *testing.T) {
 
 // Each demo script compares the card with expected-card.txt ignoring
 // trailing whitespace: a file saved with an extra newline, trailing spaces
-// or CRLF line endings is the same card. run-demo.sh is the x-deal-v1 demo,
-// run-demo-x-deal-v0.sh the legacy one (until evidencebook#656).
+// or CRLF line endings is the same card. run-demo.sh is the x-deal-v1 demo;
+// the x-deal-v0 one went with `deal open` (evidencebook#1279).
 func TestDealDemoScriptIgnoresTrailingWhitespace(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds capsulectl and runs the demo scripts")
@@ -536,7 +536,6 @@ func TestDealDemoScriptIgnoresTrailingWhitespace(t *testing.T) {
 	bin := filepath.Join(installedCapsulectl(t), "capsulectl")
 	for _, c := range []struct{ script, demo, from, to string }{
 		{"run-demo.sh", "demo/lamp", "for the desk lamp", "for the floor lamp"},
-		{"run-demo-x-deal-v0.sh", "demo/jet-ski", "for Saturday", "for Sunday"},
 	} {
 		t.Run(c.script, func(t *testing.T) {
 			skill := filepath.Join(t.TempDir(), "deal")

@@ -6,7 +6,8 @@
 #
 # Usage: make.sh CAPSULECTL_RC16 SKILLS_DEAL_DEMO_RETAIL_CHECKOUT OUT_DIR; then
 # replace the store directory in OUT_DIR/deal.yaml with @STORE@. CAPSULECTL_RC16
-# is built from the v0.1.0-rc16 tag.
+# is built from the v0.1.0-rc16 tag: it opens the deals with that build's
+# `deal open`, which later builds no longer have (evidencebook#1279).
 set -euo pipefail
 bin="$1" demo="$2" out="$3"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT

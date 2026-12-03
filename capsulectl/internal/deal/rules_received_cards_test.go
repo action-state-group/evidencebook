@@ -164,14 +164,12 @@ func TestReceivedCardsNeedARulesChecker(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "pinned rules checker")
 
-	sale := dealRun(t, "sale", "new", "--input", writeJSON(t, `{"type": "purchase", "demo": true,
- "intent": {"verbatim": "Sell my example bicycle; pickup only", "asked": {"item": "example bicycle", "quantity": 1}, "allowed": ["offer", "commit"]},
- "terms": {"item": "example bicycle", "quantity": 1, "price_minor": 190000, "currency": "USD", "handover": "in_person"},
- "recourse": {"rail": "cash", "refundable": false}}`))["sale_id"].(string)
+	// A post check, which ran no checker, is retired with posting
+	// (evidencebook#1279): a posting is refused before any card is read.
 	pinStub(t, "1000")
-	err = dealRunErr(t, "check", "--deal", sale, "--input", writeJSON(t, `{"action":"post","posting":`+postingJSON(listingText, "example", "condition")+`}`), "--received", cardsFile(t))
+	err = dealRunErr(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"post","posting":`+postingJSON(listingText, "example", "condition")+`}`), "--received", cardsFile(t))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "post check runs no rules checker")
+	assert.Contains(t, err.Error(), saleStepsRetired)
 }
 
 // When the check's own run is not answered, the cards get no second run: the

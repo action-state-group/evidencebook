@@ -63,15 +63,6 @@ func saleClosed(events []sealedEvent) bool {
 	return false
 }
 
-// expectCloseDays is how long after opening a deal is expected to close,
-// when the opening did not say: a parcel arrives, a ticket is issued, a
-// rental is returned, a job is done.
-var expectCloseDays = map[string]int{"purchase": 14, "booking": 1, "rental": 7, "service": 30}
-
-func defaultExpectClose(dealType string, opened time.Time) string {
-	return opened.UTC().AddDate(0, 0, expectCloseDays[dealType]).Format("2006-01-02")
-}
-
 // dealOpenListing is an open deal, as `deal deadlines` lists it: closing is
 // proposed by the system, so nobody has to remember an open deal.
 type dealOpenListing struct {

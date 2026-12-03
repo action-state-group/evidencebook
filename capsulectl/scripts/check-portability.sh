@@ -2,7 +2,9 @@
 # check-portability.sh -- a deal's shared copy and its exported records stand
 # on their own (capsule-cli#243, Buyer Completion Part E):
 #   1. run the deal plugin's flow on a deal store on an evidence-book shelf:
-#      init, open (typed records), check, act;
+#      init and open (typed records) with capsulectl-deal v0.1.4, the last
+#      release that opens an x-deal-v0 deal (evidencebook#1279), then check
+#      and act with this build;
 #   2. share it (`deal report --share counterparty --html`) and export its
 #      records (`deal export`);
 #   3. delete the session: the profile, its keys, the deal store and the
@@ -57,6 +59,11 @@ session="$work/session"
 mkdir -p "$session/home" "$session/config"
 mkdir -m 0700 "$session/plugins"
 (cd "$root" && go build -o "$session/plugins/capsulectl-deal" ./cmd/capsulectl-deal)
+# This build opens no x-deal-v0 deal (evidencebook#1279): v0.1.4, in a plugin
+# root of its own, makes the store and opens the deal, as a deal made before
+# the removal was.
+mkdir -m 0700 "$session/plugins-v014"
+(cd "$root" && GOBIN="$session/plugins-v014" go install github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal@v0.1.4)
 mkdir "$work/out"
 
 # 1-2. The synthetic retail-checkout demo, sealed in typed records, shared
@@ -65,14 +72,15 @@ demo="$root/skills/deal/demo/retail-checkout"
 (
   cd "$session"
   export HOME="$session/home" XDG_CONFIG_HOME="$session/config" CAPSULECTL_PLUGIN_ROOTS="$session/plugins" CAPSULE_DEAL_CHECK_URL=
-  capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+  v014() { CAPSULECTL_PLUGIN_ROOTS="$session/plugins-v014" capsulectl "$@"; }
+  v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
   # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-  capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
+  v014 --profile deal deal set-version x-deal-v0 >/dev/null
   # A buyer's typed deal that allows pay opens on the user's yes to the rendered line.
   jq '.intent.confirmed = "yes"' "$demo/open.json" >open.json
-  line=$(capsulectl --profile deal deal open --records typed --authority-line --input open.json | jq -er .authority_line)
+  line=$(v014 --profile deal deal open --records typed --authority-line --input open.json | jq -er .authority_line)
   jq --arg line "$line" '.intent.rendered = $line' open.json >open-shown.json && mv open-shown.json open.json
-  id=$(capsulectl --profile deal deal open --records typed --input open.json | jq -er .deal_id)
+  id=$(v014 --profile deal deal open --records typed --input open.json | jq -er .deal_id)
   verdict=$(capsulectl --profile deal deal check --deal "$id" --input "$demo/check-pay.json" | jq -r .verdict)
   [[ "$verdict" == pass ]] || { echo "the demo's check did not pass: $verdict" >&2; exit 1; }
   capsulectl --profile deal deal note --deal "$id" --kind act --input "$demo/act-pay.json" >/dev/null
@@ -80,7 +88,7 @@ demo="$root/skills/deal/demo/retail-checkout"
   capsulectl --profile deal deal export --deal "$id" --output "$work/out/records.json" >/dev/null
   echo "$id" >"$work/out/deal-id"
 ) >"$work/session.log" 2>&1 || { echo "FAIL the deal flow ran" >&2; cat "$work/session.log" >&2; exit 1; }
-echo "ok   the deal flow ran: open, check, act, share, export"
+echo "ok   the deal flow ran: open (v0.1.4), check, act, share, export"
 deal_id=$(cat "$work/out/deal-id")
 
 # 3. Delete the session.
