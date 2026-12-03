@@ -47,7 +47,7 @@ jobs:
       # A missing secret fails here with one clear sentence (fork and Dependabot pull requests).
       - name: Require the term list
         env:
-          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS_UNSET_1253 }}
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
