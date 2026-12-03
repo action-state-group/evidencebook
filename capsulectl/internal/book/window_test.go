@@ -455,6 +455,60 @@ func TestAClosedOverLastMonthIsSealedInItsWindowDuringTheGrace(t *testing.T) {
 	assert.Contains(t, err.Error(), "nor inside an earlier window in its grace")
 }
 
+// A period across two windows never closes on a windowed store, and the
+// refusal says why and what store closes it; one book with no window closes
+// it at any later time with both windows' records (evidencebook#1275).
+func TestAPeriodAcrossTwoWindowsClosesOnlyInAStoreWithoutThatSplit(t *testing.T) {
+	week49 := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC) // 2026-W49: 30 November to 6 December
+	for _, c := range []struct {
+		period, closeAt, refused string
+		exchanges                int
+	}{
+		// A month store refuses the week in its grace and in the current window alike.
+		{period: "month", closeAt: "2026-12-07T10:00:00Z", refused: "this store is split by month, and the period [2026-11-30T00:00:00Z, 2026-12-07T00:00:00Z) runs from window 2026-11 to window 2026-12: a Close covers the records of one window and is sealed in it, so `book close` and `reconcile` never take this period on this store, whose window is fixed. To close such periods (an ISO week across two months, say), create a new profile whose store window holds each of them whole (week windows for ISO weeks), or one book with no window (`book window init --period none`, then `store init`)"},
+		// A week store seals it in the week's window during the grace.
+		{period: "week", closeAt: "2026-12-07T10:00:00Z", exchanges: 2},
+		// One book seals it long after the week, with no grace to miss.
+		{period: "none", closeAt: "2026-12-20T10:00:00Z", exchanges: 2},
+	} {
+		t.Run(c.period, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			set := bookClock(t, time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC))
+			b, _ := bookProfile(t, "b")
+			out, err := invoke(t, "", "book", "window", "init", "--profile", "b", "--period", c.period)
+			require.NoError(t, err, out)
+			set(time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC))
+			appendHalves(t, b, half{"x1", "r1", "p1"}) // November
+			set(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC))
+			appendHalves(t, b, half{"x2", "r2", "p2"}) // December
+			closeAt, err := time.Parse(time.RFC3339, c.closeAt)
+			require.NoError(t, err)
+			set(closeAt)
+			out, err = invoke(t, "", "close", "--profile", "b", "--counterparty", "a", "--period", "week", "--date", week49.Format(time.DateOnly))
+			if c.refused != "" {
+				require.ErrorIs(t, err, cli.ErrInput)
+				assert.Equal(t, c.refused, strings.TrimPrefix(err.Error(), cli.ErrInput.Error()+": "))
+				// November, whole in one window and ending on the window
+				// boundary, keeps the reason for a window past its grace.
+				set(time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
+				_, err = invoke(t, "", "close", "--profile", "b", "--counterparty", "a", "--period", "month", "--date", "2026-11-01")
+				require.ErrorIs(t, err, cli.ErrInput)
+				assert.Contains(t, err.Error(), "nor inside an earlier window in its grace")
+				assert.NotContains(t, err.Error(), "runs from window")
+				return
+			}
+			require.NoError(t, err, out)
+			var closed closeResult
+			require.NoError(t, json.Unmarshal([]byte(out), &closed), out)
+			var body evidencebook.CloseStatement
+			require.NoError(t, json.Unmarshal(closed.Close, &body), out)
+			assert.Equal(t, "week:2026-W49", closed.Period)
+			assert.Equal(t, time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC), body.Period.Start)
+			assert.Equal(t, c.exchanges, body.CountsByKind["exchange"], "both months' exchanges are under the Close")
+		})
+	}
+}
+
 func TestWindowInitFixesTheGrace(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	bookClock(t, time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC))

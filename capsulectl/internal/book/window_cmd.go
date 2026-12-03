@@ -20,7 +20,7 @@ import (
 // `capsulectl book window`: a book store split into one book per time window
 // (evidencebook#689). The window is fixed when the store is created.
 
-const windowHelp = "Windows are calendar periods in UTC (a month runs from the 1st 00:00 UTC to the next 1st). A window's grace is how long after it ends it still takes a Close over a period inside it, then closes and takes its final checkpoint (default 7 days for month, quarter and year, 1 day for week, none for day). A store's window and grace are fixed when it is created and can never change: records are never moved between windows."
+const windowHelp = "Windows are calendar periods in UTC (a month runs from the 1st 00:00 UTC to the next 1st). A window's grace is how long after it ends it still takes a Close over a period inside it, then closes and takes its final checkpoint (default 7 days for month, quarter and year, 1 day for week, none for day). A store's window and grace are fixed when it is created and can never change: records are never moved between windows. `book close` takes a period inside one window, so it never closes a period across two windows: on month windows an ISO week across two months cannot be closed. A profile that closes such periods needs a new store with a window that holds each of them whole (week windows for ISO weeks), or with none."
 
 type windowInitResult struct {
 	Profile string                    `json:"profile"`

@@ -294,6 +294,23 @@ checkpoint, and its disclosure record goes in the current window, since a
 window in grace takes only Closes. A chain over a window in grace is refused
 until it closes.
 
+`book close` takes a period inside one window, so on a windowed store it
+never closes a period across two windows, in a grace or after: on month
+windows an ISO week across two months is refused, and the refusal names the
+first and last window (evidencebook#1275). A profile that closes such periods
+needs a new store with a window that holds each of them whole (week windows
+for ISO weeks), or one book with no window. A weekly cron, which reads its
+week with `cll list` (on a windowed store, the newest window only) and may
+seal its Close days after the week ends, uses one book, on a new profile:
+
+```sh
+capsulectl book window init --profile NAME --period none   # one book, no window
+capsulectl store init --profile NAME                       # then this, which sets up the rest of the store (window init alone is not enough)
+```
+
+On one book an ended period has no window or grace to miss; the other Close
+checks still apply.
+
 A profile whose store is one JSONL book converts with `book window convert
 --period P [--grace G] --yes` (evidencebook#808). The conversion is one-way:
 the book is closed for good by a `book_close` record and its final checkpoint,

@@ -334,6 +334,12 @@ func (o openedBook) forPeriod(ctx context.Context, start, end time.Time) (opened
 	if policy := o.shelf.WindowPolicy(); policy.Predecessor != nil && start.Before(policy.Since) {
 		return openedBook{}, cli.Hint(cli.ErrInput, fmt.Sprintf("the period [%s, %s) begins before this store's conversion at %s: its records before then are in the predecessor book %s, which takes nothing after its close, so no Close over this period can be sealed now. Periods inside the windows, from the first whole period after %s, close here", start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339), policy.Since.Format(time.RFC3339), policy.Predecessor.LogID, policy.Since.Format(time.RFC3339)))
 	}
+	// A period across two windows never closes on this store, at any time:
+	// say so, and what a store that closes it looks like (evidencebook#1275).
+	split := o.shelf.WindowPolicy().Period
+	if first, last := split.WindowAt(start), split.WindowAt(end.Add(-time.Nanosecond)); first.Label != last.Label {
+		return openedBook{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this store is split by %s, and the period [%s, %s) runs from window %s to window %s: a Close covers the records of one window and is sealed in it, so `book close` and `reconcile` never take this period on this store, whose window is fixed. To close such periods (an ISO week across two months, say), create a new profile whose store window holds each of them whole (week windows for ISO weeks), or one book with no window (`book window init --period none`, then `store init`)", split, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339), first.Label, last.Label))
+	}
 	return openedBook{}, cli.Hint(cli.ErrInput, fmt.Sprintf("this store is split by window, and the period [%s, %s) is neither inside the current window %s [%s, %s) nor inside an earlier window in its grace: a Close covers the records of one window and is sealed in it, and an earlier window takes one only until it closes (`book window list` shows each window's closes_at)", start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339), o.window.Label, o.window.Start.Format(time.RFC3339), o.window.End.Format(time.RFC3339)))
 }
 
