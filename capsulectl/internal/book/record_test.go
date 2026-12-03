@@ -88,7 +88,7 @@ func TestRecordAppendRefusals(t *testing.T) {
 		"later than now":       {"daily-run", "--at", "2026-09-26T12:00:01Z", "--judgment", "met"},
 		"case without verdict": {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9"},
 		"blank verdict":        {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9", "--verdict", "  "},
-		"another record type":  {"adjudication", "--at", "2026-09-24T02:00:00Z"},
+		"another record type":  {"rating", "--at", "2026-09-24T02:00:00Z"},
 	} {
 		_, err := runRecordAppend(t, b.profile.Name, args...)
 		require.Error(t, err, name)
