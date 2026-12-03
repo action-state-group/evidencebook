@@ -531,7 +531,10 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	case !verified.AnchorAuthenticated:
 		return fail("its bundle's anchor is not signed")
 	case verified.AnchorKeyID != key:
-		return fail("its bundle is anchored under key %s, not the holder's %s", verified.AnchorKeyID, key)
+		// Never name the key the bundle is anchored under: a caller who
+		// passed a wrong key would be handed one to paste back, and the
+		// holder's key is obtained independently of the bundle (#1263).
+		return fail("its bundle is not anchored under the holder checkpoint key given (%s); obtain the holder's checkpoint key from the holder, never from the bundle", key)
 	case verified.LogID != st.LogID || !ok || entries != st.Entries || verified.Anchor.Root != st.Root:
 		return fail("its bundle is anchored at log %s, a tree of %d records, not the %s at %d records the set lists", verified.LogID, entries, st.LogID, st.Entries)
 	case verified.IntervalFirst != 1 || verified.IntervalLast != st.Entries || uint64(len(verified.Records)) != st.Entries:
@@ -820,7 +823,8 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 	// when the bundle is anchored under the holder's key: case bundles
 	// copied into a bundle another key signs are not the holder's set.
 	if !verified.AnchorAuthenticated || verified.AnchorKeyID != opts.CheckpointKey {
-		return CaseSetCoverage{}, fmt.Errorf("the bundle is anchored under key %q, not the holder's %s", verified.AnchorKeyID, opts.CheckpointKey)
+		// The message never names the anchor key (#1263): see CheckCaseBundle.
+		return CaseSetCoverage{}, fmt.Errorf("the bundle is not anchored under the holder checkpoint key given (%s); obtain the holder's checkpoint key from the holder, never from the bundle", opts.CheckpointKey)
 	}
 	wire, err := readCaseWire(bundle)
 	if err != nil {

@@ -1,0 +1,3 @@
+### Fixed: a case-set check refused for a wrong holder key no longer names the key the bundle is anchored under (#1263)
+
+- `report.VerifyCaseSet` and `report.CheckCaseBundle` refuse a bundle not anchored under the holder checkpoint key given with "the bundle is not anchored under the holder checkpoint key given (<key>); obtain the holder's checkpoint key from the holder, never from the bundle", naming only the key the caller passed. Before, the refusal printed the key the bundle is anchored under, so a caller with a wrong key was handed one to paste back, against the rule that the holder's key is obtained independently of the bundle. `capsulectl book report coverage` prints the new text once capsulectl's `report` requirement moves to this version.
