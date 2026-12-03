@@ -58,6 +58,8 @@
     "card.facts.refundable": "refundable",
     "card.facts.up_to": "{amount}, up to {max}",
     "card.facts.within": "within your {limit}",
+    "card.finding.over_period": "over your {limit}: {value} in {window} with this order",
+    "card.finding.price_as_offered": "{rule} (the commit was {value}, the offer {limit})",
     "card.good_to_know.picked": "I chose {what} for you.",
     "card.good_to_know.unverified": "{claim} (not checked).",
     "card.next.pay": "I'll ask you again before paying.",

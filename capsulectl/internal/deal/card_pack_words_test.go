@@ -37,6 +37,7 @@ func TestAPackRowIsNamedOnTheCard(t *testing.T) {
 	failed := packCard(t, "deal", "deny", failedRow)
 	require.Contains(t, failed, "NOT ALLOWED BY YOUR RULES")
 	assert.Contains(t, failed, `your rule "The price was the price offered" did not hold (the commit was $0.60, the offer $0.50)`)
+	assert.NotContains(t, failed, "limit", "a price over the offer is not a spending limit (evidencebook#1241)")
 	assert.NotContains(t, failed, "your rules don't allow this")
 }
 

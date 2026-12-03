@@ -53,9 +53,11 @@ func TestAFailedPerPurchaseLimitIsNamedAndTheButtonSaysAnyway(t *testing.T) {
 	}
 }
 
-// The card never names a kind it did not read from the finding's id: no
-// suffix, a free-text check name or a window not in days says the plain limit.
-func TestAFailedLimitWithNoKindInItsIDFallsBackToTheLimit(t *testing.T) {
+// A finding is a cap by its id, never by its numbers (Sherlock2 on
+// evidencebook#1241): one whose id names no per-order or N-day limit (no
+// suffix, a free-text check name, a window not in days) is not said as a
+// limit, whatever its value and limit, and the card keeps its own words.
+func TestAFailedFindingWhoseIDNamesNoCapIsNotALimit(t *testing.T) {
 	for _, f := range []dealRulesFinding{
 		{ID: "x", Verdict: "fail"},
 		{ID: "x", Check: "per_purchase", Verdict: "fail"},
@@ -67,8 +69,8 @@ func TestAFailedLimitWithNoKindInItsIDFallsBackToTheLimit(t *testing.T) {
 	} {
 		f.Limit, f.Value = json.RawMessage("2500"), json.RawMessage("3200")
 		card, _ := limitCard(t, f, false)
-		assert.Contains(t, card.Facts, "over your $25 limit", f.ID)
-		assert.Equal(t, []string{"it's over your $25 limit", "first time dealing with this seller"}, card.Why, f.ID)
+		assert.NotContains(t, card.Facts, "over your", f.ID)
+		assert.Equal(t, []string{"your rules ask for your OK on this", "first time dealing with this seller"}, card.Why, f.ID)
 	}
 }
 

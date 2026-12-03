@@ -147,13 +147,13 @@ func TestProceedIsAnOverrideOnlyWhenARuleFailed(t *testing.T) {
 		assert.Equal(t, []string{"Hold", "Pay $4.54"}, optionLabels(check))
 	})
 	t.Run("a limit of the user's rules failed and asks", func(t *testing.T) {
-		// A failed finding that carries its limit and value is a broken
-		// limit (evidencebook-deal#203): "anyway", and the card never says
-		// "within your limit".
-		check := pinned(t, "escalate", denyFinding)
+		// A failed cap finding that carries its limit and value is a broken
+		// limit (evidencebook-deal#203; a cap by its id, evidencebook#1241):
+		// "anyway", and the card never says "within your limit".
+		check := pinned(t, "escalate", capFinding)
 		require.Equal(t, "pause", check["verdict"])
 		assert.Equal(t, []string{"Hold", "Pay $4.54 anyway"}, optionLabels(check))
-		assert.Contains(t, check["card"], "over your $25 limit")
+		assert.Contains(t, check["card"], "over your $25 per-order limit")
 		assert.NotContains(t, check["card"], "within your")
 	})
 	t.Run("a rule denies", func(t *testing.T) {
