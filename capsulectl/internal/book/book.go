@@ -335,14 +335,19 @@ func requireArtifactStore(p cli.Profile) error {
 }
 
 // noArtifactStoreError is the refusal for a book profile whose artifacts
-// file does not exist. `book window init` makes the book store but not the
-// artifact store, which `store init` creates (evidencebook#1276). The file
-// may also have been moved or deleted, and then `store init` would make an
+// file does not exist, or is a link to a file that does not. `book window
+// init` makes the book store but not the artifact store, which `store init`
+// creates (evidencebook#1276). The file may also have been moved or deleted, and then `store init` would make an
 // empty one under records that point at originals it no longer holds, so the
 // message says which case each fix is for. It names the file, not its full
 // path, which may carry a local user or directory name.
 func noArtifactStoreError(p cli.Profile) error {
-	return cli.Hint(cli.ErrInput, "profile "+p.Name+" has no artifact store: "+cli.JSONLArtifactFile+" is missing from its database directory. On a store just made with `book window init`, run 'capsulectl store init --profile "+p.Name+"', which creates it and keeps the store's window. If the file held this book's originals and was moved or deleted, restore it instead: store init would create an empty one")
+	if info, err := os.Lstat(filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		// A link whose target is gone: store init would take the link as
+		// the store and create nothing.
+		return cli.Hint(cli.ErrInput, "profile "+p.Name+"'s "+cli.JSONLArtifactFile+" is a link to a file that does not exist: restore that file, or the volume that holds it")
+	}
+	return cli.Hint(cli.ErrInput, "profile "+p.Name+" has no artifact store: "+cli.JSONLArtifactFile+" is missing from its database directory. If this store has never held originals (one just made with `book window init`, say), run 'capsulectl store init --profile "+p.Name+"', which creates it and keeps the store's window. If the file held this book's originals and was moved or deleted, restore it instead: store init would create an empty one")
 }
 
 // durable is a cli.ArtifactStore whose writes go through the synced store.

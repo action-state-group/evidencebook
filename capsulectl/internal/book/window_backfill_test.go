@@ -32,7 +32,7 @@ func assertNoArtifactStore(t *testing.T, p cli.Profile, err error) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	shown := cli.SafeError(err)
 	assert.Contains(t, shown, "profile effects has no artifact store: artifacts.jsonl is missing")
-	assert.Contains(t, shown, "run 'capsulectl store init --profile effects', which creates it and keeps the store's window")
+	assert.Contains(t, shown, "If this store has never held originals (one just made with `book window init`, say), run 'capsulectl store init --profile effects', which creates it and keeps the store's window")
 	assert.Contains(t, shown, "restore it instead")
 	assert.NotContains(t, shown, "sensitive details suppressed")
 	assert.NotContains(t, shown, p.Connection.Database)
@@ -103,11 +103,39 @@ func TestWindowInitThenBackfill(t *testing.T) {
 
 // TestNoArtifactStoreAfterRemoval: a store whose artifacts file is gone
 // after store init gets the same refusal, whose message also says to
-// restore the file rather than make an empty one.
+// restore the file if it held originals; this one held none, so store init
+// makes it again and the backfill runs.
 func TestNoArtifactStoreAfterRemoval(t *testing.T) {
 	p := backfillProfile(t)
 	backfillPinClock(t, "2026-09-27T19:05:00Z")
 	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)))
 	_, err := runBackfillCmd(t, p, backfillFixture)
 	assertNoArtifactStore(t, p, err)
+
+	_, err = invoke(t, "", "store", "init", "--profile", p.Name)
+	require.NoError(t, err)
+	_, err = runBackfillCmd(t, p, backfillFixture)
+	require.NoError(t, err)
+}
+
+// TestArtifactStoreDanglingLink: an artifacts file that is a link to a file
+// that does not exist is refused with its own reason, since store init
+// would take the link as the store and create nothing.
+func TestArtifactStoreDanglingLink(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	path := filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Symlink(filepath.Join(t.TempDir(), "gone.jsonl"), path))
+
+	for _, run := range []func() error{
+		func() error { _, err := runBackfillCmd(t, p, backfillFixture); return err },
+		func() error { _, err := runCaseBackfillCmd(t, p, twoTickets(t)); return err },
+	} {
+		err := run()
+		require.ErrorIs(t, err, cli.ErrInput)
+		shown := cli.SafeError(err)
+		assert.Contains(t, shown, "profile effects's artifacts.jsonl is a link to a file that does not exist: restore that file, or the volume that holds it")
+		assert.NotContains(t, shown, "store init")
+	}
 }
