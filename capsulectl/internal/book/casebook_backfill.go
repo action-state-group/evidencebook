@@ -116,6 +116,11 @@ func runCaseBackfillCommand(c *cobra.Command, src backfillSource, opt backfillOp
 			return err
 		}
 	}
+	// Before the case shelf is created, as for a read-only profile: a store
+	// that cannot take the pass gains nothing (evidencebook#1276).
+	if err = requireArtifactStore(p); err != nil {
+		return err
+	}
 	if err = ensureCaseShelf(c.Context(), p); err != nil {
 		return err
 	}
