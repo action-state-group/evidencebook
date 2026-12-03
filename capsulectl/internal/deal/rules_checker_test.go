@@ -41,6 +41,9 @@ func checkerPrints(verdict string, findings string) string {
 const (
 	passFinding = `{"id":"per-purchase","check":"caps/1","verdict":"pass","limit":2500,"value":480}`
 	denyFinding = `{"id":"per-purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit","limit":2500,"value":55880}`
+	// capFinding is denyFinding as the engine's caps check ids it: a finding is
+	// read as a spending limit only by such an id (Sherlock2 on evidencebook#1241).
+	capFinding = `{"id":"r05-spending-limits#per_purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit","limit":2500,"value":55880}`
 )
 
 func writePin(t *testing.T, pin map[string]any) string {
@@ -200,7 +203,8 @@ func TestAnEscalationPausesAndAsks(t *testing.T) {
 		buttons       []string
 	}{
 		{"nothing broken", asks, []string{"Hold", "Pay $4.54"}},
-		{"a limit broken", denyFinding, []string{"Hold", "Pay $4.54 anyway"}},
+		{"a limit broken", capFinding, []string{"Hold", "Pay $4.54 anyway"}},
+		{"a failed finding whose id names no cap", denyFinding, []string{"Hold", "Pay $4.54"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := stickerDeal(t, "card", false)
