@@ -47,6 +47,16 @@ the predicate is the user's policy: never do it yourself.** If a check refuses
 because the predicate changed since it was pinned, tell the user; re-pinning is
 theirs to run.
 
+A machine that runs **many profiles** (a server's sellers, a node) can stamp
+them through one host, so the witness gets one request per interval, not one
+per profile: `capsulectl deal host init --dir D --witness-url U --witness-key K`
+once, then `capsulectl --profile deal deal host join --host-dir D
+--accept-witness U` for each profile. Joining is **the user's choice, never the
+default**: tell the user what the output's `witness_sees` says before you run
+it. A profile that joined has no witness checking its own log for forks, and
+its stamps mean something only when the host's witness is run separately from
+the host. A profile that has not joined is set up as below.
+
 Then set up the **checkpoint cadence**: schedule
 `capsulectl --profile deal cll checkpoint cadence --wait-up-to 5m` **every 5
 minutes** on this machine (a cron line `*/5 * * * *`, or the host's scheduler
