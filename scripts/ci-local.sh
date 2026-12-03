@@ -53,6 +53,11 @@ choose() {
   if ((${#wfs[@]} == 0)); then
     while read -r f; do wfs+=("${f##*/}"); done < <(grep -lE '^  pull_request:' "$wfdir"/*.yml | sort)
   fi
+  # leak-lint.yml needs the term list, which act never gets: the dedicated block below runs its
+  # scanner, whether the workflow was chosen by name or by default.
+  local keep=()
+  for f in "${wfs[@]}"; do [[ "$(basename "$f" | tr A-Z a-z)" == leak-lint.yml ]] || keep+=("$f"); done
+  wfs=(${keep[@]+"${keep[@]}"})
   for f in "${wfs[@]}"; do [[ -f "$wfdir/$f" ]] || { echo "no workflow $wfdir/$f" >&2; exit 2; }; done
 }
 
@@ -319,8 +324,9 @@ EOF
   fi
 fi
 
-# leak-lint (pull_request_target on GitHub): the base revision's scanner and
-# allowlist over the merged tree, as the workflow runs them.
+# leak-lint (leak-lint.yml, pull_request on GitHub): the base revision's scanner and
+# allowlist over the merged tree. GitHub's run scans the pull request's head; the merged tree
+# is what merging would leave; it can differ from the head (a file the base deleted).
 leak="skipped: no local term list (CI-only until one exists, evidencebook#1038)"
 if [[ -n "${LEAK_LINT_TERMS:-}" ]]; then
   mkdir -p "$work/trusted/.github"

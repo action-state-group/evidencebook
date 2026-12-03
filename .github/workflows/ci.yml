@@ -206,8 +206,8 @@ jobs:
 
   release-helper:
     # The repository's Python helper tests: .github/release.py and the leak-lint
-    # scanner (leak-lint.yml runs the scanner under pull_request_target with a
-    # secret, so its tests run here, on pull_request, with none; evidencebook#1192).
+    # scanner (leak-lint.yml runs the scanner with a secret, so its tests run
+    # here, which receives none; evidencebook#1192).
     name: Release helper and leak-lint tests
     needs: [changes]
     if: needs.changes.outputs.root == 'true'
