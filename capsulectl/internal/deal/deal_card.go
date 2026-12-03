@@ -1,7 +1,6 @@
 package deal
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -240,12 +239,9 @@ func packRuleWords(r *dealRules, verdict string) []string {
 		if isDeclaredRule(f) || f.Verdict != verdict {
 			continue
 		}
-		reason := strings.Join(strings.FieldsFunc(f.Reason, func(c rune) bool { return !unicode.IsPrint(c) || unicode.IsSpace(c) }), " ")
+		reason := checkerLine(f.Reason, packWordMax)
 		if reason == "" {
 			return nil
-		}
-		if rs := []rune(reason); len(rs) > packWordMax {
-			reason = string(rs[:packWordMax-1]) + "…"
 		}
 		words = append(words, reason)
 	}
@@ -253,6 +249,16 @@ func packRuleWords(r *dealRules, verdict string) []string {
 		words = append(words[:packWordRows], fmt.Sprintf("and %d more", len(words)-packWordRows))
 	}
 	return words
+}
+
+// checkerLine is a checker's text made safe to print: one line of printable
+// characters, cut to max runes with an ellipsis.
+func checkerLine(text string, max int) string {
+	line := strings.Join(strings.FieldsFunc(text, func(c rune) bool { return !unicode.IsPrint(c) || unicode.IsSpace(c) }), " ")
+	if rs := []rune(line); len(rs) > max {
+		line = string(rs[:max-1]) + "…"
+	}
+	return line
 }
 
 func limitWords(key string, f cardFacts) string {
@@ -304,15 +310,10 @@ func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (wor
 	}
 	var phrases []string
 	for _, f := range r.Findings {
-		if f.Verdict != "fail" {
+		limit, kind, over := exceededLimit(f)
+		if !over {
 			continue
 		}
-		limit, lok := minorAmount(f.Limit)
-		value, vok := minorAmount(f.Value)
-		if !lok || !vok || value <= limit {
-			continue
-		}
-		kind := limitKind(f.ID)
 		if skipPerOrder && kind == perOrderKind {
 			continue
 		}
@@ -330,30 +331,36 @@ func lowerPerOrder(r *dealRules, dealCap int64) int64 {
 		return dealCap
 	}
 	for _, f := range r.Findings {
-		limit, lok := minorAmount(f.Limit)
-		value, vok := minorAmount(f.Value)
-		if f.Verdict == "fail" && lok && vok && value > limit && limitKind(f.ID) == perOrderKind && limit < dealCap {
+		if limit, kind, over := exceededLimit(f); over && kind == perOrderKind && limit < dealCap {
 			dealCap = limit
 		}
 	}
 	return dealCap
 }
 
+// exceededLimit reads one finding as a spending limit that was exceeded: a
+// failed finding whose limit and value are both whole minor amounts with the
+// value over the limit (the interim contract brokenLimit describes), and the
+// kind of limit its id names. The card and a finding's words
+// (findingWords) read a finding with this one test, so they never differ.
+// A price row's value and limit are the commit's and the offer's prices
+// (priceAsOfferedCheck), never a spending limit, so it is never one.
+func exceededLimit(f dealRulesFinding) (limit int64, kind string, over bool) {
+	if f.Verdict != "fail" || f.Check == priceAsOfferedCheck {
+		return 0, "", false
+	}
+	limit, lok := minorAmount(f.Limit)
+	value, vok := minorAmount(f.Value)
+	if !lok || !vok || value <= limit {
+		return 0, "", false
+	}
+	return limit, limitKind(f.ID), true
+}
+
 // minorAmount reads a finding's number as a whole amount of minor units.
 func minorAmount(raw json.RawMessage) (int64, bool) {
-	// A bare JSON number only: json.Number would also take a quoted string.
-	var n any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if len(raw) == 0 || dec.Decode(&n) != nil {
-		return 0, false
-	}
-	num, isNum := n.(json.Number)
-	if !isNum {
-		return 0, false
-	}
-	v, err := strconv.ParseInt(num.String(), 10, 64)
-	return v, err == nil && v >= 0
+	v, ok := signedMinorAmount(raw)
+	return v, ok && v >= 0
 }
 
 // limitKind says which limit a finding is of, from the suffix of its id after

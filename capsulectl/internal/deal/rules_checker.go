@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1389,4 +1391,112 @@ func (s *dealSession) reconcileAllV1(ctx context.Context) (failed map[string]boo
 		}
 	}
 	return failed, nil
+}
+
+// shownFinding is a finding as the check command prints it: the sealed
+// finding with its words (findingWords). The words are shown, never sealed:
+// the check record, its card and the check response carry the finding alone.
+type shownFinding struct {
+	dealRulesFinding
+	Words string `json:"words,omitempty"`
+}
+
+// shownRules is the rules block as the check command prints it: every member
+// of the sealed block, and each finding with its words (evidencebook#1241).
+// Its Findings take the place of the embedded block's in JSON (the shallower
+// field wins), so no other member changes.
+type shownRules struct {
+	*dealRules
+	Findings []shownFinding `json:"findings,omitempty"`
+}
+
+// rulesShown is the rules block a check prints, its findings worded with the
+// profile's wording and money in the deal's currency; nil for no block.
+func rulesShown(w cli.Wording, r *dealRules, currency string) *shownRules {
+	if r == nil {
+		return nil
+	}
+	shown := &shownRules{dealRules: r}
+	for _, f := range r.Findings {
+		shown.Findings = append(shown.Findings, shownFinding{dealRulesFinding: f, Words: findingWords(w, r, f, currency)})
+	}
+	return shown
+}
+
+// checkCurrency is the currency a check's card states money in: the deal's
+// terms, as the snapshot overlays them (checkCard).
+func checkCurrency(state dealState, snap dealSnapshot) string {
+	terms := state.terms
+	if snap.Terms != nil {
+		terms = overlayTerms(terms, *snap.Terms)
+	}
+	return terms.Currency
+}
+
+// priceAsOfferedCheck is the terms-checker's evaluator that a deal pack's row
+// names when the commit's price must be the price offered: its failed finding
+// carries the commit's amount as value and the offer's as limit, in minor
+// units of the deal's currency (evidencebook-skills scripts/studio/terms-checker).
+const priceAsOfferedCheck = "price_as_offered"
+
+// priceTail is the money the terms-checker itself put at the end of a failed
+// price finding's reason, in its own form ("(the commit was $0.60, the offer
+// $0.50)"); the words say those figures again in spokenMoney's form instead.
+var priceTail = regexp.MustCompile(`\s*\(the commit was [^()]*, the offer [^()]*\)$`)
+
+// findingWords is one finding said for a person, in the words the card uses:
+//   - a failed price row of a deal pack: its rule, then the commit's and the
+//     offer's amounts (card.finding.price_as_offered);
+//   - a spending limit that was exceeded (exceededLimit): "over your {limit}",
+//     the card's own phrase (card.facts.over with limitPhrase);
+//   - any other: the checker's reason (else the id), and for a measured rule
+//     it could not evaluate, that it could not be checked, as ruleCauses says.
+//
+// Checker text is made one bounded printable line (checkerLine) before it is
+// put in any line, and the figures are never cut.
+func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, currency string) string {
+	money := func(v int64) string { return spokenMoney(v, currency) }
+	rule := checkerLine(f.Reason, packWordMax)
+	if rule == "" {
+		rule = checkerLine(f.ID, packWordMax)
+	}
+	if f.Verdict == "fail" && f.Check == priceAsOfferedCheck {
+		// Its value and limit are prices, never a spending limit: one that
+		// cannot be said as prices keeps the checker's reason.
+		commit, cok := signedMinorAmount(f.Value)
+		offer, ook := signedMinorAmount(f.Limit)
+		if !cok || !ook || r.Kind != "deal" {
+			return rule
+		}
+		if stripped := priceTail.ReplaceAllString(rule, ""); stripped != "" {
+			rule = stripped
+		}
+		return w.Line("card.finding.price_as_offered", cli.V{"rule": rule, "value": money(commit), "limit": money(offer)})
+	}
+	if limit, kind, over := exceededLimit(f); over {
+		return w.Line("card.facts.over", cli.V{"limit": limitPhrase(money(limit), kind)})
+	}
+	if f.Verdict == "not_evaluable" && !isDeclaredRule(f) {
+		return rule + " (could not be checked)"
+	}
+	return rule
+}
+
+// signedMinorAmount reads a finding's number as a whole amount of minor
+// units that may be negative (a price, unlike a limit), one spokenMoney can
+// say: math.MinInt64 has no positive counterpart, so it is refused.
+func signedMinorAmount(raw json.RawMessage) (int64, bool) {
+	// A bare JSON number only: json.Number would also take a quoted string.
+	var n any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if len(raw) == 0 || dec.Decode(&n) != nil {
+		return 0, false
+	}
+	num, isNum := n.(json.Number)
+	if !isNum {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(num.String(), 10, 64)
+	return v, err == nil && v != math.MinInt64
 }
