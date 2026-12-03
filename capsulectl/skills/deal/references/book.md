@@ -274,10 +274,13 @@ A report's proofs are bounded by the book it draws from. A new book store is
 split by window (evidencebook#689): one book per calendar month in UTC that
 closes 7 days after it ends, both fixed when the store is created, which
 `store init` prints. To fix another window or grace, or one JSONL book
-(`--period none`), create the store with `book window init` instead:
+(`--period none`), create the store with `book window init` first, then
+run `store init`, which creates the artifact store and keeps the window
+(evidencebook#1276):
 
 ```sh
-capsulectl book window init --profile NAME --period year --grace 14d   # instead of store init; prints the window
+capsulectl book window init --profile NAME --period year --grace 14d   # prints the window
+capsulectl store init --profile NAME                        # then this: the artifact store
 capsulectl book window roll --profile NAME                  # close ended windows
 capsulectl book window chain --profile NAME --from 2026-01 --to 2026-12 --out chain.json
 capsulectl book window publish --profile NAME               # boundary and final checkpoints to the witness

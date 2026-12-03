@@ -206,7 +206,8 @@ What it shows and what it does not:
 `OpenSQLiteShelf` with month windows (`Base` = the profile's `log_id`, `Since` the current
 month's start), and prints `window: month (calendar months, UTC), fixed for this store`
 (evidencebook#805). `capsulectl book window init --period <p>` creates the store with another
-window instead, or `--period none` with one JSONL book for the whole history; the help says
+window instead, or `--period none` with one JSONL book for the whole history, and `store init`
+after it creates the artifact store (evidencebook#1276); the help says
 windows are calendar periods in UTC and cannot change later. A reproduced scratch book and a
 profile whose pre-book cll.jsonl still holds entries or a checkpoint stay JSONL, and `store init`
 prints why. The backend declares its window
