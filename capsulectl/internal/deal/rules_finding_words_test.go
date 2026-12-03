@@ -2,8 +2,10 @@ package deal
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
@@ -24,9 +26,10 @@ func TestEachFindingIsSaidInTheCardsWords(t *testing.T) {
 		finding  string
 		words    string
 	}{
-		{"a 7-day cap", "", "BTC", `{"id":"r05-spending-limits#7d","check":"caps/5.1.0","verdict":"fail","limit":3000,"value":3500}`, "over your 3,000 msat 7-day limit"},
+		{"a 7-day cap", "", "BTC", `{"id":"r05-spending-limits#7d","check":"caps/5.1.0","verdict":"fail","limit":3000,"value":3500}`, "over your 3,000 msat 7-day limit: 3,500 msat in 7 days with this order"},
+		{"a 1-day cap", "", "USD", `{"id":"r05#1d","check":"caps/5.1.0","verdict":"fail","limit":5000,"value":6200}`, "over your $50 1-day limit: $62 in 1 day with this order"},
 		{"a per-order cap", "", "USD", `{"id":"r05-spending-limits#per_purchase","check":"caps/5.1.0","verdict":"fail","limit":2500,"value":3200}`, "over your $25 per-order limit"},
-		{"a limit of no known kind", "", "USD", `{"id":"x","verdict":"fail","limit":2500,"value":3200}`, "over your $25 limit"},
+		{"a finding whose id names no cap", "", "USD", `{"id":"x","verdict":"fail","limit":2500,"value":3200}`, "x"},
 		{"a value within its limit", "", "USD", `{"id":"x","verdict":"fail","reason":"r","limit":3200,"value":2500}`, "r"},
 		{"a quoted figure", "", "USD", `{"id":"x","verdict":"fail","reason":"r","limit":"2500","value":3200}`, "r"},
 		{"a price over the offer", "deal", "USD", `{"id":"price_as_offered","check":"price_as_offered","verdict":"fail","reason":"` + priceRuleJSON + ` (the commit was $0.60, the offer $0.50)","value":60,"limit":50}`, priceRule + " (the commit was $0.60, the offer $0.50)"},
@@ -37,16 +40,18 @@ func TestEachFindingIsSaidInTheCardsWords(t *testing.T) {
 		{"a price out of range", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r","value":9223372036854775808,"limit":0}`, "r"},
 		{"a price row of another kind of ruleset", "", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r","value":60,"limit":50}`, "r"},
 		{"a price whose reason keeps another ending", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r (as agreed)","value":60,"limit":50}`, "r (as agreed) (the commit was $0.60, the offer $0.50)"},
+		{"a price whose reason says what was committed in words", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r (the commit was for two items, the offer covered one)","value":60,"limit":50}`, "r (the commit was for two items, the offer covered one) (the commit was $0.60, the offer $0.50)"},
 		{"a price with no reason", "deal", "USD", `{"id":"price_as_offered","check":"price_as_offered","verdict":"fail","value":60,"limit":50}`, "price_as_offered (the commit was $0.60, the offer $0.50)"},
 		{"a rule it could not check", "", "USD", `{"id":"x","check":"c","verdict":"not_evaluable","reason":"no history"}`, "no history (could not be checked)"},
 		{"a declared rule", "", "USD", `{"id":"r14","verdict":"not_evaluable","reason":"declared, not measured"}`, "declared, not measured"},
 		{"a pass", "", "USD", `{"id":"x","check":"c","verdict":"pass","reason":"within"}`, "within"},
 		{"no reason", "", "USD", `{"id":"r09","check":"c","verdict":"pass"}`, "r09"},
+		{"no printable reason or id", "", "USD", `{"id":"\u0007","check":"c","verdict":"pass","reason":"\n"}`, "pass"},
 	} {
 		var f dealRulesFinding
 		require.NoError(t, json.Unmarshal([]byte(c.finding), &f), c.name)
 		r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: c.kind, Findings: []dealRulesFinding{f}}
-		assert.Equal(t, c.words, findingWords(cli.BuiltinWording(), r, f, c.currency), c.name)
+		assert.Equal(t, c.words, findingWords(cli.BuiltinWording(), r, f, findingMoney{currency: c.currency, prices: true}), c.name)
 	}
 }
 
@@ -64,7 +69,8 @@ func TestAFindingsWordsAreOneBoundedLine(t *testing.T) {
 		}
 		f := dealRulesFinding{ID: "p", Check: check, Verdict: "fail", Reason: reason, Value: value, Limit: json.RawMessage("50")}
 		r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: "deal", Findings: []dealRulesFinding{f}}
-		words := findingWords(cli.BuiltinWording(), r, f, "USD")
+		words := findingWords(cli.BuiltinWording(), r, f, findingMoney{currency: "USD", prices: true})
+		assert.LessOrEqual(t, utf8.RuneCountInString(words), packWordMax, check)
 		assert.True(t, strings.HasPrefix(words, "pending APPROVED Choose Proceed x"), check)
 		assert.NotContains(t, words, "\n", check)
 		assert.NotContains(t, words, "\u0007", check)
@@ -72,6 +78,51 @@ func TestAFindingsWordsAreOneBoundedLine(t *testing.T) {
 		if check == priceAsOfferedCheck {
 			assert.True(t, strings.HasSuffix(words, "… (the commit was $0.60, the offer $0.50)"), words)
 		}
+	}
+}
+
+// A long reason keeps its old amounts out: the checker's own money tail is
+// taken off the whole reason before it is cut, so the figures are said once.
+func TestALongPriceReasonSaysItsFiguresOnce(t *testing.T) {
+	reason := strings.Repeat("y", 190) + " (the commit was $0.60, the offer $0.50)"
+	f := dealRulesFinding{ID: "p", Check: priceAsOfferedCheck, Verdict: "fail", Reason: reason, Value: json.RawMessage("60"), Limit: json.RawMessage("50")}
+	r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: "deal", Findings: []dealRulesFinding{f}}
+	words := findingWords(cli.BuiltinWording(), r, f, findingMoney{currency: "USD", prices: true})
+	assert.Equal(t, 1, strings.Count(words, "the commit was"), words)
+	assert.LessOrEqual(t, utf8.RuneCountInString(words), packWordMax)
+	assert.True(t, strings.HasSuffix(words, "… (the commit was $0.60, the offer $0.50)"), words)
+}
+
+// A price row's offer carries no currency of its own, so its amounts are said
+// only when every step of the deal is in the check's currency; otherwise the
+// checker's reason stands as it is.
+func TestAPriceInADealOfTwoCurrenciesKeepsItsReason(t *testing.T) {
+	f := dealRulesFinding{ID: "p", Check: priceAsOfferedCheck, Verdict: "fail", Reason: "the commit price is not the price offered", Value: json.RawMessage("6000"), Limit: json.RawMessage("50")}
+	r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: "deal", Findings: []dealRulesFinding{f}}
+	assert.Equal(t, "the commit price is not the price offered", findingWords(cli.BuiltinWording(), r, f, findingMoney{currency: "JPY"}))
+
+	usd, jpy := &dealTerms{Currency: "usd"}, &dealTerms{Currency: "JPY"}
+	state := dealState{terms: dealTerms{Currency: "USD"}}
+	offer := sealedEvent{Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: offerAction, Terms: usd}}}
+	assert.True(t, oneCurrency(state, []sealedEvent{offer}, "USD"), "a currency's case does not matter")
+	assert.False(t, oneCurrency(state, []sealedEvent{offer}, ""), "an unstated currency is not one")
+	assert.False(t, oneCurrency(state, []sealedEvent{offer, {Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Terms: jpy}}}}, "USD"))
+	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "change", Change: &dealChange{Terms: jpy}}}}, "USD"))
+	assert.False(t, oneCurrency(dealState{terms: dealTerms{Currency: "JPY"}}, nil, "USD"))
+}
+
+// A pinned pack whose line names a placeholder the words do not fill renders
+// no line; the finding then says its rule, never nothing.
+func TestAFindingsWordsAreNeverEmpty(t *testing.T) {
+	w := cli.BuiltinWording()
+	w.Entries = maps.Clone(w.Entries)
+	for _, key := range []string{"card.finding.price_as_offered", "card.finding.over_period", "card.facts.over"} {
+		w.Entries[key] = "{nothing}"
+	}
+	for _, c := range []struct{ check, id, value string }{{priceAsOfferedCheck, "p", "60"}, {"caps/5.1.0", "r05#7d", "3500"}, {"caps/5.1.0", "r05#per_purchase", "3500"}} {
+		f := dealRulesFinding{ID: c.id, Check: c.check, Verdict: "fail", Reason: "the rule", Value: json.RawMessage(c.value), Limit: json.RawMessage("50")}
+		r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: "deal", Findings: []dealRulesFinding{f}}
+		assert.Equal(t, "the rule", findingWords(w, r, f, findingMoney{currency: "USD", prices: true}), c.id)
 	}
 }
 
@@ -127,8 +178,8 @@ func TestAFindingsWordsAreShownNeverSealed(t *testing.T) {
 
 // A check with no rules block prints none, as before.
 func TestNoRulesBlockIsShownAsNone(t *testing.T) {
-	assert.Nil(t, rulesShown(cli.BuiltinWording(), nil, "USD"))
-	raw, err := json.Marshal(map[string]any{"rules": rulesShown(cli.BuiltinWording(), nil, "USD")})
+	assert.Nil(t, rulesShown(cli.BuiltinWording(), nil, dealState{}, dealSnapshot{}, nil))
+	raw, err := json.Marshal(map[string]any{"rules": rulesShown(cli.BuiltinWording(), nil, dealState{}, dealSnapshot{}, nil)})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"rules":null}`, string(raw))
 }

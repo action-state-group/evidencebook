@@ -2684,7 +2684,7 @@ func dealCheckCommand() *cobra.Command {
 			out["asked_attributes"] = result.Asked
 			out["picked_by_agent"] = result.Picked
 			out["materiality"] = result.Materiality
-			out["rules"] = rulesShown(words, result.Rules, checkCurrency(state, snap))
+			out["rules"] = rulesShown(words, result.Rules, state, snap, events)
 			// The checker's line about the received cards: shown, never sealed.
 			if notice != "" {
 				out["rules_notice"] = notice

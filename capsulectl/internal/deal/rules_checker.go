@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -1411,14 +1412,16 @@ type shownRules struct {
 }
 
 // rulesShown is the rules block a check prints, its findings worded with the
-// profile's wording and money in the deal's currency; nil for no block.
-func rulesShown(w cli.Wording, r *dealRules, currency string) *shownRules {
+// profile's wording and money in the check's currency; nil for no block.
+func rulesShown(w cli.Wording, r *dealRules, state dealState, snap dealSnapshot, events []sealedEvent) *shownRules {
 	if r == nil {
 		return nil
 	}
+	currency := checkCurrency(state, snap)
+	m := findingMoney{currency: currency, prices: oneCurrency(state, events, currency)}
 	shown := &shownRules{dealRules: r}
 	for _, f := range r.Findings {
-		shown.Findings = append(shown.Findings, shownFinding{dealRulesFinding: f, Words: findingWords(w, r, f, currency)})
+		shown.Findings = append(shown.Findings, shownFinding{dealRulesFinding: f, Words: findingWords(w, r, f, m)})
 	}
 	return shown
 }
@@ -1433,6 +1436,38 @@ func checkCurrency(state dealState, snap dealSnapshot) string {
 	return terms.Currency
 }
 
+// oneCurrency reports whether every amount of the deal is in currency: it is
+// stated, and neither the deal's terms nor any step's terms or change state
+// another. A price row's offer was an earlier step whose amount carries no
+// currency of its own, so its figures are said only then.
+func oneCurrency(state dealState, events []sealedEvent, currency string) bool {
+	if currency == "" {
+		return false
+	}
+	same := func(t *dealTerms) bool {
+		return t == nil || t.Currency == "" || strings.EqualFold(t.Currency, currency)
+	}
+	if !same(&state.terms) {
+		return false
+	}
+	for _, se := range events {
+		if p := se.Event.Snapshot; p != nil && !same(p.Terms) {
+			return false
+		}
+		if c := se.Event.Change; c != nil && !same(c.Terms) {
+			return false
+		}
+	}
+	return true
+}
+
+// findingMoney is how a check's findings say money: in the check's currency,
+// and a price row's amounts only when every amount of the deal is in it.
+type findingMoney struct {
+	currency string
+	prices   bool
+}
+
 // priceAsOfferedCheck is the terms-checker's evaluator that a deal pack's row
 // names when the commit's price must be the price offered: its failed finding
 // carries the commit's amount as value and the offer's as limit, in minor
@@ -1441,45 +1476,91 @@ const priceAsOfferedCheck = "price_as_offered"
 
 // priceTail is the money the terms-checker itself put at the end of a failed
 // price finding's reason, in its own form ("(the commit was $0.60, the offer
-// $0.50)"); the words say those figures again in spokenMoney's form instead.
-var priceTail = regexp.MustCompile(`\s*\(the commit was [^()]*, the offer [^()]*\)$`)
+// $0.50)"): each amount one token with a digit, so other words in brackets
+// stay. The words say those figures again in spokenMoney's form instead.
+var priceTail = regexp.MustCompile(`\s*\(the commit was [^\s(),]*\d[^\s(),]*, the offer [^\s(),]*\d[^\s(),]*\)$`)
 
-// findingWords is one finding said for a person, in the words the card uses:
+// findingWords is one finding said for a person, in the words the card uses
+// and in its two amount forms (spokenMoney; capsule-viewer#844 is to own this
+// formatter when it lands):
 //   - a failed price row of a deal pack: its rule, then the commit's and the
 //     offer's amounts (card.finding.price_as_offered);
 //   - a spending limit that was exceeded (exceededLimit): "over your {limit}",
-//     the card's own phrase (card.facts.over with limitPhrase);
+//     the card's own phrase (card.facts.over with limitPhrase), and for a
+//     total over a period what it comes to with this order
+//     (card.finding.over_period);
 //   - any other: the checker's reason (else the id), and for a measured rule
 //     it could not evaluate, that it could not be checked, as ruleCauses says.
 //
-// Checker text is made one bounded printable line (checkerLine) before it is
-// put in any line, and the figures are never cut.
-func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, currency string) string {
-	money := func(v int64) string { return spokenMoney(v, currency) }
-	rule := checkerLine(f.Reason, packWordMax)
+// Checker text is made one printable line before it is put in any line, and
+// the whole is at most packWordMax runes, cut in the checker's text, never in
+// the figures. A line the profile's wording cannot render says the rule.
+func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, m findingMoney) string {
+	money := func(v int64) string { return spokenMoney(v, m.currency) }
+	rule := checkerLine(f.Reason, math.MaxInt)
 	if rule == "" {
-		rule = checkerLine(f.ID, packWordMax)
+		rule = checkerLine(f.ID, math.MaxInt)
 	}
+	if rule == "" {
+		rule = f.Verdict
+	}
+	plain := fitLine(rule, func(s string) string { return s })
 	if f.Verdict == "fail" && f.Check == priceAsOfferedCheck {
 		// Its value and limit are prices, never a spending limit: one that
 		// cannot be said as prices keeps the checker's reason.
 		commit, cok := signedMinorAmount(f.Value)
 		offer, ook := signedMinorAmount(f.Limit)
-		if !cok || !ook || r.Kind != "deal" {
-			return rule
+		if !cok || !ook || r.Kind != "deal" || !m.prices {
+			return plain
 		}
 		if stripped := priceTail.ReplaceAllString(rule, ""); stripped != "" {
 			rule = stripped
 		}
-		return w.Line("card.finding.price_as_offered", cli.V{"rule": rule, "value": money(commit), "limit": money(offer)})
+		return orRule(plain, fitLine(rule, func(s string) string {
+			return w.Line("card.finding.price_as_offered", cli.V{"rule": s, "value": money(commit), "limit": money(offer)})
+		}))
 	}
-	if limit, kind, over := exceededLimit(f); over {
-		return w.Line("card.facts.over", cli.V{"limit": limitPhrase(money(limit), kind)})
+	if limit, value, kind, over := exceededLimit(f); over {
+		// A per-order limit is the card's phrase alone; a total over a period
+		// also says what the period comes to with this order (Sherlock2 on
+		// evidencebook#1241).
+		over := limitPhrase(money(limit), kind)
+		if days, ok := strings.CutSuffix(kind, "-day"); ok {
+			window := days + " days"
+			if days == "1" {
+				window = "1 day"
+			}
+			return orRule(plain, w.Line("card.finding.over_period", cli.V{"limit": over, "value": money(value), "window": window}))
+		}
+		return orRule(plain, w.Line("card.facts.over", cli.V{"limit": over}))
 	}
 	if f.Verdict == "not_evaluable" && !isDeclaredRule(f) {
-		return rule + " (could not be checked)"
+		return fitLine(rule, func(s string) string { return s + " (could not be checked)" })
 	}
-	return rule
+	return plain
+}
+
+// orRule is line, or the rule when the profile's wording left it empty (a
+// pinned pack whose line names another placeholder): words are never empty.
+func orRule(rule, line string) string {
+	if line == "" {
+		return rule
+	}
+	return line
+}
+
+// fitLine renders the rule in its line and, when that is longer than
+// packWordMax runes, cuts the rule (never the rest of the line) with an
+// ellipsis so the whole fits.
+func fitLine(rule string, render func(string) string) string {
+	line := render(rule)
+	over := utf8.RuneCountInString(line) - packWordMax
+	if over <= 0 {
+		return line
+	}
+	rs := []rune(rule)
+	keep := max(len(rs)-over-1, 1)
+	return render(string(rs[:keep]) + "…")
 }
 
 // signedMinorAmount reads a finding's number as a whole amount of minor

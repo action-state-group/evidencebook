@@ -291,13 +291,14 @@ func limitPhrase(amount, kind string) string {
 }
 
 // brokenLimit is, for a check against the user's rules that asked or denied,
-// the spending limits that were exceeded: each failed finding whose limit
-// and value are both whole numbers with the value over the limit, read as
-// minor units of the deal's currency, in the checker's order. The profile
-// defines no unit or direction for a finding's limit and value, so this is
-// the interim contract (evidencebook-deal#203): a checker sends them, in
-// minor units, only for a cap the value went over; a floor or a count rule
-// sends none, and then the card keeps "your rules ask for your OK". Each is
+// the spending limits that were exceeded: each failed finding of a cap
+// (exceededLimit) whose limit and value are both whole numbers with the value
+// over the limit, read as minor units of the deal's currency, in the
+// checker's order. The profile defines no unit or direction for a finding's
+// limit and value, so this is the interim contract (evidencebook-deal#203): a
+// cap's finding carries them in minor units; any other finding's numbers,
+// such as a price row's, are not a limit, and then the card keeps "your rules
+// ask for your OK". Each is
 // said with the kind of limit its finding's id names (limitKind), so a
 // per-order limit and a total over a period are never mixed up; the card
 // joins several as "A limit and your B limit". skipPerOrder leaves out the
@@ -310,7 +311,7 @@ func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (wor
 	}
 	var phrases []string
 	for _, f := range r.Findings {
-		limit, kind, over := exceededLimit(f)
+		limit, _, kind, over := exceededLimit(f)
 		if !over {
 			continue
 		}
@@ -331,7 +332,7 @@ func lowerPerOrder(r *dealRules, dealCap int64) int64 {
 		return dealCap
 	}
 	for _, f := range r.Findings {
-		if limit, kind, over := exceededLimit(f); over && kind == perOrderKind && limit < dealCap {
+		if limit, _, kind, over := exceededLimit(f); over && kind == perOrderKind && limit < dealCap {
 			dealCap = limit
 		}
 	}
@@ -339,22 +340,25 @@ func lowerPerOrder(r *dealRules, dealCap int64) int64 {
 }
 
 // exceededLimit reads one finding as a spending limit that was exceeded: a
-// failed finding whose limit and value are both whole minor amounts with the
+// failed finding of a cap, known by its id (limitKind names a per-order or an
+// N-day limit), whose limit and value are both whole minor amounts with the
 // value over the limit (the interim contract brokenLimit describes), and the
-// kind of limit its id names. The card and a finding's words
-// (findingWords) read a finding with this one test, so they never differ.
-// A price row's value and limit are the commit's and the offer's prices
-// (priceAsOfferedCheck), never a spending limit, so it is never one.
-func exceededLimit(f dealRulesFinding) (limit int64, kind string, over bool) {
-	if f.Verdict != "fail" || f.Check == priceAsOfferedCheck {
-		return 0, "", false
+// value and the kind of limit. A finding is a cap by its id, never by its
+// numbers: a price row's value over its limit is a commit over the offer,
+// not a spending limit (Sherlock2 on evidencebook#1241). The card and a
+// finding's words (findingWords) read a finding with this one test, so they
+// never differ.
+func exceededLimit(f dealRulesFinding) (limit, value int64, kind string, over bool) {
+	kind = limitKind(f.ID)
+	if f.Verdict != "fail" || kind == "" {
+		return 0, 0, "", false
 	}
 	limit, lok := minorAmount(f.Limit)
 	value, vok := minorAmount(f.Value)
 	if !lok || !vok || value <= limit {
-		return 0, "", false
+		return 0, 0, "", false
 	}
-	return limit, limitKind(f.ID), true
+	return limit, value, kind, true
 }
 
 // minorAmount reads a finding's number as a whole amount of minor units.
@@ -369,7 +373,8 @@ func minorAmount(raw json.RawMessage) (int64, bool) {
 // rolling seven days (capsule-engine go/cmd/capsule-engine/guard_check.go,
 // capsFindings). "per_purchase" is the person's per-order limit and "<N>d" an
 // "<N>-day" limit. Any other id, or a window not in days, says no kind: the
-// card never names a kind it did not read.
+// card never names a kind it did not read, and such a finding is not read as
+// a limit (exceededLimit).
 func limitKind(id string) string {
 	i := strings.LastIndex(id, "#")
 	if i < 0 {
