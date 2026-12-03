@@ -30,11 +30,11 @@ func TestRecordAppendSealsADailyRunAndACaseRow(t *testing.T) {
 	b := newResultBook(t)
 	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
 
-	run, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "not_met")
+	run, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "not_met", "--pack", "p1")
 	require.NoError(t, err)
 	assert.Equal(t, "daily_run", run.RecordType)
 	assert.False(t, run.AlreadyRecorded)
-	row, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T05:30:00-05:00", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-1")
+	row, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T05:30:00-05:00", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-1", "--pack", "p1")
 	require.NoError(t, err)
 	assert.Equal(t, "2026-09-24T10:30:00Z", row.EventTimeClaim, "the claim is the case's own time, in UTC")
 
@@ -44,7 +44,7 @@ func TestRecordAppendSealsADailyRunAndACaseRow(t *testing.T) {
 		assert.Equal(t, "daily_run", record.Header.RecordType)
 		assert.Equal(t, evidencebook.ProducerClaim, record.Header.EpistemicType)
 		assert.Equal(t, "2026-09-24T02:00:00Z", record.Header.EventTimeClaim)
-		assert.JSONEq(t, `{"judgment":"not_met"}`, string(record.Header.Statement))
+		assert.JSONEq(t, `{"judgment":"not_met","pack":"p1"}`, string(record.Header.Statement))
 		assert.NotEqual(t, record.Header.EventTimeClaim, record.Header.CommittedAt, "the row is dated by event_time_claim, never committed_at")
 		covered, err := book.CheckpointCovers(t.Context(), record.Seq)
 		require.NoError(t, err)
@@ -52,29 +52,29 @@ func TestRecordAppendSealsADailyRunAndACaseRow(t *testing.T) {
 		record, err = book.Get(t.Context(), row.RecordID)
 		require.NoError(t, err)
 		assert.Equal(t, "case", record.Header.RecordType)
-		assert.JSONEq(t, `{"verdict":"out_of_scope","requirement":"art-9","case":"s-1"}`, string(record.Header.Statement))
+		assert.JSONEq(t, `{"verdict":"out_of_scope","requirement":"art-9","case":"s-1","pack":"p1"}`, string(record.Header.Statement))
 	})
 
 	// The same content again adds nothing; another session, scope, time or
 	// verdict is another row.
-	again, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "not_met")
+	again, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "not_met", "--pack", "p1")
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyRecorded)
 	assert.Equal(t, run.RecordID, again.RecordID)
 	for _, other := range [][]string{
 		{"daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "not_met", "--pack", "pack-b"},
-		{"daily-run", "--at", "2026-09-24T03:00:00Z", "--judgment", "not_met"},
-		{"daily-run", "--at", "2026-09-24T02:00:00Z"},
+		{"daily-run", "--at", "2026-09-24T03:00:00Z", "--judgment", "not_met", "--pack", "p1"},
+		{"daily-run", "--at", "2026-09-24T02:00:00Z", "--pack", "p1"},
 	} {
 		next, err := runRecordAppend(t, b.profile.Name, other...)
 		require.NoError(t, err)
 		assert.False(t, next.AlreadyRecorded, "%v", other)
 	}
-	sameCase, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T10:30:00Z", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-1")
+	sameCase, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T10:30:00Z", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-1", "--pack", "p1")
 	require.NoError(t, err)
 	assert.True(t, sameCase.AlreadyRecorded, "the same instant written in another zone is the same row")
 	assert.Equal(t, row.RecordID, sameCase.RecordID)
-	second, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T10:30:00Z", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-2")
+	second, err := runRecordAppend(t, b.profile.Name, "case", "--at", "2026-09-24T10:30:00Z", "--requirement", "art-9", "--verdict", "out_of_scope", "--case-id", "s-2", "--pack", "p1")
 	require.NoError(t, err)
 	assert.False(t, second.AlreadyRecorded)
 }
@@ -83,17 +83,17 @@ func TestRecordAppendRefusals(t *testing.T) {
 	b := newResultBook(t)
 	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
 	for name, args := range map[string][]string{
-		"no --at":              {"daily-run"},
-		"not RFC 3339":         {"daily-run", "--at", "2026-09-24"},
-		"later than now":       {"daily-run", "--at", "2026-09-26T12:00:01Z", "--judgment", "met"},
-		"case without verdict": {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9"},
-		"blank verdict":        {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9", "--verdict", "  "},
-		"another record type":  {"rating", "--at", "2026-09-24T02:00:00Z"},
+		"no --at":              {"daily-run", "--pack", "p1"},
+		"not RFC 3339":         {"daily-run", "--at", "2026-09-24", "--pack", "p1"},
+		"later than now":       {"daily-run", "--at", "2026-09-26T12:00:01Z", "--judgment", "met", "--pack", "p1"},
+		"case without verdict": {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9", "--pack", "p1"},
+		"blank verdict":        {"case", "--at", "2026-09-24T02:00:00Z", "--requirement", "art-9", "--verdict", "  ", "--pack", "p1"},
+		"another record type":  {"rating", "--at", "2026-09-24T02:00:00Z", "--pack", "p1"},
 	} {
 		_, err := runRecordAppend(t, b.profile.Name, args...)
 		require.Error(t, err, name)
 	}
-	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-26T12:00:01Z")
+	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-26T12:00:01Z", "--pack", "p1")
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, err.Error(), "later than now")
 	withBook(t, b.profile, func(book *evidencebook.Book) {
@@ -103,6 +103,63 @@ func TestRecordAppendRefusals(t *testing.T) {
 			assert.Empty(t, records, "a refused append writes nothing")
 		}
 	})
+}
+
+// A daily_run or case row without statement.pack would make every
+// pack-filtered plan over its day refuse (evidencebook#1284), so --pack is
+// required: missing, empty and blank are refused and seal nothing.
+func TestRecordAppendRequiresPack(t *testing.T) {
+	b := newResultBook(t)
+	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
+	kinds := map[string][]string{
+		"daily-run": {"daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met"},
+		"case":      {"case", "--at", "2026-09-24T02:00:00Z", "--verdict", "met", "--case-id", "s-1"},
+	}
+	for kind, args := range kinds {
+		for name, pack := range map[string][]string{"no --pack": nil, "empty": {"--pack="}, "blank": {"--pack", "  "}} {
+			_, err := runRecordAppend(t, b.profile.Name, append(append([]string{}, args...), pack...)...)
+			require.ErrorIs(t, err, cli.ErrInput, "%s %s", kind, name)
+			assert.Contains(t, err.Error(), "--pack is required: a report's plan filters rows by pack", "%s %s", kind, name)
+		}
+	}
+	withBook(t, b.profile, func(book *evidencebook.Book) {
+		for _, recordType := range []string{"daily_run", "case"} {
+			records, err := book.Query(t.Context(), evidencebook.Filter{RecordType: recordType})
+			require.NoError(t, err)
+			assert.Empty(t, records, "a refused append seals nothing")
+		}
+	})
+
+	// With --pack each kind seals as before, and a repeat with the same
+	// pack returns the row already sealed.
+	for kind := range kinds {
+		help, err := invoke(t, "", "record", "append", kind, "--help")
+		require.NoError(t, err)
+		assert.Regexp(t, `--pack string\s+The pack the \w+ belongs to \(required\)`, help, "%s --help says --pack is required", kind)
+	}
+
+	// The pack is sealed as given: blank is only what is refused, so a row
+	// sealed with surrounding spaces before --pack was required still
+	// repeats to itself.
+	for kind, args := range kinds {
+		for _, pack := range []string{"p1", " p1 "} {
+			withPack := append(append([]string{}, args...), "--pack", pack)
+			first, err := runRecordAppend(t, b.profile.Name, withPack...)
+			require.NoError(t, err, kind)
+			assert.False(t, first.AlreadyRecorded, "%s %q", kind, pack)
+			again, err := runRecordAppend(t, b.profile.Name, withPack...)
+			require.NoError(t, err, kind)
+			assert.True(t, again.AlreadyRecorded, "%s %q", kind, pack)
+			assert.Equal(t, first.RecordID, again.RecordID, "%s %q", kind, pack)
+			withBook(t, b.profile, func(book *evidencebook.Book) {
+				record, err := book.Get(t.Context(), first.RecordID)
+				require.NoError(t, err)
+				var statement map[string]any
+				require.NoError(t, json.Unmarshal(record.Header.Statement, &statement))
+				assert.Equal(t, pack, statement["pack"], "%s %q", kind, pack)
+			})
+		}
+	}
 }
 
 // The charts are views over the rows `record append` writes (the lane,
@@ -202,7 +259,7 @@ func TestRecordedRowsFillAReportCalendarForAWeekAndAnOpenMonth(t *testing.T) {
 func TestRecordAppendRefusesAZeroTime(t *testing.T) {
 	b := newResultBook(t)
 	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
-	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "0001-01-01T00:00:00Z")
+	_, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "0001-01-01T00:00:00Z", "--pack", "p1")
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, err.Error(), "zero time")
 	withBook(t, b.profile, func(book *evidencebook.Book) {
@@ -244,10 +301,10 @@ func TestResultBuildDoesNotReuseAResultThatCitesLess(t *testing.T) {
 func TestRecordAppendRepeatAfterAWindowRollAddsNothing(t *testing.T) {
 	b := newResultBook(t)
 	b.set(time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC))
-	first, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met")
+	first, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met", "--pack", "p1")
 	require.NoError(t, err)
 	b.set(time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC))
-	again, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met")
+	again, err := runRecordAppend(t, b.profile.Name, "daily-run", "--at", "2026-09-24T02:00:00Z", "--judgment", "met", "--pack", "p1")
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyRecorded)
 	assert.Equal(t, first.RecordID, again.RecordID)
@@ -261,12 +318,12 @@ func TestRecordAppendRepeatAfterConversionAddsNothing(t *testing.T) {
 	p, _ := bookProfile(t, "b")
 	_, err := invoke(t, "", "book", "window", "init", "--profile", "b", "--period", "none")
 	require.NoError(t, err)
-	first, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met")
+	first, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met", "--pack", "p1")
 	require.NoError(t, err)
 	_, err = invoke(t, "", "book", "window", "convert", "--profile", "b", "--yes")
 	require.NoError(t, err)
 	set(time.Date(2026, 9, 25, 10, 0, 0, 0, time.UTC))
-	again, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met")
+	again, err := runRecordAppend(t, "b", "daily-run", "--at", "2026-09-20T02:00:00Z", "--judgment", "met", "--pack", "p1")
 	require.NoError(t, err)
 	assert.True(t, again.AlreadyRecorded)
 	assert.Equal(t, first.RecordID, again.RecordID)
