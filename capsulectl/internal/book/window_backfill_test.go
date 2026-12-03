@@ -139,3 +139,16 @@ func TestArtifactStoreDanglingLink(t *testing.T) {
 		assert.NotContains(t, shown, "store init")
 	}
 }
+
+// TestNoTrustedKeysRefusedFirst: a --case-books pass on a profile with a
+// namespace but no producer trusted_keys and no artifacts file is refused
+// for the keys, which store init needs too, not sent to store init.
+func TestNoTrustedKeysRefusedFirst(t *testing.T) {
+	p := windowInitOnly(t, "none")
+	p.TrustedKeys = nil
+	require.NoError(t, cli.SaveProfile(p, true))
+	_, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.Error(t, err)
+	assert.Contains(t, cli.SafeError(err), "trusted_keys")
+	assert.NotContains(t, cli.SafeError(err), "store init")
+}

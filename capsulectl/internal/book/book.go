@@ -323,8 +323,10 @@ func durableOriginals(p cli.Profile, store cli.ArtifactStore) (cli.ArtifactStore
 // store file does not exist, for a verb that checks before it writes
 // anything; durableOriginals refuses the same way when it opens the store.
 func requireArtifactStore(p cli.Profile) error {
-	if p.Namespace == "" {
-		return nil // noOriginals: no file to find
+	if p.Namespace == "" || len(p.TrustedKeys) == 0 {
+		// noOriginals has no file to find, and a profile with no producer
+		// trusted_keys is refused for that first, when its store opens.
+		return nil
 	}
 	if _, err := os.Stat(filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)); errors.Is(err, os.ErrNotExist) {
 		return noArtifactStoreError(p)
