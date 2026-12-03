@@ -531,6 +531,19 @@ func TestACaseSetUnderAnotherKeyIsNotTheHolders(t *testing.T) {
 	requireKeyMismatch(t, err, hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
 }
 
+// An unsigned checkpoint is refused as unsigned, under the holder's own
+// key too, never as a key mismatch that sends the caller for another key.
+func TestACaseSetUnderAnUnsignedCheckpointIsRefusedAsUnsigned(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := edited(t, f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), func(v map[string]interface{}) {
+		delete(v["checkpoint"].(map[string]interface{}), "cose")
+	})
+	_, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.ErrorContains(t, err, "the bundle's checkpoint is not signed")
+	assert.NotContains(t, err.Error(), "obtain the holder's checkpoint key")
+}
+
 func TestACloseResultIsReadForItsCitations(t *testing.T) {
 	// A close claim's gate needs the records it cites; reading a Result's
 	// citations does not, so such a Result is never read as citing nothing.

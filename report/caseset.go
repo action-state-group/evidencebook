@@ -822,7 +822,10 @@ func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) 
 	// The set, the person it commits and the Result are the holder's only
 	// when the bundle is anchored under the holder's key: case bundles
 	// copied into a bundle another key signs are not the holder's set.
-	if !verified.AnchorAuthenticated || verified.AnchorKeyID != opts.CheckpointKey {
+	if !verified.AnchorAuthenticated {
+		return CaseSetCoverage{}, errors.New("the bundle's checkpoint is not signed, so it is anchored under no key: check a bundle whose checkpoint the holder signed")
+	}
+	if verified.AnchorKeyID != opts.CheckpointKey {
 		// The message never names the anchor key (#1263): see CheckCaseBundle.
 		return CaseSetCoverage{}, fmt.Errorf("the bundle is not anchored under the holder checkpoint key given (%s); obtain the holder's checkpoint key from the holder, never from the bundle", opts.CheckpointKey)
 	}
