@@ -459,8 +459,19 @@ func requireKeyMismatch(t *testing.T, err error, anchorKey, given string) {
 
 func assertKeyMismatch(t *testing.T, text, anchorKey, given string) {
 	t.Helper()
-	assert.Contains(t, text, "is not anchored under the holder checkpoint key given ("+given+")")
+	assert.Contains(t, text, "is not anchored under the given holder checkpoint key ("+given+")")
 	assert.Contains(t, text, "obtain the holder's checkpoint key from the holder, never from the bundle")
+	assert.Contains(t, text, "if this key came from the holder, the bundle is not the holder's")
+	assert.NotContains(t, text, anchorKey)
+}
+
+// assertCaseKeyMismatch checks a case bundle's finding under a key the set
+// is checked under: the key is the holder's there, so the finding blames the
+// case bundle and sends no one for another key, never naming its anchor key.
+func assertCaseKeyMismatch(t *testing.T, text, anchorKey, key string) {
+	t.Helper()
+	assert.Contains(t, text, "its bundle is not anchored under the holder checkpoint key the set is checked under ("+key+"); a case bundle under another key is not the holder's case")
+	assert.NotContains(t, text, "obtain the holder's checkpoint key")
 	assert.NotContains(t, text, anchorKey)
 }
 
@@ -582,7 +593,7 @@ func TestACaseBookUnderAnotherKeyIsAFinding(t *testing.T) {
 	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
 	got, err := VerifyCaseSet(f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
 	require.NoError(t, err)
-	assertKeyMismatch(t, joinAll(got.Findings), hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
+	assertCaseKeyMismatch(t, joinAll(got.Findings), hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
 }
 
 func TestACaseBundleCheckedUnderAnotherKeyDoesNotNameItsKey(t *testing.T) {
@@ -592,7 +603,7 @@ func TestACaseBundleCheckedUnderAnotherKeyDoesNotNameItsKey(t *testing.T) {
 	wrongKey := hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
 	_, findings := CheckCaseBundle(st, raw, wrongKey)
 	require.Len(t, findings, 1)
-	assertKeyMismatch(t, findings[0], holderKeyID(), wrongKey)
+	assertCaseKeyMismatch(t, findings[0], holderKeyID(), wrongKey)
 }
 
 func TestAWrappedCapsuleEditedUnderItsIDIsNotImported(t *testing.T) {
