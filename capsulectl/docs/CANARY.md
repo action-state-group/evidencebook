@@ -28,8 +28,13 @@ to a read signed with the log's own key (capsule-anchor#110).
 - The run reports `"canary": "ok"` only when the witness took this run's own
   checkpoint (`delivered` lists it). When the flow succeeded but the
   checkpoint is still pending (the witness down or slow), it prints the
-  result and exits as pending, saying the next run delivers it; the watcher
-  then sees the log stall until it does.
+  result with `"canary": "pending"` and exits as pending, saying the next run
+  delivers it. The watcher may stay green meanwhile: it sees the log advance
+  as soon as the witness takes any checkpoint, such as the agreement's, so
+  whether a run's own flow reached the witness is what `run` reports, and
+  `watch` alarms only when the log stops advancing. A run's tick spends up
+  to two minutes delivering, enough for its two checkpoints and a backlog
+  behind them.
 - A deal profile's cadence log grows by one entry per tick, whether or not
   anything happened (that is what keeps a witness from learning how many deals
   there are). So the canary needs **a profile of its own whose only ticker is
@@ -64,15 +69,11 @@ to a read signed with the log's own key (capsule-anchor#110).
 
 ## The expected time
 
-`--expect-every` is the canary's schedule, plus the cadence interval and its
-jitter (default 5m ± 1m), plus slack for a slow witness. A tick is due only
-once per interval, so a run that comes before it is due publishes nothing new
-(`"tick": "not_due"`).
-
-With the canary run once a day and the default cadence, every run is long past
-due and ticks at once: `--expect-every 26h` alarms when a day's run did not
-reach the witness. Running it more often than the cadence interval only adds
-`not_due` runs.
+`--expect-every` is the canary's schedule plus slack for a slow witness. A
+run stamps its tick on demand (`deal tick --now`), whether or not the cadence
+is due, so every run that gets through its flow publishes: with the canary
+run once a day, `--expect-every 26h` alarms when a day's run did not reach
+the witness.
 
 Every deal stays in every tick's tree (up to 65535), so once a day is the
 sensible schedule; hourly would make each tick slower year by year.

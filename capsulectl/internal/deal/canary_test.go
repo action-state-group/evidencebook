@@ -294,12 +294,12 @@ func takeAll(int, uint64) bool { return true }
 func canaryRun(t *testing.T, args ...string) (map[string]any, error) {
 	t.Helper()
 	out, err := invoke(t, "", append([]string{"--profile", "deal", "deal", "canary", "run"}, args...)...)
-	if err != nil {
+	if err != nil && out == "" {
 		return nil, err
 	}
 	var m map[string]any
 	require.NoError(t, json.Unmarshal([]byte(out), &m), out)
-	return m, nil
+	return m, err
 }
 
 // The whole x-deal-v1 flow runs on the canary profile alone, then one tick
@@ -357,11 +357,46 @@ func TestCanaryRunSealsTheFlowThenTicks(t *testing.T) {
 func TestCanaryRunSaysWhenTheWitnessHasNotTakenItsCheckpoint(t *testing.T) {
 	canaryFixture(t)
 	sent, taken := canaryWitness(t, func(n int, _ uint64) bool { return n == 1 })
-	_, err := canaryRun(t)
+	got, err := canaryRun(t)
 	require.ErrorIs(t, err, cli.ErrPending)
 	assert.Contains(t, cli.SafeError(err), "the witness has not taken this run's checkpoint yet")
+	assert.Equal(t, "pending", got["canary"], "a reader of the JSON alone sees it is not ok")
 	require.Len(t, *sent, 2, "the agreement's stamp and the run's own")
 	assert.Equal(t, (*sent)[:1], *taken)
+}
+
+// A scheduled canary runs again and again on one profile: each run's deal
+// carries an admission of its own, and each run's checkpoint is delivered.
+func TestCanaryRunRunsAgainOnTheSameProfile(t *testing.T) {
+	canaryFixture(t)
+	sent, taken := canaryWitness(t, takeAll)
+	first, err := canaryRun(t)
+	require.NoError(t, err)
+	second, err := canaryRun(t)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", second["canary"])
+	assert.NotEqual(t, first["deal_id"], second["deal_id"])
+	assert.Greater(t, second["checkpoint"], first["checkpoint"])
+	assert.Equal(t, *sent, *taken)
+}
+
+// A run cuts two checkpoints, so its tick gets a delivery budget for both and
+// a backlog, not a scheduled poll's few seconds (a witness taking 3s a
+// request would otherwise fall behind by one checkpoint a run).
+func TestCanaryRunGivesItsTickTimeToDeliver(t *testing.T) {
+	canaryFixture(t)
+	canaryWitness(t, takeAll)
+	var tick []string
+	canaryRunStep = func(ctx context.Context, profile string, args ...string) (map[string]any, error) {
+		if args[0] == "tick" {
+			tick = args
+		}
+		return canaryStep(ctx, profile, args...)
+	}
+	t.Cleanup(func() { canaryRunStep = nil })
+	_, err := canaryRun(t)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tick", "--now", "--deliver-for", "2m0s"}, tick)
 }
 
 // A step that fails after the agreement stamped its checkpoint stops the run

@@ -62,9 +62,12 @@ func TestDealProceduresEndInTheFinalReview(t *testing.T) {
 		steps := procedureSteps(t, legacyFile, name)
 		review, act, open := -1, -1, -1
 		for i, step := range steps {
-			// One deal per errand (capsule-cli#340): the deal opens at the
-			// user's first ask, before the final review checks against it.
-			if strings.Contains(step, "`deal open`") && open == -1 {
+			// One deal per errand (capsule-cli#340): the deal opened at the
+			// user's first ask, before the final review checks against it;
+			// a disclosure uses the deal of its errand. The legacy file
+			// finishes deals already open, so it no longer opens one
+			// (evidencebook#1279).
+			if (strings.Contains(step, "(Opened at the user's first ask") || strings.Contains(step, "Use the deal of the errand")) && open == -1 {
 				open = i
 			}
 			if strings.HasPrefix(step, "**Final review:**") {
@@ -185,7 +188,9 @@ func TestDealRetailCheckoutFollowsTheProcedure(t *testing.T) {
 		switch {
 		case strings.HasPrefix(step, "Fill"):
 			host("c2", "t-browser", "fill_form", "other", "")
-		case strings.Contains(step, "`deal open`") && dealID == "":
+		case strings.Contains(step, "(Opened at the user's first ask") && dealID == "":
+			// The deal was opened before evidencebook#1279; the test-only
+			// writer stands in for the release that opened it.
 			opened := dealRun(t, "open", "--input", filepath.Join(retailDemo, "open.json"))
 			dealID = opened["deal_id"].(string)
 		case strings.HasPrefix(step, "**Final review:**"):

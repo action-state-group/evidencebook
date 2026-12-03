@@ -291,9 +291,9 @@ func TestAnExistingClosedSalesLifecycleIsClosed(t *testing.T) {
 }
 
 // A sale closed before the removal has finally ended, so a witnessed tick
-// holding its last checkpoint takes it out of the tick (settleEnded); a sale
-// still open, its listing up, has not, and stays in it, as no command can
-// close it any more.
+// holding its last checkpoint takes it out of the tick (settleEnded, tested
+// end to end in TestAClosedSaleLeavesTheTick); a sale still open, its listing
+// up, has not, and stays in it, as no command can close it any more.
 func TestAnExistingClosedSaleHasFinallyEnded(t *testing.T) {
 	ids := v0SaleStore(t)
 	assert.True(t, dealFinallyClosed(chainSteps(t, ids.Closed)))

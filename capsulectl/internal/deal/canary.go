@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
@@ -150,7 +151,11 @@ func canaryRunCommand() *cobra.Command {
 		} else if v != dealVersionV1 {
 			return cli.Hint(cli.ErrInput, "canary: this profile is set to the legacy x-deal-v0, which can no longer start a deal; nothing was sealed. Move it once: capsulectl --profile "+p.Name+" deal set-version x-deal-v1 --migrate (one-way; a backup is kept beside the store), then run the canary again")
 		}
-		files := map[string]string{"offer.json": canaryOffer, "admission.json": canaryAdmission, "intent.json": canaryIntent, "opening.json": canaryOpening, "check.json": canaryCheck}
+		admission, err := canaryFreshAdmission()
+		if err != nil {
+			return err
+		}
+		files := map[string]string{"offer.json": canaryOffer, "admission.json": admission, "intent.json": canaryIntent, "opening.json": canaryOpening, "check.json": canaryCheck}
 		in := map[string]string{}
 		for name, body := range files {
 			if in[name], err = file(name, body); err != nil {
@@ -232,7 +237,10 @@ func canaryRunCommand() *cobra.Command {
 		}
 		// A stamp now, so the checkpoint the witness gets covers the whole
 		// flow; `deal agree` cut one earlier, which only this tick delivers.
-		ticked, err := step("tick", "--now")
+		// Each run cuts two checkpoints (the agreement's and this one), so
+		// the tick gets a budget that delivers both and a backlog behind
+		// them, not a scheduled poll's few seconds.
+		ticked, err := step("tick", "--now", "--deliver-for", canaryDeliverFor.String())
 		if err != nil {
 			return err
 		}
@@ -259,6 +267,7 @@ func canaryRunCommand() *cobra.Command {
 		// witness down, or the run's budget spent on older ones) means the
 		// watcher has not seen this run, and the run says so.
 		if !canaryDelivered(ticked) {
+			out["canary"] = "pending"
 			if err := cli.Output(c, out); err != nil {
 				return err
 			}
@@ -302,6 +311,30 @@ func canaryStep(ctx context.Context, profile string, args ...string) (map[string
 		return nil, cli.Hint(cli.ErrPartial, fmt.Sprintf("canary: `deal %s` printed no result object; stopped before the tick", args[0]))
 	}
 	return result, nil
+}
+
+// canaryDeliverFor is how long a canary run's tick spends delivering.
+const canaryDeliverFor = 2 * time.Minute
+
+// canaryFreshAdmission is the demo's admission decision with a nonce of its
+// own: one capsule-engine output is sealed for one deal only, so each run's
+// deal needs its own (deal admit refuses a nonce already sealed).
+func canaryFreshAdmission() (string, error) {
+	var a map[string]any
+	if err := json.Unmarshal([]byte(canaryAdmission), &a); err != nil {
+		return "", err
+	}
+	admit, ok := a["admit"].(map[string]any)
+	if !ok {
+		return "", errors.New("canary: the built-in admission decision has no admit")
+	}
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	admit["nonce"] = hex.EncodeToString(nonce)
+	b, err := json.Marshal(a)
+	return string(b), err
 }
 
 // canaryDelivered is whether a tick's result lists its own checkpoint among

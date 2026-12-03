@@ -26,7 +26,7 @@ import (
 // testV0SaleCommands is the test tree's `deal sale`.
 func testV0SaleCommands() *cobra.Command {
 	sale := &cobra.Command{Use: "sale", Short: "A sale to one of several buyers (test only)"}
-	sale.AddCommand(dealSaleNewCommand(), dealSaleExportCommand(), dealSaleBundleCommand())
+	sale.AddCommand(dealSaleNewCommand(), dealSaleExportCommand(), dealSaleBundleCommand(), dealSaleCloseCommand())
 	return sale
 }
 
@@ -579,4 +579,123 @@ func (s *dealSession) threadSold(ctx context.Context, threadID string) (bool, er
 		}
 	}
 	return sold, nil
+}
+
+func dealSaleCloseCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "close", Short: "End a sale: no buyer's thread opens on it after this; a thread already open goes on", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		saleID, _ := c.Flags().GetString("sale")
+		if !cli.SaleIDPattern.MatchString(saleID) {
+			return cli.InputError("--sale (a sale id as printed by `deal sale new`) is required")
+		}
+		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
+			se, cp, open, err := s.closeSale(ctx, saleID)
+			if err != nil {
+				return err
+			}
+			return cli.Output(c, map[string]any{"sale_id": saleID, "capsule_id": se.CapsuleID, "checkpoint": cp,
+				"status": saleClosedStatus(open), "open_negotiations": open,
+				"next": "deal sale bundle --sale " + saleID + " still writes the sale's copy"})
+		})
+	}}
+	cmd.Flags().String("sale", "", "Sale ID from `deal sale new`")
+	return cmd
+}
+
+// saleClosedStatus is the line `deal sale close` prints: the sale takes no
+// new buyer, and how many buyers' threads are still negotiating.
+func saleClosedStatus(open int) string {
+	switch open {
+	case 0:
+		return "stops taking new buyers; no negotiations still open"
+	case 1:
+		return "stops taking new buyers; 1 negotiation still open"
+	}
+	return fmt.Sprintf("stops taking new buyers; %d negotiations still open", open)
+}
+
+// closeSale seals a sale's sale_close and cuts its checkpoint
+// (capsule-cli#271), so the cadence takes the sale's log out of its live
+// set once a witnessed tick covers it. Every opened thread's opening is
+// sealed first (a crash may have come between a thread's task authority
+// and it), so a sale_cut is the only record that ever follows the close.
+// It leaves the session on the sale's log, and returns how many of the
+// sale's buyers' threads are still open: opened, with no final close.
+func (s *dealSession) closeSale(ctx context.Context, saleID string) (sealedEvent, interface{}, int, error) {
+	if _, _, err := s.saleOf(ctx, saleID); err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	if err := s.useDeal(ctx, saleID, false); err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	events, err := s.load(ctx, saleID)
+	if err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	if saleClosed(events) {
+		return sealedEvent{}, nil, 0, cli.InputError("the sale " + saleID + " is already closed")
+	}
+	type registration struct{ digest, thread string }
+	var registrations []registration
+	for _, se := range events {
+		if th := se.Event.Thread; th != nil {
+			registrations = append(registrations, registration{se.Digest, th.ThreadID})
+		}
+	}
+	open := 0
+	for _, r := range registrations {
+		opened, still, err := s.threadState(ctx, r.thread)
+		if err != nil {
+			return sealedEvent{}, nil, 0, err
+		}
+		if still {
+			open++
+		}
+		if !opened {
+			continue
+		}
+		authority, err := s.threadAuthority(ctx, r.thread)
+		if err != nil {
+			return sealedEvent{}, nil, 0, err
+		}
+		if err := s.sealThreadOpened(ctx, saleID, r.digest, authority); err != nil {
+			return sealedEvent{}, nil, 0, err
+		}
+	}
+	if events, err = s.load(ctx, saleID); err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	se, err := s.seal(ctx, saleID, events, dealEvent{Kind: "sale_close"})
+	if err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	cp, err := s.milestone(ctx)
+	if err != nil {
+		return sealedEvent{}, nil, 0, err
+	}
+	return se, cp, open, nil
+}
+
+// threadState is whether a buyer's thread has opened (its task authority
+// is sealed), and whether it is still open: opened, with no final close.
+// Both are read from its sealed steps; "final close" is finalClose's rule
+// (a close whose outcome is not open), applied to the index's steps.
+func (s *dealSession) threadState(ctx context.Context, threadID string) (opened, still bool, err error) {
+	steps, err := s.index.steps(ctx, stepFilter{DealID: threadID})
+	if err != nil {
+		return false, false, err
+	}
+	closed := false
+	for _, st := range steps {
+		switch st.Kind {
+		case "task_authority":
+			opened = true
+		case "close":
+			var ev dealEvent
+			if err := json.Unmarshal([]byte(st.Local), &ev); err != nil {
+				return false, false, cli.ErrConflict
+			}
+			closed = closed || (ev.Close != nil && ev.Close.Outcome != "open")
+		}
+	}
+	return opened, opened && !closed, nil
 }

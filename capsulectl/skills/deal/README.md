@@ -276,8 +276,9 @@ cadence** (`cll checkpoint cadence`, scheduled) publishes on time alone:
   random position.
   - A deal stays live until it has finally closed and a witnessed tick holds
     its last checkpoint. A later write, such as evidence after the close,
-    makes it live again. A sale opened before evidencebook#1279 takes no more steps; it stays
-    live until a witnessed tick holds its last checkpoint.
+    makes it live again. A sale opened before evidencebook#1279 takes no more steps:
+    one already closed leaves once a witnessed tick holds its last checkpoint,
+    and one still open stays live, since no command closes it any more.
   - The tree always holds as many leaves as there are logs the profile ever
     had (its deals, its sales and its deals' results books), plus one, made
     up with filler leaves. So the tree says nothing about how many are live.
