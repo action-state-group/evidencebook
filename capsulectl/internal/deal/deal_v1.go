@@ -115,7 +115,7 @@ func (s *dealSession) requireV1(ctx context.Context) (*evidencebook.Cadence, err
 		return nil, err
 	}
 	if v != dealVersionV1 {
-		return nil, cli.InputError("this profile is set to the legacy x-deal-v0, which can no longer start a deal: run `deal set-version x-deal-v1` (with `--migrate` when it asks for it) to write x-deal-v1 deals; the open x-deal-v0 deals keep their version")
+		return nil, cli.InputError("this profile is set to the legacy x-deal-v0, which can no longer start a deal. The user's step, never the agent's: `deal set-version x-deal-v1` (with `--migrate` when it asks for it; one-way) to write x-deal-v1 deals; the open x-deal-v0 deals keep their version")
 	}
 	return s.requireMigrated(ctx)
 }
