@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -34,8 +36,9 @@ import (
 // anything happened (see deal_cadence.go), so on a profile with its own tick
 // timer the public log advances even when every deal fails. `canary run`
 // therefore runs on a profile of its own whose only ticker it is: it ticks
-// only after the whole flow (open, note, check with its approval, report)
-// has succeeded. A run that stops anywhere publishes nothing, the public log
+// only after the whole flow (the x-deal-v1 retail purchase: offer, admission
+// decision, intent, agreement, evidence note, check, approval, report) has
+// succeeded. A run that stops anywhere publishes nothing, the public log
 // stops advancing, and `canary watch`, run anywhere, raises the alarm from
 // the witness alone. Absence is the alarm.
 
@@ -70,17 +73,25 @@ func canaryCommands() *cobra.Command {
 	return canary
 }
 
-// The scripted deal: a synthetic merchant, a demo purchase, never real money.
+// The scripted deal: the deal skill's DEMO desk lamp purchase
+// (skills/deal/demo/lamp), bought on x-deal-v1 from a shop that keeps no
+// signed records of its own (the offer names no key), so the canary profile
+// plays the whole flow alone: never real money. The admission decision is
+// capsule-engine's real output for the demo, kept so the canary needs no
+// engine install.
+//
+//go:embed assets/canary-admission.json
+var canaryAdmission string
+
 const (
-	canaryOpen = `{"type":"purchase","demo":true,"channel":"web",
-"intent":{"verbatim":"Canary: order the cat sticker in my cart at Example Stickers (demo)","asked":{"item":"cat sticker","quantity":1},"allowed":["pay"]},
-"who":{"name":"Example Stickers","domain":"stickers.example"},
-"terms":{"item":"cat sticker","quantity":1,"price_minor":627,"currency":"USD"},
-"recourse":{"rail":"card","refundable":true}}`
-	canaryCheck = `{"action":"pay","description":"Place order: 1 cat sticker, $6.27 total, saved card","amount_minor":627,"authorized_max_minor":627,
-"who":{"name":"Example Stickers","domain":"stickers.example"},
-"terms":{"item":"cat sticker","quantity":1,"price_minor":627,"currency":"USD"},
-"recourse":{"rail":"card","refundable":true}}`
+	canaryOffer = `{"role": "buyer", "to": null, "terms": {"item": "desk lamp", "currency": "USD"},
+ "pack_digest": "3bac868541cc4b78906ae3d714375a31ff38156c570a6b01e361587a0d9467e4", "agree_by": "2099-11-30T00:00:00Z",
+ "terms_rows": {"rows": [{"id": "paid_as_agreed", "owed_by": "buyer", "owed": {"amount_minor": 6000, "currency": "USD"}, "recomputed": true,
+   "due": {"at": "2099-12-01T00:00:00Z"}, "window_end": {"at": "2099-12-05T00:00:00Z"}}], "named": {}},
+ "adjudicator": null, "forums": [], "witnesses": []}`
+	canaryIntent  = `{"verbatim":"Canary: buy the desk lamp, at most 70 dollars (demo)","max_total_minor":7000}`
+	canaryOpening = `{"type":"purchase","who":{"name":"Lamp Shop","domain":"lamp.example"},"recourse":{"rail":"card","refundable":true}}`
+	canaryCheck   = `{"action":"pay","amount_minor":6000,"authorized_max_minor":6000,"terms":{"item":"desk lamp","price_minor":6000,"currency":"USD"},"payment_ref":"abababababababababababababababababababababababababababababababab"}`
 )
 
 func canaryRunCommand() *cobra.Command {
@@ -126,29 +137,50 @@ func canaryRunCommand() *cobra.Command {
 			return path, os.WriteFile(path, []byte(body), 0o600)
 		}
 		step := func(args ...string) (map[string]any, error) {
+			if canaryRunStep != nil {
+				return canaryRunStep(c.Context(), p.Name, args...)
+			}
 			return canaryStep(c.Context(), p.Name, args...)
 		}
 
-		// The canary's scripted deal is an x-deal-v0 purchase from a merchant
-		// with no key, which x-deal-v1 has no form for: a profile with no
-		// version setting is pinned to the legacy x-deal-v0 here, so a
-		// deployed canary keeps ticking through the default's change
-		// (evidencebook#626).
-		pinned, err := pinCanaryLegacy(p)
+		// The scripted deal is x-deal-v1: a canary profile still set to the
+		// legacy x-deal-v0, which can no longer start a deal, is moved by its
+		// operator, never by a scheduled run (evidencebook#1279).
+		if v, err := dealVersionSetting(p); err != nil {
+			return err
+		} else if v != dealVersionV1 {
+			return cli.Hint(cli.ErrInput, "canary: this profile is set to the legacy x-deal-v0, which can no longer start a deal; nothing was sealed. Move it once: capsulectl --profile "+p.Name+" deal set-version x-deal-v1 --migrate (one-way; a backup is kept beside the store), then run the canary again")
+		}
+		admission, err := canaryFreshAdmission()
 		if err != nil {
 			return err
 		}
-		openPath, err := file("open.json", canaryOpen)
+		files := map[string]string{"offer.json": canaryOffer, "admission.json": admission, "intent.json": canaryIntent, "opening.json": canaryOpening, "check.json": canaryCheck}
+		in := map[string]string{}
+		for name, body := range files {
+			if in[name], err = file(name, body); err != nil {
+				return err
+			}
+		}
+		// The agreement: an offer to a shop that keeps no signed records, the
+		// admission decision and intent, then the profile agrees to it alone.
+		offered, err := step("offer", "--input", in["offer.json"], "--out", filepath.Join(work, "offer.sent.json"))
 		if err != nil {
 			return err
 		}
-		opened, err := step("open", "--input", openPath)
-		if err != nil {
+		dealID, _ := offered["deal_id"].(string)
+		offer, _ := offered["offer"].(string)
+		if dealID == "" || offer == "" {
+			return cli.Hint(cli.ErrPartial, "canary: `deal offer` gave no deal_id or offer; stopped before the tick")
+		}
+		if _, err = step("admit", "--deal", dealID, "--input", in["admission.json"]); err != nil {
 			return err
 		}
-		dealID, _ := opened["deal_id"].(string)
-		if dealID == "" {
-			return cli.Hint(cli.ErrPartial, "canary: `deal open` gave no deal_id; stopped before the tick")
+		if _, err = step("note", "--deal", dealID, "--kind", "intent", "--input", in["intent.json"], "--opening", in["opening.json"]); err != nil {
+			return err
+		}
+		if _, err = step("agree", offer, "--out", filepath.Join(work, "agreement.json")); err != nil {
+			return err
 		}
 		skillDetail := "no skill file given"
 		if skillSum != "" {
@@ -166,29 +198,56 @@ func canaryRunCommand() *cobra.Command {
 		if _, err = step("note", "--deal", dealID, "--kind", "evidence", "--input", notePath); err != nil {
 			return err
 		}
-		checkPath, err := file("check.json", canaryCheck)
+		// The check before paying, and its answer: a pass carries the
+		// standing intent's approval; a pause is answered hold, as the user
+		// of a DEMO deal would, and that answer must be sealed and in force.
+		checked, err := step("check", "--deal", dealID, "--input", in["check.json"])
 		if err != nil {
 			return err
 		}
-		checked, err := step("check", "--deal", dealID, "--input", checkPath)
-		if err != nil {
-			return err
-		}
+		checkID, _ := checked["check_id"].(string)
 		approvalID, _ := checked["approval_id"].(string)
-		if checked["verdict"] != "pass" || approvalID == "" {
-			return cli.Hint(cli.ErrPartial, fmt.Sprintf("canary: the demo check did not pass (verdict %v), so no approval was sealed; stopped before the tick", checked["verdict"]))
+		switch verdict, _ := checked["verdict"].(string); {
+		case checkID == "":
+			return cli.Hint(cli.ErrPartial, "canary: `deal check` gave no check_id; stopped before the tick")
+		case verdict == "pass" && approvalID == "":
+			return cli.Hint(cli.ErrPartial, "canary: the demo check passed but sealed no approval; stopped before the tick")
+		case verdict == "pause":
+			card, _ := checked["card"].(string)
+			if card == "" {
+				return cli.Hint(cli.ErrPartial, "canary: the demo check paused with no card to answer; stopped before the tick")
+			}
+			cardPath, err := file("card", card)
+			if err != nil {
+				return err
+			}
+			held, err := step("note", "--deal", dealID, "--kind", "approval", "--check", checkID, "--choice", "hold", "--said", "hold", "--shown-card", cardPath)
+			if err != nil {
+				return err
+			}
+			reason, _ := held["reason"].(string)
+			if approvalID, _ = held["capsule_id"].(string); approvalID == "" || reason != "" || held["proceed"] != false {
+				return cli.Hint(cli.ErrPartial, fmt.Sprintf("canary: the hold on the demo check was not sealed in force (reason %q); stopped before the tick", reason))
+			}
+		case verdict != "pass":
+			return cli.Hint(cli.ErrPartial, fmt.Sprintf("canary: the demo check neither passed nor paused (verdict %v); stopped before the tick", checked["verdict"]))
 		}
 		if _, err = step("report", "--deal", dealID); err != nil {
 			return err
 		}
-		ticked, err := step("tick")
+		// A stamp now, so the checkpoint the witness gets covers the whole
+		// flow; `deal agree` cut one earlier, which only this tick delivers.
+		// Each run cuts two checkpoints (the agreement's and this one), so
+		// the tick gets a budget that delivers both and a backlog behind
+		// them, not a scheduled poll's few seconds.
+		ticked, err := step("tick", "--now", "--deliver-for", canaryDeliverFor.String())
 		if err != nil {
 			return err
 		}
 		out := map[string]any{
 			"canary":         "ok",
 			"deal_id":        dealID,
-			"check_id":       checked["check_id"],
+			"check_id":       checkID,
 			"approval_id":    approvalID,
 			"binary_version": binaryVersion(),
 			"binary_commit":  binaryCommit(),
@@ -204,8 +263,15 @@ func canaryRunCommand() *cobra.Command {
 				out[k] = v
 			}
 		}
-		if pinned {
-			out["version_pinned"] = "this canary profile had no deal version setting; it is set to the legacy x-deal-v0, the version its scripted deal uses"
+		// The witness must hold this run's checkpoint: one left pending (the
+		// witness down, or the run's budget spent on older ones) means the
+		// watcher has not seen this run, and the run says so.
+		if !canaryDelivered(ticked) {
+			out["canary"] = "pending"
+			if err := cli.Output(c, out); err != nil {
+				return err
+			}
+			return cli.Hint(cli.ErrPending, "canary: the flow succeeded, but the witness has not taken this run's checkpoint yet; the next run delivers it")
 		}
 		return cli.Output(c, out)
 	}}
@@ -214,6 +280,10 @@ func canaryRunCommand() *cobra.Command {
 	cmd.Flags().String("expect-skill-sha256", "", "Stop before sealing unless --skill has exactly this sha256")
 	return cmd
 }
+
+// canaryRunStep, when set, runs each step in place of canaryStep: a test
+// sets it to fail a step part-way.
+var canaryRunStep func(ctx context.Context, profile string, args ...string) (map[string]any, error)
 
 // canaryStep runs one `deal` verb on the profile exactly as an agent would,
 // and returns its JSON result. A failing verb stops the run before the tick
@@ -241,6 +311,46 @@ func canaryStep(ctx context.Context, profile string, args ...string) (map[string
 		return nil, cli.Hint(cli.ErrPartial, fmt.Sprintf("canary: `deal %s` printed no result object; stopped before the tick", args[0]))
 	}
 	return result, nil
+}
+
+// canaryDeliverFor is how long a canary run's tick spends delivering.
+const canaryDeliverFor = 2 * time.Minute
+
+// canaryFreshAdmission is the demo's admission decision with a nonce of its
+// own: one capsule-engine output is sealed for one deal only, so each run's
+// deal needs its own (deal admit refuses a nonce already sealed).
+func canaryFreshAdmission() (string, error) {
+	var a map[string]any
+	if err := json.Unmarshal([]byte(canaryAdmission), &a); err != nil {
+		return "", err
+	}
+	admit, ok := a["admit"].(map[string]any)
+	if !ok {
+		return "", errors.New("canary: the built-in admission decision has no admit")
+	}
+	nonce := make([]byte, 32)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	admit["nonce"] = hex.EncodeToString(nonce)
+	b, err := json.Marshal(a)
+	return string(b), err
+}
+
+// canaryDelivered is whether a tick's result lists its own checkpoint among
+// those the witness took this run.
+func canaryDelivered(ticked map[string]any) bool {
+	size, ok := ticked["checkpoint"].(float64)
+	if !ok {
+		return false
+	}
+	delivered, _ := ticked["delivered"].([]any)
+	for _, d := range delivered {
+		if n, ok := d.(float64); ok && n == size {
+			return true
+		}
+	}
+	return false
 }
 
 func describeFileError(err error) string {
@@ -594,18 +704,3 @@ func writeCanaryState(path string, o canaryObservation) error {
 // the capsulectl core's. The core's version is sealed beside them.
 func binaryVersion() string { return cli.FirstNonEmpty(cli.PluginVersion, cli.CLIVersion) }
 func binaryCommit() string  { return cli.FirstNonEmpty(cli.PluginCommit, cli.CLICommit) }
-
-// pinCanaryLegacy sets a canary profile with no version setting to the
-// legacy x-deal-v0 and says whether it did.
-func pinCanaryLegacy(p cli.Profile) (bool, error) {
-	dir, err := shDir(p)
-	if err != nil {
-		return false, err
-	}
-	if _, err := readSetting(filepath.Join(dir, dealVersionFile)); err == nil {
-		return false, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	return true, putDealVersionSetting(p, dealVersionV0)
-}

@@ -11,12 +11,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/action-state-group/evidencebook"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/action-state-group/evidencebook"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

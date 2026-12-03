@@ -1119,7 +1119,7 @@ type dealState struct {
 
 func foldDeal(events []sealedEvent) (dealState, error) {
 	if len(events) == 0 || events[0].Event.Kind != "open" || events[0].Event.Open == nil {
-		return dealState{}, cli.InputError("this deal has no sealed opening step to check against: start a new deal with `deal open`")
+		return dealState{}, cli.InputError("this deal has no sealed opening step to check against: start a new deal with `deal offer`")
 	}
 	o := *events[0].Event.Open
 	o.Intent = withBoundsCommit(o.Intent, events[0].Event.Nonces)

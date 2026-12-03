@@ -233,7 +233,7 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 // deal. An existing deal must already have indexed steps.
 func (s *dealSession) useDeal(ctx context.Context, dealID string, create bool) error {
 	if !cli.DealIDPattern.MatchString(dealID) && !cli.SaleIDPattern.MatchString(dealID) {
-		return cli.InputError("--deal must be a deal id as printed by `deal open`: deal- followed by 16 hex characters")
+		return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 	}
 	// A deal id this profile holds as an x-deal-v1 deal is never opened or
 	// used as a v0 deal (xdealv1-write-path §3).
@@ -965,9 +965,20 @@ func (s *dealSession) milestone(ctx context.Context) (map[string]any, error) {
 	return out, nil
 }
 
+// The words kept commands use for a deal id, a closed deal and a sale's log
+// since `deal open` and `deal sale` were removed (evidencebook#1279): a new
+// deal starts with `deal offer`, an x-deal-v0 deal opened before keeps
+// working, and an x-deal-v0 sale's own log takes no more steps.
+const (
+	dealIDHint        = "a deal id as `deal offer`, `deal receive` or `deal list` prints it"
+	dealFlagHelp      = "The deal id (`deal offer` or `deal receive` printed it; `deal list` lists every deal, an x-deal-v0 deal too)"
+	closedDealRefusal = "this deal is closed and takes no more steps; start a new one with `deal offer`"
+	saleStepsRetired  = "an x-deal-v0 sale's listings can no longer be posted or taken down, and its own log takes no more steps: each buyer's thread goes on as a deal of its own (`deal list` lists them)"
+)
+
 func dealCommands() *cobra.Command {
-	deal := &cobra.Command{Use: "deal", Short: "Seal a deal's baseline and check every point of no return against it", Long: "Seal a deal's baseline and check every point of no return against it.\n\nNew deals are x-deal-v1, which start with `deal offer`. `deal open`, `deal sale new`, `deal close` and `deal terms-result` are for x-deal-v0 deals, the legacy version (`deal set-version x-deal-v0`)."}
-	deal.AddCommand(dealInitCommand(), dealOpenCommand(), dealNoteCommand(), dealCheckCommand(), dealCloseCommand(), dealReportCommand(), dealCountersignCommand(), dealExportCommand(), dealSaleCommands(), dealAuditHostCommand(), dealReconcileAlias(), dealTickCommand(), dealVerifyEmailCommand(), dealVerifyObjectCommand(), dealVerifierStatementCommand(), dealVerifyStatementCommand(), dealDeadlinesCommand(), dealCheckpointCommands(), dealDisclosuresCommand(), dealListCommand(), dealSettlementCommand(), dealTermsLegCommand(), dealHistoryCommand(), dealStandardHistoryCommand(), dealTermsResultCommand(), dealRulesVerdictCommand(), dealSetVersionCommand(), dealOfferCommand(), dealAdmitCommand(), dealAgreeCommand(), dealReceiveCommand(), dealDisputeCommand(), dealRulingCommand(), dealPerformCommand(), dealStatementCommand(), dealSettleCommand(), dealNodeCommands(), dealWindowCommands(), dealHostCommands())
+	deal := &cobra.Command{Use: "deal", Short: "Seal a deal's baseline and check every point of no return against it", Long: "Seal a deal's baseline and check every point of no return against it.\n\nNew deals are x-deal-v1, which start with `deal offer`. `deal close` and `deal terms-result` are for x-deal-v0 deals opened before; no new x-deal-v0 deal can be started."}
+	deal.AddCommand(dealInitCommand(), dealNoteCommand(), dealCheckCommand(), dealCloseCommand(), dealReportCommand(), dealCountersignCommand(), dealExportCommand(), dealAuditHostCommand(), dealReconcileAlias(), dealTickCommand(), dealVerifyEmailCommand(), dealVerifyObjectCommand(), dealVerifierStatementCommand(), dealVerifyStatementCommand(), dealDeadlinesCommand(), dealCheckpointCommands(), dealDisclosuresCommand(), dealListCommand(), dealSettlementCommand(), dealTermsLegCommand(), dealHistoryCommand(), dealStandardHistoryCommand(), dealTermsResultCommand(), dealRulesVerdictCommand(), dealSetVersionCommand(), dealOfferCommand(), dealAdmitCommand(), dealAgreeCommand(), dealReceiveCommand(), dealDisputeCommand(), dealRulingCommand(), dealPerformCommand(), dealStatementCommand(), dealSettleCommand(), dealNodeCommands(), dealWindowCommands(), dealHostCommands())
 	// A deal profile's copies: asked for, answered, composed.
 	deal.AddCommand(dealEvidenceCommands()...)
 	// A scheduled demo deal and the watcher that alarms when it stops.
@@ -986,12 +997,15 @@ func runDeal(c *cobra.Command, needDeal bool, fn func(ctx context.Context, s *de
 	if needDeal {
 		dealID, _ = c.Flags().GetString("deal")
 		if dealID == "" {
-			return cli.InputError("--deal is required: a deal id as printed by `deal open`")
+			return cli.InputError("--deal is required: " + dealIDHint)
 		}
-		// A sale's log is not a deal: only `deal sale` commands read it, and
-		// the steps of its listing post (deal_post.go).
-		if !cli.DealIDPattern.MatchString(dealID) && !(isSaleLog(dealID) && c.Annotations[saleStepsAnnotation] != "") {
-			return cli.InputError("--deal must be a deal id as printed by `deal open`: deal- followed by 16 hex characters")
+		// A sale's log is not a deal, and takes no more steps: posting and
+		// unposting an x-deal-v0 sale's listings are retired (evidencebook#1279).
+		if cli.SaleIDPattern.MatchString(dealID) {
+			return cli.InputError(saleStepsRetired)
+		}
+		if !cli.DealIDPattern.MatchString(dealID) {
+			return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 		}
 	}
 	ctx := c.Context()
@@ -1056,7 +1070,7 @@ func runDeal(c *cobra.Command, needDeal bool, fn func(ctx context.Context, s *de
 		}
 		if c.Name() == "note" {
 			if path, _ := c.Flags().GetString("opening"); path != "" {
-				return cli.InputError("--opening goes only on an x-deal-v1 deal's first intent note; deal " + dealID + " is an x-deal-v0 deal, opened with `deal open`")
+				return cli.InputError("--opening goes only on an x-deal-v1 deal's first intent note; deal " + dealID + " is an x-deal-v0 deal")
 			}
 		}
 		if err = s.useDeal(ctx, dealID, false); err != nil {
@@ -1321,224 +1335,6 @@ func dealInitCommand() *cobra.Command {
 	return cmd
 }
 
-func dealOpenCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "open", Short: "Seal the baseline of an x-deal-v0 deal (the legacy version): the user's verbatim words, who, terms, claims and recourse; x-deal-v1 deals start with `deal offer`", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		// A buyer's thread of an x-deal-v0 sale already open follows the
-		// sale's version, as a deal follows its offer's: only a new deal
-		// needs the legacy setting.
-		if saleID, _ := c.Flags().GetString("sale"); saleID == "" {
-			if err := requireLegacyV0(c, "`deal open` starts a legacy x-deal-v0 deal"); err != nil {
-				return err
-			}
-		}
-		path, _ := c.Flags().GetString("input")
-		raw, err := cli.ReadInput(path)
-		if err != nil {
-			return err
-		}
-		var o dealOpen
-		if err = cli.DecodeJSONAs("--input", raw, &o); err != nil {
-			return err
-		}
-		// The deal id the other party opened this deal under, when this side
-		// joins it: the same opaque id on both copies, never a description.
-		carried, _ := c.Flags().GetString("deal-id")
-		if carried != "" && !cli.DealIDPattern.MatchString(carried) {
-			return cli.InputError("--deal-id must be a deal id as `deal open` prints it: deal- followed by 16 lowercase hex characters")
-		}
-		// Set from the sale (deal open --sale), never from the input file.
-		o.ItemRef, o.Sale, o.SaleAuthority = "", "", ""
-		if saleID, _ := c.Flags().GetString("sale"); saleID != "" {
-			if err = runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
-				sale, authority, err := s.saleOf(ctx, saleID)
-				if err != nil {
-					return err
-				}
-				return underSale(&o, sale, saleID, authority)
-			}); err != nil {
-				return err
-			}
-		}
-		if err = o.validate(); err != nil {
-			return err
-		}
-		if err = normalizeOpen(&o); err != nil {
-			return err
-		}
-		if o.Intent.OrderedRepresentations != nil {
-			for _, cl := range o.Claims {
-				if cl.SourceKind == "agent" {
-					return cli.InputError("the agent's claims to the buyer are noted after the deal opens, each against a represent check (deal check, then deal note --kind claim --check): leave them out of the open input")
-				}
-			}
-		}
-		o.Skill = nil
-		// The record set is fixed for the deal here, never taken from the
-		// input file.
-		o.Records = ""
-		switch v, _ := c.Flags().GetString("records"); v {
-		case "", "x-deal-v0":
-			if o.Sale != "" {
-				o.Records = recordsTyped // a sale's thread is typed
-			}
-		case "typed":
-			o.Records = recordsTyped
-		default:
-			return cli.InputError("--records must be typed or x-deal-v0")
-		}
-		// The typed task authority carries no delegation yet: a choice the
-		// user hands the agent is recorded on an x-deal-v0 deal.
-		if o.Records == recordsTyped && len(o.Intent.Delegated) > 0 {
-			return cli.InputError("delegated goes on a deal in the x-deal-v0 records: open it without --records typed")
-		}
-		// A deal where the user sells has no untyped path: its offers, the
-		// buyer's acceptance and the commit that rests on it are typed records.
-		if o.Intent.PartyRole == dealRoleSeller && o.Records != recordsTyped {
-			return cli.InputError("a deal where the user sells is recorded in the typed records: open it with deal open --records typed")
-		}
-		skillPath, _ := c.Flags().GetString("skill")
-		if skillPath == "" {
-			skillPath = os.Getenv(dealSkillEnv)
-		}
-		if skillPath != "" {
-			if o.Skill, err = readDealSkill(skillPath); err != nil {
-				return err
-			}
-		}
-		switch {
-		case o.ExpectCloseBy == "":
-			o.ExpectCloseBy = defaultExpectClose(o.Type, cli.DealClock())
-		case !validDate(o.ExpectCloseBy):
-			return cli.InputError("expect_close_by must be a date, YYYY-MM-DD")
-		}
-		// Show the user what will be recorded, before anything is sealed.
-		if show, _ := c.Flags().GetBool("authority-line"); show {
-			if !o.needsAuthorityLine() {
-				return cli.InputError("--authority-line is for a buyer's typed deal that allows pay (--records typed, intent.allowed with pay)")
-			}
-			return runDeal(c, false, func(_ context.Context, s *dealSession, _ string, _ []sealedEvent) error {
-				return cli.Output(c, map[string]any{"authority_line": renderAuthorityLine(s.p, o)})
-			})
-		}
-		if err = o.requireConfirmed(); err != nil {
-			return err
-		}
-		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
-			if err := o.requireShown(s.p); err != nil {
-				return err
-			}
-			// The pinned materiality predicate, sealed into the baseline from
-			// the profile (never the input): a check under another one later
-			// is flagged. One that cannot be read refuses the open.
-			predicate, err := cli.PinnedMateriality(s.p)
-			if err != nil {
-				return err
-			}
-			o.Materiality = predicate.Ref()
-			dealID := carried
-			// A sale's thread is registered on the sale's log first: the
-			// registration names the thread's id, and the thread's task
-			// authority names the registration.
-			registration := ""
-			if o.Sale != "" && dealRegistersThreads {
-				if dealID, registration, err = s.registerThread(ctx, o.Sale, carried); err != nil {
-					return err
-				}
-				if err = s.t.Close(); err != nil {
-					return err
-				}
-				s.t = nil
-			}
-			if dealID == "" {
-				id := make([]byte, 8)
-				if _, err := rand.Read(id); err != nil {
-					return err
-				}
-				dealID = "deal-" + hex.EncodeToString(id)
-			} else if carried != "" {
-				var held int
-				if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM deal_keys WHERE deal_id=?`, dealID).Scan(&held); err != nil {
-					return err
-				}
-				if held > 0 {
-					return cli.InputError("this profile already holds deal " + dealID + ": --deal-id opens this side of a deal the other party opened, once")
-				}
-			}
-			// The first deal this profile holds gets one line about the
-			// receipt; later ones say nothing.
-			var heldDeals int
-			if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM deal_keys`).Scan(&heldDeals); err != nil {
-				return err
-			}
-			if err := s.useDeal(ctx, dealID, true); err != nil {
-				return err
-			}
-			if err := dealOpenStopsAt("keyed"); err != nil {
-				return err
-			}
-			se, err := s.seal(ctx, dealID, nil, dealEvent{Kind: "open", Open: &o})
-			if err != nil {
-				return err
-			}
-			if err := dealOpenStopsAt("baseline"); err != nil {
-				return err
-			}
-			// Typed records: the user's task authority is its own step,
-			// right after the baseline it was asked in.
-			var authority sealedEvent
-			if o.Records == recordsTyped {
-				intent := o.Intent
-				if authority, err = s.seal(ctx, dealID, []sealedEvent{se}, dealEvent{Kind: "task_authority", TaskAuthority: &intent, SaleAuthority: o.SaleAuthority, SaleRegistration: registration}); err != nil {
-					return err
-				}
-			}
-			cp, err := s.milestone(ctx)
-			if err != nil {
-				return err
-			}
-			// The sale's log records that the thread opened, by its task
-			// authority (as a commitment); a sale bundle seals it if a crash
-			// came first.
-			if registration != "" && dealSealsSaleEvidence {
-				if err := dealOpenStopsAt("authority"); err != nil {
-					return err
-				}
-				if err := s.sealThreadOpened(ctx, o.Sale, registration, authority.Digest); err != nil {
-					return err
-				}
-			}
-			out := stepOutput(dealID, se)
-			out["demo"] = o.Demo
-			out["points_of_no_return"] = dealPointsOfNoReturn[o.Type]
-			out["checkpoint"] = cp
-			out["remote_warm"] = dealRemoteWarm(ctx)
-			if o.Skill != nil {
-				out["skill"] = map[string]any{"skill_md_digest": o.Skill.Digest, "other_copies": o.Skill.OtherCopies, "others": o.Skill.Others}
-			}
-			return cli.Output(c, cli.Speak(out, s.p, func(w cli.Wording) cli.Narration {
-				var lines []string
-				if o.needsAuthorityLine() {
-					lines = append(lines, w.Line("say.open.confirmed", nil))
-				}
-				if heldDeals == 0 {
-					lines = append(lines, w.Line("say.open.first", nil))
-				}
-				if len(lines) == 0 {
-					return silent(w)
-				}
-				return line(lines...)
-			}))
-		})
-	}}
-	cmd.Flags().String("input", "", "Baseline JSON: type, intent, who, terms, claims, recourse")
-	cmd.Flags().String("deal-id", "", "Open your side of a deal the other party opened, under the deal id it gave you (deal- and 16 hex): both copies then carry one deal id, so they can be composed. Default: a new random id")
-	cmd.Flags().String("skill", "", "The SKILL.md the agent is following (or $"+dealSkillEnv+"): its digest is sealed in the baseline")
-	cmd.Flags().String("records", "", "The record set: x-deal-v0 (the default) or typed (the typed action records, which carry the check contract)")
-	cmd.Flags().Bool("authority-line", false, "Print the line to show the user before a buyer's typed deal that allows pay opens (what will be recorded as authorized); seals nothing. Their own words answering it go in intent.confirmed")
-	cmd.Flags().String("sale", "", "A sale id from `deal sale new`: open this buyer's thread under the sale's request and task authority (typed records)")
-	return cmd
-}
-
 // dealActInput is what an agent reports after acting. Authorization fields are
 // computed by the wrapper and cannot be supplied.
 type dealActInput struct {
@@ -1778,14 +1574,8 @@ func dealNoteCommand() *cobra.Command {
 			return cli.InputError("change needs its source and at least one of who, terms or recourse")
 		}
 		return runDeal(c, true, func(ctx context.Context, s *dealSession, dealID string, events []sealedEvent) error {
-			if isSaleLog(dealID) {
-				if deferred != nil || wrapped != nil || settlementKind != "" || htmlPath != "" {
-					return cli.InputError("a sale's own log takes only a post's approval and act: note evidence on the buyer's thread")
-				}
-				return s.notePost(ctx, c, dealID, events, ev, act)
-			}
 			if act.Posting != nil {
-				return cli.InputError("posting goes with the post act on the sale's own log (deal note --deal sale-…)")
+				return cli.InputError(saleStepsRetired)
 			}
 			if ev.Intent != nil && ev.Intent.PartyRole != "" && ev.Intent.PartyRole != dealRole(events) {
 				return cli.InputError("this deal's party_role is " + dealRole(events) + ", set when it opened; a note cannot change it")
@@ -1803,7 +1593,7 @@ func dealNoteCommand() *cobra.Command {
 			if finalClose(events) >= 0 && kind != "evidence" {
 				// A closed deal takes later evidence only, linked to the close
 				// (it confirms the close); every other step needs a new deal.
-				return cli.InputError("this deal is closed; it takes later evidence only (`deal note --kind evidence`, linked to the close), and any other step needs a new deal (`deal open`)")
+				return cli.InputError("this deal is closed; it takes later evidence only (`deal note --kind evidence`, linked to the close), and any other step needs a new deal (`deal offer`)")
 			}
 			if ev.Evidence != nil {
 				if err := evidenceAgainst(events, &ev); err != nil {
@@ -1930,7 +1720,7 @@ func dealNoteCommand() *cobra.Command {
 				}
 			case "acceptance":
 				if dealRecordSet(dealEvent{}, events) != recordsTyped {
-					return cli.InputError("an acceptance is recorded in typed deals (deal open --records typed)")
+					return cli.InputError("an acceptance is recorded only in an x-deal-v0 deal opened in the typed records")
 				}
 				offer, err := acceptableOffer(events, ev.Acceptance.Offer)
 				if err != nil {
@@ -1939,7 +1729,7 @@ func dealNoteCommand() *cobra.Command {
 				ev.Acceptance.Offer = offer
 			case "platform_approval":
 				if dealRecordSet(dealEvent{}, events) != recordsTyped {
-					return cli.InputError("platform approvals are recorded in typed deals (deal open --records typed)")
+					return cli.InputError("platform approvals are recorded only in an x-deal-v0 deal opened in the typed records")
 				}
 				if _, _, ok := checkedCard(events, ev.Platform.Check); !ok {
 					return cli.InputError("--check names no check of this deal: a platform approval is recorded beside the check of the same action")
@@ -2211,8 +2001,7 @@ func dealNoteCommand() *cobra.Command {
 			return cli.Output(c, out)
 		})
 	}}
-	cmd.Annotations = map[string]string{saleStepsAnnotation: "post"}
-	cmd.Flags().String("deal", "", "The deal id (`deal offer` or `deal receive` printed it; `deal open` for an x-deal-v0 deal), or a sale id from `deal sale new` for a listing post's approval and act")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("kind", "", "message, claim, evidence, change, intent, approval, act, disclosure, platform_approval, acceptance, payment_received, delivered, dispute or ruling")
 	cmd.Flags().String("html", "", "With --kind act or --kind evidence --email: also write the updated receipt page (your own copy) to this new file, as `deal report --html` does")
 	addSettlementNoteFlags(cmd)
@@ -2362,15 +2151,6 @@ func dealCheckCommand() *cobra.Command {
 			return err
 		}
 		return runDeal(c, true, func(ctx context.Context, s *dealSession, dealID string, events []sealedEvent) error {
-			if isSaleLog(dealID) {
-				if len(received) > 0 {
-					return cli.InputError("--received goes with a check on a deal; a sale's post check runs no rules checker")
-				}
-				if receivedHist != nil {
-					return cli.InputError("--history goes with a check on a deal; a sale's post check runs no rules checker")
-				}
-				return s.checkPost(ctx, c, dealID, events, snap, staleAfter)
-			}
 			if s.v1 {
 				if err := v1CheckInput(&snap); err != nil {
 					return err
@@ -2379,7 +2159,7 @@ func dealCheckCommand() *cobra.Command {
 				return cli.InputError("payment_ref goes on an x-deal-v1 deal's pay check; this deal is an x-deal-v0 deal")
 			}
 			if dealFinallyClosed(events) {
-				return cli.InputError("this deal is closed and takes no more steps; start a new one with `deal open`")
+				return cli.InputError(closedDealRefusal)
 			}
 			if len(received) > 0 && len(s.p.RulesChecker.Command) == 0 {
 				return cli.InputError("--received needs a pinned rules checker to hand the cards to; this profile has none")
@@ -2400,7 +2180,7 @@ func dealCheckCommand() *cobra.Command {
 			}
 			open := events[0].Event.Open
 			if snap.Posting != nil {
-				return cli.InputError("posting goes with a post check on the sale's own log (deal check --deal sale-…)")
+				return cli.InputError(saleStepsRetired)
 			}
 			// represent is a check, never an act: admitted beside the points
 			// of no return, on a deal where the user sells.
@@ -2720,8 +2500,7 @@ func dealCheckCommand() *cobra.Command {
 			return cli.Output(c, out)
 		})
 	}}
-	cmd.Annotations = map[string]string{saleStepsAnnotation: "post"}
-	cmd.Flags().String("deal", "", "The deal id (`deal offer` or `deal receive` printed it; `deal open` for an x-deal-v0 deal), or a sale id from `deal sale new` for a listing's post check")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("input", "", "Snapshot JSON: the action and exactly what is about to happen")
 	cmd.Flags().Duration("stale-after", 15*time.Minute, "How long the check stays current; the approval text says when it goes stale")
 	cmd.Flags().String("received", "", "A JSON array of cards received about the counterparty, handed to the rules checker in a second run read for its notice only: never stored, sealed or shared")
@@ -2786,23 +2565,12 @@ func dealCloseCommand() *cobra.Command {
 		if err = normalizeTerms(in.Delivered); err != nil {
 			return err
 		}
-		// The sale a sold thread belongs to closes in a session of its own,
-		// after the thread's session has ended, as `deal sale close` would.
-		var sale string
-		var retried bool
-		var printed map[string]any
-		err = runDeal(c, true, func(ctx context.Context, s *dealSession, dealID string, events []sealedEvent) error {
+		return runDeal(c, true, func(ctx context.Context, s *dealSession, dealID string, events []sealedEvent) error {
 			if err := sellersHandover(dealRole(events), false, in.Delivered); err != nil {
 				return err
 			}
 			if dealFinallyClosed(events) {
-				// A close that sealed but whose sale close did not (a crash
-				// between the two) is finished by the retry.
-				if sale = soldSale(events); sale != "" {
-					retried, printed = true, map[string]any{"deal_id": dealID}
-					return nil
-				}
-				return cli.InputError("this deal is closed and takes no more steps; start a new one with `deal open`")
+				return cli.InputError(closedDealRefusal)
 			}
 			state, err := foldDeal(events)
 			if err != nil {
@@ -2872,36 +2640,12 @@ func dealCloseCommand() *cobra.Command {
 			} else {
 				s.stepReport(ctx, out, all, htmlPath, cli.VoiceLine, func(w cli.Wording) []string { return []string{w.Line("say.close.open", nil)} })
 			}
-			// A sale holds one item: once a buyer's thread ends with the item
-			// handed over, the sale takes no new buyer, so its log closes with
-			// the thread rather than staying an open deal in the seller's
-			// store (#127). A thread of another buyer already open goes on.
-			sale, printed = soldSale(all), out
-			return nil
+			// A thread of an x-deal-v0 sale closes as any deal does; its sale
+			// is left as it was (closing a sale is retired, evidencebook#1279).
+			return cli.Output(c, out)
 		})
-		if err != nil {
-			return err
-		}
-		if sale != "" {
-			closed, live, err := closeSoldSale(c, sale)
-			if err != nil {
-				return fmt.Errorf("the deal is closed, but closing its sale failed; run this `deal close` again to finish the sale: %w", err)
-			}
-			if len(live) > 0 {
-				// The item is sold but a listing is still up: the sale stays
-				// open until each is taken down, and close never seals a
-				// takedown that may not have happened.
-				printed["sale_open_listings"] = live
-				printed["next"] = liveListingsRefusal(sale, live)
-			} else if closed {
-				printed["sale_closed"] = sale
-			} else if retried {
-				return cli.InputError("this deal is closed and takes no more steps; start a new one with `deal open`")
-			}
-		}
-		return cli.Output(c, printed)
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("input", "", "Close JSON: status and what was delivered")
 	cmd.Flags().Bool("carry-open-obligations", false, "Close although a cancel-by date is open: the close seals it, and it stays open after the close")
 	cmd.Flags().String("html", "", "Also write the final receipt page (your own copy) to this new file, as `deal report --html` does")
@@ -3182,7 +2926,7 @@ func dealReportCommand() *cobra.Command {
 			return cli.Output(c, reportSay(out, s.p, events, htmlPath))
 		})
 	}}
-	cmd.Flags().String("deal", "", "The deal id (`deal offer` or `deal receive` printed it; `deal open` for an x-deal-v0 deal)")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("html", "", "Write the report as one local, self-contained page to this new file")
 	cmd.Flags().String("email", "", "Write the receipt as a ready-to-send email (.eml, no sender or recipient) to this new file, for the agent host's own email tool to send")
 	cmd.Flags().String("bundle", "", "Write the deal's Evidence Bundle (for `capsulectl deal verify --bundle`) to this new file. On an x-deal-v1 deal: your deal book at the report's checkpoint, with the sealed report beside it; with --share counterparty, adjudicator or audit, a disclose act, put on record before the file is written. A shared bundle carries every record of your deal book with its contents and the other side's records your report relies on: an adjudicator sees all of it. Your own notes are never in a bundle")
@@ -3234,7 +2978,7 @@ func dealExportCommand() *cobra.Command {
 			return cli.Output(c, cli.Narrate(map[string]any{"deal_id": dealID, "records": len(records), "output": path}, cli.Narration{Voice: cli.VoiceSilent}))
 		})
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("output", "", "New file for the JSON array of records")
 	return cmd
 }

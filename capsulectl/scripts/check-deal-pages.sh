@@ -49,6 +49,13 @@ else
   (cd "$root" && go build -o "$work/bin/capsulectl" github.com/action-state-group/capsule-cli/cmd/capsulectl)
 fi
 export PATH="$work/bin:$PATH"
+# This build opens no x-deal-v0 deal (evidencebook#1279): capsulectl-deal
+# v0.1.4, the last release that does, makes each store and opens each deal
+# from a plugin root of its own, as a deal made before the removal was; the
+# steps after the open are this build's.
+mkdir -m 0700 "$work/plugins-v014"
+(cd "$root" && GOBIN="$work/plugins-v014" GOFLAGS= go install github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal@v0.1.4)
+v014() { CAPSULECTL_PLUGIN_ROOTS="$work/plugins-v014" capsulectl "$@"; }
 if [[ -z "${CAPSULECTL_PLUGIN_ROOTS:-}" ]]; then
   mkdir -m 0700 "$work/plugins"
   (cd "$root" && go build -o "$work/plugins/capsulectl-deal" ./cmd/capsulectl-deal)
@@ -69,10 +76,10 @@ mkdir deal-receipt
 (
   cd deal-receipt
   export XDG_CONFIG_HOME="$work/deal-receipt/config" CAPSULE_DEAL_CHECK_URL=
-  capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+  v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
   # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-  capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
-  id=$(capsulectl --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
+  v014 --profile deal deal set-version x-deal-v0 >/dev/null
+  id=$(v014 --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
   capsulectl --profile deal deal check --deal "$id" --input "$demo/check-pay.json" >/dev/null
   capsulectl --profile deal deal note --deal "$id" --kind act --input "$demo/act-pay.json" >/dev/null
   capsulectl --profile deal deal report --deal "$id" --html receipt.html >/dev/null

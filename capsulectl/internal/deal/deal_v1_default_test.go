@@ -86,24 +86,6 @@ func TestAFailedNewStoreMoveIsFinishedBySetVersion(t *testing.T) {
 	assert.NotEmpty(t, dealRun(t, "offer", "--input", writeJSON(t, v1OfferInput), "--out", filepath.Join(t.TempDir(), "o.json"))["deal_id"])
 }
 
-// A deployed canary profile has no version setting: its run pins the legacy
-// x-deal-v0, which its scripted deal is, says so, and ticks.
-func TestACanaryWithNoSettingPinsItselfAndTicks(t *testing.T) {
-	canaryFixture(t)
-	p := v1Profile(t)
-	dir, err := shDir(p)
-	require.NoError(t, err)
-	require.NoError(t, os.Remove(filepath.Join(dir, dealVersionFile)))
-	got, err := canaryRun(t)
-	require.NoError(t, err)
-	assert.Equal(t, "ok", got["canary"])
-	assert.Equal(t, "ticked", got["tick"])
-	assert.Contains(t, got["version_pinned"], "set to the legacy x-deal-v0")
-	v, err := dealVersionSetting(p)
-	require.NoError(t, err)
-	assert.Equal(t, dealVersionV0, v)
-}
-
 // The card given on a signed ask defaults to standard_history/3 (Steven
 // u536). On an old-layout store with no --derivation it says both ways on;
 // /1 stays an explicit choice; a store holding an x-deal-v0 deal gets the

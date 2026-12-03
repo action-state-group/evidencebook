@@ -1,117 +1,15 @@
 package deal
 
 import (
-	"encoding/json"
-	"fmt"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
-	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// A sale closes once (capsule-cli#271): no buyer's thread opens on it
-// afterwards, a thread already open goes on, and its copy still writes,
-// verifies and says so. `deal list` shows it closed.
-func TestASaleCloses(t *testing.T) {
-	dealFixture(t)
-	saleID, _ := newSale(t)
-	a := buyerThread(t, saleID, "buyer-a.example")
-	closed := dealRun(t, "sale", "close", "--sale", saleID)
-	assert.Equal(t, saleID, closed["sale_id"])
-	assert.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "thread_opened", "sale_close"}, saleRecordTypes(exportedSale(t, saleID)))
-
-	_, err := invoke(t, "", "--profile", "deal", "deal", "sale", "close", "--sale", saleID)
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, err.Error(), "already closed")
-	_, err = invoke(t, "", "--profile", "deal", "deal", "open", "--sale", saleID, "--input", writeJSON(t,
-		`{"channel": "marketplace", "who": {"name": "Another Buyer", "domain": "buyer-b.example"}, "terms": {"price_minor": 190000}}`))
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, err.Error(), "is closed: no buyer's thread opens on it")
-
-	// The open thread goes on: an offer, then its close.
-	dealRun(t, "check", "--deal", a, "--input", writeJSON(t, offerInput))
-	dealRun(t, "close", "--deal", a, "--input", writeJSON(t, received))
-
-	bundle, res := saleBundle(t, saleID)
-	assert.Equal(t, "VALID", res["verdict"])
-	assert.Equal(t, true, res["closed"])
-	verdict, findings := verifySale(t, bundle)
-	assert.Equal(t, "VALID", verdict, "core verify --bundle reads a closed sale: %v", findings)
-	assert.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "thread_opened", "sale_close", "sale_cut"}, saleRecordTypes(exportedSale(t, saleID)), "only a cut follows the close")
-	checkSaleProfile(t, saleID)
-
-	out, err := invoke(t, "", "--profile", "deal", "deal", "list", "--json")
-	require.NoError(t, err)
-	var list []map[string]any
-	require.NoError(t, json.Unmarshal([]byte(out), &list))
-	states := map[string]any{}
-	for _, l := range list {
-		states[l["deal_id"].(string)] = l["state"]
-	}
-	assert.Equal(t, "closed", states[saleID])
-	assert.Equal(t, "closed", states[a])
-}
-
-// A closed sale has ended with no deal close: its lifecycle reads it closed
-// with nothing open, rather than failing.
-func TestAClosedSalesLifecycleIsClosed(t *testing.T) {
-	dealFixture(t)
-	saleID, _ := newSale(t)
-	dealRun(t, "sale", "close", "--sale", saleID)
-	l := buildDealLifecycle(chainSteps(t, saleID), time.Now())
-	assert.Equal(t, "closed", l.State)
-	assert.Nil(t, l.Open)
-}
-
-// The close first seals the opening a crash left out, so nothing but a cut
-// ever follows it: interrupted open, the thread closed, then sale close,
-// then a bundle; the log passes the profile checker.
-func TestASaleCloseSealsAnOpeningACrashLeftOut(t *testing.T) {
-	dealFixture(t)
-	saleID, _ := newSale(t)
-	openThreadStoppingAt(t, saleID, "authority")
-	require.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread"}, saleRecordTypes(exportedSale(t, saleID)))
-	dealRun(t, "close", "--deal", chainSteps(t, saleID)[2].Event.Thread.ThreadID, "--input", writeJSON(t, notSelected))
-	dealRun(t, "sale", "close", "--sale", saleID)
-	assert.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "thread_opened", "sale_close"}, saleRecordTypes(exportedSale(t, saleID)))
-	_, res := saleBundle(t, saleID)
-	assert.Equal(t, "VALID", res["verdict"])
-	assert.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "thread_opened", "sale_close", "sale_cut"}, saleRecordTypes(exportedSale(t, saleID)))
-	checkSaleProfile(t, saleID)
-}
-
-// The refusal comes before a registration is reused: an open stopped
-// after its key row leaves a registration whose thread never opened, and
-// after the close a retry is refused, seals nothing, and leaves that
-// registration never opened.
-func TestAClosedSaleRefusesToReuseARegistration(t *testing.T) {
-	dealFixture(t)
-	saleID, _ := newSale(t)
-	openThreadStoppingAt(t, saleID, "keyed")
-	dealRun(t, "sale", "close", "--sale", saleID)
-	before := saleRecordTypes(exportedSale(t, saleID))
-	require.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "sale_close"}, before)
-	_, err := invoke(t, "", "--profile", "deal", "deal", "open", "--sale", saleID, "--input", writeJSON(t,
-		`{"channel": "marketplace", "who": {"name": "Example Buyer", "domain": "buyer-a.example"}, "terms": {"price_minor": 190000}}`))
-	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, err.Error(), "is closed: no buyer's thread opens on it")
-	assert.Equal(t, before, saleRecordTypes(exportedSale(t, saleID)), "nothing sealed")
-	bundle, res := saleBundle(t, saleID)
-	assert.Equal(t, "VALID", res["verdict"])
-	entries, _ := saleSection(bundle)
-	require.Len(t, entries, 1)
-	assert.Equal(t, SaleThreadNeverOpened, entries[0].(map[string]any)["member"])
-}
-
-// checkSaleProfile runs the profile checker on a sale's exported log.
-func checkSaleProfile(t *testing.T, saleID string) {
-	t.Helper()
-	_, exported := exportSale(t, saleID)
-	checkProfile(t, exported)
-}
+// A sale closes once (capsule-cli#271)
 
 // A closed sale leaves the tick once a witnessed tick covers its log; an
 // open one never does. A receipt for a tick that held the sale before a
@@ -184,64 +82,13 @@ func TestAClosedSaleLeavesTheTick(t *testing.T) {
 	}
 }
 
-// `deal sale close` says the sale stops taking new buyers and how many
-// buyers' threads are still negotiating: none, one, or several, counting a
-// thread only while it has no final close.
-func TestASaleCloseSaysHowManyNegotiationsAreStillOpen(t *testing.T) {
-	for _, c := range []struct {
-		name           string
-		threads, close int
-		want           string
-	}{
-		{"none", 0, 0, "stops taking new buyers; no negotiations still open"},
-		{"one", 1, 0, "stops taking new buyers; 1 negotiation still open"},
-		{"two", 2, 0, "stops taking new buyers; 2 negotiations still open"},
-		{"one of two closed", 2, 1, "stops taking new buyers; 1 negotiation still open"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			dealFixture(t)
-			saleID, _ := newSale(t)
-			var threads []string
-			for i := 0; i < c.threads; i++ {
-				threads = append(threads, buyerThread(t, saleID, fmt.Sprintf("buyer-%d.example", i)))
-			}
-			for _, th := range threads[:c.close] {
-				dealRun(t, "close", "--deal", th, "--input", writeJSON(t, notSelected))
-			}
-			closed := dealRun(t, "sale", "close", "--sale", saleID)
-			assert.Equal(t, c.want, closed["status"])
-			assert.Equal(t, float64(c.threads-c.close), closed["open_negotiations"])
-			assert.NotContains(t, closed["next"], "close on their own")
-		})
-	}
-}
-
-// The count's edges: a thread whose opening a crash left out counts while
-// it has no final close; a thread registered but never opened does not; a
-// close whose outcome is still open (pending) does not end a negotiation.
-func TestASaleCloseCountsOnlyOpenedUnfinishedThreads(t *testing.T) {
-	t.Run("an opening a crash left out", func(t *testing.T) {
-		dealFixture(t)
-		saleID, _ := newSale(t)
-		openThreadStoppingAt(t, saleID, "authority")
-		closed := dealRun(t, "sale", "close", "--sale", saleID)
-		assert.Equal(t, float64(1), closed["open_negotiations"])
-	})
-	t.Run("never opened", func(t *testing.T) {
-		dealFixture(t)
-		saleID, _ := newSale(t)
-		openThreadStoppingAt(t, saleID, "baseline")
-		buyerThread(t, saleID, "buyer-b.example")
-		closed := dealRun(t, "sale", "close", "--sale", saleID)
-		assert.Equal(t, float64(1), closed["open_negotiations"])
-		assert.Equal(t, "stops taking new buyers; 1 negotiation still open", closed["status"])
-	})
-	t.Run("a pending close", func(t *testing.T) {
-		dealFixture(t)
-		saleID, _ := newSale(t)
-		th := buyerThread(t, saleID, "buyer-a.example")
-		dealRun(t, "close", "--deal", th, "--input", writeJSON(t, `{"status":"pending"}`))
-		closed := dealRun(t, "sale", "close", "--sale", saleID)
-		assert.Equal(t, float64(1), closed["open_negotiations"])
-	})
+// A closed sale has ended with no deal close: its lifecycle reads it closed
+// with nothing open, rather than failing.
+func TestAClosedSalesLifecycleIsClosed(t *testing.T) {
+	dealFixture(t)
+	saleID, _ := newSale(t)
+	dealRun(t, "sale", "close", "--sale", saleID)
+	l := buildDealLifecycle(chainSteps(t, saleID), time.Now())
+	assert.Equal(t, "closed", l.State)
+	assert.Nil(t, l.Open)
 }

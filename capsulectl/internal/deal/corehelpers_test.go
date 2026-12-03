@@ -192,7 +192,16 @@ func invokeRaw(t *testing.T, input string, args ...string) (string, error) {
 // process. TestMain has named the process as the deal plugin (see
 // nameProcessAsDealPlugin), so the core runs `bundle --deal` here.
 func testCommand() *cobra.Command {
-	return WithDealVerify(cli.NewCommandWith(DealGroup()))
+	return WithDealVerify(cli.NewCommandWith(testDealGroup()))
+}
+
+// testDealGroup is DealGroup with the test-only `deal open` and `deal sale`
+// (v0_open_test.go, v0_sale_writer_test.go) the x-deal-v0 suite makes its
+// deals and sales with; the shipped tree has neither.
+func testDealGroup() *cobra.Command {
+	g := DealGroup()
+	g.AddCommand(testV0OpenCommand(), testV0SaleCommands())
+	return g
 }
 
 // nameProcessAsDealPlugin makes the core treat this process as the

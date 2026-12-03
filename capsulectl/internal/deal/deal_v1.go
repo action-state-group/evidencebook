@@ -115,7 +115,7 @@ func (s *dealSession) requireV1(ctx context.Context) (*evidencebook.Cadence, err
 		return nil, err
 	}
 	if v != dealVersionV1 {
-		return nil, cli.InputError("this profile is set to the legacy x-deal-v0: run `deal set-version x-deal-v1` to write x-deal-v1 deals")
+		return nil, cli.InputError("this profile is set to the legacy x-deal-v0, which can no longer start a deal. The user's step, never the agent's: `deal set-version x-deal-v1` (with `--migrate` when it asks for it; one-way) to write x-deal-v1 deals; the open x-deal-v0 deals keep their version")
 	}
 	return s.requireMigrated(ctx)
 }
@@ -141,12 +141,15 @@ func (s *dealSession) requireMigrated(ctx context.Context) (*evidencebook.Cadenc
 func dealSetVersionCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-version VERSION",
-		Short: "Choose the deal version this profile writes: x-deal-v1 (the default) or the legacy x-deal-v0 (with --migrate it also moves the deal store, one-way)",
-		Long: `Choose the deal version this profile writes new deals as: x-deal-v1 (the
-default) or the legacy x-deal-v0, which is frozen and kept only for a
-counterparty that runs x-deal-v0 alone; it will be removed once those have
-moved. It governs only the deals this profile starts: a deal follows its
-offer's version, and deals already open keep theirs.
+		Short: "Set this profile's deal version: x-deal-v1 (the default; with --migrate it also moves the deal store, one-way) or the legacy x-deal-v0",
+		Long: `Set the deal version this profile writes: x-deal-v1 (the default), which
+new deals use and which starts them with ` + "`deal offer`" + `, or the legacy
+x-deal-v0. No new x-deal-v0 deal or sale can be started any more: on a
+profile set to x-deal-v0, ` + "`deal offer`" + ` refuses, and the x-deal-v0
+deals it already holds go on with their own steps (` + "`deal list`" + ` lists
+them). Deals already open keep their version whatever this says. The
+x-deal-v0 setting stays until evidencebook#656 removes it; setting it starts
+nothing.
 
 x-deal-v1 deals need the deal store in a new layout. Moving it is one-way:
 older capsulectl builds, including one an app such as Muse or Goose bundles,
@@ -291,21 +294,4 @@ func migrateNewStore(ctx context.Context, p cli.Profile) (err error) {
 		_ = os.Remove(backup)
 	}
 	return nil
-}
-
-// requireLegacyV0 refuses a verb that starts an x-deal-v0 deal or sale unless
-// the profile set the legacy version: x-deal-v1 is the default (#626).
-func requireLegacyV0(c *cobra.Command, what string) error {
-	p, err := cli.Selected(c)
-	if err != nil {
-		return err
-	}
-	v, err := dealVersionSetting(p)
-	if err != nil {
-		return err
-	}
-	if v == dealVersionV0 {
-		return nil
-	}
-	return cli.InputError(what + ", and this profile writes x-deal-v1 deals: start one with `deal offer`. For a counterparty that runs only x-deal-v0, set the legacy version first: `deal set-version x-deal-v0`.")
 }

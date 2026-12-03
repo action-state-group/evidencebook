@@ -303,7 +303,7 @@ func dealCountersignCommand() *cobra.Command {
 			return s.countersignBundle(c, dealID, b, bundlePath, entryPath, directory)
 		})
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("bundle", "", "This deal's report bundle file (from `deal report --bundle`)")
 	cmd.Flags().String("entry", "", "A countersign/v1 entry (or an array of them) to attach to the bundle once it verifies")
 	cmd.Flags().String("directory", "", "Countersigner directory (HTTPS URL or file) used to identify who signed; default: the profile's countersign.directory")

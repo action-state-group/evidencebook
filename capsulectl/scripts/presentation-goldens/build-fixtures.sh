@@ -37,6 +37,13 @@ mkdir -p "$work/plugins"
 GOBIN="$work/plugins" GOFLAGS= go install "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-book@${BOOK_REF:-main}"
 export CAPSULECTL_PLUGIN_ROOTS="$work/plugins"
 capsulectl() { "$work/capsulectl" "$@"; }
+# This build opens no x-deal-v0 deal (evidencebook#1279): capsulectl-deal
+# v0.1.4, the last release that does, makes each store and opens each deal
+# from a plugin root of its own, as a deal made before the removal was; the
+# steps after the open are this build's.
+mkdir -m 0700 "$work/plugins-v014"
+(cd "$root" && GOBIN="$work/plugins-v014" GOFLAGS= go install github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal@v0.1.4)
+v014() { CAPSULECTL_PLUGIN_ROOTS="$work/plugins-v014" capsulectl "$@"; }
 
 # fixture DIR: a fresh directory for one fixture, with its own config.
 fixture() {
@@ -119,10 +126,10 @@ meta 1-rules-comparison "$(jq -n --arg v "$(verdict bundle.json)" '{kind: "rules
 fixture 2-unilateral-receipt
 demo="$root/skills/deal/demo/retail-checkout"
 export CAPSULE_DEAL_CHECK_URL=
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
-id=$(capsulectl --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
+id=$(v014 --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
 capsulectl --profile deal deal check --deal "$id" --input "$demo/check-pay.json" >/dev/null
 capsulectl --profile deal deal note --deal "$id" --kind act --input "$demo/act-pay.json" >/dev/null
 capsulectl --profile deal deal report --deal "$id" --html page.html --bundle bundle.json >/dev/null
@@ -146,12 +153,12 @@ printf '%s' '{"schema":"external-check-result/v0","ruleset_id":"example-rules/1.
 STUB
 chmod 0755 "$plugins/example-rules"
 export CAPSULECTL_PLUGIN_ROOTS="$plugins:$work/plugins"
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
 jq -n --arg c "$plugins/example-rules" '{command: [$c]}' >pin.json
 capsulectl --profile deal profile update --rules-checker pin.json >/dev/null
-id=$(capsulectl --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
+id=$(v014 --profile deal deal open --input "$demo/open.json" | jq -r .deal_id)
 capsulectl --profile deal deal check --deal "$id" --input "$demo/check-pay.json" >/dev/null
 capsulectl --profile deal deal note --deal "$id" --kind act --input "$demo/act-pay.json" >/dev/null
 capsulectl --profile deal deal report --deal "$id" --html page.html --bundle bundle.json >/dev/null
@@ -168,9 +175,9 @@ export CAPSULECTL_PLUGIN_ROOTS="$work/plugins"
 # user's own. Synthetic.
 fixture 8-seller-buyer-copy
 export CAPSULE_DEAL_CHECK_URL=
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
 cat >open.json <<'JSON'
 {"type": "purchase", "demo": true, "channel": "marketplace",
  "intent": {"verbatim": "Sell my example bicycle; ask 1900. Tell them about the scratch.", "party_role": "seller",
@@ -180,7 +187,7 @@ cat >open.json <<'JSON'
  "terms": {"item": "example bicycle", "quantity": 1, "price_minor": 190000, "currency": "USD"},
  "recourse": {"rail": "card", "refundable": false}}
 JSON
-id=$(capsulectl --profile deal deal open --records typed --input open.json | jq -r .deal_id)
+id=$(v014 --profile deal deal open --records typed --input open.json | jq -r .deal_id)
 note() { capsulectl --profile deal deal note --deal "$id" "$@" >/dev/null; }
 echo '{"text": "The frame has one small scratch by the seat", "source_kind": "agent", "class": "condition"}' >claim-1.json
 echo '{"text": "Returns accepted within 7 days if unridden", "source_kind": "agent", "class": "refund_terms"}' >claim-2.json
@@ -217,10 +224,10 @@ meta 8-seller-buyer-copy "$(jq -n --arg v "$(verdict bundle.json)" '{kind: "sell
 fixture 9-seller-later-evidence
 export CAPSULE_DEAL_CHECK_URL=
 src="$root/internal/deal/testdata/deal/seller-later-evidence"
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
-id=$(capsulectl --profile deal deal open --records typed --input "$src/open.json" | jq -r .deal_id)
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
+id=$(v014 --profile deal deal open --records typed --input "$src/open.json" | jq -r .deal_id)
 note() { capsulectl --profile deal deal note --deal "$id" "$@"; }
 note --kind claim --check "$(represent "$id" "$src/represent-condition.json")" --input "$src/claim-condition.json" >/dev/null
 note --kind claim --check "$(represent "$id" "$src/represent-refund-terms.json" "yes, offer the 7-day returns")" --input "$src/claim-refund-terms.json" >/dev/null
@@ -255,9 +262,9 @@ mkdir -p buyer seller
 # side PARTY: act as that party, in its own config and directory.
 side() { export XDG_CONFIG_HOME="$work/3-bilateral-composed/$1/config"; cd "$work/3-bilateral-composed/$1"; }
 side buyer
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
 cat >open.json <<'JSON'
 {"type": "purchase", "channel": "web",
  "intent": {"verbatim": "buy me the example bicycle for at most 1900", "max_total_minor": 190000, "allowed": ["pay"]},
@@ -265,14 +272,14 @@ cat >open.json <<'JSON'
  "terms": {"item": "example bicycle", "price_minor": 190000, "currency": "USD"},
  "recourse": {"rail": "card", "refundable": false}}
 JSON
-id=$(capsulectl --profile deal deal open --input open.json | jq -r .deal_id)
+id=$(v014 --profile deal deal open --input open.json | jq -r .deal_id)
 # The signing and checkpoint public keys the other party pins for this one.
 buyer_key=$(capsulectl profile show deal | jq -er '.TrustedKeys[0]')
 buyer_checkpoint=$(capsulectl profile show deal | jq -er '.Checkpoint.TrustedKeys[0]')
 side seller
-capsulectl deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
+v014 deal init --profile deal --dir ./deal --no-witness --materiality "$neutral" >/dev/null
 # x-deal-v1 is the default; this script walks an x-deal-v0 deal (evidencebook#626, #656).
-capsulectl --profile deal deal set-version x-deal-v0 >/dev/null
+v014 --profile deal deal set-version x-deal-v0 >/dev/null
 cat >open.json <<'JSON'
 {"type": "purchase", "demo": true, "channel": "web",
  "intent": {"verbatim": "Sell my example bicycle; ask 1900", "party_role": "seller",
@@ -281,7 +288,7 @@ cat >open.json <<'JSON'
  "terms": {"item": "example bicycle", "quantity": 1, "price_minor": 190000, "currency": "USD"},
  "recourse": {"rail": "card", "refundable": false}}
 JSON
-capsulectl --profile deal deal open --records typed --deal-id "$id" --input open.json >/dev/null
+v014 --profile deal deal open --records typed --deal-id "$id" --input open.json >/dev/null
 echo '{"action": "offer", "amount_minor": 190000, "terms": {"item": "example bicycle", "quantity": 1, "price_minor": 190000}}' >offer.json
 capsulectl --profile deal deal check --deal "$id" --input offer.json >/dev/null
 seller_key=$(capsulectl profile show deal | jq -er '.TrustedKeys[0]')

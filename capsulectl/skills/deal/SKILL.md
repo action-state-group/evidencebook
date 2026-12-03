@@ -49,18 +49,18 @@ profile, never the deal profile, and only after you have read
 To ask another party's book over the profile's transport (`book remote
 request`), stop and ask a human. `book request` on a remote profile is its
 deprecated alias. Setting up a profile, the checkpoint cadence, the daily
-check of host actions, windows and the x-deal-v0 sale are expert commands, not
-taught here: [references/setup.md](references/setup.md) and
+check of host actions and windows are expert commands, not taught here: [references/setup.md](references/setup.md) and
 [references/expert.md](references/expert.md) keep them.
 
 The one commerce card is the History card, `standard_history`. A Mesh
 inference node's service card and its checks are Mesh's own exception, not a
 second commerce card: this skill never asks for one.
 
-**Version.** capsulectl-deal writes x-deal-v1 deals by default, and this file
-teaches that flow. An x-deal-v0 deal already open keeps its version: finish
-it with [LEGACY-X-DEAL-V0.md](LEGACY-X-DEAL-V0.md), which also covers a
-counterparty that runs only x-deal-v0.
+**Version.** capsulectl-deal writes x-deal-v1 deals, and this file teaches
+that flow. No new x-deal-v0 deal or sale can be started any more. An
+x-deal-v0 deal already open keeps its version:
+finish it with [LEGACY-X-DEAL-V0.md](LEGACY-X-DEAL-V0.md), which also says
+what an x-deal-v0 sale opened before can still do.
 
 ## Invocation is advisory
 
@@ -150,10 +150,10 @@ every step in them.
   signed:
   [references/purchase.md](references/purchase.md#what-settled-means-and-the-persons-signature).
 - **Older deals**: an x-deal-v0 deal already open keeps its version: finish
-  it with the procedures in [LEGACY-X-DEAL-V0.md](LEGACY-X-DEAL-V0.md). The
-  same file covers a counterparty that runs only x-deal-v0. Cancel-by dates,
-  the party's own rules verdict and a sale's listing and buyer threads exist
-  only there, for x-deal-v0 deals; never use them on an x-deal-v1 deal.
+  it with the procedures in [LEGACY-X-DEAL-V0.md](LEGACY-X-DEAL-V0.md).
+  Cancel-by dates, the party's own rules verdict and a sale's buyer threads
+  exist only there, for x-deal-v0 deals opened before; never use them on an
+  x-deal-v1 deal.
 
 ## Sub-tasks
 

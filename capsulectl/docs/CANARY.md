@@ -11,14 +11,30 @@ to a read signed with the log's own key (capsule-anchor#110).
 
 ## How it works
 
-- `capsulectl --profile canary deal canary run` plays one scripted DEMO purchase on
-  the canary profile: `deal open` (synthetic merchant Example Stickers,
-  `demo: true`, never real money), `deal note --kind evidence` (the binary
-  version and the skill file's sha256), `deal check` (it passes, so the
-  standing intent's approval is sealed with it), `deal report`, and finally
-  a tick of the checkpoint cadence. **It ticks only if every step before it succeeded.** Any step
-  that fails stops the run with one line naming the verb and its message, and
-  nothing is published.
+- `capsulectl --profile canary deal canary run` plays one scripted DEMO
+  x-deal-v1 purchase on the canary profile alone: the deal skill's desk lamp
+  demo from a shop that keeps no signed records (Lamp Shop, never real
+  money), so no second party is needed. `deal offer` (to no key), `deal
+  admit` (capsule-engine's real decision for the demo, built in), `deal note
+  --kind intent` (which opens the deal), `deal agree`, `deal note --kind
+  evidence` (the binary version and the skill file's sha256), `deal check`
+  (it pauses on the payment, and the run answers it `hold`, as a user would
+  on a DEMO deal; a pass carries the standing intent's approval), `deal
+  report`, and finally `deal tick --now`, a stamp of the checkpoint cadence
+  delivered to the witness. **It ticks only if every step before it
+  succeeded.** Any step that fails stops the run with one line naming the
+  verb and its message, and nothing reaches the witness: `deal agree` stamps
+  a checkpoint locally, but only the tick delivers it.
+- The run reports `"canary": "ok"` only when the witness took this run's own
+  checkpoint (`delivered` lists it). When the flow succeeded but the
+  checkpoint is still pending (the witness down or slow), it prints the
+  result with `"canary": "pending"` and exits as pending, saying the next run
+  delivers it. The watcher may stay green meanwhile: it sees the log advance
+  as soon as the witness takes any checkpoint, such as the agreement's, so
+  whether a run's own flow reached the witness is what `run` reports, and
+  `watch` alarms only when the log stops advancing. A run's tick spends up
+  to two minutes delivering, enough for its two checkpoints and a backlog
+  behind them.
 - A deal profile's cadence log grows by one entry per tick, whether or not
   anything happened (that is what keeps a witness from learning how many deals
   there are). So the canary needs **a profile of its own whose only ticker is
@@ -53,15 +69,15 @@ to a read signed with the log's own key (capsule-anchor#110).
 
 ## The expected time
 
-`--expect-every` is the canary's schedule, plus the cadence interval and its
-jitter (default 5m ± 1m), plus slack for a slow witness. A tick is due only
-once per interval, so a run that comes before it is due publishes nothing new
-(`"tick": "not_due"`).
-
-With the canary run once a day and the default cadence, every run is long past
-due and ticks at once: `--expect-every 26h` alarms when a day's run did not
-reach the witness. Running it more often than the cadence interval only adds
-`not_due` runs.
+`--expect-every` is the canary's schedule plus slack for a slow witness. A
+run stamps its tick on demand (`deal tick --now`), whether or not the cadence
+is due, so every run that gets through its flow cuts a checkpoint and tries
+to deliver it; one still pending is retried at the next tick. `watch` alarms
+when the latest checkpoint the witness holds is older than `--expect-every`
+(with the canary run once a day, `--expect-every 26h`), which catches runs
+that stop before their tick. It cannot tell whether a run's own last
+checkpoint arrived, since the agreement's may have: that is what `run`
+reports, as `"canary": "pending"` and its pending exit.
 
 Every deal stays in every tick's tree (up to 65535), so once a day is the
 sensible schedule; hourly would make each tick slower year by year.
@@ -73,14 +89,20 @@ The five things that broke on 2026-10-04, and how each one ends up as an alarm:
 | What broke | What the canary does | Caught? |
 |---|---|---|
 | A stale skill backup path: the agent loaded a skill file that was no longer there | `--skill` names the SKILL.md the agent loads. A missing or unreadable file stops the run before anything is sealed, so the log stalls. | Yes, if `--skill` is the same path the agent uses. |
-| A profile setting that made `deal open` fail closed | The run stops at `deal open` with its message, before the tick. | Yes, when the canary profile carries the same setting (make it from the same template, and change both together). A setting only the agent's profile has is not seen. |
+| A profile setting that made a deal verb fail closed (in 2026-10-04's case, `deal open`, since removed) | The run stops at that verb with its message, before the tick. | Yes, when the canary profile carries the same setting (make it from the same template, and change both together). A setting only the agent's profile has is not seen. |
 | A verb failing with an opaque message | The run stops at that verb and prints `canary: \`deal <verb>\` failed: <message>; stopped before the tick` on the host, and the log stalls. | Yes: the alarm comes from outside, the line on the host names the verb. |
 | The egress consent prompt reverting to asking on every call | A run that waits on a prompt nobody answers never ticks. | Only if the canary is started **through the agent** (its scheduled task runs `deal canary run` through the same tool path). Run straight from cron, the canary bypasses the agent and does not see this. |
 | The binary or the skill drifting behind the release tag | `--expect-version <version>` (the capsulectl-deal release version: the `capsulectl/vX.Y.Z` tag without its `capsulectl/` prefix) and `--expect-skill-sha256 <digest of the tag's SKILL.md>` stop the run before anything is sealed when either differs. Every run also seals the version and the digest (in the evidence note, as a commitment, like every value a deal record holds) and prints them on the host. | Yes, in `deal canary run`. `watch` cannot compare them itself: the witness holds only the log's roots, by design. |
 
 ## Setting it up (the host is the operator's)
 
-The canary's scripted deal is an x-deal-v0 purchase, the legacy version. capsulectl-deal writes x-deal-v1 by default, so `deal canary run` sets a canary profile that has no version setting to x-deal-v0 on its first run, and says so (`version_pinned`). A canary deployed before the default changed keeps ticking with no step from you. A new canary profile's first tick comes one cadence interval after `deal init`. The canary moves to x-deal-v1 before the legacy setting is removed (evidencebook#656).
+The canary's scripted deal is x-deal-v1, which a new profile writes. A canary profile deployed earlier is set to the legacy x-deal-v0 (earlier canaries set it on their first run), which can no longer start a deal: `deal canary run` refuses it before sealing anything and names the one step, yours to run once on the host:
+
+```bash
+capsulectl --profile canary deal set-version x-deal-v1 --migrate
+```
+
+It moves the canary's deal store to the layout x-deal-v1 needs (one-way; a backup is kept beside the store, and `deal set-version --help` says more) and sets the profile to x-deal-v1. Until you run it the log stalls and the watcher alarms. The canary never runs it itself.
 
 ```bash
 # A profile of its own, witnessed by default; nothing else ticks it.

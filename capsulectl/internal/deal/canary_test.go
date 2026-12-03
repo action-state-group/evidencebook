@@ -1,7 +1,9 @@
 package deal
 
 import (
+	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -17,6 +19,9 @@ import (
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/witness"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -223,29 +228,85 @@ func TestCanaryWatchNeverWitnessedIsAnAlarmButAnUnreadableWitnessIsNot(t *testin
 	assert.ErrorIs(t, statErr, os.ErrNotExist, "nothing observed, nothing saved")
 }
 
-// canaryFixture is a deal profile with a witness that never answers, so a
-// tick's delivery stays pending.
+// canaryFixture is a fresh deal profile (x-deal-v1, the default) with a
+// witness on a cadence; the witness is never reached unless a test hooks
+// delivery with canaryWitness.
 func canaryFixture(t *testing.T) {
+	t.Helper()
+	dealTestEnv(t, t.TempDir())
+	out, err := invoke(t, "", "deal", "init", "--profile", "deal", "--dir", filepath.Join(t.TempDir(), "deal"), "--no-witness", "--materiality", neutralMateriality)
+	require.NoError(t, err, out)
+	canaryWitnessed(t)
+}
+
+// canaryWitnessed gives the profile a witness and a cadence.
+func canaryWitnessed(t *testing.T) {
 	t.Helper()
 	endpoint, _ := countingWitness(t)
 	pub, _, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
-	cadenceFixture(t, endpoint, pub, "1h", "10m", 1)
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	p.Checkpoint.Endpoint, p.Checkpoint.PublicKey = endpoint, hex.EncodeToString(pub)
+	p.Cadence.Interval, p.Cadence.Jitter, p.Cadence.PadBucket = "1h", "10m", 1
+	require.NoError(t, cli.SaveProfile(p, true))
 }
+
+// canaryWitness hooks cadence delivery to a witness whose key the profile
+// pins: it takes a checkpoint when take says so, answering with a receipt,
+// and leaves it pending otherwise.
+// It returns the sizes it was sent and the sizes it took.
+func canaryWitness(t *testing.T, take func(n int, size uint64) bool) (sent, taken *[]uint64) {
+	t.Helper()
+	public, witnessKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	p.Checkpoint.PublicKey = hex.EncodeToString(public)
+	require.NoError(t, cli.SaveProfile(p, true))
+	old := dealDeliverWitness
+	t.Cleanup(func() { dealDeliverWitness = old })
+	sent, taken = &[]uint64{}, &[]uint64{}
+	dealDeliverWitness = func(_ context.Context, _ cli.Profile, store cll.WitnessStateStore, service string, size uint64, _ time.Time) (cll.WitnessState, error) {
+		state, err := store.GetWitness(t.Context(), service, size)
+		require.NoError(t, err)
+		*sent = append(*sent, size)
+		if !take(len(*sent), size) {
+			return state, nil
+		}
+		record, err := checkpoint.ParseRecord(state.Checkpoint)
+		require.NoError(t, err)
+		entry, err := record.EntryHash()
+		require.NoError(t, err)
+		next := state
+		next.Attempts++
+		next.LastError = ""
+		next.Receipt = &cll.WitnessReceiptState{Bytes: mintReceipt(t, entry, witnessKey), EntryHash: hex.EncodeToString(entry), EntryHashScheme: witness.EntryHashSchemeCheckpointDigest, LeafIndex: ptr(int64(0)), TreeSize: ptr(int64(1))}
+		require.NoError(t, store.CommitWitness(t.Context(), state.Attempts, next))
+		*taken = append(*taken, size)
+		return next, nil
+	}
+	return sent, taken
+}
+
+func takeAll(int, uint64) bool { return true }
 
 func canaryRun(t *testing.T, args ...string) (map[string]any, error) {
 	t.Helper()
 	out, err := invoke(t, "", append([]string{"--profile", "deal", "deal", "canary", "run"}, args...)...)
-	if err != nil {
+	if err != nil && out == "" {
 		return nil, err
 	}
 	var m map[string]any
 	require.NoError(t, json.Unmarshal([]byte(out), &m), out)
-	return m, nil
+	return m, err
 }
 
+// The whole x-deal-v1 flow runs on the canary profile alone, then one tick
+// stamps it and the witness takes that checkpoint.
 func TestCanaryRunSealsTheFlowThenTicks(t *testing.T) {
 	canaryFixture(t)
+	_, taken := canaryWitness(t, takeAll)
 	skill := filepath.Join(t.TempDir(), "SKILL.md")
 	require.NoError(t, os.WriteFile(skill, []byte("# deal skill\n"), 0o600))
 	sum := sha256.Sum256([]byte("# deal skill\n"))
@@ -256,39 +317,154 @@ func TestCanaryRunSealsTheFlowThenTicks(t *testing.T) {
 	assert.Equal(t, "ticked", got["tick"])
 	assert.Equal(t, hex.EncodeToString(sum[:]), got["skill_sha256"])
 	assert.Equal(t, cli.CLIVersion, got["binary_version"])
-	assert.NotEmpty(t, got["approval_id"], "the passing check's approval is part of the flow")
+	assert.NotEmpty(t, got["check_id"])
+	assert.NotEmpty(t, got["approval_id"], "the check's answer is part of the flow")
 	assert.True(t, strings.HasPrefix(got["cadence_log"].(string), "deal-cadence/"))
+	assert.Contains(t, got["delivered"], got["checkpoint"], "the witness took this run's checkpoint")
+	assert.Contains(t, *taken, uint64(got["checkpoint"].(float64)))
 
 	// The tick is spent: the next one is not due for an interval.
 	assert.Equal(t, "not_due", dealRun(t, "tick")["state"])
 
-	// The run sealed the whole flow. Sealed records carry no raw values: the
-	// note with the binary version and skill digest is sealed as a commitment.
-	exported := filepath.Join(t.TempDir(), "records.json")
-	dealRun(t, "export", "--deal", got["deal_id"].(string), "--output", exported)
-	data, err := os.ReadFile(exported)
-	require.NoError(t, err)
-	var records []struct {
-		Body   map[string]any `json:"body"`
-		Header struct {
-			RecordType string `json:"record_type"`
-		} `json:"x-deal-v0"`
-	}
-	require.NoError(t, json.Unmarshal(data, &records))
-	var kinds []string
-	for _, r := range records {
-		kinds = append(kinds, r.Header.RecordType)
-	}
-	assert.Equal(t, []string{"baseline", "evidence", "check", "counterparty_profile", "verdict", "approval"}, kinds)
-	assert.Equal(t, "capsulectl_deal_canary_run", records[1].Body["source"])
-	assert.NotEmpty(t, records[1].Body["detail_commitment"])
+	// The run sealed the whole flow on the deal's x-deal-v1 journal, the
+	// version and skill note among it.
+	dealID := got["deal_id"].(string)
+	types, _ := journalTypes(t, dealID)
+	assert.Equal(t, []string{"intent", "evidence", "check", "verdict"}, types[:4])
+	assert.Contains(t, types, "approval", "the run's answer to the check")
+	withSession(t, func(s *dealSession) {
+		events, err := s.v1Events(t.Context(), dealID)
+		require.NoError(t, err)
+		var note *dealEvidence
+		for _, se := range events {
+			if se.Event.Kind == "evidence" {
+				note = se.Event.Evidence
+			}
+		}
+		require.NotNil(t, note)
+		assert.Equal(t, "canary self-check", note.About)
+		assert.Equal(t, "capsulectl_deal_canary_run", note.Source)
+		assert.Contains(t, note.Detail, "binary "+cli.CLIVersion)
+		assert.Contains(t, note.Detail, "skill sha256 "+hex.EncodeToString(sum[:]))
+	})
+	report := dealRun(t, "report", "--deal", dealID)
+	assert.NotNil(t, report["report"])
 }
 
-func assertNoTick(t *testing.T) {
+// The witness took only an older checkpoint (the one the agreement stamped):
+// the flow succeeded, but this run's checkpoint is still pending, and the run
+// says so instead of reporting ok.
+func TestCanaryRunSaysWhenTheWitnessHasNotTakenItsCheckpoint(t *testing.T) {
+	canaryFixture(t)
+	sent, taken := canaryWitness(t, func(n int, _ uint64) bool { return n == 1 })
+	got, err := canaryRun(t)
+	require.ErrorIs(t, err, cli.ErrPending)
+	assert.Contains(t, cli.SafeError(err), "the witness has not taken this run's checkpoint yet")
+	assert.Equal(t, "pending", got["canary"], "a reader of the JSON alone sees it is not ok")
+	require.Len(t, *sent, 2, "the agreement's stamp and the run's own")
+	assert.Equal(t, (*sent)[:1], *taken)
+}
+
+// A scheduled canary runs again and again on one profile: each run's deal
+// carries an admission of its own, and each run's checkpoint is delivered.
+func TestCanaryRunRunsAgainOnTheSameProfile(t *testing.T) {
+	canaryFixture(t)
+	sent, taken := canaryWitness(t, takeAll)
+	first, err := canaryRun(t)
+	require.NoError(t, err)
+	second, err := canaryRun(t)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", second["canary"])
+	assert.NotEqual(t, first["deal_id"], second["deal_id"])
+	assert.Greater(t, second["checkpoint"], first["checkpoint"])
+	assert.Equal(t, *sent, *taken)
+}
+
+// A run cuts two checkpoints, so its tick gets a delivery budget for both and
+// a backlog, not a scheduled poll's few seconds (a witness taking 3s a
+// request would otherwise fall behind by one checkpoint a run).
+func TestCanaryRunGivesItsTickTimeToDeliver(t *testing.T) {
+	canaryFixture(t)
+	canaryWitness(t, takeAll)
+	var tick []string
+	canaryRunStep = func(ctx context.Context, profile string, args ...string) (map[string]any, error) {
+		if args[0] == "tick" {
+			tick = args
+		}
+		return canaryStep(ctx, profile, args...)
+	}
+	t.Cleanup(func() { canaryRunStep = nil })
+	_, err := canaryRun(t)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tick", "--now", "--deliver-for", "2m0s"}, tick)
+}
+
+// A step that fails after the agreement stamped its checkpoint stops the run
+// before its tick: nothing reaches the witness, so the public log stops.
+func TestCanaryRunStopsBeforeTheTickWhenAStepAfterTheAgreementFails(t *testing.T) {
+	canaryFixture(t)
+	sent, _ := canaryWitness(t, takeAll)
+	var ran []string
+	canaryRunStep = func(ctx context.Context, profile string, args ...string) (map[string]any, error) {
+		ran = append(ran, args[0])
+		if args[0] == "check" {
+			return nil, cli.Hint(cli.ErrPartial, "canary: `deal check` failed: the rules checker did not answer; stopped before the tick")
+		}
+		return canaryStep(ctx, profile, args...)
+	}
+	t.Cleanup(func() { canaryRunStep = nil })
+	_, err := canaryRun(t)
+	require.ErrorIs(t, err, cli.ErrPartial)
+	assert.Contains(t, cli.SafeError(err), "stopped before the tick")
+	assert.Equal(t, []string{"offer", "admit", "note", "agree", "note", "check"}, ran)
+	assert.Empty(t, *sent, "nothing was delivered")
+}
+
+// A verb that fails stops the run with that verb's own reason.
+func TestCanaryRunStopsBeforeTheTickWhenAVerbFails(t *testing.T) {
+	canaryFixture(t)
+	sent, _ := canaryWitness(t, takeAll)
+	// A profile whose pinned witness key has been damaged: the first verb fails.
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	p.Checkpoint.PublicKey = "not-a-key"
+	require.NoError(t, cli.SaveProfile(p, true))
+
+	_, err = canaryRun(t)
+	require.Error(t, err)
+	assert.Contains(t, cli.SafeError(err), "canary: `deal offer` failed: ")
+	assert.Regexp(t, "failed: [^;]*[a-zA-Z]", cli.SafeError(err), "the verb's own reason follows, not an empty one")
+	assert.Contains(t, cli.SafeError(err), "; stopped before the tick")
+	assert.Empty(t, *sent)
+}
+
+// A deployed canary profile set to the legacy x-deal-v0 is refused with the
+// one step its operator takes; after `set-version x-deal-v1 --migrate` the
+// canary runs on it.
+func TestCanaryRunOnALegacyProfileNamesTheMoveThenRunsAfterIt(t *testing.T) {
+	dealFixture(t) // x-deal-v0, its store in the old layout
+	canaryWitnessed(t)
+	canaryWitness(t, takeAll)
+	_, err := canaryRun(t)
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, cli.SafeError(err), "deal set-version x-deal-v1 --migrate")
+	assert.Contains(t, cli.SafeError(err), "nothing was sealed")
+	assert.NotContains(t, cli.SafeError(err), "deal open")
+
+	dealRun(t, "set-version", "x-deal-v1", "--migrate")
+	got, err := canaryRun(t)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", got["canary"])
+}
+
+// assertNothingSealed: the store holds no deal, so the run sealed nothing.
+func assertNothingSealed(t *testing.T) {
 	t.Helper()
-	tick := dealRun(t, "tick")
-	assert.Equal(t, "ticked", tick["state"])
-	assert.Equal(t, float64(1), tick["tick"], "the canary never ticked")
+	out, err := invoke(t, "", "--profile", "deal", "deal", "list", "--json")
+	require.NoError(t, err, out)
+	var listed []any
+	require.NoError(t, json.Unmarshal([]byte(out), &listed), out)
+	assert.Empty(t, listed, "the canary sealed nothing")
 }
 
 // A capsulectl-deal release is tagged on its own: --expect-version takes that
@@ -296,6 +472,7 @@ func assertNoTick(t *testing.T) {
 // tag and the core's version side by side.
 func TestCanaryRunNamesThePluginsOwnVersion(t *testing.T) {
 	canaryFixture(t)
+	canaryWitness(t, takeAll)
 	oldV, oldC, oldCore := cli.PluginVersion, cli.PluginCommit, cli.CLIVersion
 	cli.PluginVersion, cli.PluginCommit, cli.CLIVersion = "v0.1.0-rc99", "deadbeef", "v0.1.0-rc24"
 	t.Cleanup(func() { cli.PluginVersion, cli.PluginCommit, cli.CLIVersion = oldV, oldC, oldCore })
@@ -313,6 +490,7 @@ func TestCanaryRunNamesThePluginsOwnVersion(t *testing.T) {
 
 func TestCanaryRunStopsBeforeSealingOnDrift(t *testing.T) {
 	canaryFixture(t)
+	sent, _ := canaryWitness(t, takeAll)
 	_, err := canaryRun(t, "--expect-version", "v9.9.9")
 	require.ErrorIs(t, err, cli.ErrConflict)
 	assert.Equal(t, cli.ErrConflict.Error()+": canary: this binary is "+cli.CLIVersion+", expected v9.9.9; nothing was sealed", cli.SafeError(err))
@@ -327,7 +505,8 @@ func TestCanaryRunStopsBeforeSealingOnDrift(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "(no such file); nothing was sealed")
 
-	assertNoTick(t)
+	assertNothingSealed(t)
+	assert.Empty(t, *sent)
 }
 
 func TestCanaryRunRefusesAProfileNobodyCanSeeFromOutside(t *testing.T) {
@@ -335,25 +514,6 @@ func TestCanaryRunRefusesAProfileNobodyCanSeeFromOutside(t *testing.T) {
 	_, err := canaryRun(t)
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "this profile has no witness")
-}
-
-func TestCanaryRunStopsBeforeTheTickWhenAVerbFails(t *testing.T) {
-	canaryFixture(t)
-	// A profile whose pinned witness key has been damaged: `deal open` fails.
-	p, err := cli.LoadProfile("deal")
-	require.NoError(t, err)
-	p.Checkpoint.PublicKey = "not-a-key"
-	require.NoError(t, cli.SaveProfile(p, true))
-
-	_, err = canaryRun(t)
-	require.Error(t, err)
-	assert.Contains(t, cli.SafeError(err), "canary: `deal open` failed: ")
-	assert.Regexp(t, "failed: [^;]*[a-zA-Z]", cli.SafeError(err), "the verb's own reason follows, not an empty one")
-	assert.Contains(t, cli.SafeError(err), "; stopped before the tick")
-
-	p.Checkpoint.PublicKey = hex.EncodeToString(make([]byte, 32))
-	require.NoError(t, cli.SaveProfile(p, true))
-	assertNoTick(t)
 }
 
 func TestCanaryWatchRefusesAWitnessNotOnHTTPS(t *testing.T) {

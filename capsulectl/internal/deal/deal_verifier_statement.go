@@ -262,7 +262,7 @@ func dealVerifierStatementCommand() *cobra.Command {
 			return cli.Output(c, map[string]any{"deal_id": dealID, "step": se.Event.N, "out": out, "says": statementWords(statement), "verifier": verifierHolderWords})
 		})
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`")
+	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().Int64("step", 0, "The evidence step holding the email (needed when the deal has more than one)")
 	cmd.Flags().String("out", "", "New file for the statement")
 	return cmd

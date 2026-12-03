@@ -324,7 +324,7 @@ func wrappedBody(body map[string]interface{}, w *dealWrapped, commit func(string
 // deal kept on a book.
 func checkWrappedNote(s *dealSession, events []sealedEvent) error {
 	if !s.onBook {
-		return cli.InputError("a held object is sealed on a deal kept on a book; this deal is an older one, which takes no new kinds of step: open a new deal (`deal open`)")
+		return cli.InputError("a held object is sealed on a deal kept on a book; this deal is an older one, which takes no new kinds of step: start a new deal (`deal offer`)")
 	}
 	if dealRole(events) == dealRoleSeller {
 		return cli.InputError("a held object is recorded on a deal where the user buys; where the user sells, payment_received and delivered wrap the rail's objects")
@@ -492,7 +492,7 @@ func dealVerifyObjectCommand() *cobra.Command {
 			return nil
 		})
 	}}
-	cmd.Flags().String("deal", "", "Deal ID from `deal open`; without it, checks --object against --digest")
+	cmd.Flags().String("deal", "", dealFlagHelp+"; without it, checks --object against --digest")
 	cmd.Flags().Int64("step", 0, "Only the held object sealed at this step")
 	cmd.Flags().String("object", "", "Check this copy of the object instead of the held octets")
 	cmd.Flags().String("headers", "", "Check this copy of the carrier headers instead of the held ones")
