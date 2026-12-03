@@ -1437,24 +1437,32 @@ func checkCurrency(state dealState, snap dealSnapshot) string {
 }
 
 // oneCurrency reports whether every amount of the deal is in currency: it is
-// stated, and neither the deal's terms nor any step's terms or change state
-// another. A price row's offer was an earlier step whose amount carries no
-// currency of its own, so its figures are said only then.
+// stated, and neither the deal's terms, its opening terms (an act's amount
+// with no currency of its own is in them, actionBody), nor any step's terms,
+// change or act state another. A price row's offer was an earlier step whose
+// amount the finding carries with no currency, so its figures are said only
+// then.
 func oneCurrency(state dealState, events []sealedEvent, currency string) bool {
 	if currency == "" {
 		return false
 	}
-	same := func(t *dealTerms) bool {
-		return t == nil || t.Currency == "" || strings.EqualFold(t.Currency, currency)
-	}
-	if !same(&state.terms) {
+	same := func(c string) bool { return c == "" || strings.EqualFold(c, currency) }
+	terms := func(t *dealTerms) bool { return t == nil || same(t.Currency) }
+	if !terms(&state.terms) {
 		return false
 	}
 	for _, se := range events {
-		if p := se.Event.Snapshot; p != nil && !same(p.Terms) {
+		e := se.Event
+		if e.Open != nil && !terms(&e.Open.Terms) {
 			return false
 		}
-		if c := se.Event.Change; c != nil && !same(c.Terms) {
+		if e.Snapshot != nil && !terms(e.Snapshot.Terms) {
+			return false
+		}
+		if e.Change != nil && !terms(e.Change.Terms) {
+			return false
+		}
+		if e.Act != nil && !same(e.Act.Currency) {
 			return false
 		}
 	}
@@ -1476,9 +1484,10 @@ const priceAsOfferedCheck = "price_as_offered"
 
 // priceTail is the money the terms-checker itself put at the end of a failed
 // price finding's reason, in its own form ("(the commit was $0.60, the offer
-// $0.50)"): each amount one token with a digit, so other words in brackets
-// stay. The words say those figures again in spokenMoney's form instead.
-var priceTail = regexp.MustCompile(`\s*\(the commit was [^\s(),]*\d[^\s(),]*, the offer [^\s(),]*\d[^\s(),]*\)$`)
+// $0.50)", its money() form and the only one it writes there), so other
+// words in brackets stay. The words say those figures again in spokenMoney's
+// form instead.
+var priceTail = regexp.MustCompile(`\s*\(the commit was \$-?\d+\.\d{2}, the offer \$-?\d+\.\d{2}\)$`)
 
 // findingWords is one finding said for a person, in the words the card uses
 // and in its two amount forms (spokenMoney; capsule-viewer#844 is to own this
@@ -1535,15 +1544,17 @@ func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, m findingMone
 		return orRule(plain, w.Line("card.facts.over", cli.V{"limit": over}))
 	}
 	if f.Verdict == "not_evaluable" && !isDeclaredRule(f) {
-		return fitLine(rule, func(s string) string { return s + " (could not be checked)" })
+		return orRule(plain, fitLine(rule, func(s string) string { return s + " (could not be checked)" }))
 	}
 	return plain
 }
 
-// orRule is line, or the rule when the profile's wording left it empty (a
-// pinned pack whose line names another placeholder): words are never empty.
+// orRule is line, or the rule when the profile's wording did not make it one
+// bounded printable line (a pinned pack's line may name another placeholder,
+// which leaves it empty, or hold breaks or run long): words are never empty
+// and never more than one line of packWordMax runes.
 func orRule(rule, line string) string {
-	if line == "" {
+	if strings.TrimSpace(line) == "" || checkerLine(line, packWordMax) != line {
 		return rule
 	}
 	return line

@@ -344,13 +344,14 @@ func lowerPerOrder(r *dealRules, dealCap int64) int64 {
 // N-day limit), whose limit and value are both whole minor amounts with the
 // value over the limit (the interim contract brokenLimit describes), and the
 // value and the kind of limit. A finding is a cap by its id, never by its
-// numbers: a price row's value over its limit is a commit over the offer,
-// not a spending limit (Sherlock2 on evidencebook#1241). The card and a
+// numbers, and a price row (priceAsOfferedCheck) is never one whatever its
+// id: its value over its limit is a commit over the offer, not a spending
+// limit (Sherlock2 on evidencebook#1241). The card and a
 // finding's words (findingWords) read a finding with this one test, so they
 // never differ.
 func exceededLimit(f dealRulesFinding) (limit, value int64, kind string, over bool) {
 	kind = limitKind(f.ID)
-	if f.Verdict != "fail" || kind == "" {
+	if f.Verdict != "fail" || kind == "" || f.Check == priceAsOfferedCheck {
 		return 0, 0, "", false
 	}
 	limit, lok := minorAmount(f.Limit)

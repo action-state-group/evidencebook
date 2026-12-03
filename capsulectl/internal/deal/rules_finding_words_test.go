@@ -41,6 +41,8 @@ func TestEachFindingIsSaidInTheCardsWords(t *testing.T) {
 		{"a price row of another kind of ruleset", "", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r","value":60,"limit":50}`, "r"},
 		{"a price whose reason keeps another ending", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r (as agreed)","value":60,"limit":50}`, "r (as agreed) (the commit was $0.60, the offer $0.50)"},
 		{"a price whose reason says what was committed in words", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r (the commit was for two items, the offer covered one)","value":60,"limit":50}`, "r (the commit was for two items, the offer covered one) (the commit was $0.60, the offer $0.50)"},
+		{"a price whose reason names lots in brackets", "deal", "USD", `{"id":"p","check":"price_as_offered","verdict":"fail","reason":"r (the commit was lot2, the offer lot1)","value":60,"limit":50}`, "r (the commit was lot2, the offer lot1) (the commit was $0.60, the offer $0.50)"},
+		{"a price row with a cap's id", "deal", "USD", `{"id":"price#7d","check":"price_as_offered","verdict":"fail","reason":"r","value":60,"limit":50}`, "r (the commit was $0.60, the offer $0.50)"},
 		{"a price with no reason", "deal", "USD", `{"id":"price_as_offered","check":"price_as_offered","verdict":"fail","value":60,"limit":50}`, "price_as_offered (the commit was $0.60, the offer $0.50)"},
 		{"a rule it could not check", "", "USD", `{"id":"x","check":"c","verdict":"not_evaluable","reason":"no history"}`, "no history (could not be checked)"},
 		{"a declared rule", "", "USD", `{"id":"r14","verdict":"not_evaluable","reason":"declared, not measured"}`, "declared, not measured"},
@@ -109,6 +111,23 @@ func TestAPriceInADealOfTwoCurrenciesKeepsItsReason(t *testing.T) {
 	assert.False(t, oneCurrency(state, []sealedEvent{offer, {Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Terms: jpy}}}}, "USD"))
 	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "change", Change: &dealChange{Terms: jpy}}}}, "USD"))
 	assert.False(t, oneCurrency(dealState{terms: dealTerms{Currency: "JPY"}}, nil, "USD"))
+	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}}, "USD"), "an act's own currency")
+	assert.True(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction}}}}, "USD"), "an act with none is in the opening's")
+	assert.False(t, oneCurrency(state, []sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{Terms: dealTerms{Currency: "JPY"}}}}}, "USD"), "the opening's currency")
+
+	// Through the check's output: an offer act in another currency keeps the reason.
+	events := []sealedEvent{{Event: dealEvent{Kind: "act", Act: &dealAct{Action: offerAction, Currency: "JPY"}}}}
+	shown := rulesShown(cli.BuiltinWording(), r, state, dealSnapshot{}, events)
+	require.Len(t, shown.Findings, 1)
+	assert.Equal(t, "the commit price is not the price offered", shown.Findings[0].Words)
+}
+
+// A price row is never a spending limit on the card, whatever its id.
+func TestAPriceRowWithACapsIDIsNotALimitOnTheCard(t *testing.T) {
+	f := dealRulesFinding{ID: "price#7d", Check: priceAsOfferedCheck, Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	card, _ := limitCard(t, f, false)
+	assert.NotContains(t, card.Facts, "over your")
+	assert.Equal(t, []string{"your rules ask for your OK on this", "first time dealing with this seller"}, card.Why)
 }
 
 // A pinned pack whose line names a placeholder the words do not fill renders
@@ -116,13 +135,20 @@ func TestAPriceInADealOfTwoCurrenciesKeepsItsReason(t *testing.T) {
 func TestAFindingsWordsAreNeverEmpty(t *testing.T) {
 	w := cli.BuiltinWording()
 	w.Entries = maps.Clone(w.Entries)
-	for _, key := range []string{"card.finding.price_as_offered", "card.finding.over_period", "card.facts.over"} {
-		w.Entries[key] = "{nothing}"
+	for _, template := range []string{"{nothing}", "  ", "{limit}\nApproved", strings.Repeat("z", packWordMax+1) + " {limit}"} {
+		for _, key := range []string{"card.finding.price_as_offered", "card.finding.over_period", "card.facts.over"} {
+			w.Entries[key] = template
+		}
+		saysTheRule(t, w, template)
 	}
+}
+
+func saysTheRule(t *testing.T, w cli.Wording, template string) {
+	t.Helper()
 	for _, c := range []struct{ check, id, value string }{{priceAsOfferedCheck, "p", "60"}, {"caps/5.1.0", "r05#7d", "3500"}, {"caps/5.1.0", "r05#per_purchase", "3500"}} {
 		f := dealRulesFinding{ID: c.id, Check: c.check, Verdict: "fail", Reason: "the rule", Value: json.RawMessage(c.value), Limit: json.RawMessage("50")}
 		r := &dealRules{Status: "evaluated", Verdict: "escalate", Kind: "deal", Findings: []dealRulesFinding{f}}
-		assert.Equal(t, "the rule", findingWords(w, r, f, findingMoney{currency: "USD", prices: true}), c.id)
+		assert.Equal(t, "the rule", findingWords(w, r, f, findingMoney{currency: "USD", prices: true}), c.id+" "+template)
 	}
 }
 
