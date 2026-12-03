@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,9 @@ var reportRowTypes = []string{recordTypeDailyRun, recordTypeCaseRow, recordTypeA
 // humanRatingVersion is the record_version of the rating an adjudication row
 // indexes (agent-action-capsule spec/judge-record-family-v1.md section 5).
 const humanRatingVersion = "human-rating/v1"
+
+// countedLabels are the labels and verdicts an agreement compares.
+var countedLabels = []string{"met", "not_met"}
 
 // The agreement values: the calendar's adjudication lane counts concur as
 // good and differs as bad (evidencebook-skills scripts/chart_views.py).
@@ -76,7 +80,8 @@ type caseRowStatement struct {
 // or not (differs), which the append works out from the two capsules and the
 // caller never states. Pack is required: a pack-filtered dataset plan refuses
 // a row in its window that has no statement.pack. No rater, label or verdict
-// is carried, so a bundle that discloses the row discloses only the day, the
+// member is carried; the agreement discloses whether the label equals the
+// verdict, so a bundle that discloses the row discloses that one bit with the day, the
 // pack, the two digests and the agreement.
 type adjudicationStatement struct {
 	ReportDigest    string `json:"report_digest"`
@@ -126,7 +131,10 @@ func recordCommands() *cobra.Command {
 	caseRow.Flags().String("case-id", "", "The conversation or session the row is about, sealed as statement.case (--case is the case-book flag every book verb takes); tells two cases with one verdict on one day apart")
 	caseRow.Flags().String("pack", "", "The pack the row belongs to, sealed as statement.pack; a plan's filter selects on it")
 
-	adjudication := &cobra.Command{Use: "adjudication", Short: "Append an adjudication row: the day --at a person re-graded the judged report --report-digest, in the rating --rating-capsule-id this book holds (signs; a repeat adds nothing)", Long: "Seals a calendar index of one human re-grade: a human-rating/v1 capsule this profile publishes (in its book, any window of it, or a case book), rating a judged report it publishes. --at is the rating's rated_at, so the report puts the row on the day the person re-graded, not the day the case was judged. The append reads both capsules' retained bodies and refuses, sealing no row, unless the rating is a blind human-rating/v1 with a rater_ref whose rated_case digest is --report-digest and whose rated_at is --at, and the report states a verdict; a withheld or purged body refuses it. It seals statement.agreement itself: concur when the rating's label equals the report's verdict, else differs; no flag states it. The row carries no rater, label or verdict. Two ratings of one report are two rows.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	adjudication := &cobra.Command{Use: "adjudication", Short: "Append an adjudication row: the day --at a person re-graded the judged report --report-digest, in the rating --rating-capsule-id this book holds (signs; a repeat adds nothing)", Long: "Seals a calendar index of one human re-grade: a human-rating/v1 capsule this profile publishes (in its book, any window of it, or a case book), rating a judged report it publishes. --at is the rating's rated_at, so the report puts the row on the day the person re-graded, not the day the case was judged. The append reads both capsules' retained bodies and refuses, sealing no row, unless the rating is a blind human-rating/v1 with a rater_ref whose rated_case digest is --report-digest and whose rated_at is --at, and the report states a verdict; a withheld or purged body refuses it. It seals statement.agreement itself: concur when the rating's label equals the report's verdict, differs when it does not, and only when both are met or not_met (any other pair is neither, and is refused); no flag states it. The row carries no rater, label or verdict member; its agreement says whether the label equals the verdict, so a bundle citing the row discloses that one bit with the day, the pack and the two digests. Two ratings of one report are two rows. A repeat returns the row already sealed without reading the capsules again; it is not a re-check.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		if c.Flags().Changed("agreement") {
+			return cli.InputError("--agreement is not a flag: the append works the agreement out from the rating and the judged report")
+		}
 		report, _ := c.Flags().GetString("report-digest")
 		rating, _ := c.Flags().GetString("rating-capsule-id")
 		pack, _ := c.Flags().GetString("pack")
@@ -158,6 +166,9 @@ func recordCommands() *cobra.Command {
 	adjudication.Flags().String("report-digest", "", "The judged report's capsule id (required), as the rating's case.digest cites it, sealed as statement.report_digest")
 	adjudication.Flags().String("rating-capsule-id", "", "The human-rating/v1 capsule's id (required), published by this profile, sealed as statement.rating_capsule_id")
 	adjudication.Flags().String("pack", "", "The pack the re-grade belongs to (required), sealed as statement.pack; a plan's filter selects on it")
+	// Registered only to refuse it with its reason, hidden from the help.
+	adjudication.Flags().String("agreement", "", "")
+	_ = adjudication.Flags().MarkHidden("agreement")
 
 	appendCmd.AddCommand(daily, caseRow, adjudication)
 	group.AddCommand(appendCmd)
@@ -222,6 +233,13 @@ func regradeAgreement(ctx context.Context, p cli.Profile, opened openedBook, rep
 	verdict, _ := judged["verdict"].(string)
 	if verdict == "" {
 		return "", cli.InputError(fmt.Sprintf("the judged report %s states no verdict, so the re-grade cannot be compared with it", report))
+	}
+	// Only a met or not_met on both sides is agreement or disagreement: a
+	// not_evaluable or out_of_scope on either side counts as neither, as
+	// evidencebook-skills scripts/human_rating.py counted_cases and AAC#488's
+	// reader leave such pairs out of k and n (Sherlock2, evidencebook#1285).
+	if !slices.Contains(countedLabels, label) || !slices.Contains(countedLabels, verdict) {
+		return "", cli.InputError(fmt.Sprintf("the rating %s's label %q and the judged report %s's verdict %q are not both met or not_met; such a re-grade is neither agreement nor disagreement, so no adjudication row is sealed for it", rating, label, report, verdict))
 	}
 	if label == verdict {
 		return agreementConcur, nil

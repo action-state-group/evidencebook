@@ -116,6 +116,9 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 	noRater := publishCapsuleWith(t, b.profile, b.key, "rating-r-8", strings.Replace(humanRatingBody("urn:test:rating:r-8", b.report, "met", "2026-09-24T15:00:00Z"), `"rater_ref":"rater:opaque-1",`, "", 1))
 	notRatedCase := publishCapsuleWith(t, b.profile, b.key, "rating-r-9", strings.Replace(humanRatingBody("urn:test:rating:r-9", b.report, "met", "2026-09-24T15:00:00Z"), `"rated_case"`, `"sampling_policy"`, 1))
 	otherAlg := publishCapsuleWith(t, b.profile, b.key, "rating-r-10", strings.Replace(humanRatingBody("urn:test:rating:r-10", b.report, "met", "2026-09-24T15:00:00Z"), `"digest_alg":"SHA-256"`, `"digest_alg":"SHA3-256"`, 1))
+	notEvaluable := publishCapsuleWith(t, b.profile, b.key, "rating-r-11", humanRatingBody("urn:test:rating:r-11", b.report, "not_evaluable", "2026-09-24T15:00:00Z"))
+	openReport := publishCapsuleWith(t, b.profile, b.key, "report-c-4", clauseReportBody("c-4", "not_evaluable"))
+	bothOpen := publishCapsuleWith(t, b.profile, b.key, "rating-r-12", humanRatingBody("urn:test:rating:r-12", openReport, "not_evaluable", "2026-09-24T15:00:00Z"))
 	unlabelled := publishCapsuleWith(t, b.profile, b.key, "rating-r-3", strings.Replace(humanRatingBody("urn:test:rating:r-3", b.report, "", "2026-09-24T15:00:00Z"), `,"label":""`, "", 1))
 	noVerdict := publishCapsuleWith(t, b.profile, b.key, "report-c-3", `{"record_type":"clause-report/v1","case_id":"c-3"}`)
 	ofNoVerdict := publishCapsuleWith(t, b.profile, b.key, "rating-r-4", humanRatingBody("urn:test:rating:r-4", noVerdict, "met", "2026-09-24T15:00:00Z"))
@@ -162,6 +165,8 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 		{"a rating citing the report under another algorithm", flags(b.report, otherAlg), "digest_alg SHA3-256"},
 		{"a report with no verdict", flags(noVerdict, ofNoVerdict), "states no verdict"},
 		{"a withheld rating", flags(b.report, withheld), "retains no body"},
+		{"a not_evaluable re-grade of a met report", flags(b.report, notEvaluable), "are not both met or not_met"},
+		{"a not_evaluable re-grade of a not_evaluable report", flags(openReport, bothOpen), "are not both met or not_met"},
 	} {
 		_, err := runRecordAppend(t, b.profile.Name, c.args...)
 		require.ErrorIs(t, err, cli.ErrInput, c.name)
@@ -170,7 +175,7 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 	// The caller never states the agreement: the append works it out.
 	_, err := runRecordAppend(t, b.profile.Name, flags(b.report, rating, "--agreement", "concur")...)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "agreement")
+	assert.Contains(t, err.Error(), "--agreement is not a flag: the append works the agreement out")
 	assert.Equal(t, before, bookSize(t, b.profile), "a refused append writes nothing")
 	withBook(t, b.profile, func(book *evidencebook.Book) {
 		records, err := book.Query(t.Context(), evidencebook.Filter{RecordType: "adjudication"})
