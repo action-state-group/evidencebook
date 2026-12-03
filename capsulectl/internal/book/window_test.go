@@ -204,8 +204,9 @@ func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "match", checked.Page)
 
-	decemberSeal := checked.RecordID
+	decemberSeal := builtSealed.PageSeal.RecordID
 	require.NotEmpty(t, decemberSeal)
+	assert.Equal(t, decemberSeal, checked.RecordID)
 
 	// Another page of the same bundle sealed in January does not hide
 	// December's seal of this one (evidencebook#1269), whether January is
