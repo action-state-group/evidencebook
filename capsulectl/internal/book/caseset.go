@@ -695,14 +695,17 @@ func latestCoveringCheckpoint(ctx context.Context, book *evidencebook.Book, hold
 }
 
 // caseSetCoverageResult is what `report coverage` prints of a case set.
+// Period is the set's UTC period beside its selection, as `case set seal`
+// prints it, and absent for a set sealed without one (evidencebook#1268).
 type caseSetCoverageResult struct {
-	Covered      bool     `json:"covered"`
-	Selection    string   `json:"selection"`
-	Cases        []string `json:"cases"`
-	BackfillOnly bool     `json:"backfill_only"`
-	TextWithheld bool     `json:"text_withheld"`
-	Findings     []string `json:"findings"`
-	Limits       []string `json:"limits,omitempty"`
+	Covered      bool               `json:"covered"`
+	Selection    string             `json:"selection"`
+	Period       *report.CasePeriod `json:"period,omitempty"`
+	Cases        []string           `json:"cases"`
+	BackfillOnly bool               `json:"backfill_only"`
+	TextWithheld bool               `json:"text_withheld"`
+	Findings     []string           `json:"findings"`
+	Limits       []string           `json:"limits,omitempty"`
 }
 
 func caseSetCoverageOutput(c *cobra.Command, bundle []byte, holderKey string) error {
@@ -710,7 +713,7 @@ func caseSetCoverageOutput(c *cobra.Command, bundle []byte, holderKey string) er
 	if err != nil {
 		return cli.Hint(cli.ErrInput, "the report over case books cannot be checked: "+err.Error())
 	}
-	printed := caseSetCoverageResult{Covered: len(coverage.Findings) == 0, Selection: coverage.Selection, Cases: []string{}, BackfillOnly: coverage.BackfillOnly, TextWithheld: coverage.TextWithheld, Findings: coverage.Findings}
+	printed := caseSetCoverageResult{Covered: len(coverage.Findings) == 0, Selection: coverage.Selection, Period: coverage.Period, Cases: []string{}, BackfillOnly: coverage.BackfillOnly, TextWithheld: coverage.TextWithheld, Findings: coverage.Findings}
 	for _, line := range coverage.Cases {
 		printed.Cases = append(printed.Cases, line.Line)
 	}

@@ -214,6 +214,10 @@ func TestReportCoveragePrintsACaseSet(t *testing.T) {
 	var printed caseSetCoverageResult
 	require.NoError(t, json.Unmarshal([]byte(out), &printed), out)
 	assert.True(t, printed.Covered)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(out), &fields), out)
+	assert.JSONEq(t, `"all"`, string(fields["selection"]))
+	assert.NotContains(t, fields, "period", "a set sealed without a period prints none")
 	assert.True(t, printed.BackfillOnly)
 	assert.True(t, printed.TextWithheld)
 	require.Len(t, printed.Cases, 2)
@@ -457,6 +461,49 @@ func TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt(t *testing.T) {
 	assert.Nil(t, whole.Period)
 	assert.NotEqual(t, sealed.Set, whole.Set, "the set of no period is its own set")
 	assert.Len(t, whole.Cases, 2)
+}
+
+// TestReportCoveragePrintsTheSetsPeriod (evidencebook#1268): `report
+// coverage` over a set sealed with --from/--to prints its period beside the
+// selection, the same object `case set seal` prints.
+func TestReportCoveragePrintsTheSetsPeriod(t *testing.T) {
+	p := periodProfile(t)
+	// The two ends differ, so a swapped or repeated end would show; case A
+	// alone starts in them.
+	sealed, err := sealSet(t, p, "--from", "2026-09-26", "--to", "2026-09-27")
+	require.NoError(t, err)
+	assert.Equal(t, []string{caseA}, sealedCases(sealed))
+	built, _, err := runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
+	require.NoError(t, err)
+	bundlePath := filepath.Join(t.TempDir(), "bundle.json")
+	out, err := invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
+	require.NoError(t, err, out)
+	holderKey, err := holderCheckpointKey(p)
+	require.NoError(t, err)
+	out, err = invoke(t, "", "report", "coverage", "--bundle", bundlePath, "--holder-checkpoint-key", holderKey)
+	require.NoError(t, err, out)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(out), &fields), out)
+	assert.JSONEq(t, `true`, string(fields["covered"]))
+	assert.JSONEq(t, `"all"`, string(fields["selection"]))
+	assert.JSONEq(t, `{"from":"2026-09-26","to":"2026-09-27"}`, string(fields["period"]))
+
+	// A check that finds a defect prints the period as well: once retention
+	// withholds case A's bundle, a new copy does not carry it.
+	withBook(t, p, func(book *evidencebook.Book) {
+		_, err := book.SetRetention(t.Context(), sealed.Cases[0].Record, evidencebook.Withheld, "test")
+		require.NoError(t, err)
+	})
+	withheldPath := filepath.Join(t.TempDir(), "withheld.json")
+	out, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "selected", "--out", withheldPath)
+	require.NoError(t, err, out)
+	out, err = invoke(t, "", "report", "coverage", "--bundle", withheldPath, "--holder-checkpoint-key", holderKey)
+	require.ErrorContains(t, err, "does not cover its case set")
+	fields = nil
+	require.NoError(t, json.Unmarshal([]byte(out), &fields), out)
+	assert.JSONEq(t, `false`, string(fields["covered"]))
+	assert.Contains(t, string(fields["findings"]), "case "+caseA+"'s bundle is not carried")
+	assert.JSONEq(t, `{"from":"2026-09-26","to":"2026-09-27"}`, string(fields["period"]))
 }
 
 // TestAnEmptyPeriodSealsNothing: a period no case starts in is refused, and
