@@ -243,9 +243,9 @@ explained once where they are defined; this is the order to follow.
 2. **A new buyer is a new deal.** No thread opens on a sale any more: when
    a new buyer writes, start an x-deal-v1 deal with them (SKILL.md). On a
    profile still set to x-deal-v0, `deal offer` refuses until the profile
-   moves: run `deal set-version x-deal-v1` first (with `--migrate` when it
-   asks for it, on a store of the older layout). The threads already open
-   keep their x-deal-v0 version.
+   moves: ask the user to run `deal set-version x-deal-v1` (with
+   `--migrate` when it asks for it); never run it yourself. The threads
+   already open keep their x-deal-v0 version.
 3. **Each buyer's thread already open goes on.** Its `deal_id` (as
    `deal list` lists it) is that buyer's deal, and every step below that
    names `--deal` uses it. Never use one buyer's thread for another.

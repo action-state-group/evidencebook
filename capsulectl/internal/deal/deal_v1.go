@@ -115,7 +115,7 @@ func (s *dealSession) requireV1(ctx context.Context) (*evidencebook.Cadence, err
 		return nil, err
 	}
 	if v != dealVersionV1 {
-		return nil, cli.InputError("this profile is set to the legacy x-deal-v0, which can no longer start a deal: run `deal set-version x-deal-v1` to write x-deal-v1 deals")
+		return nil, cli.InputError("this profile is set to the legacy x-deal-v0, which can no longer start a deal: run `deal set-version x-deal-v1` (with `--migrate` when it asks for it) to write x-deal-v1 deals; the open x-deal-v0 deals keep their version")
 	}
 	return s.requireMigrated(ctx)
 }
@@ -147,7 +147,9 @@ new deals use and which starts them with ` + "`deal offer`" + `, or the legacy
 x-deal-v0. No new x-deal-v0 deal or sale can be started any more: on a
 profile set to x-deal-v0, ` + "`deal offer`" + ` refuses, and the x-deal-v0
 deals it already holds go on with their own steps (` + "`deal list`" + ` lists
-them). Deals already open keep their version whatever this says.
+them). Deals already open keep their version whatever this says. The
+x-deal-v0 setting stays until evidencebook#656 removes it; setting it starts
+nothing.
 
 x-deal-v1 deals need the deal store in a new layout. Moving it is one-way:
 older capsulectl builds, including one an app such as Muse or Goose bundles,
