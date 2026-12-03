@@ -142,7 +142,8 @@ func TestArtifactStoreDanglingLink(t *testing.T) {
 
 // TestNoTrustedKeysRefusedFirst: a --case-books pass on a profile with a
 // namespace but no producer trusted_keys and no artifacts file is refused
-// for the keys, which store init needs too, not sent to store init.
+// for the keys, which store init needs too, not sent to store init, and
+// before it creates the case shelf.
 func TestNoTrustedKeysRefusedFirst(t *testing.T) {
 	p := windowInitOnly(t, "none")
 	p.TrustedKeys = nil
@@ -151,4 +152,7 @@ func TestNoTrustedKeysRefusedFirst(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, cli.SafeError(err), "trusted_keys")
 	assert.NotContains(t, cli.SafeError(err), "store init")
+	exists, err := hasCaseShelf(p)
+	require.NoError(t, err)
+	assert.False(t, exists, "the refused pass creates no case shelf")
 }
