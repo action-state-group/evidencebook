@@ -99,6 +99,19 @@ type recordAppendResult struct {
 	AlreadyRecorded bool   `json:"already_recorded,omitempty"`
 }
 
+// requiredPack reads --pack of a daily-run or case append. A row without
+// statement.pack makes every pack-filtered plan over its day refuse
+// (evidencebook#1284), so a missing or blank pack is refused. The pack is
+// sealed as given, not trimmed, so a repeat of a row sealed before this
+// check still finds it.
+func requiredPack(c *cobra.Command) (string, error) {
+	pack, _ := c.Flags().GetString("pack")
+	if strings.TrimSpace(pack) == "" {
+		return "", cli.InputError("--pack is required: a report's plan filters rows by pack")
+	}
+	return pack, nil
+}
+
 // recordCommands is `book record`: the producers of the rows a report's
 // calendar and by-period views read. The set of record types is closed on
 // purpose: an append of any record type would be a new public surface.
@@ -108,20 +121,26 @@ func recordCommands() *cobra.Command {
 
 	daily := &cobra.Command{Use: "daily-run", Short: "Append a daily_run row: the time --at a run happened, with the --judgment it states, if any (signs; a repeat adds nothing)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		judgment, _ := c.Flags().GetString("judgment")
-		pack, _ := c.Flags().GetString("pack")
+		pack, err := requiredPack(c)
+		if err != nil {
+			return err
+		}
 		return appendRow(c, recordTypeDailyRun, dailyRunStatement{Judgment: judgment, Pack: pack}, "", nil)
 	}}
 	daily.Flags().String("at", "", "When the run happened, RFC 3339 (required; not later than now); the report puts the row on this UTC day")
 	daily.Flags().String("judgment", "", "What the run judged, sealed as statement.judgment; none states none")
-	daily.Flags().String("pack", "", "The pack the run belongs to, sealed as statement.pack; a plan's filter selects on it and runs of two packs on one day stay two records")
+	daily.Flags().String("pack", "", "The pack the run belongs to (required), sealed as statement.pack; a plan's filter selects on it and runs of two packs on one day stay two records")
 
 	caseRow := &cobra.Command{Use: "case", Short: "Append a case row: the --verdict of one case (a conversation or session), as of --at (signs; a repeat adds nothing)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		verdict, _ := c.Flags().GetString("verdict")
 		requirement, _ := c.Flags().GetString("requirement")
 		caseID, _ := c.Flags().GetString("case-id")
-		pack, _ := c.Flags().GetString("pack")
 		if strings.TrimSpace(verdict) == "" {
 			return cli.InputError("--verdict is required: the case's verdict, such as met, not_met, out_of_scope or not_yet_in_force")
+		}
+		pack, err := requiredPack(c)
+		if err != nil {
+			return err
 		}
 		return appendRow(c, recordTypeCaseRow, caseRowStatement{Verdict: verdict, Requirement: requirement, Case: caseID, Pack: pack}, "", nil)
 	}}
@@ -129,7 +148,7 @@ func recordCommands() *cobra.Command {
 	caseRow.Flags().String("verdict", "", "The verdict (required), sealed as statement.verdict")
 	caseRow.Flags().String("requirement", "", "The one requirement the row is about, sealed as statement.requirement; none for a case's rolled-up verdict")
 	caseRow.Flags().String("case-id", "", "The conversation or session the row is about, sealed as statement.case (--case is the case-book flag every book verb takes); tells two cases with one verdict on one day apart")
-	caseRow.Flags().String("pack", "", "The pack the row belongs to, sealed as statement.pack; a plan's filter selects on it")
+	caseRow.Flags().String("pack", "", "The pack the row belongs to (required), sealed as statement.pack; a plan's filter selects on it")
 
 	adjudication := &cobra.Command{Use: "adjudication", Short: "Append an adjudication row: the day --at a person re-graded the judged report --report-digest, in the rating --rating-capsule-id this book holds (signs; a repeat adds nothing)", Long: "Seals a calendar index of one human re-grade: a human-rating/v1 capsule this profile publishes (in its book, any window of it, or a case book), rating a judged report it publishes. --at is the rating's rated_at, so the report puts the row on the day the person re-graded, not the day the case was judged. The append reads both capsules' retained bodies and refuses, sealing no row, unless the rating is a blind human-rating/v1 with a rater_ref whose rated_case digest is --report-digest and whose rated_at is --at, and the report states a verdict; a withheld or purged body refuses it. It seals statement.agreement itself: concur when the rating's label equals the report's verdict, differs when it does not, and only when both are met or not_met (any other pair is neither, and is refused); no flag states it. The row carries no rater, label or verdict member; its agreement says whether the label equals the verdict, so a bundle citing the row discloses that one bit with the day, the pack and the two digests. Two ratings of one report are two rows. A repeat returns the row already sealed without reading the capsules again; it is not a re-check.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		if c.Flags().Changed("agreement") {
