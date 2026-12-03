@@ -14,6 +14,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/report"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -194,7 +195,7 @@ func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {
 
 	// The page sealed in December's window still checks once the store has
 	// rolled into January: its seal is in December's book.
-	_, sealed, err := runReportBuild(t, bundle, "--card", "outcome", "--holder-checkpoint-key", holderKey, "--profile", "b", "--seal")
+	builtSealed, sealed, err := runReportBuild(t, bundle, "--card", "outcome", "--holder-checkpoint-key", holderKey, "--profile", "b", "--seal")
 	require.NoError(t, err)
 	x.set(time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC))
 	_, err = invoke(t, "", "book", "window", "roll", "--profile", "b")
@@ -203,12 +204,15 @@ func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "match", checked.Page)
 
+	decemberSeal := checked.RecordID
+	require.NotEmpty(t, decemberSeal)
+
 	// Another page of the same bundle sealed in January does not hide
 	// December's seal of this one (evidencebook#1269), whether January is
 	// the newest window or an earlier one; a page neither window sealed is
 	// still a mismatch.
 	otherPage := editedPage(t, sealed, "<!doctype html>", "<!DOCTYPE html>")
-	_, err = sealReport(t.Context(), x.b, mustRead(t, otherPage))
+	januarySeal, err := sealReport(t.Context(), x.b, mustRead(t, otherPage))
 	require.NoError(t, err)
 	unsealed := editedPage(t, sealed, "\"use strict\";", "\"use strict\":")
 	for _, month := range []time.Time{{}, time.Date(2027, 2, 5, 10, 0, 0, 0, time.UTC)} {
@@ -220,14 +224,49 @@ func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {
 		checked, err = checkPageFile(t, x.b, sealed)
 		require.NoError(t, err, month)
 		assert.Equal(t, "match", checked.Page, month)
+		assert.Equal(t, decemberSeal, checked.RecordID, month)
+		assert.Equal(t, report.PageDigest(mustRead(t, sealed)), checked.PageDigest, month)
 		checked, err = checkPageFile(t, x.b, otherPage)
 		require.NoError(t, err, month)
 		assert.Equal(t, "match", checked.Page, month)
+		assert.Equal(t, januarySeal.RecordID, checked.RecordID, month)
 		checked, err = checkPageFile(t, x.b, unsealed)
 		require.ErrorIs(t, err, cli.ErrConflict, month)
 		assert.Equal(t, "mismatch", checked.Page, month)
+		assert.Empty(t, checked.RecordID, month)
 		assert.Equal(t, "stored state conflicts with the selected target or identity: "+pageMismatchMessage, cli.SafeError(err), month)
 	}
+
+	// February's book holds seals no checkpoint covers yet, as an
+	// interrupted --seal leaves them. A covered seal in an earlier window
+	// still wins over February's uncovered one of the same page; for a page
+	// only February sealed, the uncovered seal wins over January's and
+	// December's seals of other pages.
+	appendUncoveredSeal := func(page string) string {
+		var id string
+		withBook(t, x.b, func(book *evidencebook.Book) {
+			body, err := json.Marshal(map[string]string{"page_digest": report.PageDigest(mustRead(t, page)), "bundle_digest": builtSealed.BundleDigest, "result_root": builtSealed.Root})
+			require.NoError(t, err)
+			record, err := book.Append(t.Context(), evidencebook.Entry{RecordType: report.RecordTypePageSeal, EpistemicType: evidencebook.ProducerClaim, SubjectRef: builtSealed.BundleDigest, Statement: body})
+			require.NoError(t, err)
+			covered, err := book.CheckpointCovers(t.Context(), record.Seq)
+			require.NoError(t, err)
+			require.False(t, covered)
+			id = record.RecordID
+		})
+		return id
+	}
+	appendUncoveredSeal(sealed)
+	checked, err = checkPageFile(t, x.b, sealed)
+	require.NoError(t, err)
+	assert.Equal(t, "match", checked.Page)
+	assert.Equal(t, decemberSeal, checked.RecordID)
+	februarySeal := appendUncoveredSeal(unsealed)
+	checked, err = checkPageFile(t, x.b, unsealed)
+	require.ErrorIs(t, err, cli.ErrPartial)
+	assert.Equal(t, 3, cli.ExitCode(err))
+	assert.Equal(t, report.PageNotCovered, checked.Page)
+	assert.Equal(t, februarySeal, checked.RecordID)
 
 	// A report over windows gets no permalink, a diagnostic page or coverage
 	// flags it does not use.
