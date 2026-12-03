@@ -115,6 +115,7 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 	notBlind := publishCapsuleWith(t, b.profile, b.key, "rating-r-7", strings.Replace(humanRatingBody("urn:test:rating:r-7", b.report, "met", "2026-09-24T15:00:00Z"), `"blind":true`, `"blind":false`, 1))
 	noRater := publishCapsuleWith(t, b.profile, b.key, "rating-r-8", strings.Replace(humanRatingBody("urn:test:rating:r-8", b.report, "met", "2026-09-24T15:00:00Z"), `"rater_ref":"rater:opaque-1",`, "", 1))
 	notRatedCase := publishCapsuleWith(t, b.profile, b.key, "rating-r-9", strings.Replace(humanRatingBody("urn:test:rating:r-9", b.report, "met", "2026-09-24T15:00:00Z"), `"rated_case"`, `"sampling_policy"`, 1))
+	otherAlg := publishCapsuleWith(t, b.profile, b.key, "rating-r-10", strings.Replace(humanRatingBody("urn:test:rating:r-10", b.report, "met", "2026-09-24T15:00:00Z"), `"digest_alg":"SHA-256"`, `"digest_alg":"SHA3-256"`, 1))
 	unlabelled := publishCapsuleWith(t, b.profile, b.key, "rating-r-3", strings.Replace(humanRatingBody("urn:test:rating:r-3", b.report, "", "2026-09-24T15:00:00Z"), `,"label":""`, "", 1))
 	noVerdict := publishCapsuleWith(t, b.profile, b.key, "report-c-3", `{"record_type":"clause-report/v1","case_id":"c-3"}`)
 	ofNoVerdict := publishCapsuleWith(t, b.profile, b.key, "rating-r-4", humanRatingBody("urn:test:rating:r-4", noVerdict, "met", "2026-09-24T15:00:00Z"))
@@ -158,6 +159,7 @@ func TestRecordAppendAdjudicationRefusals(t *testing.T) {
 		{"a rating that is not blind", flags(b.report, notBlind), "is not blind"},
 		{"a rating with no rater_ref", flags(b.report, noRater), "names no rater_ref"},
 		{"a rating whose case is not its rated_case", flags(b.report, notRatedCase), "not rated_case"},
+		{"a rating citing the report under another algorithm", flags(b.report, otherAlg), "digest_alg SHA3-256"},
 		{"a report with no verdict", flags(noVerdict, ofNoVerdict), "states no verdict"},
 		{"a withheld rating", flags(b.report, withheld), "retains no body"},
 	} {

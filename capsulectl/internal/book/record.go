@@ -198,6 +198,9 @@ func regradeAgreement(ctx context.Context, p cli.Profile, opened openedBook, rep
 		return refuse("names no rater_ref")
 	}
 	ratedCase, _ := rated["case"].(map[string]interface{})
+	if ratedCase["digest_alg"] != "SHA-256" {
+		return refuse(fmt.Sprintf("cites its case with digest_alg %v, not SHA-256, the algorithm of a capsule id", ratedCase["digest_alg"]))
+	}
 	if ratedCase["citation_purpose"] != "rated_case" {
 		return refuse(fmt.Sprintf("cites its case with citation_purpose %v, not rated_case", ratedCase["citation_purpose"]))
 	}
@@ -305,12 +308,17 @@ func readCaseBooks(ctx context.Context, p cli.Profile, opened openedBook, read f
 		return err
 	}
 	defer func() { err = errors.Join(err, shelf.release()) }()
-	cases, err := listCases(ctx, shelf, p.LogID, "")
+	// The book ids alone: listCases would also open every case's private
+	// opening, which the search does not need.
+	books, err := shelf.caseShelf.Books(ctx)
 	if err != nil {
-		return err
+		return bookError(err)
 	}
-	for _, entry := range cases {
-		book, err := shelf.caseBook(ctx, entry.LogID)
+	for _, logID := range books {
+		if _, ok := caseIDOf(p.LogID, logID); !ok {
+			continue
+		}
+		book, err := shelf.caseBook(ctx, logID)
 		if err != nil {
 			return err
 		}
