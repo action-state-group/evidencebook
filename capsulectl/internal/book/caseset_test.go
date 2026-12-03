@@ -582,14 +582,14 @@ func TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment(t *testing.T
 	assert.Contains(t, reasonPageText(t, html), "Imported: the records behind this result were all backfilled")
 }
 
-// The help says --payloads none withholds every payload, the judge reports'
+// The help says --payloads none withholds every payload, the judge reports
 // included, not only the conversation text (evidencebook#1260).
 func TestCaseSetSealHelpSaysNoneWithholdsEveryPayload(t *testing.T) {
 	help, err := invoke(t, "", "case", "set", "seal", "--help")
 	require.NoError(t, err)
-	assert.Contains(t, help, "withholds every record's payload by digest, the judge reports' as well as the conversation text")
+	assert.Contains(t, help, "withholds every record's payload by digest: the judge reports and the conversation text alike")
 	assert.Contains(t, help, "--payloads selected carries every payload.")
-	assert.Contains(t, help, "none: every record's Capsule and header, every payload withheld by digest (the judge reports' and the conversation text alike); selected: every payload too")
+	assert.Contains(t, help, "none: every record's Capsule and header, every payload withheld by digest (judge reports and conversation text alike); selected: every payload too")
 	assert.NotContains(t, help, "the payloads, the conversation text")
 	assert.NotContains(t, help, "the payloads (the conversation text) too")
 }

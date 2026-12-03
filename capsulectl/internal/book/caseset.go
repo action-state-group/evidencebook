@@ -74,7 +74,7 @@ func caseSetCommand() *cobra.Command {
 		Short: "Bundle every case book (or those whose source names one person), every record at a checkpoint covering it, and seal the case set a Result over them cites (signs; a repeat over unchanged books seals nothing new)",
 		Long: "Seals, in the profile's own book, one case_bundle record per case book, whose payload is an Evidence Bundle of every record of that book (at its latest checkpoint when that covers the book, else at a new one signed now), and one case_set record listing them. " +
 			"An evaluator's Result cites each case's case_bundle record (the case it judges) and the case_set; `result build` checks that every case is cited, and `report build --holder-checkpoint-key` states the set on the page. " +
-			"--payloads none (the default) carries every record's Capsule and header and withholds every record's payload by digest, the judge reports' as well as the conversation text; the page then says the payloads are withheld. --payloads selected carries every payload. " +
+			"--payloads none (the default) carries every record's Capsule and header and withholds every record's payload by digest: the judge reports and the conversation text alike; the page then says the payloads are withheld. --payloads selected carries every payload. " +
 			"--cases person=<id> takes the case books whose source names that person (the id as the source gives it), from this holder's own openings; the set commits the person, never written to the book in clear text. " +
 			"--from and --to (UTC dates, YYYY-MM-DD, both days included, given together) keep the case books of one period. The time that decides is the case's first source row: the earliest row time its import records carry (not when it was imported), so each case belongs to exactly one of any run of consecutive periods. A case with no timed row cannot be placed and refuses the seal. The set records the period, and a reader's check finds a case whose first source row is outside it.",
 		Args: cli.NoArgs,
@@ -155,7 +155,7 @@ func caseSetCommand() *cobra.Command {
 	seal.Flags().String("cases", report.CaseSetSelectionAll, "Which case books: all, or person=<id> (the case books whose source names that person)")
 	seal.Flags().String("from", "", "With --to: keep the case books whose first source row is on or after this UTC date (YYYY-MM-DD)")
 	seal.Flags().String("to", "", "With --from: keep the case books whose first source row is on or before this UTC date (YYYY-MM-DD, the whole day)")
-	seal.Flags().String("payloads", report.CasePayloadsNone, "none: every record's Capsule and header, every payload withheld by digest (the judge reports' and the conversation text alike); selected: every payload too")
+	seal.Flags().String("payloads", report.CasePayloadsNone, "none: every record's Capsule and header, every payload withheld by digest (judge reports and conversation text alike); selected: every payload too")
 	seal.Flags().String("out", "", "Also write what was sealed (the set and each case's record id) to this file, for the evaluator")
 	set.AddCommand(seal)
 	return set
