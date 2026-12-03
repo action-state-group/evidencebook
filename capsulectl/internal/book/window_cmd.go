@@ -20,7 +20,7 @@ import (
 // `capsulectl book window`: a book store split into one book per time window
 // (evidencebook#689). The window is fixed when the store is created.
 
-const windowHelp = "Windows are calendar periods in UTC (a month runs from the 1st 00:00 UTC to the next 1st). A window's grace is how long after it ends it still takes a Close over a period inside it, then closes and takes its final checkpoint (default 7 days for month, quarter and year, 1 day for week, none for day). A store's window and grace are fixed when it is created and can never change: records are never moved between windows. `book close` takes a period inside one window, so it never closes a period across two windows: on month windows an ISO week across two months cannot be closed. A profile that closes such periods needs a new store with a window that holds each of them whole (week windows for ISO weeks), or with none. After `book window init`, run `store init`: it creates the artifact store that holds the book's originals, which verbs such as `backfill run` need, and keeps the window."
+const windowHelp = "Windows are calendar periods in UTC (a month runs from the 1st 00:00 UTC to the next 1st). A window's grace is how long after it ends it still takes a Close over a period inside it, then closes and takes its final checkpoint (default 7 days for month, quarter and year, 1 day for week, none for day). A store's window and grace are fixed when it is created and can never change: records are never moved between windows. `book close` takes a period inside one window, so it never closes a period across two windows: on month windows an ISO week across two months cannot be closed. A profile that closes such periods needs a new store with a window that holds each of them whole (week windows for ISO weeks), or with none. After `book window init`, run `store init`: it creates the artifact store that holds the book's originals (the original records the book's capsules were made from), which verbs such as `backfill run` need, and keeps the window."
 
 type windowInitResult struct {
 	Profile string                    `json:"profile"`
@@ -55,7 +55,7 @@ type windowPublishResult struct {
 func windowCommands() *cobra.Command {
 	group := &cobra.Command{Use: "window", Short: "A book store split into one book per time window: create it, list, roll and hand over its windows", Long: windowHelp}
 
-	initCmd := &cobra.Command{Use: "init", Short: "Create this profile's book store with the window you choose (`store init` alone splits a new store by month), then run `store init`, which adds the artifact store and keeps the window; the window is fixed for good", Long: windowHelp, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	initCmd := &cobra.Command{Use: "init", Short: "Create this profile's book store with a window fixed for good; then run `store init`, which adds the artifact store and keeps the window", Long: windowHelp, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, err := cli.Selected(c)
 		if err != nil {
 			return err

@@ -352,7 +352,7 @@ func noArtifactStoreError(p cli.Profile) error {
 		// the store and create nothing.
 		return cli.Hint(cli.ErrInput, "profile "+p.Name+"'s "+cli.JSONLArtifactFile+" is a link to a file that does not exist: restore that file, or the volume that holds it")
 	}
-	return cli.Hint(cli.ErrInput, "profile "+p.Name+" has no artifact store: "+cli.JSONLArtifactFile+" is missing from its database directory. If this store has never held originals (one just made with `book window init`, say), run 'capsulectl store init --profile "+p.Name+"', which creates it and keeps the store's window. If the file held this book's originals and was moved or deleted, restore it instead: store init would create an empty one")
+	return cli.Hint(cli.ErrInput, "profile "+p.Name+" has no artifact store: "+cli.JSONLArtifactFile+" is missing from its database directory. If this store has never held originals (for example, one made with `book window init`), run `capsulectl store init --profile "+p.Name+"`, which creates it and keeps the store's window. If the file held this book's originals and was moved or deleted, restore it instead: store init would create an empty one.")
 }
 
 // durable is a cli.ArtifactStore whose writes go through the synced store.

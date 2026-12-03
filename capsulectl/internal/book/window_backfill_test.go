@@ -32,7 +32,7 @@ func assertNoArtifactStore(t *testing.T, p cli.Profile, err error) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	shown := cli.SafeError(err)
 	assert.Contains(t, shown, "profile effects has no artifact store: artifacts.jsonl is missing")
-	assert.Contains(t, shown, "If this store has never held originals (one just made with `book window init`, say), run 'capsulectl store init --profile effects', which creates it and keeps the store's window")
+	assert.Contains(t, shown, "If this store has never held originals (for example, one made with `book window init`), run `capsulectl store init --profile effects`, which creates it and keeps the store's window")
 	assert.Contains(t, shown, "restore it instead")
 	assert.NotContains(t, shown, "sensitive details suppressed")
 	assert.NotContains(t, shown, p.Connection.Database)
