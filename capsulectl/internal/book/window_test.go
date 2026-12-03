@@ -465,7 +465,7 @@ func TestAPeriodAcrossTwoWindowsClosesOnlyInAStoreWithoutThatSplit(t *testing.T)
 		exchanges                int
 	}{
 		// A month store refuses the week in its grace and in the current window alike.
-		{period: "month", closeAt: "2026-12-07T10:00:00Z", refused: "this store is split by month, and the period [2026-11-30T00:00:00Z, 2026-12-07T00:00:00Z) runs from window 2026-11 to window 2026-12: a Close covers the records of one window and is sealed in it, so `book close` and `reconcile` never take this period on this store, whose window is fixed. A profile that closes such periods (an ISO week across two months, say) needs a store whose window holds each of them whole, or one book with no window (`book window init --period none`, then `store init`)"},
+		{period: "month", closeAt: "2026-12-07T10:00:00Z", refused: "this store is split by month, and the period [2026-11-30T00:00:00Z, 2026-12-07T00:00:00Z) runs from window 2026-11 to window 2026-12: a Close covers the records of one window and is sealed in it, so `book close` and `reconcile` never take this period on this store, whose window is fixed. To close such periods (an ISO week across two months, say), create a new profile whose store window holds each of them whole (week windows for ISO weeks), or one book with no window (`book window init --period none`, then `store init`)"},
 		// A week store seals it in the week's window during the grace.
 		{period: "week", closeAt: "2026-12-07T10:00:00Z", exchanges: 2},
 		// One book seals it long after the week, with no grace to miss.

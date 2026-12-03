@@ -297,13 +297,15 @@ until it closes.
 `book close` takes a period inside one window, so on a windowed store it
 never closes a period across two windows, in a grace or after: on month
 windows an ISO week across two months is refused, and the refusal names the
-first and last window (evidencebook#1275). A profile that closes such periods,
-a weekly cron for example, creates its store with a window that holds each
-period whole, or with one book and no window, on a new profile:
+first and last window (evidencebook#1275). A profile that closes such periods
+needs a new store with a window that holds each of them whole (week windows
+for ISO weeks), or one book with no window. A weekly cron, which reads its
+week with `cll list` (on a windowed store, the newest window only) and may
+seal its Close days after the week ends, uses one book, on a new profile:
 
 ```sh
 capsulectl book window init --profile NAME --period none   # one book, no window
-capsulectl store init --profile NAME                       # then this, which adds the originals store
+capsulectl store init --profile NAME                       # then this, which sets up the rest of the store (window init alone is not enough)
 ```
 
 On one book an ended period has no window or grace to miss; the other Close
