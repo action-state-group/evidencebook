@@ -95,6 +95,7 @@ func TestReportSealMismatchesAChangedPageWhileTheEvidenceStillVerifies(t *testin
 		result, err := checkPageFile(t, p, edited)
 		require.ErrorIs(t, err, cli.ErrConflict, name)
 		assert.Equal(t, 5, cli.ExitCode(err), name)
+		assert.Equal(t, "stored state conflicts with the selected target or identity: this page matches no page the book sealed for this report (SHA-256 differs)", cli.SafeError(err), name+": the error line names the cause")
 		assert.Equal(t, report.PageMismatch, result.Page, name)
 		assert.Equal(t, "VALID", result.Verification, name+": the embedded evidence is untouched")
 	}

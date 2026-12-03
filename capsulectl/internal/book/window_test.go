@@ -203,6 +203,32 @@ func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "match", checked.Page)
 
+	// Another page of the same bundle sealed in January does not hide
+	// December's seal of this one (evidencebook#1269), whether January is
+	// the newest window or an earlier one; a page neither window sealed is
+	// still a mismatch.
+	otherPage := editedPage(t, sealed, "<!doctype html>", "<!DOCTYPE html>")
+	_, err = sealReport(t.Context(), x.b, mustRead(t, otherPage))
+	require.NoError(t, err)
+	unsealed := editedPage(t, sealed, "\"use strict\";", "\"use strict\":")
+	for _, month := range []time.Time{{}, time.Date(2027, 2, 5, 10, 0, 0, 0, time.UTC)} {
+		if !month.IsZero() {
+			x.set(month)
+			_, err = invoke(t, "", "book", "window", "roll", "--profile", "b")
+			require.NoError(t, err)
+		}
+		checked, err = checkPageFile(t, x.b, sealed)
+		require.NoError(t, err, month)
+		assert.Equal(t, "match", checked.Page, month)
+		checked, err = checkPageFile(t, x.b, otherPage)
+		require.NoError(t, err, month)
+		assert.Equal(t, "match", checked.Page, month)
+		checked, err = checkPageFile(t, x.b, unsealed)
+		require.ErrorIs(t, err, cli.ErrConflict, month)
+		assert.Equal(t, "mismatch", checked.Page, month)
+		assert.Equal(t, "stored state conflicts with the selected target or identity: "+pageMismatchMessage, cli.SafeError(err), month)
+	}
+
 	// A report over windows gets no permalink, a diagnostic page or coverage
 	// flags it does not use.
 	for name, extra := range map[string][]string{
