@@ -787,6 +787,15 @@ jobs:
     steps:
       - run: true
 WF
+cat > "$cl/repo/.github/workflows/leak-lint.yml" <<'WF'
+on:
+  pull_request:
+jobs:
+  leak-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+WF
 cat > "$cl/repo/.github/workflows/docs.yml" <<'WF'
 on:
   pull_request:
@@ -885,7 +894,7 @@ standins_from_clone() {
 if cl_run "ci-local: a change outside docs/" 0 README.md CI_LOCAL_JOBS=3 LEAK_LINT_TERMS='{"x":["never-present-term"]}'; then
   check "ci-local: a paths-filtered workflow does not run for a change outside its paths" grep -qx 'given=always.yml' "$cl/act.log"
   check "ci-local: the leak-lint term list never reaches act" grep -qx 'terms=' "$cl/act.log"
-  check "ci-local: the checkout act runs in keeps every workflow file" grep -qx 'checkout=always.yml docs.yml flow.yml' "$cl/act.log"
+  check "ci-local: the checkout act runs in keeps every workflow file" grep -qx 'checkout=always.yml docs.yml flow.yml leak-lint.yml' "$cl/act.log"
   check "ci-local: the summary names the Linux-only step" grep -q 'step always.yml/build: Linux only' "$cl/out"
   check "ci-local: the summary names the job on another runner" grep -q 'runner always.yml/win (windows-latest)' "$cl/out"
   check "ci-local: the base revision's scanner ran with the given terms" grep -qx 'leak-lint: ok' "$cl/out"
@@ -1050,8 +1059,15 @@ if [[ "$(uname -s)" == Darwin ]]; then
 fi
 if (cd "$cl/repo" && bash scripts/ci-local.sh --list) > "$cl/out" 2>&1; then
   check "ci-local --list: names what does not run here" grep -q 'runner always.yml/win (windows-latest)' "$cl/out"
+  check "ci-local --list: leak-lint.yml (it needs the term list) is not handed to act" bash -c '! grep -q "^workflows:.*leak-lint" "$1"' _ "$cl/out"
 else
   printf 'FAIL ci-local --list exited nonzero\n'
+  fails=$((fails + 1))
+fi
+if (cd "$cl/repo" && bash scripts/ci-local.sh --list ./.github/workflows/LEAK-LINT.yml always.yml) > "$cl/out" 2>&1; then
+  check "ci-local --list: leak-lint.yml named on the command line, even as a path, is not handed to act either" bash -c '! grep -q "^workflows:.*leak-lint" "$1"' _ "$cl/out"
+else
+  printf 'FAIL ci-local --list with leak-lint.yml named exited nonzero\n'
   fails=$((fails + 1))
 fi
 rm -rf "$cl"
