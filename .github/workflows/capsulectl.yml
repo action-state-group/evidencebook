@@ -337,13 +337,15 @@ jobs:
         with:
           chrome-version: 155.0.8059.39
           install-dependencies: true
-      # The page's runtime draws a claim's reason words, and the deal view
-      # opens a carried receipt on a settlement report, which only a browser
-      # shows (internal/book/report_reason_test.go, report_receipts_test.go).
+      # The page's runtime draws a claim's reason words and a case-set
+      # Result's Imported stamp, and the deal view opens a carried receipt on
+      # a settlement report, which only a browser shows
+      # (internal/book/report_reason_test.go, caseset_test.go,
+      # report_receipts_test.go).
       - name: A claim's reason and a deal's receipt on the report page
         env:
           EVIDENCEBOOK_CHROME: ${{ steps.chrome.outputs.chrome-path }}
-        run: go test -count=1 -v -run '^(TestContractReportDrawsAClaimReason|TestTheBrowserOpensACarriedReceiptAndReadsAHeldOne)$' ./internal/book
+        run: go test -count=1 -v -run '^(TestContractReportDrawsAClaimReason|TestTheBrowserOpensACarriedReceiptAndReadsAHeldOne|TestACaseSetResultReadsBackfillOnlyBesideTheHoldersOwnJudgment)$' ./internal/book
       # The Chrome half of the x-deal-v1 receipt page tests returns early when
       # CAPSULECTL_CHROME is empty, so a viewer pin that broke the witness
       # sentences (capsule-viewer#513, own_witness) would pass without it
