@@ -108,7 +108,7 @@ func runPlan(ctx context.Context, book *evidencebook.Book, store recordStore, ra
 		row, _ := raw.(map[string]interface{})
 		recordType, _ := row["record_type"].(string)
 		seq, ok := row["seq"].(json.Number)
-		if n, err := seq.Int64(); ok && err == nil && (recordType == recordTypeDailyRun || recordType == recordTypeCaseRow) {
+		if n, err := seq.Int64(); ok && err == nil && slices.Contains(reportRowTypes, recordType) {
 			if out.reportRows[recordType] == nil {
 				out.reportRows[recordType] = map[int64]bool{}
 			}
@@ -186,15 +186,16 @@ func sealPlanRun(ctx context.Context, book *evidencebook.Book, run planRun) ([]e
 	return []evidencebook.Link{{Type: evidencebook.Cites, Target: plan.RecordID}, {Type: evidencebook.Cites, Target: dataset.RecordID}}, nil
 }
 
-// reportRowLinks cites each record of the dataset's daily_run and case rows.
+// reportRowLinks cites each record of the dataset's daily_run, case and
+// adjudication rows.
 // The dataset names its rows by seq and digest and does not cite them (see
 // above), so without these links a bundle rooted on the Result would hold no
 // header a chart could read, and a report would refuse the chart as
-// withheld. Both types are written by `book record append` and cite
+// withheld. These types are written by `book record append` and cite
 // nothing, so the closure through them reaches no earlier Result.
 func reportRowLinks(ctx context.Context, book *evidencebook.Book, run planRun) ([]evidencebook.Link, error) {
 	var links []evidencebook.Link
-	for _, recordType := range []string{recordTypeDailyRun, recordTypeCaseRow} {
+	for _, recordType := range reportRowTypes {
 		if len(run.reportRows[recordType]) == 0 {
 			continue
 		}
