@@ -443,8 +443,36 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	_, err = page.Permalink("")
 	require.ErrorContains(t, err, "no permalink")
 
-	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))}})
-	require.ErrorContains(t, err, "not the holder's")
+	wrongKey := hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
+	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: wrongKey}})
+	requireKeyMismatch(t, err, holderKeyID(), wrongKey)
+}
+
+// requireKeyMismatch checks a refusal for a holder key the bundle is not
+// anchored under: it says why and names the key given, never the key the
+// bundle is anchored under, which a caller could paste back (#1263).
+func requireKeyMismatch(t *testing.T, err error, anchorKey, given string) {
+	t.Helper()
+	require.Error(t, err)
+	assertKeyMismatch(t, err.Error(), anchorKey, given)
+}
+
+func assertKeyMismatch(t *testing.T, text, anchorKey, given string) {
+	t.Helper()
+	assert.Contains(t, text, "is not anchored under the given holder checkpoint key ("+given+")")
+	assert.Contains(t, text, "obtain the holder's checkpoint key from the holder, never from the bundle")
+	assert.Contains(t, text, "if this key came from the holder, the bundle is not the holder's")
+	assert.NotContains(t, text, anchorKey)
+}
+
+// assertCaseKeyMismatch checks a case bundle's finding under a key the set
+// is checked under: the key is the holder's there, so the finding blames the
+// case bundle and sends no one for another key, never naming its anchor key.
+func assertCaseKeyMismatch(t *testing.T, text, anchorKey, key string) {
+	t.Helper()
+	assert.Contains(t, text, "its bundle is not anchored under the holder checkpoint key the set is checked under ("+key+"); a case bundle under another key is not the holder's case")
+	assert.NotContains(t, text, "obtain the holder's checkpoint key")
+	assert.NotContains(t, text, anchorKey)
 }
 
 func TestACaseSetIsRefusedOnAnyOtherReport(t *testing.T) {
@@ -511,7 +539,20 @@ func TestACaseSetUnderAnotherKeyIsNotTheHolders(t *testing.T) {
 	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
 	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
 	_, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
-	require.ErrorContains(t, err, "not the holder's")
+	requireKeyMismatch(t, err, hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
+}
+
+// An unsigned checkpoint is refused as unsigned, under the holder's own
+// key too, never as a key mismatch that sends the caller for another key.
+func TestACaseSetUnderAnUnsignedCheckpointIsRefusedAsUnsigned(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := edited(t, f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), func(v map[string]interface{}) {
+		delete(v["checkpoint"].(map[string]interface{}), "cose")
+	})
+	_, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.ErrorContains(t, err, "the bundle's checkpoint is not signed")
+	assert.NotContains(t, err.Error(), "obtain the holder's checkpoint key")
 }
 
 func TestACloseResultIsReadForItsCitations(t *testing.T) {
@@ -552,7 +593,17 @@ func TestACaseBookUnderAnotherKeyIsAFinding(t *testing.T) {
 	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
 	got, err := VerifyCaseSet(f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links()), CaseSetOptions{CheckpointKey: holderKeyID()})
 	require.NoError(t, err)
-	assert.Contains(t, joinAll(got.Findings), "is anchored under key")
+	assertCaseKeyMismatch(t, joinAll(got.Findings), hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
+}
+
+func TestACaseBundleCheckedUnderAnotherKeyDoesNotNameItsKey(t *testing.T) {
+	f := newCaseFixture(t)
+	book := f.writeCase(threeCases[0])
+	st, raw := f.caseBundle(threeCases[0], book, CasePayloadsSelected)
+	wrongKey := hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
+	_, findings := CheckCaseBundle(st, raw, wrongKey)
+	require.Len(t, findings, 1)
+	assertCaseKeyMismatch(t, findings[0], holderKeyID(), wrongKey)
 }
 
 func TestAWrappedCapsuleEditedUnderItsIDIsNotImported(t *testing.T) {
