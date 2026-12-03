@@ -375,14 +375,31 @@ func windowCoverage(bundle []byte, holderKey, witnessDirectory string, diagnosti
 	return coverage, nil
 }
 
-// checkPageInEarlierWindows looks for a page's seal in the windows before
-// the newest, newest first, and returns the first check that finds one, or
-// the newest window's own when none does.
-func checkPageInEarlierWindows(ctx context.Context, opened openedBook, page []byte, newest report.Check) (report.Check, error) {
+// checkPageInWindows checks a page against every window's book, newest
+// first, given the newest window's own check. A page any window sealed is
+// that window's match (or not covered, when no match is anywhere): a later
+// window's seal of another page over the same bundle does not hide it
+// (evidencebook#1269). With no seal of these bytes anywhere, the result is
+// the newest window that holds a seal for the bundle (a mismatch), or the
+// newest window's own check when none does.
+func checkPageInWindows(ctx context.Context, opened openedBook, page []byte, newest report.Check) (report.Check, error) {
+	if newest.Outcome == report.PageMatch {
+		return newest, nil
+	}
 	windows, err := opened.shelf.Windows(ctx)
 	if err != nil {
 		return report.Check{}, err
 	}
+	var notCovered, mismatch *report.Check
+	keep := func(check report.Check) {
+		switch {
+		case check.Outcome == report.PageNotCovered && notCovered == nil:
+			notCovered = &check
+		case check.Outcome == report.PageMismatch && mismatch == nil:
+			mismatch = &check
+		}
+	}
+	keep(newest)
 	for i := len(windows) - 2; i >= 0; i-- {
 		book, _, err := opened.shelf.WindowBook(ctx, windows[i].Label)
 		if err != nil {
@@ -392,9 +409,16 @@ func checkPageInEarlierWindows(ctx context.Context, opened openedBook, page []by
 		if err != nil {
 			return report.Check{}, err
 		}
-		if check.Outcome != report.PageNoSeal {
+		if check.Outcome == report.PageMatch {
 			return check, nil
 		}
+		keep(check)
+	}
+	switch {
+	case notCovered != nil:
+		return *notCovered, nil
+	case mismatch != nil:
+		return *mismatch, nil
 	}
 	return newest, nil
 }

@@ -52,10 +52,11 @@ func reportCheckCommand() *cobra.Command {
 		if e != nil {
 			return refused(e)
 		}
-		if opened.shelf != nil && check.Outcome == report.PageNoSeal {
+		if opened.shelf != nil {
 			// A page sealed in an earlier window: its seal is in that
-			// window's book (evidencebook#689).
-			if check, e = checkPageInEarlierWindows(c.Context(), opened, page, check); e != nil {
+			// window's book (evidencebook#689), even when a later window
+			// sealed another page of the same bundle (evidencebook#1269).
+			if check, e = checkPageInWindows(c.Context(), opened, page, check); e != nil {
 				return refused(e)
 			}
 		}
@@ -66,7 +67,10 @@ func reportCheckCommand() *cobra.Command {
 		case check.Refusal != nil:
 			return check.Refusal
 		case check.Outcome == report.PageMismatch:
-			return errors.Join(cli.ErrConflict, errors.New("the page's bytes are not the bytes the book sealed for its bundle"))
+			// A hint, so the error line names the cause after the class
+			// (evidencebook#1267); the book may hold several seals for the
+			// bundle, and none has this page's SHA-256.
+			return cli.Hint(cli.ErrConflict, pageMismatchMessage)
 		case check.Outcome != report.PageMatch:
 			return errors.Join(cli.ErrPartial, errors.New("page: "+check.Outcome))
 		}
@@ -76,6 +80,11 @@ func reportCheckCommand() *cobra.Command {
 	_ = cmd.MarkFlagRequired("page")
 	return cmd
 }
+
+// pageMismatchMessage is what `report check` says after the conflict class
+// when the book sealed pages for the page's bundle and none of them is this
+// page (wording confirmed by the product owner on evidencebook#1267).
+const pageMismatchMessage = "this page matches no page the book sealed for this report (SHA-256 differs)"
 
 // sealReport opens the profile's book and seals a written page.
 func sealReport(ctx context.Context, p cli.Profile, page []byte) (sealed report.Seal, err error) {
