@@ -223,7 +223,10 @@ Readers:
   `coverage_report` as today. A headless-Chrome page test (as capsulectl's deal page tests run)
   checks the drawn `data-imported` line on a real built bundle.
 - A third-party verifier runs `capsulectl book report coverage --bundle --holder-checkpoint-key`
-  (no profile needed), which prints the set's selection, each case's line, `backfill_only`,
+  (no profile needed), which prints the set's selection, the period the set states beside it
+  (`period`, the object `case set seal --from/--to` prints: `from` and `to`, UTC days, both
+  included; no `period` field for a set sealed without one, or when the stated period cannot be
+  read, which is then a finding; evidencebook#1268), each case's line, `backfill_only`,
   whether the text is withheld, and every finding.
 
 Owner: the `report` module (`report/caseset.go`): the record types, their statements and
