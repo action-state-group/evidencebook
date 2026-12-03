@@ -71,9 +71,13 @@ to a read signed with the log's own key (capsule-anchor#110).
 
 `--expect-every` is the canary's schedule plus slack for a slow witness. A
 run stamps its tick on demand (`deal tick --now`), whether or not the cadence
-is due, so every run that gets through its flow publishes: with the canary
-run once a day, `--expect-every 26h` alarms when a day's run did not reach
-the witness.
+is due, so every run that gets through its flow cuts a checkpoint and tries
+to deliver it; one still pending is retried at the next tick. `watch` alarms
+when the latest checkpoint the witness holds is older than `--expect-every`
+(with the canary run once a day, `--expect-every 26h`), which catches runs
+that stop before their tick. It cannot tell whether a run's own last
+checkpoint arrived, since the agreement's may have: that is what `run`
+reports, as `"canary": "pending"` and its pending exit.
 
 Every deal stays in every tick's tree (up to 65535), so once a day is the
 sensible schedule; hourly would make each tick slower year by year.
