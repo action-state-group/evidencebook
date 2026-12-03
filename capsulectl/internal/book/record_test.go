@@ -119,7 +119,7 @@ func TestRecordAppendRequiresPack(t *testing.T) {
 		for name, pack := range map[string][]string{"no --pack": nil, "empty": {"--pack="}, "blank": {"--pack", "  "}} {
 			_, err := runRecordAppend(t, b.profile.Name, append(append([]string{}, args...), pack...)...)
 			require.ErrorIs(t, err, cli.ErrInput, "%s %s", kind, name)
-			assert.Contains(t, err.Error(), "--pack is required: a report's plan filters rows by pack", "%s %s", kind, name)
+			assert.Contains(t, err.Error(), "--pack is required: the pack the row belongs to; a pack-filtered dataset plan refuses a row without statement.pack", "%s %s", kind, name)
 		}
 	}
 	withBook(t, b.profile, func(book *evidencebook.Book) {

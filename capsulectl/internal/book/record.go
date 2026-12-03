@@ -107,7 +107,7 @@ type recordAppendResult struct {
 func requiredPack(c *cobra.Command) (string, error) {
 	pack, _ := c.Flags().GetString("pack")
 	if strings.TrimSpace(pack) == "" {
-		return "", cli.InputError("--pack is required: a report's plan filters rows by pack")
+		return "", cli.InputError("--pack is required: the pack the row belongs to; a pack-filtered dataset plan refuses a row without statement.pack")
 	}
 	return pack, nil
 }
