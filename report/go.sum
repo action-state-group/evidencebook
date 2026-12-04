@@ -14,8 +14,8 @@ github.com/action-state-group/capsule-emit/go v0.5.0 h1:A3Bgr1bsuD+aurx6jxbIhtx1
 github.com/action-state-group/capsule-emit/go v0.5.0/go.mod h1:FAsglSW9riMyYRQ61YtJWdNHC2iBZWSeOmNkuAgGl2k=
 github.com/action-state-group/capsule-engine/go v0.3.0 h1:nrRT2GOj+zPLF5lohWlYVR9sJ6fQJWUJuvHXIUap0go=
 github.com/action-state-group/capsule-engine/go v0.3.0/go.mod h1:RUUfr+8kEmYFT3Qelv7aZynN49rtaRkx7HhkWmu6AVw=
-github.com/action-state-group/capsule-viewer/go v0.30.1-0.20261202184723-1bbbec99462b h1:o/fuNBcH1OHmCJJ3lzQ7/kw8h5u2gdAnYxyc6AnyFH4=
-github.com/action-state-group/capsule-viewer/go v0.30.1-0.20261202184723-1bbbec99462b/go.mod h1:D6U6Q9b4cEFb8McPyqInxANbVPCaoDFCM0KJk3CTwG4=
+github.com/action-state-group/capsule-viewer/go v0.30.1-0.20261204030441-ed9b09029f92 h1:3P5+zZnD7Ruiq7zLbj1gJGtKMKlgik2kHU2MwRthn6A=
+github.com/action-state-group/capsule-viewer/go v0.30.1-0.20261204030441-ed9b09029f92/go.mod h1:D6U6Q9b4cEFb8McPyqInxANbVPCaoDFCM0KJk3CTwG4=
 github.com/action-state-group/checkpointed-local-log/go v0.4.0 h1:AcIdYJq6vkhzBMQGsXm/AmfAqGLNAVLaNHXfambPVf0=
 github.com/action-state-group/checkpointed-local-log/go v0.4.0/go.mod h1:zyHyXVNqA4pMTJ14xtcRoDHZF0n4QyjS5KMDD3KwQ2Q=
 github.com/action-state-group/evidencebook v0.26.1-0.20261202125741-89189d7202eb h1:c6Hzv0nw7ajQyk/VPWybPObwTYArROayRAJ4Un4fIZA=
