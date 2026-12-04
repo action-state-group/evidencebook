@@ -128,10 +128,27 @@ func runDrawn(ctx context.Context, chrome, dir, zone, url string, now time.Time,
 		replyR.Close()
 		cmdW.Close()
 	})
-	page, err := drive(&devtools{w: cmdW, r: bufio.NewReader(replyR)}, url, now, wait)
+	c := &devtools{w: cmdW, r: bufio.NewReader(replyR)}
+	page, err := drive(c, url, now, wait)
+	// Close Chrome through the protocol, so it ends the processes it started
+	// before the test removes their profile; on Linux a killed browser leaves
+	// them writing there (evidencebook#1304). Kill it only if it does not
+	// exit in time.
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+	if _, closeErr := c.send("", "Browser.close", nil); closeErr != nil || ctx.Err() != nil {
+		_ = cmd.Process.Kill()
+	}
+	select {
+	case <-exited:
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		<-exited
+	}
 	stop()
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
 	if err == nil {
 		return page, nil
 	}
@@ -254,12 +271,11 @@ func (c *devtools) read() (devtoolsMessage, error) {
 	return m, nil
 }
 
-// call sends method to session ("" for the browser) and decodes its result
-// into out (nil to ignore it).
-func (c *devtools) call(session, method string, params any, out any) error {
+// send writes method to session ("" for the browser) without reading a
+// reply, and returns the command's id.
+func (c *devtools) send(session, method string, params any) (int, error) {
 	c.next++
-	id := c.next
-	msg := map[string]any{"id": id, "method": method}
+	msg := map[string]any{"id": c.next, "method": method}
 	if params != nil {
 		msg["params"] = params
 	}
@@ -268,10 +284,20 @@ func (c *devtools) call(session, method string, params any, out any) error {
 	}
 	raw, err := json.Marshal(msg)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if _, err := c.w.Write(append(raw, 0)); err != nil {
-		return fmt.Errorf("%s: write to chrome: %w", method, err)
+		return 0, fmt.Errorf("%s: write to chrome: %w", method, err)
+	}
+	return c.next, nil
+}
+
+// call sends method to session ("" for the browser) and decodes its result
+// into out (nil to ignore it).
+func (c *devtools) call(session, method string, params any, out any) error {
+	id, err := c.send(session, method, params)
+	if err != nil {
+		return err
 	}
 	for {
 		m, err := c.read()
