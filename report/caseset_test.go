@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -440,12 +441,34 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	assert.Contains(t, html, "The conversation text the cases were judged on is not in this copy")
 	assert.Contains(t, html, "<strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong>")
 	assert.Contains(t, html, "Every published Capsule of every case is marked by the holder as imported after the fact.")
+	assertNoticeAfterReport(t, html, caseSetNoticeGolden)
 	_, err = page.Permalink("")
 	require.ErrorContains(t, err, "no permalink")
 
 	wrongKey := hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey))
 	_, err = Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: wrongKey}})
 	requireKeyMismatch(t, err, holderKeyID(), wrongKey)
+}
+
+// caseSetNoticeGolden is the notice markup Build wrote for the three-case
+// fixture of TestAReportOverCaseBooksStatesItsCasesOrRendersNothing at
+// c4de0c80, before the notice moved: the move changes its place, not its
+// markup. It is kept here rather than under testdata/, which capsulectl's CI
+// reads, so a change to it does not run capsulectl's jobs.
+const caseSetNoticeGolden = `<div class="aac-banner" data-state="verified" data-case-set="3" role="status"><strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong> Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it. The conversation text the cases were judged on is not in this copy: each case carries its records' Capsules and headers, with their payloads withheld by digest. Every published Capsule of every case is marked by the holder as imported after the fact. The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. Each case is the holder&#39;s signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case&#39;s latest state. The records&#39; field values are the holder&#39;s word. The imported mark is the holder&#39;s own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out. <details><summary>The 3 cases and what each carries</summary><ul><li>case urn:tau2:airline:m:task-1:trial-0: 7 records at its signed checkpoint, 2 published Capsules, all imported; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-2:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all imported; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-3:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all imported; its conversation text is not in this copy</li></ul></details></div>`
+
+// assertNoticeAfterReport checks that the page carries exactly one case-set
+// notice, that it is the element directly after the viewer's mount point, so
+// it follows the whole report and nothing of it comes first
+// (capsule-viewer#963, B-lite), and that its markup is byte for byte want.
+func assertNoticeAfterReport(t *testing.T, html, want string) {
+	t.Helper()
+	require.Equal(t, 1, strings.Count(html, "data-case-set="), "one case-set notice")
+	require.Equal(t, 1, strings.Count(html, appElement))
+	before, after, _ := strings.Cut(html, appElement)
+	assert.False(t, strings.Contains(before, "data-case-set="), "nothing of the notice before the report")
+	assert.False(t, strings.Contains(before, `class="aac-banner"`), "no banner before the report")
+	assert.True(t, strings.HasPrefix(after, want), "the notice, unchanged, is the element directly after #app; got %.200q", after)
 }
 
 // requireKeyMismatch checks a refusal for a holder key the bundle is not
