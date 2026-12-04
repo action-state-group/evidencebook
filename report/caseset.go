@@ -962,10 +962,14 @@ func checkCaseSetView(bundle []byte, view View, page *Page) error {
 	return nil
 }
 
-// markCaseSet states a checked case set in a banner above the report: how
+// markCaseSet states a checked case set in a notice after the report: how
 // many cases, that each is carried whole at its signed tree and cited, that
 // the conversation text is not in this copy when it is withheld (Sherlock2
-// on evidencebook#1210), the limit, and each case's line.
+// on evidencebook#1210), the limit, and each case's line. The notice is the
+// element directly after the viewer's mount point, so the page opens with
+// the report's title band (capsule-viewer#963, B-lite) and the runtime's
+// frame guard, which checks only what is inside the mount point, is not
+// touched.
 func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	if strings.Count(page, appElement) != 1 {
 		return "", fmt.Errorf("the page shell has no single %s to mark with its case set", appElement)
@@ -1017,7 +1021,7 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	list := fmt.Sprintf(`<details><summary>%s</summary><ul>%s</ul></details>`, plural(len(c.Cases), "The case and what it carries", fmt.Sprintf("The %d cases and what each carries", len(c.Cases))), items.String())
 	banner := fmt.Sprintf(`<div class="aac-banner" data-state="verified" data-case-set="%d" role="status"><strong>%s</strong>%s Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it.%s%s The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. %s %s</div>`,
 		n, lead, after, text, imported, htmlstd.EscapeString(c.Limit), list)
-	return strings.Replace(page, appElement, banner+appElement, 1), nil
+	return strings.Replace(page, appElement, appElement+banner, 1), nil
 }
 
 // CaseDays is the page setting that gives the viewer each case's day

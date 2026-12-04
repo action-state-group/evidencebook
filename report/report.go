@@ -203,8 +203,8 @@ type View struct {
 	// case set is carried whole at its listed tree under the holder's
 	// checkpoint key the caller obtained, and cited (VerifyCaseSet). A set
 	// with any finding is refused, every finding named, and no page is
-	// rendered; a passing set is stated in a banner above the report with
-	// its case lines and what the check does not show. Required for, and
+	// rendered; a passing set is stated in a notice directly after the
+	// report with its case lines and what the check does not show. Required for, and
 	// refused on anything but, a Result that cites a case set or a case
 	// bundle; exclusive with Coverage. A diagnostic page carries none. The
 	// banner lives in the page, so a page built with one gets no permalink.
