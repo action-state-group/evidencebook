@@ -119,6 +119,10 @@ func TestACaseSetResultIsOneBundleAndOnePage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(html), "Covers the 2 case books the holder")
 	assert.Contains(t, string(html), "The conversation text the cases were judged on is not in this copy")
+	// The case-set notice is the one element right after the report's #app,
+	// not above it (evidencebook#1300, #1301).
+	assert.Equal(t, 1, strings.Count(string(html), "data-case-set="), "one case-set notice")
+	assert.Contains(t, string(html), `<div id="app"></div><div class="aac-banner" data-state="verified" data-case-set=`, "the notice follows #app")
 	text := reasonPageText(t, html)
 	assert.Contains(t, text, "Imported: the records behind this result were all backfilled", "the page draws the Imported stamp")
 }
