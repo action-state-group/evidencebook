@@ -157,7 +157,9 @@ replace_bundle receipt.html receipt-downgraded.json >receipt-downgraded.html
 check "deal-receipt-downgraded: the page carries the inline line" contains receipt-downgraded.html 'A line nobody sealed.'
 render receipt-downgraded.html
 check "deal-receipt-downgraded: the page says the text could not be checked" contains receipt-downgraded.html.dom '<div class="cv-tone--caution" data-cannot-check="true" data-cannot-check-reason="downgraded">'
-check "deal-receipt-downgraded: and why, in that block" contains receipt-downgraded.html.dom "data-cannot-check-reason=\"downgraded\"><p>⚠️ The receipt's text is not shown: this copy names no sealed report, so its text could not be checked.</p><p>"
+# The line opened with "⚠️ " until capsule-viewer#959 dropped the emoji (u711: words alone); either form passes, so
+# this check holds across the viewer pin bump.
+check "deal-receipt-downgraded: and why, in that block" grep -q -E -- "data-cannot-check-reason=\"downgraded\"><p>(⚠️ )?The receipt's text is not shown: this copy names no sealed report, so its text could not be checked\.</p><p>" receipt-downgraded.html.dom
 check "deal-receipt-downgraded: and what deal verify says of it, the command as code" contains receipt-downgraded.html.dom '<p><code class="cv-mono">capsulectl deal verify --bundle &lt;file&gt;</code> reports this copy as INVALID (sealed_report_not_named).</p></div>'
 check "deal-receipt-downgraded: the page shows no inline line" lacks receipt-downgraded.html.dom '>A line nobody sealed.</p>'
 check "deal-receipt-downgraded: no \"not checked\" label" lacks receipt-downgraded.html.dom 'data-unchecked="x-deal-v0"'
