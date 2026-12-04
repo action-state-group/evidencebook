@@ -20,8 +20,8 @@ github.com/action-state-group/checkpointed-local-log/go v0.4.0 h1:AcIdYJq6vkhzBM
 github.com/action-state-group/checkpointed-local-log/go v0.4.0/go.mod h1:zyHyXVNqA4pMTJ14xtcRoDHZF0n4QyjS5KMDD3KwQ2Q=
 github.com/action-state-group/evidencebook v0.26.1-0.20261203035200-573309069b76 h1:97ktvG5PlUB7EumHJum02li/bM+mUJ/33V9LFeTRrAU=
 github.com/action-state-group/evidencebook v0.26.1-0.20261203035200-573309069b76/go.mod h1:9enboR4RiM9cjYBf2/D9JXgdZRtVhapELoObFDUDZUM=
-github.com/action-state-group/evidencebook/report v0.9.1-0.20261202223900-7af918230fa2 h1:GEauiiW5+Z8OQA36MBCAyUiu3lATmkRRI3+Cw2utONM=
-github.com/action-state-group/evidencebook/report v0.9.1-0.20261202223900-7af918230fa2/go.mod h1:TNWpInJZGBj0PVq02orOn+aE7WFvuq7V0/yhmKpW8MQ=
+github.com/action-state-group/evidencebook/report v0.9.1-0.20261204170735-871b0904d02d h1:w85WXIISRgn0Xje05SGoIv91lix+mY1UfhLoKcLbI14=
+github.com/action-state-group/evidencebook/report v0.9.1-0.20261204170735-871b0904d02d/go.mod h1:uYhodmisCGOKCsAwDmZ4Yz7Ee4jT1X/9IEJrSNaRp4Q=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1/go.mod h1:jCw+V1Y+1y1AruEuF21h2wkWXiPBlAPE78UJHxwqdDk=
 github.com/btcsuite/btcd/chainhash/v2 v2.0.0 h1:PMLlSloHJuEeB80XG9EjpXWNEKAZAMLl6YHZ6YsEuoA=
