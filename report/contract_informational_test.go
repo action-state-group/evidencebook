@@ -6,7 +6,6 @@ import (
 	"context"
 	stdhtml "html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -35,8 +34,11 @@ var (
 )
 
 // pageText renders html in headless Chrome, as the viewer's own browser
-// checks do, and returns the document's visible text. EVIDENCEBOOK_CHROME
-// names the browser; with it unset the test is skipped.
+// checks do, and returns the document's visible text once the page's
+// verification has drawn (drawnDOM; a --dump-dom read could end before it
+// did, evidencebook#1305). EVIDENCEBOOK_CHROME names the browser; with it
+// unset the test is skipped. The assertions read no time, so the zone and
+// the fixed clock drawnDOM needs are UTC and the current time.
 func pageText(t *testing.T, html []byte) string {
 	t.Helper()
 	chrome := os.Getenv("EVIDENCEBOOK_CHROME")
@@ -48,14 +50,9 @@ func pageText(t *testing.T, html []byte) string {
 	require.NoError(t, os.WriteFile(file, html, 0o600))
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--no-sandbox",
-		"--use-mock-keychain", "--password-store=basic",
-		"--user-data-dir="+filepath.Join(dir, "profile"), "--disable-dev-shm-usage", "--window-size=1280,1000", "--virtual-time-budget=30000",
-		"--dump-dom", "file://"+file)
-	cmd.Stdin = nil
-	out, err := cmd.Output()
-	require.NoError(t, err, "headless Chrome")
-	return visibleText(string(out))
+	page, err := drawnDOM(ctx, chrome, dir, "UTC", "file://"+file, time.Now(), 60*time.Second)
+	require.NoError(t, err)
+	return visibleText(page.HTML)
 }
 
 var (
