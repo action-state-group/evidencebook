@@ -173,6 +173,7 @@ Use their canonicalization and verification rather than reimplementing them.
 
 ## Rules
 
+- Before adding a new component, page, pack, format or pin, name the existing one it extends. If none fits, say why in the PR; a new kind of thing needs the product owner's approval.
 - Commits use conventional commit messages and a DCO sign-off
   (`git commit -s`). Do not add AI attribution trailers.
 - New behavior needs tests in the same change, including error paths.
