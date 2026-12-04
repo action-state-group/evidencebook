@@ -1,0 +1,7 @@
+### Changed: report pages and receipts draw with capsule-viewer ed9b0902, the EU AI Act page's six blocks (evidencebook-skills#754)
+
+- `capsulectl/` and `report/` require `github.com/action-state-group/capsule-viewer/go` at main ed9b0902 (was 1bbbec99462b), whose page runtime is built at d600f459. Pages that `capsulectl book report build` and `report.Build` write, and the receipt pages capsulectl-deal writes, now carry it:
+  - the EU AI Act compliance page draws its six blocks, among them the pins, the reports, the tiles and one card per obligation (capsule-viewer#953);
+  - report pages have one column, one calendar with a line per case day, and tiles sized to their counts (capsule-viewer#947); a case-set page says "left out before judging (not applicable)", says "Not met" where it said "exceptions", folds out-of-scope rows and counts the records a copy shows and those it carries sealed (capsule-viewer#921, #931);
+  - a receipt's verifier list says "Each step is signed by the key that made it" where it said "Signed by the agent's device", so the receipt wording pack's digest changes (capsule-viewer#958); the History card capsulectl-book ships stays the go/v0.28.0 module; the receipt header sits on the page background with one edge and no sideways scroll (capsule-viewer#876, #934);
+  - the "Checked by" line names capsule-viewer 0.30.1 and its verifier agent-action-capsule 0.17.1 (capsule-viewer#883).
