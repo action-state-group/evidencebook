@@ -102,13 +102,23 @@ func runDrawn(ctx context.Context, chrome, dir, zone, url string, now time.Time,
 		"--remote-debugging-pipe", "about:blank")
 	cmd.Env = append(os.Environ(), "TZ="+zone)
 	cmd.Stdin = nil
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
+	// Chrome's log goes to a file, not a pipe: Wait then copies nothing and
+	// cannot wait on a process Chrome started that still holds the log open,
+	// and the log is read only after Wait.
+	logPath := filepath.Join(dir, "chrome-stderr.log")
+	log, err := os.Create(logPath)
+	if err != nil {
+		cmdR.Close()
+		replyW.Close()
+		return drawn{}, err
+	}
+	cmd.Stderr = log
 	cmd.ExtraFiles = []*os.File{cmdR, replyW}
 	err = cmd.Start()
-	// The child has its own copies of its ends.
+	// The child has its own copies of its ends and of the log.
 	cmdR.Close()
 	replyW.Close()
+	log.Close()
 	if err != nil {
 		return drawn{}, err
 	}
@@ -118,19 +128,20 @@ func runDrawn(ctx context.Context, chrome, dir, zone, url string, now time.Time,
 		replyR.Close()
 		cmdW.Close()
 	})
-	defer stop()
-	defer func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
 	page, err := drive(&devtools{w: cmdW, r: bufio.NewReader(replyR)}, url, now, wait)
-	if err != nil && ctx.Err() != nil {
+	stop()
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	if err == nil {
+		return page, nil
+	}
+	if ctx.Err() != nil {
 		err = fmt.Errorf("%w (%w)", err, ctx.Err())
 	}
-	if err != nil && stderr.Len() > 0 {
-		err = fmt.Errorf("%w; chrome stderr: %s", err, stderr.String())
+	if out, _ := os.ReadFile(logPath); len(out) > 0 {
+		err = fmt.Errorf("%w; chrome stderr: %s", err, out[max(0, len(out)-4096):])
 	}
-	return page, err
+	return drawn{}, err
 }
 
 // drive opens url in a new page with the clock fixed at now, waits for the
@@ -336,33 +347,36 @@ func (c *devtools) evaluate(session, expression string, out any) error {
 	return json.Unmarshal(res.Result.Value, out)
 }
 
-// The wait returns only once the counts hold numbers, however late the page
-// writes them, and the fixed clock reaches only a no-argument new Date().
+// The wait returns only once the counts hold numbers, polling until the page
+// writes them: this page fills its counts only on the wait's third look, so
+// a single look would fail. The fixed clock reaches only a no-argument
+// new Date().
 func TestDrawnDOMWaitsForTheCounts(t *testing.T) {
 	chrome := chromeFor(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "page.html")
-	require.NoError(t, os.WriteFile(file, []byte(`<!doctype html><body><script>
-setTimeout(() => {
-  const counts = document.createElement("section");
-  counts.setAttribute("data-core-counts", "");
-  counts.dataset.passed = "";
-  document.body.append(counts);
-  setTimeout(() => {
+	require.NoError(t, os.WriteFile(file, []byte(`<!doctype html><body>
+<section data-core-counts data-passed=""></section>
+<script>
+const counts = document.querySelector("[data-core-counts]"), look = document.querySelector.bind(document);
+let looks = 0;
+document.querySelector = (selector) => {
+  if (selector.startsWith("[data-core-counts]") && ++looks === 3) {
     const at = document.createElement("p");
     at.id = "clock";
-    at.textContent = [new Date().toISOString(), new Date(0).toISOString(), Date.now() > 1e12, typeof Date(), new Date() instanceof Date].join(" ");
+    at.textContent = [new Date().toISOString(), new Date(0).toISOString(), Date.now() > 1e12, typeof Date(), new Date() instanceof Date, looks].join(" ");
     document.body.append(at);
     Object.assign(counts.dataset, { passed: "3", failed: "0", notChecked: "1" });
-  }, 400);
-}, 400);
+  }
+  return look(selector);
+};
 </script></body>`), 0o600))
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	page, err := drawnDOM(ctx, chrome, dir, "Asia/Tokyo", "file://"+file, time.Date(2001, time.February, 3, 4, 5, 0, 0, time.UTC), 30*time.Second)
 	require.NoError(t, err)
 	assert.Contains(t, page.HTML, `data-passed="3" data-failed="0" data-not-checked="1"`)
-	assert.Contains(t, page.HTML, `<p id="clock">2001-02-03T04:05:00.000Z 1970-01-01T00:00:00.000Z true string true</p>`)
+	assert.Contains(t, page.HTML, `<p id="clock">2001-02-03T04:05:00.000Z 1970-01-01T00:00:00.000Z true string true 3</p>`)
 	assert.Equal(t, -9*60, page.Offset, "Asia/Tokyo is nine hours ahead of UTC")
 }
 
