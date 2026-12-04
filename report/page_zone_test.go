@@ -141,23 +141,28 @@ func runDrawn(ctx context.Context, chrome, dir, zone, url string, now time.Time,
 		waitErr = cmd.Wait()
 		close(exited)
 	}()
-	killed := false
-	if _, closeErr := c.send("", "Browser.close", nil); closeErr != nil || ctx.Err() != nil {
-		killed = true
+	// killed says why Chrome had to be killed, if it was.
+	var killed error
+	if _, closeErr := c.send("", "Browser.close", nil); closeErr != nil {
+		killed = fmt.Errorf("chrome was killed: %w", closeErr)
+	} else if ctx.Err() != nil {
+		killed = fmt.Errorf("chrome was killed: %w", ctx.Err())
+	}
+	if killed != nil {
 		_ = cmd.Process.Kill()
 	}
 	select {
 	case <-exited:
 	case <-time.After(10 * time.Second):
-		killed = true
+		killed = errors.New("chrome did not exit within 10s of Browser.close and was killed")
 		_ = cmd.Process.Kill()
 		<-exited
 	}
 	stop()
 	switch {
 	case err != nil:
-	case killed:
-		err = errors.New("chrome did not exit within 10s of Browser.close and was killed")
+	case killed != nil:
+		err = killed
 	case waitErr != nil:
 		err = fmt.Errorf("chrome exited after Browser.close: %w", waitErr)
 	}
