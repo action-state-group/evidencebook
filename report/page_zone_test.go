@@ -132,23 +132,35 @@ func runDrawn(ctx context.Context, chrome, dir, zone, url string, now time.Time,
 	page, err := drive(c, url, now, wait)
 	// Close Chrome through the protocol, so it ends the processes it started
 	// before the test removes their profile; on Linux a killed browser leaves
-	// them writing there (evidencebook#1304). Kill it only if it does not
-	// exit in time.
+	// them writing there (evidencebook#1304). Only a clean exit counts as
+	// success: a Chrome that has to be killed fails the read, since its
+	// children may outlive it.
+	var waitErr error
 	exited := make(chan struct{})
 	go func() {
-		_ = cmd.Wait()
+		waitErr = cmd.Wait()
 		close(exited)
 	}()
+	killed := false
 	if _, closeErr := c.send("", "Browser.close", nil); closeErr != nil || ctx.Err() != nil {
+		killed = true
 		_ = cmd.Process.Kill()
 	}
 	select {
 	case <-exited:
 	case <-time.After(10 * time.Second):
+		killed = true
 		_ = cmd.Process.Kill()
 		<-exited
 	}
 	stop()
+	switch {
+	case err != nil:
+	case killed:
+		err = errors.New("chrome did not exit within 10s of Browser.close and was killed")
+	case waitErr != nil:
+		err = fmt.Errorf("chrome exited after Browser.close: %w", waitErr)
+	}
 	if err == nil {
 		return page, nil
 	}
