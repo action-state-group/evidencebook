@@ -1209,7 +1209,7 @@ func dealShareAccepted(events []sealedEvent) (*dealSnapshot, string) {
 
 // dealShareItemText is the item the copy's counterparty dealt over, before
 // the gate's check (dealShareableItem): where the user sells, the item of the
-// offer the buyer accepted, else the listing's; where the user buys, the item
+// offer the copy's buyer accepted, else the listing's as it opened; where the user buys, the item
 // as the deal last agreed it (foldDeal, which starts each journey leg's
 // agreement afresh), and none on a later leg the fold does not start afresh,
 // so one merchant never sees what another offered.
@@ -1222,7 +1222,9 @@ func dealShareItemText(events []sealedEvent) string {
 		if sn, _ := dealShareAccepted(events); sn != nil && sn.Terms != nil && strings.TrimSpace(sn.Terms.Item) != "" {
 			return strings.TrimSpace(sn.Terms.Item)
 		}
-		return strings.TrimSpace(state.agreed.Item)
+		// No offer accepted in this leg: the listing's own item, never terms
+		// approved for an offer to someone else.
+		return strings.TrimSpace(events[0].Event.Open.Terms.Item)
 	}
 	if currentLegStart(events) > 0 && !state.legStarted {
 		return ""

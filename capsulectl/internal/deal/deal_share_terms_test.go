@@ -314,11 +314,11 @@ func TestACounterpartyCopyAfterASwitchNamesTheNewLegsAgreement(t *testing.T) {
 	dealFixture(t)
 	id := dealRun(t, "open", "--input", writeJSON(t, fawnOpen))["deal_id"].(string)
 	dealRun(t, "note", "--deal", id, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":190,"rail":"card"}`))
-	note(t, id, "intent", `{"verbatim":"lets change to ebay for the fawn sticker","asked":{"item":"Fawn Sticker"},"who":{"name":"eBay","domain":"ebay.com"}}`)
+	note(t, id, "intent", `{"verbatim":"lets change to ebay for the glossy one","asked":{"item":"Fawn Sticker, glossy"},"who":{"name":"eBay","domain":"ebay.com"}}`)
 	c := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":900,"authorized_max_minor":900,"terms":{"item":"Fawn decal","price_minor":900},"recourse":{"rail":"card","refundable":true}}`))
 	require.Equal(t, "pause", c["verdict"], "%v", c)
 	ext, _ := sharedReport(t, id, "counterparty")
-	assert.Equal(t, "Fawn Sticker", ext["item"], "the unapproved proposal is not the agreement")
+	assert.Equal(t, "Fawn Sticker, glossy", ext["item"], "the new leg's item: not the opening's, not the unapproved proposal")
 	assert.NotContains(t, ext, "amount", "the first merchant's payment is not this leg's")
 }
 
@@ -333,9 +333,15 @@ func TestACounterpartyCopyOfASaleIgnoresAnEarlierBuyersOffer(t *testing.T) {
 			Terms:  dealTerms{Item: "example bicycle", Currency: "USD"},
 		}}},
 		{CapsuleID: "b", Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: offerAction, AmountMinor: &price, Terms: &dealTerms{Item: "example bicycle, with lights"}}}},
+		// The first buyer's terms changed to it and the holder approved them.
+		{CapsuleID: "b1", Event: dealEvent{Kind: "change", Change: &dealChange{Source: "buyer message", Terms: &dealTerms{Item: "example bicycle, with lights"}}}},
+		{CapsuleID: "b2", Event: dealEvent{Kind: "approval", Approval: &dealApproval{Proceed: true}}},
 		{CapsuleID: "c", Event: dealEvent{Kind: "intent", Intent: &dealIntent{Who: &dealWho{Name: "Second Buyer"}}}},
 		{CapsuleID: "d", Event: dealEvent{Kind: "acceptance", Acceptance: &dealAcceptance{Offer: "b"}}},
 	}
+	state, err := foldDeal(events)
+	require.NoError(t, err)
+	require.Equal(t, "example bicycle, with lights", state.agreed.Item, "the fixture's fold adopted the first buyer's terms")
 	sn, _ := dealShareAccepted(events)
 	assert.Nil(t, sn)
 	assert.Nil(t, dealShareAmount(events))
