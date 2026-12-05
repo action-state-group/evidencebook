@@ -58,9 +58,19 @@ func helpSections(t *testing.T, help string) []helpSection {
 	return sections
 }
 
-// buildLauncher builds one launcher of this module into dir.
+// buildLauncher builds one launcher of this module into dir. It first reads
+// the launcher's own sources in this process, so go test's cache, which does
+// not see what the `go build` subprocess reads, reruns the test when they
+// change (the plugin packages are covered by the blank imports above).
 func buildLauncher(t *testing.T, dir, name string) string {
 	t.Helper()
+	sources, err := filepath.Glob(filepath.Join(name, "*.go"))
+	require.NoError(t, err)
+	require.NotEmpty(t, sources, name)
+	for _, src := range sources {
+		_, err := os.ReadFile(src)
+		require.NoError(t, err)
+	}
 	bin := filepath.Join(dir, name)
 	out, err := exec.Command("go", "build", "-o", bin, "./"+name).CombinedOutput()
 	require.NoError(t, err, string(out))
@@ -163,6 +173,7 @@ func TestBookHelpGroups(t *testing.T) {
 	for args, want := range map[string][]string{
 		"remote":        {"get", "head", "list", "request"},
 		"record":        {"append"},
+		"case set":      {"seal"},
 		"record append": {"adjudication", "case", "daily-run"},
 		"window":        {"chain", "convert", "init", "list", "publish", "roll"},
 		"policy":        {"adopt", "change", "show"},
