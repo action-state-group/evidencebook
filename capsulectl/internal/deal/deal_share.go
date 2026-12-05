@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -1177,85 +1177,69 @@ func dealShareableIDs(events []sealedEvent, audience string) []string {
 	return out
 }
 
-// dealShareAccepted is the offer the counterparty accepted in the copy's leg
-// of a deal where the user sells: the checked snapshot the latest acceptance
-// names (dealAcceptance.Offer), or nil when none was accepted.
-func dealShareAccepted(events []sealedEvent) *dealSnapshot {
-	byID := map[string]*dealSnapshot{}
-	var accepted *dealSnapshot
-	for _, se := range events[currentLegStart(events):] {
-		if sn := se.Event.Snapshot; sn != nil {
-			byID[se.CapsuleID] = sn
-		}
-		if acc := se.Event.Acceptance; acc != nil {
-			accepted = byID[acc.Offer]
+// dealShareAccepted is, where the user sells, the offer the counterparty
+// accepted and that acceptance's id, by the rule a seller's commit rests on
+// (offerAccepted: the latest offer, accepted, with no change of details
+// since), or nil when no offer stands accepted.
+func dealShareAccepted(events []sealedEvent) (*dealSnapshot, string) {
+	id, _, _ := offerAccepted(events)
+	if id == "" {
+		return nil, ""
+	}
+	var offer string
+	for _, se := range events {
+		if se.CapsuleID == id && se.Event.Acceptance != nil {
+			offer = se.Event.Acceptance.Offer
 		}
 	}
-	return accepted
+	for _, se := range events {
+		if se.CapsuleID == offer && se.Event.Snapshot != nil {
+			return se.Event.Snapshot, id
+		}
+	}
+	return nil, ""
 }
 
 // dealShareItemText is the item the copy's counterparty dealt over, before
 // the gate's check (dealShareableItem): where the user sells, the item of the
 // offer the buyer accepted, else the listing's; where the user buys, the item
-// as the deal last agreed it, or, on a later leg (another counterparty than
-// the first), the last item that leg's own checks or changes named, so one
-// merchant never sees what another offered.
+// as the deal last agreed it (foldDeal, which starts each journey leg's
+// agreement afresh), and none on a later leg the fold does not start afresh,
+// so one merchant never sees what another offered.
 func dealShareItemText(events []sealedEvent) string {
 	state, err := foldDeal(events)
 	if err != nil {
 		return ""
 	}
 	if dealRole(events) == dealRoleSeller {
-		if sn := dealShareAccepted(events); sn != nil && sn.Terms != nil && strings.TrimSpace(sn.Terms.Item) != "" {
+		if sn, _ := dealShareAccepted(events); sn != nil && sn.Terms != nil && strings.TrimSpace(sn.Terms.Item) != "" {
 			return strings.TrimSpace(sn.Terms.Item)
 		}
 		return strings.TrimSpace(state.agreed.Item)
 	}
-	from := currentLegStart(events)
-	if from == 0 {
-		return strings.TrimSpace(state.agreed.Item)
+	if currentLegStart(events) > 0 && !state.legStarted {
+		return ""
 	}
-	item := ""
-	for _, se := range events[from:] {
-		for _, t := range []*dealTerms{termsOf(se.Event.Snapshot), changeTerms(se.Event.Change)} {
-			if t != nil && strings.TrimSpace(t.Item) != "" {
-				item = strings.TrimSpace(t.Item)
-			}
-		}
-	}
-	return item
+	return strings.TrimSpace(state.agreed.Item)
 }
 
-func termsOf(sn *dealSnapshot) *dealTerms {
-	if sn == nil {
-		return nil
-	}
-	return sn.Terms
-}
-
-func changeTerms(c *dealChange) *dealTerms {
-	if c == nil {
-		return nil
-	}
-	return c.Terms
-}
-
-// dealShareAmount is the amount a counterparty's copy names, in the copy's
-// leg only. Where the user sells (kind "agreed"): the amount the latest commit
-// on an accepted offer carries, else the accepted offer's amount or price;
-// none before the buyer accepts. Where the user buys (kind "paid"): what the
-// sealed acts paid out less what came back (actOut, Direction "in"), in the
-// deal's currency; acts in another currency are left out, and nothing is
-// named when the net is not above zero. An amount the gate would read as a
-// private number (a code that happens to equal it) is left out, so the copy
-// is still written.
+// dealShareAmount is the amount a counterparty's copy names. Where the user
+// sells (kind "agreed"): the amount of the commit on the accepted offer
+// (dealShareAccepted), else that offer's amount or price; none before the
+// buyer accepts. Where the user buys (kind "paid"): what the copy's leg paid
+// out (actOut) less what came back of those very payments (Direction "in",
+// Reverses one of them), in one currency: the deal's, else the one every
+// payment names; payments in another are left out, and nothing is named
+// unless the net is above zero. An amount the gate would read as a private
+// number (a code that happens to equal it) is left out, so the copy is still
+// written.
 func dealShareAmount(events []sealedEvent) map[string]interface{} {
 	currency := strings.ToUpper(events[0].Event.Open.Terms.Currency)
 	minor, kind := int64(-1), ""
 	leg := events[currentLegStart(events):]
 	if dealRole(events) == dealRoleSeller {
 		kind = "agreed"
-		if sn := dealShareAccepted(events); sn != nil {
+		if sn, accepted := dealShareAccepted(events); sn != nil {
 			switch {
 			case sn.AmountMinor != nil:
 				minor = *sn.AmountMinor
@@ -1265,8 +1249,8 @@ func dealShareAmount(events []sealedEvent) map[string]interface{} {
 			if sn.Terms != nil && sn.Terms.Currency != "" {
 				currency = strings.ToUpper(sn.Terms.Currency)
 			}
-			for _, se := range leg {
-				if a := se.Event.Act; a != nil && a.Action == "commit" && a.Accepted != "" && a.AmountMinor != nil {
+			for _, se := range events {
+				if a := se.Event.Act; a != nil && a.Action == "commit" && a.Accepted == accepted && a.AmountMinor != nil {
 					minor = *a.AmountMinor
 					if a.Currency != "" {
 						currency = strings.ToUpper(a.Currency)
@@ -1276,6 +1260,19 @@ func dealShareAmount(events []sealedEvent) map[string]interface{} {
 		}
 	} else {
 		kind = "paid"
+		if currency == "" {
+			for _, se := range leg {
+				if a := se.Event.Act; a != nil && a.AmountMinor != nil && actOut(*a) {
+					switch c := strings.ToUpper(a.Currency); {
+					case c == "" || currency != "" && c != currency:
+						return nil
+					default:
+						currency = c
+					}
+				}
+			}
+		}
+		paid := map[string]bool{}
 		var net int64
 		for _, se := range leg {
 			a := se.Event.Act
@@ -1283,10 +1280,11 @@ func dealShareAmount(events []sealedEvent) map[string]interface{} {
 				continue
 			}
 			switch {
-			case a.Direction == "in":
+			case a.Direction == "in" && paid[a.Reverses]:
 				net -= *a.AmountMinor
-			case actOut(*a):
+			case a.Direction != "in" && actOut(*a):
 				net += *a.AmountMinor
+				paid[se.CapsuleID] = true
 			}
 		}
 		if net > 0 {
@@ -1301,6 +1299,18 @@ func dealShareAmount(events []sealedEvent) map[string]interface{} {
 		return nil
 	}
 	return map[string]interface{}{"minor": cli.Integer(uint64(minor)), "currency": currency, "kind": kind}
+}
+
+// sharedReportNamesItem is whether a copy's sealed report names the item, so
+// the disclosure record says what the copy itself left out: a copy with no
+// such report (a terms bundle) names none.
+func sharedReportNamesItem(b map[string]interface{}) bool {
+	r := dealReportOf(b)
+	if r == nil {
+		return false
+	}
+	item, _ := r["item"].(string)
+	return item != ""
 }
 
 // dealShareOrderID is the order number a counterparty's copy names: the one
@@ -1719,8 +1729,9 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 		marker := map[string]interface{}{"kind": "unapproved_representation_not_shared", "side": "agent", "text": authorityNotShared, "steps": []interface{}{}}
 		anomalyList = append([]interface{}{marker}, anomalyList...)
 	}
+	sharedItem := dealShareableItem(events, audience)
 	withheld := make([]interface{}, 0, len(dealWithheldFields[audience]))
-	for _, f := range dealWithheldFieldsFor(audience, dealRole(events), hiddenAuthorityEntry(events, audience, includeUnchecked), dealShareableItem(events, audience) != "") {
+	for _, f := range dealWithheldFieldsFor(audience, dealRole(events), hiddenAuthorityEntry(events, audience, includeUnchecked), sharedItem != "") {
 		withheld = append(withheld, f)
 	}
 	ext := map[string]interface{}{
@@ -1734,8 +1745,8 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 	// the counterparty copy keeps item, amount and order number): sealed in
 	// this copy's report, each absent when the deal has none to give.
 	if audience == cli.DealAudienceCounterparty {
-		if item := dealShareableItem(events, audience); item != "" {
-			ext["item"] = item
+		if sharedItem != "" {
+			ext["item"] = sharedItem
 		}
 		if amount := dealShareAmount(events); amount != nil {
 			ext["amount"] = amount
@@ -1826,7 +1837,7 @@ func (s *dealSession) recordShare(ctx context.Context, dealID string, b map[stri
 	}
 	sort.Slice(withheld, func(i, j int) bool { return withheld[i].(string) < withheld[j].(string) })
 	fields := make([]interface{}, 0, len(dealWithheldFields[audience]))
-	for _, f := range dealWithheldFieldsFor(audience, dealRole(events), hiddenAuthorityEntry(events, audience, s.shareUnchecked), dealShareableItem(events, audience) != "") {
+	for _, f := range dealWithheldFieldsFor(audience, dealRole(events), hiddenAuthorityEntry(events, audience, s.shareUnchecked), sharedReportNamesItem(b)) {
 		fields = append(fields, f)
 	}
 	nonce := make([]byte, 32)

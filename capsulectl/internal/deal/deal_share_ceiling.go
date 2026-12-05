@@ -358,18 +358,24 @@ func dealOwnIDs(events []sealedEvent) []string {
 // Steven's ruling that the counterparty copy keeps item, amount and order
 // number): the item as the deal last agreed it, which the other party already
 // holds. It is "" on any other copy, when the deal names no item, and when the
-// item alone would trip the share gate or the spending-limit gate: an item
-// that holds an address, a payee, a name, a code, a card or a bound stays
-// withheld. The gate's needles for it leave out what is read from the item's
-// own words (gateSecretsFor), so a model number such as "RTX 4090" is not
-// refused for being in the user's own words too. dealShareGate allows exactly
-// this value, as it allows the order id.
+// item alone would trip the share gate or the spending-limit gate, or holds
+// an address, an email, a phone number or a condition: such an item stays
+// withheld. The gate's needles for it leave out only the item fields that
+// hold exactly this item (gateSecretsFor), so "Lot 48213" is not refused for
+// being itself, while a number it shares with any other text (the user's
+// words, a note, the merchant's email) still refuses it. dealShareGate allows
+// exactly this value, as it allows the order id.
 func dealShareableItem(events []sealedEvent, audience string) string {
 	if audience != cli.DealAudienceCounterparty {
 		return ""
 	}
 	item := dealShareItemText(events)
 	if item == "" {
+		return ""
+	}
+	// An address, an email or a phone number in the item alone has no other
+	// source a needle could come from: the scrubber's detectors read it.
+	if shareAddress.MatchString(item) || scanEmail.MatchString(item) || len(phoneLocs(item)) > 0 {
 		return ""
 	}
 	// A condition is withheld whatever its words, and the gate reads
@@ -411,8 +417,12 @@ func dealConditionValues(events []sealedEvent) []string {
 		if e.Intent != nil {
 			add(&e.Intent.Asked)
 		}
-		add(changeTerms(e.Change))
-		add(termsOf(e.Snapshot))
+		if e.Change != nil {
+			add(e.Change.Terms)
+		}
+		if e.Snapshot != nil {
+			add(e.Snapshot.Terms)
+		}
 		if e.Outcome != nil {
 			add(e.Outcome.Delivered)
 		}

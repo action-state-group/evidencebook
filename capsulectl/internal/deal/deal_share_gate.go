@@ -483,9 +483,11 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // so what is left is what a payment reference must never equal or contain.
 //
 // item, when not "", is the item a counterparty's copy names
-// (dealShareableItem): its own words are taken out of every text before the
-// texts' numbers and runs are read, so what is left is what that item must
-// never contain. Identifiers, places and names are kept whole.
+// (dealShareableItem): a terms or option item field that holds exactly that
+// item is not read, so the item is not refused for its own words alone.
+// Every other text, the user's words and the merchant's email included, is
+// read as always, so a number the item shares with any of them is still a
+// needle.
 func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, words, placeWords []string) {
 	var places, ids, texts, names []string
 	// Each merchant email's own texts, with the order id and tracking number
@@ -498,10 +500,19 @@ func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, wo
 			ids = append(ids, w.Name, w.Domain, w.Phone, w.Email, w.Payee, w.RelayAddress, w.ProfileID)
 		}
 	}
+	// isItem is whether a field holds exactly the shared item.
+	isItem := func(v string) bool {
+		return item != "" && strings.EqualFold(strings.TrimSpace(foldText(v)), strings.TrimSpace(foldText(item)))
+	}
+	itemText := func(v string) {
+		if !isItem(v) {
+			texts = append(texts, v)
+		}
+	}
 	termValues := func(t *dealTerms) {
 		if t != nil {
 			places = append(places, t.Place)
-			texts = append(texts, t.Item)
+			itemText(t.Item)
 			for _, v := range t.Conditions {
 				texts = append(texts, v)
 			}
@@ -525,13 +536,14 @@ func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, wo
 		}
 		if m := e.AgentMove; m != nil {
 			whoValues(m.Who)
-			texts = append(texts, m.Where, m.Detail, m.Item)
+			texts = append(texts, m.Where, m.Detail)
+			itemText(m.Item)
 			if m.Move == moveRecommended { // a couldnt reason is a closed token, sealed in the clear
 				texts = append(texts, m.Reason)
 			}
 			for _, o := range m.Options {
 				whoValues(o.Who)
-				texts = append(texts, o.Item)
+				itemText(o.Item)
 			}
 		}
 		if e.Message != nil {
@@ -672,9 +684,6 @@ func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, wo
 		}
 		for _, t := range list {
 			t = foldText(t)
-			if item != "" {
-				t = replaceFold(t, foldText(item), " ")
-			}
 			// Every number of four digits or more, as written and digits only,
 			// and every letter-and-digit run holding four digits.
 			kept := gateKept.FindAllStringIndex(t, -1)
