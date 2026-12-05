@@ -320,6 +320,11 @@ func TestResultRootOfNamesWhatItFound(t *testing.T) {
 	_, err = resultRootOf(notObject)
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "the bundle's disclosure entry for it is not an object")
+	emptyName := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}})
+	emptyName["disclosures"].(map[string]interface{})[emptyName["root"].(string)] = doc{"": doc{}}
+	_, err = resultRootOf(emptyName)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.NotContains(t, err.Error(), "is not an object", "an object entry naming an ineligible member is not called a non-object")
 
 	// A root whose identity does not verify is never read.
 	tampered := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}})

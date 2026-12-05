@@ -828,12 +828,12 @@ func rootRefusal(e *evidenceresult.RootError, verified aacbundle.VerificationRes
 				if d.CapsuleID != id || d.Status == disclosure.Match || d.Status == "withheld" {
 					continue
 				}
-				switch d.Member {
-				case "":
+				switch {
+				case d.Member == "" && d.Status == disclosure.Mismatch:
 					// The verifier names no member when the root's disclosure
 					// entry is not an object.
 					return refusal(notSealed + "the bundle's disclosure entry for it is not an object, so no Result it carries is read")
-				case "agent_output", "agent_input":
+				case d.Member == "agent_output" || d.Member == "agent_input":
 					return refusef(notSealed+"its disclosed %s does not match its commitment (%s), so no Result it carries is read", d.Member, d.Status)
 				}
 			}
