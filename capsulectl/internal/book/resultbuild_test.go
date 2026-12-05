@@ -522,7 +522,7 @@ func TestResultBuildRepeatsWithTheSameOutputsAsANoOp(t *testing.T) {
 	refused, stdout, err := run(t, stale, capsuleOut)
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Equal(t, 2, cli.ExitCode(err))
-	assert.Equal(t, "invalid input or profile configuration: --out "+stale+" already exists and does not hold these bytes; nothing was overwritten (the record is sealed: see record_id); pass another path, or move that file, and repeat", cli.SafeError(err))
+	assert.Equal(t, "--out "+stale+" already exists and does not hold these bytes; nothing was overwritten (the record is sealed: see record_id); pass another path, or move that file, and repeat", cli.SafeError(err))
 	assert.Equal(t, first.RecordID, refused.RecordID, stdout)
 	assert.True(t, refused.AlreadyBuilt)
 	kept, err := os.ReadFile(stale)

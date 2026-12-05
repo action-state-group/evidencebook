@@ -1207,7 +1207,7 @@ func TestClockRefusalsReachStderr(t *testing.T) {
 
 	stderr, code := run("book", "close", "--profile", "a", "--period", "day", "--counterparty", "b")
 	assert.Equal(t, 2, code)
-	assert.Contains(t, stderr, "invalid input or profile configuration: the book's last record is committed at")
+	assert.Contains(t, stderr, "capsulectl-book: the book's last record is committed at")
 	assert.Contains(t, stderr, "start a new log")
 	assert.NotContains(t, stderr, "raise")
 
