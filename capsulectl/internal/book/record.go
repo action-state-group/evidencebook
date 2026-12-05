@@ -116,7 +116,7 @@ func requiredPack(c *cobra.Command) (string, error) {
 // calendar and by-period views read. The set of record types is closed on
 // purpose: an append of any record type would be a new public surface.
 func recordCommands() *cobra.Command {
-	group := &cobra.Command{Use: "record", Short: "Put the rows a report's calendar reads in this book: a daily run, a case row with its verdict, a human re-grade", Long: "`book record append daily-run`, `book record append case` and `book record append adjudication` seal one record each, dated by --at (event_time_claim, the day the row is about; committed_at stays the time it was written), signed as a producer claim. The same row repeated adds nothing. `book result build --plan` over such a book gives the dataset a report's calendar reads, from the rows of the book's current window."}
+	group := &cobra.Command{Use: "record", Short: "Put the rows a report's calendar reads in this book: a daily run, a case row with its verdict, a blind re-grade", Long: "`book record append daily-run`, `book record append case` and `book record append adjudication` seal one record each, dated by --at (event_time_claim, the day the row is about; committed_at stays the time it was written), signed as a producer claim. The same row repeated adds nothing. `book result build --plan` over such a book gives the dataset a report's calendar reads, from the rows of the book's current window."}
 	appendCmd := &cobra.Command{Use: "append", Short: "Append one daily_run, case or adjudication row"}
 
 	daily := &cobra.Command{Use: "daily-run", Short: "Append a daily_run row: the time --at a run happened, with the --judgment it states, if any (signs; a repeat adds nothing)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {

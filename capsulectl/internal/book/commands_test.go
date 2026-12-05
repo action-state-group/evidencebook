@@ -3,6 +3,7 @@ package book
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -35,4 +36,26 @@ func TestThePluginBinariesNameThemselves(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tc.command, found.CommandPath())
 	}
+}
+
+// `capsulectl book --help` lists the record verb with the rows it puts in a
+// book; the re-grade's rater is whoever the user designates, so the line calls
+// it a blind re-grade and never a human one (evidencebook#1315).
+func TestBookHelpNamesTheRecordVerbsReGradeBlind(t *testing.T) {
+	root := cli.NewPluginCommand(BookMetadata, append(BookCommands(), BookAliases()...)...)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetArgs([]string{"--help"})
+	require.NoError(t, root.Execute())
+
+	var line string
+	for _, l := range strings.Split(out.String(), "\n") {
+		if f := strings.Fields(l); len(f) > 0 && f[0] == "record" {
+			line = l
+			break
+		}
+	}
+	require.NotEmpty(t, line, "the help lists the record verb:\n%s", out.String())
+	assert.Contains(t, line, "a blind re-grade")
+	assert.NotContains(t, strings.ToLower(line), "human")
 }
