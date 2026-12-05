@@ -61,13 +61,15 @@ var dealHelpGroup = map[string]string{
 	"disclosures": "show",
 	"compose":     "show",
 
-	"init":          "expert",
-	"audit-host":    "expert",
-	"tick":          "expert",
-	"set-version":   "expert",
-	"rules-verdict": "expert", // rules-verdict policy, seal: both record
-	"canary":        "expert", // run, watch: both expert
-	"host":          "expert", // init, join: both expert
+	"init":                 "expert",
+	"audit-host":           "expert",
+	"tick":                 "expert",
+	"set-version":          "expert",
+	"rules-verdict":        "expert",
+	"rules-verdict seal":   "record",
+	"rules-verdict policy": "expert", // chooses the setting, or shows it
+	"canary":               "expert", // run, watch: both expert
+	"host":                 "expert", // init, join: both expert
 
 	"ruling":         "record",
 	"ruling entries": "show",

@@ -25,10 +25,12 @@ var bookHelpGroup = map[string]string{
 	"record":      "record", // record append adjudication, case, daily-run
 	"request":     "ask",
 	"respond":     "ask",
-	"remote":      "ask", // remote get, head, list, request
 	"reconcile":   "verify",
 	"holder-page": "show",
 
+	// The skill says to stop and ask a human before `remote request`
+	// (skills/deal/SKILL.md:49-50), so `remote` is not under Ask.
+	"remote":      "expert", // remote get, head, list, request
 	"migrate":     "expert",
 	"doctor":      "expert",
 	"bundle-diff": "expert",

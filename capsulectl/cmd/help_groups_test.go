@@ -143,12 +143,12 @@ func TestBookHelpGroups(t *testing.T) {
 	bin := buildLauncher(t, t.TempDir(), "capsulectl-book")
 	checkHelp(t, bin, nil, []helpSection{
 		{"Record", with([][]string{coreRecord, {"acknowledge", "close", "rebut", "record"}})},
-		{"Ask", []string{"remote", "request", "respond"}},
+		{"Ask", []string{"request", "respond"}},
 		{"Verify", with([][]string{coreVerify, {"reconcile"}})},
 		{"Show", with([][]string{coreShow, {"holder-page"}}, "get")},
 		// book's own `result` (three verbs below it) replaces the core's,
 		// and the deprecated aliases `get`, `head`, `list` are Expert.
-		{"Expert", with([][]string{coreExpert, {"backfill", "bundle-diff", "card", "case", "get", "head", "list", "migrate", "policy", "report", "result", "window"}})},
+		{"Expert", with([][]string{coreExpert, {"backfill", "bundle-diff", "card", "case", "get", "head", "list", "migrate", "policy", "remote", "report", "result", "window"}})},
 	})
 	checkHelp(t, bin, []string{"result"}, []helpSection{
 		{"Record", []string{"build"}},
@@ -215,16 +215,19 @@ func TestDealHelpGroups(t *testing.T) {
 		{"Show", []string{"entries"}},
 		{"Expert", []string{"check"}},
 	})
+	checkHelp(t, bin, []string{"rules-verdict"}, []helpSection{
+		{"Record", []string{"seal"}},
+		{"Expert", []string{"policy"}},
+	})
 	checkHelp(t, bin, []string{"standard-history"}, []helpSection{
 		{"Show", []string{"card", "staple"}},
 		{"Expert", []string{"declare", "policy"}},
 	})
 	// A parent whose subcommands serve one verb keeps cobra's plain list.
 	for args, want := range map[string][]string{
-		"offer":         {"cancel", "decline"},
-		"rules-verdict": {"policy", "seal"},
-		"canary":        {"run", "watch"},
-		"host":          {"init", "join"},
+		"offer":  {"cancel", "decline"},
+		"canary": {"run", "watch"},
+		"host":   {"init", "join"},
 		// `tick`'s group does not reach the cadence the core grafts here.
 		"cll checkpoint": {"cadence", "create", "publish", "status"},
 	} {
