@@ -380,6 +380,21 @@ func TestProfilesOfReadsAResultRootAsTheBuilderGetsIt(t *testing.T) {
 	assert.Empty(t, profilesOfOwn(receipt), "a receipt rooted at a response record declares no profile")
 }
 
+// A carried receipt's root profile is read under the verification its page
+// gate ran (checkReceiptBundle): a Result-rooted bundle that passes the gate
+// is taken by a module that allows its profile and refused by one that
+// forbids it.
+func TestACarriedReceiptsRootProfileIsReadUnderItsVerification(t *testing.T) {
+	var allows, forbids moduleManifest
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"allows"}`), &allows))
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"forbids","forbids":{"profiles":["result_version:evidence-result-v0"]}}`), &forbids))
+	r := Receipt{Bundle: string(mustRead(t, settlementBundle))}
+	require.NoError(t, checkReceiptBundle("d1", r, []moduleManifest{allows}), "the bundle passes the page gate")
+	err := checkReceiptBundle("d1", r, []moduleManifest{forbids})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "is not one the page's receipt modules (forbids) draw")
+}
+
 func TestAModuleManifestRequiresItsBundleKind(t *testing.T) {
 	var m moduleManifest
 	require.NoError(t, json.Unmarshal([]byte(`{"id":"x","requires":{"bundle_kind":"evidence-bundle/v2"}}`), &m))

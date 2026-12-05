@@ -299,9 +299,27 @@ func TestResultRootOfNamesWhatItFound(t *testing.T) {
 	_, err := resultRootOf(map[string]interface{}{"root": root, "records": []interface{}{}, "disclosures": map[string]interface{}{}})
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), "root "+root+" is not among the bundle's records")
-	_, err = resultRootOf(map[string]interface{}{"root": root, "records": []interface{}{}})
+	_, err = resultRootOf(map[string]interface{}{"root": root, "disclosures": map[string]interface{}{}})
 	require.ErrorIs(t, err, ErrRefused)
-	assert.Contains(t, err.Error(), "the bundle carries no records list and disclosures object")
+	assert.Contains(t, err.Error(), "the bundle carries no records list, or a disclosures member that is not an object")
+
+	// A bundle that discloses nothing may omit disclosures, as
+	// agent-action-capsule's producer writes it: the root is refused for
+	// what it discloses, with the hint (agent-action-capsule#788).
+	omitted := sealedBundle(t, sealedRecord{input: doc{"hello": "world"}, withheld: true})
+	delete(omitted, "disclosures")
+	_, err = resultRootOf(omitted)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "the bundle discloses nothing for it (build the bundle with disclose, not bundle)")
+	_, present := omitted["disclosures"]
+	assert.False(t, present, "the caller's bundle is left as it was")
+
+	// A root disclosure entry that is not an object is named for that.
+	notObject := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}})
+	notObject["disclosures"].(map[string]interface{})[notObject["root"].(string)] = []interface{}{}
+	_, err = resultRootOf(notObject)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "the bundle's disclosure entry for it is not an object")
 
 	// A root whose identity does not verify is never read.
 	tampered := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}})

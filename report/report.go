@@ -770,6 +770,19 @@ func resultRootOf(value map[string]interface{}) (resultRoot, error) {
 // members whose disclosure matched are read. Its refusals are the report's
 // own wording over the gate's typed refusal.
 func resultRootFrom(value map[string]interface{}, verified aacbundle.VerificationResult) (resultRoot, error) {
+	// A bundle that discloses nothing omits disclosures (agent-action-capsule's
+	// producer writes none, and its verifier reads the absent member as
+	// empty); the gate takes that for a malformed bundle
+	// (agent-action-capsule#788), so it is given the empty object the
+	// verifier read, and the root is refused for what it discloses.
+	if _, present := value["disclosures"]; !present {
+		shallow := make(map[string]interface{}, len(value)+1)
+		for k, v := range value {
+			shallow[k] = v
+		}
+		shallow["disclosures"] = map[string]interface{}{}
+		value = shallow
+	}
 	root, err := evidenceresult.RootOf(value, verified)
 	if err == nil {
 		return resultRoot{id: root.CapsuleID, member: root.Member, form: root.Form, document: root.Document}, nil
@@ -789,7 +802,7 @@ func rootRefusal(e *evidenceresult.RootError, verified aacbundle.VerificationRes
 	notSealed := "root " + id + " is not a sealed Evidence Result v0: "
 	switch e.Kind {
 	case evidenceresult.RootBundleMalformed:
-		return refusal("the bundle carries no records list and disclosures object, so it has no root to read; nothing was rendered")
+		return refusal("the bundle carries no records list, or a disclosures member that is not an object, so it has no root to read; nothing was rendered")
 	case evidenceresult.RootNotSupplied:
 		return refusef("root %s is not among the bundle's records; nothing was rendered", id)
 	case evidenceresult.RootFailedVerification:
@@ -812,7 +825,15 @@ func rootRefusal(e *evidenceresult.RootError, verified aacbundle.VerificationRes
 			// member the bundle discloses but the verifier did not match is
 			// named for that, not as withheld.
 			for _, d := range verified.Disclosures {
-				if d.CapsuleID == id && d.Status != disclosure.Match && d.Status != "withheld" {
+				if d.CapsuleID != id || d.Status == disclosure.Match || d.Status == "withheld" {
+					continue
+				}
+				switch d.Member {
+				case "":
+					// The verifier names no member when the root's disclosure
+					// entry is not an object.
+					return refusal(notSealed + "the bundle's disclosure entry for it is not an object, so no Result it carries is read")
+				case "agent_output", "agent_input":
 					return refusef(notSealed+"its disclosed %s does not match its commitment (%s), so no Result it carries is read", d.Member, d.Status)
 				}
 			}

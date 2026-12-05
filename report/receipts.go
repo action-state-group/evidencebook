@@ -427,15 +427,17 @@ func receiptPageGate(value map[string]interface{}) error {
 	return err
 }
 
-// receiptPageVerdict is receiptPageGate that also returns the page verdict's
-// verification of value (bundle.VerifyBundleForPage), which the receipt's
-// root profile is then read under.
+// receiptPageVerdict is receiptPageGate that also returns a verification of
+// value for the receipt's root profile to be read under: VerifyBundle when
+// the page gate passes, and the page verdict's (VerifyBundleForPage) when it
+// is needed to admit a selection. The profile reads only the per-record
+// results and disclosure statuses, which the two give alike.
 func receiptPageVerdict(value map[string]interface{}) (aacbundle.VerificationResult, error) {
-	verified := aacbundle.VerifyBundleForPage(value)
 	gate := cli.PageGate(value)
 	if gate == nil {
-		return verified, nil
+		return aacbundle.VerifyBundle(value), nil
 	}
+	verified := aacbundle.VerifyBundleForPage(value)
 	if !admittedSelection(verified) {
 		return verified, gate
 	}
