@@ -12,8 +12,7 @@ import (
 )
 
 // The x-deal-v1 counterparty copy already keeps item, amount and order
-// number (evidencebook#677; Steven's u499, which Sherlock2 confirmed covers
-// x-deal-v1 with no contract change: buzz://message?channel=0d760ea3-529d-4dec-b309-24184967f8e0&id=9c97891d05e51004fb63423618a88d21357be5b161b940147a28b73ad48e78ce&thread=1dd20dd3d3f207e7dcf770f13705fd73b298711920df908352bc426f28e54bc2):
+// number (evidencebook#677, with no contract change):
 // the signed offer gives the item and price, and the signed settle record
 // travels whole, its payment_ref the checkout's order number and origin as
 // the holder recorded it, or "" when the checkout left none. Nothing else is

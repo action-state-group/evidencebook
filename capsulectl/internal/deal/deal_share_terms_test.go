@@ -11,8 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Steven's ruling (evidencebook#677, ops 6c976eb5 [muse-receipt-261]): the
-// counterparty copy keeps item, amount and order number; everything else
+// evidencebook#677: the counterparty copy keeps item, amount and order number; everything else
 // stays withheld. The three are sealed members of the copy's report.
 
 // sharedReport writes a copy for audience and returns its sealed report and
