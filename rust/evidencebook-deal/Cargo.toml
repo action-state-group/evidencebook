@@ -10,6 +10,9 @@ keywords = ["evidence", "deal", "profile"]
 categories = ["cryptography"]
 readme = "README.md"
 documentation = "https://docs.rs/evidencebook-deal"
+# Not published until an evidencebook release carries the core items it uses
+# (record::CORRELATION_NAMES, row_status::parse_time); see README.md.
+publish = false
 # The library and the vendored schemas and tables it embeds; the tests, their
 # vectors and the fixtures stay in the repository.
 include = ["src/**/*.rs", "schemas/vendor/x-deal-v0/**/*.json", "schemas/vendor/x-deal-v1/*.json", "vendor/x-net-publicsuffix/*", "Cargo.toml", "README.md", "LICENSE-APACHE"]

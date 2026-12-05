@@ -283,7 +283,7 @@ jobs:
       - name: Run check_profile.py over every chain the Rust crate's deal module builds, and match them to Go's
         run: |
           mkdir -p "$RUNNER_TEMP/built-chains-rust"
-          (cd rust && EVIDENCEBOOK_DEAL_BUILT_CHAINS="$RUNNER_TEMP/built-chains-rust" cargo test --locked --features deal -p evidencebook --test deal baseline_steps)
+          (cd rust && EVIDENCEBOOK_DEAL_BUILT_CHAINS="$RUNNER_TEMP/built-chains-rust" cargo test --locked -p evidencebook-deal --test deal baseline_steps)
           test "$(ls "$RUNNER_TEMP/built-chains-rust" | wc -l)" -ge 10
           (cd dealprofile/x-deal-v0 && python check_profile.py "$RUNNER_TEMP"/built-chains-rust/*.json) | tee "$RUNNER_TEMP/built-rust.out"
           tail -n 1 "$RUNNER_TEMP/built-rust.out" | grep -qx "ALL OK"
@@ -1005,9 +1005,19 @@ jobs:
         run: python -m pip install "./evidencebook/python[test]" "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
       - name: The core package needs no deal profile, jsonschema or idna
         run: |
-          ! python -c 'import evidencebook_deal' 2>/dev/null
-          ! python -c 'import jsonschema' 2>/dev/null
-          ! python -c 'import idna' 2>/dev/null
+          python - <<'EOF'
+          import importlib.util, sys
+          present = []
+          for name in ("evidencebook_deal", "evidencebook.deal", "jsonschema", "idna"):
+              try:
+                  found = importlib.util.find_spec(name) is not None
+              except ModuleNotFoundError:
+                  found = False
+              if found:
+                  present.append(name)
+          if present:
+              sys.exit("installed with the core package: " + ", ".join(present))
+          EOF
       # evidence.evaluate runs capsule-engine's `admission evaluate`
       # (capsule-engine#278); build it and hold it to the shared admission vectors.
       - name: Check out capsule-engine

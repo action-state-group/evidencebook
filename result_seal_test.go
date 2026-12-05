@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -162,7 +163,6 @@ func TestSealResultOnceSealsAResultOnceUnderConcurrency(t *testing.T) {
 	act := mustAppend(t, book, observation("s", "act"))
 	statement := sealedResultFor(t, act.RecordID)
 	links := []Link{{Type: Cites, Target: act.RecordID}}
-	same := func(h Header) bool { return h.SubjectRef == "ec:t@1" }
 
 	const callers = 8
 	ids := make([]string, callers)
@@ -171,7 +171,7 @@ func TestSealResultOnceSealsAResultOnceUnderConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sealed, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+			sealed, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
 			assert.NoError(t, err)
 			ids[i] = sealed.RecordID
 		}()
@@ -183,10 +183,91 @@ func TestSealResultOnceSealsAResultOnceUnderConcurrency(t *testing.T) {
 	for _, id := range ids {
 		assert.Equal(t, results[0].RecordID, id)
 	}
-	// A Result same does not accept is sealed anew, even when it reads alike.
-	other, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, func(Header) bool { return false })
+	// A Result about another subject, or citing a record the earlier one
+	// does not, is sealed anew, even when it reads alike.
+	other, err := book.SealResultOnce(ctx, statement, "ec:t@2", links)
 	require.NoError(t, err)
 	assert.NotEqual(t, results[0].RecordID, other.RecordID)
+	more := append(slices.Clone(links), Link{Type: Cites, Target: other.RecordID})
+	third, err := book.SealResultOnce(ctx, statement, "ec:t@1", more)
+	require.NoError(t, err)
+	assert.NotEqual(t, results[0].RecordID, third.RecordID)
+	assert.NotEqual(t, other.RecordID, third.RecordID)
+}
+
+// The record SealResultOnce returns for a Result it found is the caller's
+// own: changing it changes nothing the book holds.
+func TestSealResultOnceReturnsACopy(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "seal-copy", 11).open(t)
+	act := mustAppend(t, book, observation("s", "act"))
+	statement := sealedResultFor(t, act.RecordID)
+	links := []Link{{Type: Cites, Target: act.RecordID}}
+	first, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
+	require.NoError(t, err)
+	found, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
+	require.NoError(t, err)
+	require.Equal(t, first.RecordID, found.RecordID)
+	found.Header.Statement[0] = 'X'
+	found.Header.Links[0].Target = "changed"
+	held, err := book.Get(ctx, first.RecordID)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(first.Header.Statement), string(held.Header.Statement))
+	assert.Equal(t, act.RecordID, held.Header.Links[0].Target)
+}
+
+// failingIndex fails its next failures Adds, after recording them, as an
+// index that lost its connection would.
+type failingIndex struct {
+	OperationalIndex
+	failures int
+}
+
+func (f *failingIndex) Add(ctx context.Context, record Record) error {
+	if f.failures > 0 {
+		f.failures--
+		return errors.New("index unavailable")
+	}
+	return f.OperationalIndex.Add(ctx, record)
+}
+
+// A Result left pending by a substrate failure, whose commit on the retry
+// then fails to index it, is still the Result the retry returns, with the
+// index error: the book committed it, so the caller keeps its id.
+func TestSealResultOnceKeepsAPendingResultItCouldNotIndex(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "seal-index", 12)
+	cfg := f.config(t)
+	flaky := &flakySubstrate{Substrate: cfg.Substrate}
+	cfg.Substrate = flaky
+	operational, err := OpenSQLiteIndex("")
+	require.NoError(t, err)
+	index := &failingIndex{OperationalIndex: operational}
+	cfg.Operational = index
+	book, err := Open(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = book.Release() })
+	act := mustAppend(t, book, observation("s", "act"))
+	statement := sealedResultFor(t, act.RecordID)
+	links := []Link{{Type: Cites, Target: act.RecordID}}
+
+	flaky.failures = 1
+	_, err = book.SealResultOnce(ctx, statement, "ec:t@1", links)
+	require.Error(t, err, "the first seal fails at the substrate")
+	index.failures = 1
+	kept, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
+	require.ErrorContains(t, err, "index unavailable")
+	require.NotEmpty(t, kept.RecordID, "the committed Result comes back with the error")
+	again, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
+	require.NoError(t, err)
+	assert.Equal(t, kept.RecordID, again.RecordID, "and is found again, not sealed twice")
+	results := 0
+	for _, record := range book.logLocked() {
+		if record.Header.RecordType == RecordTypeEvidenceResult {
+			results++
+		}
+	}
+	assert.Equal(t, 1, results, "one Result in the committed log")
 }
 
 // A Result whose first seal was stored but left pending by a substrate
@@ -204,12 +285,11 @@ func TestSealResultOnceFindsAResultLeftPending(t *testing.T) {
 	act := mustAppend(t, book, observation("s", "act"))
 	statement := sealedResultFor(t, act.RecordID)
 	links := []Link{{Type: Cites, Target: act.RecordID}}
-	same := func(h Header) bool { return h.SubjectRef == "ec:t@1" }
 
 	flaky.failures = 1
-	_, err = book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+	_, err = book.SealResultOnce(ctx, statement, "ec:t@1", links)
 	require.Error(t, err, "the first seal fails at the substrate")
-	again, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+	again, err := book.SealResultOnce(ctx, statement, "ec:t@1", links)
 	require.NoError(t, err)
 	results, err := book.Query(ctx, Filter{RecordType: RecordTypeEvidenceResult})
 	require.NoError(t, err)

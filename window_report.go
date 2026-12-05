@@ -244,9 +244,7 @@ func (b *Book) ReportFromWindows(ctx context.Context, chainRecordID string, resp
 	for _, id := range responseRecordIDs {
 		links = append(links, Link{Type: Cites, Target: id})
 	}
-	sealed, err := b.SealResultOnce(ctx, result, contract, links, func(h Header) bool {
-		return slices.Contains(h.LinksTo(Cites), chainRecordID)
-	})
+	sealed, err := b.SealResultOnce(ctx, result, contract, links)
 	if err != nil {
 		return Report{Result: sealed}, err
 	}

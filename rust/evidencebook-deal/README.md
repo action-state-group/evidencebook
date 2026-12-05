@@ -10,7 +10,14 @@ the repository; their schemas are vendored here byte for byte.
 It is its own crate so the core `evidencebook` crate carries no deal profile,
 its schemas or its dependencies (evidencebook#1282). It holds no deal logic
 and seals nothing: it returns bytes and plain Capsule members, and the
-producer seals them with its own sealer and key.
+producer seals them with its own sealer and key. The feature `shelf` adds the
+x-deal-v1 holder over the core crate's shelf; its `v1::name_rulings` is the
+one call that seals, in the holder's own deal books, the statements naming an
+adjudicator's rulings that the profile requires of a receiving library.
+
+The crate is not published yet: it uses core items (`record::CORRELATION_NAMES`,
+`row_status::parse_time`) that no `evidencebook` release carries, so its first
+release follows a core release that does.
 
 ```rust
 use evidencebook_deal as deal;

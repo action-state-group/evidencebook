@@ -191,9 +191,7 @@ func (b *Book) ReportFromDerivation(ctx context.Context, responseRecordID string
 	if err != nil {
 		return Report{}, err
 	}
-	sealed, err := b.SealResultOnce(ctx, result, contract, []Link{{Type: Cites, Target: responseRecordID}}, func(h Header) bool {
-		return slices.Contains(h.LinksTo(Cites), responseRecordID)
-	})
+	sealed, err := b.SealResultOnce(ctx, result, contract, []Link{{Type: Cites, Target: responseRecordID}})
 	if err != nil {
 		// A Result committed before the failure is returned with it, as
 		// SealResult does, so the caller does not lose its id.

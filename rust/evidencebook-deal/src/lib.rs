@@ -1,5 +1,6 @@
-//! The x-deal-v0 deal record profile: an opt-in reference profile, built
-//! only with the crate's `deal` feature.
+//! The x-deal-v0 deal record profile: an opt-in reference profile over the
+//! `evidencebook` crate. The feature `shelf` adds the x-deal-v1 holder over
+//! the core crate's shelf.
 //!
 //! This module is the Rust counterpart of the Go package `dealprofile` in
 //! this repository, and produces the same bytes: the profile's names, the
@@ -18,7 +19,10 @@
 //! logic: what a step says, what it is approved by and what a report's lines
 //! read are the producer's. It seals nothing either: it returns the bytes
 //! and plain Capsule members ([`Capsule`]), and the producer seals them with
-//! its own sealer and key, on its own book. The sealed Capsule's layout is
+//! its own sealer and key, on its own book. The one exception is the holder
+//! the feature `shelf` adds: `v1::name_rulings` seals, in the holder's own
+//! deal books, the statements naming an adjudicator's rulings that the
+//! profile requires of a receiving library. The sealed Capsule's layout is
 //! the sealer's; the [`Capsule`] docs say where capsule-emit 0.0.8's differs
 //! from the one Go seals.
 //!

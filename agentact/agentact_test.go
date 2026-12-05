@@ -186,6 +186,12 @@ func TestRecordActRefusesWhatTheEngineCannotRead(t *testing.T) {
 		"not json":     `{"verb":`,
 		"no timestamp": `{"verb":"pay","operator":"alice","developer":"alice-agent"}`,
 		"unknown key":  `{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z","colour":"red"}`,
+		"not an act":   `{"note":"not an act"}`,
+		"no statement": ``,
+		// Read as written, the last of the two verbs wins and the act reads;
+		// in the canonical form the book seals, "Verb" sorts first and the
+		// empty verb wins, so the sealed act would not read.
+		"verbs that differ in case": `{"verb":"","Verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
 	} {
 		_, err := RecordAct(ctx, book, json.RawMessage(act))
 		assert.ErrorIs(t, err, evidencebook.ErrInvalid, name)
@@ -267,21 +273,6 @@ func TestEvaluatePackLeavesOutTheEnginesOwnRows(t *testing.T) {
 
 // RecordAct seals only an act the engine reads: anything else is refused
 // with ErrInvalid and nothing is appended.
-func TestRecordActRefusesAnActTheEngineDoesNotRead(t *testing.T) {
-	ctx := context.Background()
-	book := openBook(t, "alice", 1)
-	for name, act := range map[string]json.RawMessage{
-		"not an act":     json.RawMessage(`{"note":"not an act"}`),
-		"no statement":   nil,
-		"no timestamp":   json.RawMessage(`{"verb":"pay","operator":"alice","developer":"alice-agent"}`),
-		"unknown member": json.RawMessage(`{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z","colour":"red"}`),
-	} {
-		_, err := RecordAct(ctx, book, act)
-		assert.ErrorIs(t, err, evidencebook.ErrInvalid, name)
-	}
-	assert.Zero(t, book.Size())
-}
-
 // The book does not know the agent_act type (evidencebook#1282), so an act
 // appended through Book.Append directly is not checked; EvaluatePack then
 // refuses the book with ErrInvalid naming that record, and seals nothing.

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-engine/go/guard"
 	"github.com/action-state-group/capsule-engine/go/pack"
@@ -50,10 +51,21 @@ const RecordType = "agent_act"
 // directly is the caller's, and EvaluatePack refuses a book holding one it
 // cannot read.
 func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (evidencebook.Record, error) {
-	if _, err := guard.DecodeAction(bytes.NewReader(act)); err != nil {
+	// The engine reads the canonical form, the bytes the book seals and
+	// EvaluatePack reads back: canonical ordering can change what a
+	// case-insensitive decoder takes from members that differ only in case.
+	decoded, err := evidencerequest.DecodeJSON(act)
+	if err != nil {
+		return evidencebook.Record{}, fmt.Errorf("%w: the act is not JSON: %v", evidencebook.ErrInvalid, err)
+	}
+	canonical, err := evidencerequest.EncodeJCS(decoded)
+	if err != nil {
+		return evidencebook.Record{}, fmt.Errorf("%w: the act has no canonical form: %v", evidencebook.ErrInvalid, err)
+	}
+	if _, err := guard.DecodeAction(bytes.NewReader(canonical)); err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
-	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: act})
+	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
 }
 
 // Options selects how EvaluatePack bundles the Result. Bundle names the
@@ -132,7 +144,7 @@ func EvaluatePack(ctx context.Context, b *evidencebook.Book, p pack.Pack, opts O
 	for i, act := range acts {
 		links[i] = evidencebook.Link{Type: evidencebook.Cites, Target: act.RecordID}
 	}
-	sealed, err := b.SealResultOnce(ctx, result, contract, links, func(h evidencebook.Header) bool { return h.SubjectRef == contract })
+	sealed, err := b.SealResultOnce(ctx, result, contract, links)
 	if err != nil {
 		return evidencebook.Report{Result: sealed}, err
 	}
