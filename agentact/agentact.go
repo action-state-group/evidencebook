@@ -19,6 +19,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,11 +54,16 @@ const RecordType = "agent_act"
 // cannot read.
 func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (evidencebook.Record, error) {
 	// The engine reads the canonical form, the bytes the book seals and
-	// EvaluatePack reads back: canonical ordering can change what a
-	// case-insensitive decoder takes from members that differ only in case.
+	// EvaluatePack reads back. Its decoder matches member names without
+	// regard to case, so two members whose names differ only in case would
+	// read differently as written and in canonical order: such an act is
+	// refused, and the act as written and as sealed then read alike.
 	decoded, err := evidencerequest.DecodeJSON(act)
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not JSON: %v", evidencebook.ErrInvalid, err)
+	}
+	if a, b, ok := caseFoldedPair(decoded); ok {
+		return evidencebook.Record{}, fmt.Errorf("%w: the act's members %q and %q differ only in case", evidencebook.ErrInvalid, a, b)
 	}
 	canonical, err := evidencerequest.EncodeJCS(decoded)
 	if err != nil {
@@ -66,6 +73,32 @@ func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
 	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
+}
+
+// caseFoldedPair finds, in any object of v, two member names that differ
+// only in case.
+func caseFoldedPair(v any) (string, string, bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		names := slices.Sorted(maps.Keys(v))
+		for i, name := range names {
+			for _, other := range names[i+1:] {
+				if strings.EqualFold(name, other) {
+					return name, other, true
+				}
+			}
+			if a, b, ok := caseFoldedPair(v[name]); ok {
+				return a, b, true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if a, b, ok := caseFoldedPair(item); ok {
+				return a, b, true
+			}
+		}
+	}
+	return "", "", false
 }
 
 // Options selects how EvaluatePack bundles the Result. Bundle names the
@@ -110,6 +143,11 @@ type Options struct {
 func EvaluatePack(ctx context.Context, b *evidencebook.Book, p pack.Pack, opts Options) (evidencebook.Report, error) {
 	contract, err := packContractRef(p.ID)
 	if err != nil {
+		return evidencebook.Report{}, err
+	}
+	// A record a failed append left pending is committed first, so an act
+	// it holds is read, and refused if unreadable, before anything is sealed.
+	if err := b.CommitPending(ctx); err != nil {
 		return evidencebook.Report{}, err
 	}
 	acts, err := b.Query(ctx, evidencebook.Filter{RecordType: RecordType})

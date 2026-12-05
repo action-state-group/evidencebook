@@ -20,9 +20,11 @@
 //! read are the producer's. It seals nothing either: it returns the bytes
 //! and plain Capsule members ([`Capsule`]), and the producer seals them with
 //! its own sealer and key, on its own book. The one exception is the holder
-//! the feature `shelf` adds: `v1::name_rulings` seals, in the holder's own
-//! deal books, the statements naming an adjudicator's rulings that the
-//! profile requires of a receiving library. The sealed Capsule's layout is
+//! the feature `shelf` adds: it seals, in the holder's own deal books, the
+//! statements naming an adjudicator's rulings that the profile requires of a
+//! receiving library, when called (`v1::name_rulings`,
+//! `v1::name_all_rulings`) and on its own before each stamp of a shelf whose
+//! status is `v1::DealStatus`. The sealed Capsule's layout is
 //! the sealer's; the [`Capsule`] docs say where capsule-emit 0.0.8's differs
 //! from the one Go seals.
 //!

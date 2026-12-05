@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -199,7 +200,13 @@ func TestSealResultOnceSealsAResultOnceUnderConcurrency(t *testing.T) {
 // own: changing it changes nothing the book holds.
 func TestSealResultOnceReturnsACopy(t *testing.T) {
 	ctx := context.Background()
-	book := newFixture(t, "seal-copy", 11).open(t)
+	// A reproduction book, so the header's Reproduction marker is held too.
+	cfg := newFixture(t, "seal-copy", 11).config(t)
+	at := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
+	cfg.Now, cfg.Reproduction = func() time.Time { return at }, true
+	book, err := Open(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = book.Release() })
 	act := mustAppend(t, book, observation("s", "act"))
 	statement := sealedResultFor(t, act.RecordID)
 	links := []Link{{Type: Cites, Target: act.RecordID}}
@@ -210,10 +217,13 @@ func TestSealResultOnceReturnsACopy(t *testing.T) {
 	require.Equal(t, first.RecordID, found.RecordID)
 	found.Header.Statement[0] = 'X'
 	found.Header.Links[0].Target = "changed"
+	require.NotNil(t, found.Header.Reproduction)
+	found.Header.Reproduction.Clock = "changed"
 	held, err := book.Get(ctx, first.RecordID)
 	require.NoError(t, err)
 	assert.JSONEq(t, string(first.Header.Statement), string(held.Header.Statement))
 	assert.Equal(t, act.RecordID, held.Header.Links[0].Target)
+	assert.Equal(t, ReproductionClockCaller, held.Header.Reproduction.Clock)
 }
 
 // failingIndex fails its next failures Adds, after recording them, as an

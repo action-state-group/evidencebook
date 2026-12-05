@@ -41,18 +41,29 @@ func seededKey(seed byte) ed25519.PrivateKey {
 // from seed, through the root package's public API alone.
 func openBook(t *testing.T, id string, seed byte) *evidencebook.Book {
 	t.Helper()
+	return openBookWith(t, id, seed, nil)
+}
+
+// openBookWith is openBook with its substrate passed through wrap, when
+// wrap is not nil.
+func openBookWith(t *testing.T, id string, seed byte, wrap func(evidencebook.Substrate) evidencebook.Substrate) *evidencebook.Book {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	store, err := evidencebook.OpenFileStore(filepath.Join(dir, "records"))
 	require.NoError(t, err)
 	substrate, err := evidencebook.OpenCLL(filepath.Join(dir, "cll.jsonl"), id+"-log", seededKey(seed+100))
 	require.NoError(t, err)
+	var sub evidencebook.Substrate = substrate
+	if wrap != nil {
+		sub = wrap(sub)
+	}
 	signer, err := evidencebook.NewEd25519Signer(seededKey(seed))
 	require.NoError(t, err)
 	originals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "originals.jsonl"), "book", signer.PublicKey())
 	require.NoError(t, err)
 	clock := &testClock{t: time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)}
-	book, err := evidencebook.Open(ctx, evidencebook.Config{BookID: id, Operator: id + "-operator", Store: store, Substrate: substrate, Originals: originals, Signer: signer, Now: clock.Now})
+	book, err := evidencebook.Open(ctx, evidencebook.Config{BookID: id, Operator: id + "-operator", Store: store, Substrate: sub, Originals: originals, Signer: signer, Now: clock.Now})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = book.Release() })
 	return book

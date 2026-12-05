@@ -751,6 +751,18 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 	return sr, nil
 }
 
+// CommitPending commits the record a failed append left stored but not yet
+// committed, if there is one, as the next append would first; with none it
+// does nothing. A reader that must see every record the book holds before it
+// acts on them, such as one that refuses a book holding a record it cannot
+// read, calls it before Query. An error after the commit (an index failure)
+// is returned as Append returns it.
+func (b *Book) CommitPending(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.flushPendingLocked(ctx)
+}
+
 // Query answers from the operational index. Its result is a local lookup,
 // not a proof; use Bundle or Respond for anything a stranger must check.
 func (b *Book) Query(ctx context.Context, filter Filter) ([]Record, error) {

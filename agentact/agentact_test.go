@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-engine/go/guard"
 	"github.com/action-state-group/capsule-engine/go/pack"
@@ -192,6 +194,9 @@ func TestRecordActRefusesWhatTheEngineCannotRead(t *testing.T) {
 		// in the canonical form the book seals, "Verb" sorts first and the
 		// empty verb wins, so the sealed act would not read.
 		"verbs that differ in case": `{"verb":"","Verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
+		// The reverse: the engine refuses it as written and reads it in
+		// canonical order.
+		"verbs that differ in case, reversed": `{"verb":"pay","Verb":"","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
 	} {
 		_, err := RecordAct(ctx, book, json.RawMessage(act))
 		assert.ErrorIs(t, err, evidencebook.ErrInvalid, name)
@@ -292,6 +297,68 @@ func TestEvaluatePackRefusesABookHoldingAnUnreadableAct(t *testing.T) {
 	results, err := book.Query(ctx, evidencebook.Filter{RecordType: evidencebook.RecordTypeEvidenceResult})
 	require.NoError(t, err)
 	assert.Empty(t, results)
+}
+
+func TestCaseFoldedPair(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		a, b string
+	}{
+		{`{"verb":"pay","operator":"alice"}`, "", ""},
+		{`{"verb":"pay","VERB":"pay"}`, "VERB", "verb"},
+		{`{"items":[{"sku":"a"},{"sku":"b","Sku":"c"}]}`, "Sku", "sku"},
+		{`{"outer":{"inner":{"k":1,"K":2}}}`, "K", "k"},
+		// U+212A KELVIN SIGN folds to k, as encoding/json folds it.
+		{"{\"k\":1,\"\u212a\":2}", "k", "\u212a"},
+	} {
+		v, err := evidencerequest.DecodeJSON([]byte(c.json))
+		require.NoError(t, err, c.json)
+		a, b, ok := caseFoldedPair(v)
+		assert.Equal(t, c.a != "", ok, c.json)
+		assert.Equal(t, c.a, a, c.json)
+		assert.Equal(t, c.b, b, c.json)
+	}
+}
+
+// flakySubstrate fails its next failures appends, as a substrate that lost
+// its connection would.
+type flakySubstrate struct {
+	evidencebook.Substrate
+	failures int
+}
+
+func (f *flakySubstrate) Append(ctx context.Context, recordID string, at time.Time) (uint64, error) {
+	if f.failures > 0 {
+		f.failures--
+		return 0, errors.New("substrate unavailable")
+	}
+	return f.Substrate.Append(ctx, recordID, at)
+}
+
+// An unreadable act a failed append left pending is committed and read
+// before anything is sealed, so EvaluatePack refuses the book rather than
+// sealing a Result over the acts before it.
+func TestEvaluatePackRefusesAnUnreadableActLeftPending(t *testing.T) {
+	ctx := context.Background()
+	var flaky *flakySubstrate
+	book := openBookWith(t, "alice", 1, func(s evidencebook.Substrate) evidencebook.Substrate {
+		flaky = &flakySubstrate{Substrate: s}
+		return flaky
+	})
+	_, err := RecordAct(ctx, book, purchase("shop-a", 500, 0))
+	require.NoError(t, err)
+	flaky.failures = 1
+	_, err = book.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: json.RawMessage(`{"note":"not an act"}`)})
+	require.Error(t, err, "the act is stored, its commit left pending")
+
+	_, err = EvaluatePack(ctx, book, everyday(t), Options{})
+	assert.ErrorIs(t, err, evidencebook.ErrInvalid)
+	acts, err := book.Query(ctx, evidencebook.Filter{RecordType: RecordType})
+	require.NoError(t, err)
+	require.Len(t, acts, 2, "the pending act is committed")
+	results, err := book.Query(ctx, evidencebook.Filter{RecordType: evidencebook.RecordTypeEvidenceResult})
+	require.NoError(t, err)
+	assert.Empty(t, results, "no Result is sealed")
 }
 
 func TestEvaluatePackRefusesAPackTheEngineRefuses(t *testing.T) {
