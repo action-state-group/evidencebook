@@ -52,8 +52,8 @@ def test_vendored_schemas_are_the_profiles():
 
 
 def test_public_suffix_tables_are_the_rust_crates():
-    # The Rust crate vendors the same x/net tables the Go module reads.
-    rust = REPO / "rust" / "evidencebook" / "vendor" / "x-net-publicsuffix"
+    # The Rust deal crate vendors the same x/net tables the Go module reads.
+    rust = REPO / "rust" / "evidencebook-deal" / "vendor" / "x-net-publicsuffix"
     for name in ("text", "nodes", "children", "LICENSE"):
         assert (PACKAGE / "_data/publicsuffix" / name).read_bytes() == (rust / name).read_bytes(), name
 
