@@ -87,7 +87,7 @@ func TestRecordAppendAdjudicationHelpNamesTheReGradeBlind(t *testing.T) {
 
 	own := help("record", "append", "adjudication")
 	assert.Contains(t, own, "one blind re-grade")
-	assert.Contains(t, own, "the re-grade day")
+	assert.Contains(t, own, "so the report puts the row on the re-grade day, not the day the case was judged")
 	words := strings.ToLower(strings.ReplaceAll(own, "human-rating/v1", ""))
 	assert.NotContains(t, words, "human")
 	assert.NotContains(t, words, "person")
