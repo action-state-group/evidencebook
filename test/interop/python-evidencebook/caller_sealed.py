@@ -28,7 +28,7 @@ from capsule_emit.artifact import PAYLOAD_DIGEST, PRESENT, Artifact
 from capsule_emit.artifact.sqlite import SqliteArtifactStore
 
 from evidencebook import CITES, RECORD_HEADER_MEMBER, Entry, Link
-from evidencebook import deal
+import evidencebook_deal as deal
 from evidencebook.shelf import Shelf
 from evidencebook.signer import Ed25519Signer
 

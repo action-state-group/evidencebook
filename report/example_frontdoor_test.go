@@ -10,13 +10,13 @@ import (
 	"os"
 
 	"github.com/action-state-group/capsule-engine/go/pack"
-	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/agentact"
 	"github.com/action-state-group/evidencebook/report"
 )
 
 // The front door's record and report calls, end to end (docs/GUIDE.md,
-// "Start here"): Book.RecordAct seals each act of the owner's agent,
-// Book.EvaluatePack runs capsule-engine's Everyday Rules 0.3.8 over them and
+// "Start here"): agentact.RecordAct seals each act of the owner's agent,
+// agentact.EvaluatePack runs capsule-engine's Everyday Rules 0.3.8 over them and
 // seals the Evidence Result, Build renders the bundle it returns as the
 // contract report, and SealPage records the page's digest in the same book.
 func Example_frontDoor() {
@@ -37,7 +37,7 @@ func Example_frontDoor() {
 		`{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:01:00Z","amount_minor":600,"currency":"USD","target":"shop-a","action_class":"money.purchase"}`,
 		`{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:02:00Z","amount_minor":700,"currency":"USD","target":"shop-b","action_class":"money.purchase"}`,
 	} {
-		if _, err := book.RecordAct(ctx, json.RawMessage(act)); err != nil {
+		if _, err := agentact.RecordAct(ctx, book, json.RawMessage(act)); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -45,7 +45,7 @@ func Example_frontDoor() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	evaluated, err := book.EvaluatePack(ctx, rules, evidencebook.EvaluateOptions{})
+	evaluated, err := agentact.EvaluatePack(ctx, book, rules, agentact.Options{})
 	if err != nil {
 		log.Fatal(err)
 	}

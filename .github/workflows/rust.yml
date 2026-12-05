@@ -87,6 +87,17 @@ jobs:
       - name: Tests
         run: cargo test --locked --all-features
 
+      # The workspace run above unifies every crate's features; these build
+      # the core crate alone, as a consumer without the deal profiles does,
+      # and the deal crate without the shelf (evidencebook#1282).
+      - name: The core crate alone (no deal profile, no features)
+        run: |
+          cargo clippy --locked -p evidencebook --all-targets -- -D warnings
+          cargo test --locked -p evidencebook
+
+      - name: The deal crate without the shelf
+        run: cargo test --locked -p evidencebook-deal
+
       - name: Rustdoc (warnings are errors)
         env:
           RUSTDOCFLAGS: -D warnings
@@ -140,6 +151,10 @@ jobs:
           cat "$RUNNER_TEMP/evidencebook.list"
           if grep -E '^(tests|examples|scripts|target)/|vectors|\.(pem|key|env)$' "$RUNNER_TEMP/evidencebook.list"; then
             echo "::error::evidencebook packages a file it must not ship"; exit 1
+          fi
+          # The deal record profiles are the crate evidencebook-deal (evidencebook#1282).
+          if grep -E 'deal|publicsuffix' "$RUNNER_TEMP/evidencebook.list"; then
+            echo "::error::evidencebook packages a deal profile source or schema"; exit 1
           fi
 
       - name: Publish dry run (no upload)

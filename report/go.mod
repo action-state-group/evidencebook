@@ -9,7 +9,7 @@ require (
 	github.com/action-state-group/capsule-engine/go v0.3.0
 	github.com/action-state-group/capsule-viewer/go v0.30.1-0.20261204030441-ed9b09029f92
 	github.com/action-state-group/checkpointed-local-log/go v0.4.0
-	github.com/action-state-group/evidencebook v0.26.1-0.20261202125741-89189d7202eb
+	github.com/action-state-group/evidencebook v0.26.1-0.20261205085256-f714872240e7
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.59.0
 )
