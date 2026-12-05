@@ -43,11 +43,11 @@
     "a9a5e92e8bba61dbb9fd356fca3d4a89db4d16f4f33c2713c0f1b35c8adda8cc",
     "b8bf772bdc9ccb1e65c544e141585910187367fd9701172e6f77e7f4d25915e6",
     "c85da2529128919afd3628d60d0b2237cb0ba20abea42faaa37c949010d3606c",
-    "cd80f75052beb981a689af5833a8f711ae851fb3f11eb4257f233e919722ddae",
     "d46d94766e842d902b2911b15943ff88eda0a417e6f38e9a0c23c37fb6a8c8fc",
     "e7267775ee4bc38aebd4e93c7ab3c6f10cf3e6a4bab9ab8775006c3ebcfb5e6b",
     "f04c686291ff714937c92590e840cd989007198395156c894fd3a066536d3e3f",
-    "f3c1584dd6543020a8292feb83b458a59b825b2f0a2c2b5a913fdb26fe34870d"
+    "f3c1584dd6543020a8292feb83b458a59b825b2f0a2c2b5a913fdb26fe34870d",
+    "f86999d8a6f304f267be5c1e1ef71c17fa39f7e59885f9311dc709e1887f3b96"
   ],
   "text": [
     "✓ Unchanged since it was sealed",
@@ -910,7 +910,7 @@
     "This page's words: wording pack",
     "capsuleviewer.receipt.wording.en/v1",
     ", sha256",
-    "cd80f75052beb981a689af5833a8f711ae851fb3f11eb4257f233e919722ddae",
+    "f86999d8a6f304f267be5c1e1ef71c17fa39f7e59885f9311dc709e1887f3b96",
     ".",
     "Offers and what they replaced",
     "Step",

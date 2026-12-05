@@ -25,9 +25,9 @@
     "97296499fb08c09bcc4661c11efef414fa3c45bb4d1925923fc01eb76485b5be",
     "af3c1753c654c0af3f084d6bf2bcf6ce3bc12eed7ef01fed6885e29f3cca6a47",
     "c5b07446c01acb6b644a0a7a254f84ab631bbe7f096106d7f3f0cadee5685b98",
-    "cd80f75052beb981a689af5833a8f711ae851fb3f11eb4257f233e919722ddae",
     "de39f93a86fa9bd4ca7ccca248c2629545b2589f0930f58255d0ffdc63c18b06",
-    "ec00e44287e0eb9178763207af2eb4978c4435f2b64e9a87c31c7be3d19c0e26"
+    "ec00e44287e0eb9178763207af2eb4978c4435f2b64e9a87c31c7be3d19c0e26",
+    "f86999d8a6f304f267be5c1e1ef71c17fa39f7e59885f9311dc709e1887f3b96"
   ],
   "text": [
     "✓ Unchanged since it was sealed",
@@ -542,7 +542,7 @@
     "This page's words: wording pack",
     "capsuleviewer.receipt.wording.en/v1",
     ", sha256",
-    "cd80f75052beb981a689af5833a8f711ae851fb3f11eb4257f233e919722ddae",
+    "f86999d8a6f304f267be5c1e1ef71c17fa39f7e59885f9311dc709e1887f3b96",
     "."
   ]
 }
