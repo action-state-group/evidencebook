@@ -472,7 +472,7 @@ func gateEvidenceDetail(ev *dealEvidence) string {
 }
 
 func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
-	return gateSecretsFor(events, false, "")
+	return gateSecretsFor(events, false)
 }
 
 // gateSecretsFor is gateSecrets; forRef leaves out what a checkout order
@@ -481,14 +481,7 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // the deal's texts repeat them (its subject, its body). Every other value the
 // texts hold, a phone or a code in the email's body included, still counts,
 // so what is left is what a payment reference must never equal or contain.
-//
-// item, when not "", is the item a counterparty's copy names
-// (dealShareableItem): a terms or option item field that holds exactly that
-// item is not read, so the item is not refused for its own words alone.
-// Every other text, the user's words and the merchant's email included, is
-// read as always, so a number the item shares with any of them is still a
-// needle.
-func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, words, placeWords []string) {
+func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
 	var places, ids, texts, names []string
 	// Each merchant email's own texts, with the order id and tracking number
 	// it repeats (read only when forRef).
@@ -500,19 +493,10 @@ func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, wo
 			ids = append(ids, w.Name, w.Domain, w.Phone, w.Email, w.Payee, w.RelayAddress, w.ProfileID)
 		}
 	}
-	// isItem is whether a field holds exactly the shared item.
-	isItem := func(v string) bool {
-		return item != "" && strings.EqualFold(strings.TrimSpace(foldText(v)), strings.TrimSpace(foldText(item)))
-	}
-	itemText := func(v string) {
-		if !isItem(v) {
-			texts = append(texts, v)
-		}
-	}
 	termValues := func(t *dealTerms) {
 		if t != nil {
 			places = append(places, t.Place)
-			itemText(t.Item)
+			texts = append(texts, t.Item)
 			for _, v := range t.Conditions {
 				texts = append(texts, v)
 			}
@@ -536,14 +520,13 @@ func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, wo
 		}
 		if m := e.AgentMove; m != nil {
 			whoValues(m.Who)
-			texts = append(texts, m.Where, m.Detail)
-			itemText(m.Item)
+			texts = append(texts, m.Where, m.Detail, m.Item)
 			if m.Move == moveRecommended { // a couldnt reason is a closed token, sealed in the clear
 				texts = append(texts, m.Reason)
 			}
 			for _, o := range m.Options {
 				whoValues(o.Who)
-				itemText(o.Item)
+				texts = append(texts, o.Item)
 			}
 		}
 		if e.Message != nil {

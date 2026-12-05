@@ -1181,18 +1181,25 @@ func dealShareableIDs(events []sealedEvent, audience string) []string {
 // accepted and that acceptance's id, by the rule a seller's commit rests on
 // (offerAccepted: the latest offer, accepted, with no change of details
 // since), or nil when no offer stands accepted.
+//
+// Both the offer and its acceptance must be in the copy's leg: an offer made
+// to an earlier buyer is never the new buyer's, whatever acceptance names it.
 func dealShareAccepted(events []sealedEvent) (*dealSnapshot, string) {
 	id, _, _ := offerAccepted(events)
 	if id == "" {
 		return nil, ""
 	}
+	leg := events[currentLegStart(events):]
 	var offer string
-	for _, se := range events {
+	for _, se := range leg {
 		if se.CapsuleID == id && se.Event.Acceptance != nil {
 			offer = se.Event.Acceptance.Offer
 		}
 	}
-	for _, se := range events {
+	if offer == "" {
+		return nil, ""
+	}
+	for _, se := range leg {
 		if se.CapsuleID == offer && se.Event.Snapshot != nil {
 			return se.Event.Snapshot, id
 		}

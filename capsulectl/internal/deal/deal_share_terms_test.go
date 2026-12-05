@@ -129,6 +129,7 @@ func TestACounterpartyCopyLeavesOutAnItemHoldingAPrivateValue(t *testing.T) {
 	for name, c := range map[string]struct{ item, place string }{
 		"address":            {"sticker for " + homeAddress, homeAddress},
 		"address only there": {"sticker, deliver to 12 Juniper Road", ""},
+		"address, fullwidth": {"sticker, deliver to \uff11\uff12 Juniper Road", ""},
 		"code":               {"sticker, code " + verifyCode, homeAddress},
 		"condition":          {"sticker, small tear on the corner", homeAddress},
 	} {
@@ -157,43 +158,53 @@ func TestACounterpartyCopyLeavesOutAnItemHoldingAPrivateValue(t *testing.T) {
 	}
 }
 
-// A model number in the item is shared although the user's own words repeat
-// it: the gate's needles for the item leave out what its own words give.
-func TestACounterpartyCopyCarriesAnItemWithAModelNumber(t *testing.T) {
-	dealFixture(t)
-	dealID := dealRun(t, "open", "--input", writeJSON(t, `{
-		"type": "purchase", "channel": "web",
-		"intent": {"verbatim": "Buy the graphics card for me", "allowed": ["pay"]},
-		"who": {"name": "Parts Shop", "domain": "parts.example"},
-		"terms": {"item": "RTX 4090", "price_minor": 159900, "currency": "USD"},
-		"recourse": {"rail": "card", "refundable": true}
-	}`))["deal_id"].(string)
-	ext, _ := sharedReport(t, dealID, "counterparty")
-	assert.Equal(t, "RTX 4090", ext["item"])
+// An item with a short model number is shared; one with a number of four
+// digits or more is withheld, as the gate reads any such number in the deal's
+// texts, the item's own field included.
+func TestACounterpartyCopysItemAndItsNumbers(t *testing.T) {
+	for item, shared := range map[string]bool{"RTX 490 card": true, "Lot 48213": false} {
+		t.Run(item, func(t *testing.T) {
+			dealFixture(t)
+			open, err := json.Marshal(map[string]any{
+				"type": "purchase", "channel": "web",
+				"intent":   map[string]any{"verbatim": "Buy the card for me", "allowed": []string{"pay"}},
+				"who":      map[string]any{"name": "Parts Shop", "domain": "parts.example"},
+				"terms":    map[string]any{"item": item, "price_minor": 15900, "currency": "USD"},
+				"recourse": map[string]any{"rail": "card", "refundable": true},
+			})
+			require.NoError(t, err)
+			dealID := dealRun(t, "open", "--input", writeJSON(t, string(open)))["deal_id"].(string)
+			ext, _ := sharedReport(t, dealID, "counterparty")
+			if shared {
+				assert.Equal(t, item, ext["item"])
+			} else {
+				assert.NotContains(t, ext, "item")
+			}
+		})
+	}
 }
 
-// The gate allows the shared item as written, and only that: the same page
-// with a withheld value beside it still refuses. A number the item shares
-// with any other text (the user's words, a note) withholds the item, even
-// when the item is exactly that number.
-func TestDealShareGateAllowsOnlyTheSharedItem(t *testing.T) {
+// The item is checked against every private value with no exception, and the
+// gate allows no value for it, so a clean item that is part of a longer
+// private value (a payee "Alpha Beta", the item "Beta") hides nothing: the
+// payee on the page still refuses the copy.
+func TestTheSharedItemIsCheckedWithNoException(t *testing.T) {
 	events := plantedEvents()
-	events[0].Event.Open.Terms.Item = "RTX 4090"
-	assert.Equal(t, "RTX 4090", dealShareableItem(events, cli.DealAudienceCounterparty))
+	events[0].Event.Open.Terms.Item = "otter sticker"
+	assert.Equal(t, "otter sticker", dealShareableItem(events, cli.DealAudienceCounterparty))
 	assert.Equal(t, "", dealShareableItem(events, cli.DealAudienceAdjudicator))
-	assert.NoError(t, dealPageGate(gatePage(t, "Item RTX 4090"), events, "RTX 4090"))
-	assert.Error(t, dealPageGate(gatePage(t, "Item RTX 4090, "+homeAddress), events, "RTX 4090"))
-	assert.Error(t, dealPageGate(gatePage(t, "Item RTX 4090, code "+verifyCode), events, "RTX 4090"))
-
-	words := plantedEvents()
-	words[0].Event.Open.Terms.Item = "RTX 4090"
-	words[0].Event.Open.Intent.Verbatim += ", buy the RTX 4090"
-	assert.Equal(t, "", dealShareableItem(words, cli.DealAudienceCounterparty), "the user's words are read as always")
 
 	pin := plantedEvents()
 	pin[0].Event.Open.Terms.Item = "4090"
 	pin = append(pin, sealedEvent{Event: dealEvent{Kind: "message", Message: &dealMessage{Text: "PIN 4090"}}})
 	assert.Equal(t, "", dealShareableItem(pin, cli.DealAudienceCounterparty), "an item equal to a PIN elsewhere")
+
+	beta := plantedEvents()
+	beta[0].Event.Open.Terms.Item = "Beta"
+	beta = append(beta, sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: "pay", Payee: "Alpha Beta"}}})
+	assert.Equal(t, "Beta", dealShareableItem(beta, cli.DealAudienceCounterparty))
+	assert.NoError(t, dealShareGate(gatePage(t, "Item Beta"), beta, cli.DealAudienceCounterparty))
+	assert.Error(t, dealShareGate(gatePage(t, "Item Beta, paid to Alpha Beta"), beta, cli.DealAudienceCounterparty))
 }
 
 // A later leg the fold does not start afresh names no item (an unapproved
@@ -243,6 +254,26 @@ func TestACounterpartyCopyLeavesOutAnAmountEqualToACode(t *testing.T) {
 	assert.Error(t, dealPageGate(gatePage(t, "code "+verifyCode), events))
 }
 
+// End to end: two payments whose sum equals a code the user's words hold
+// leave the amount out, and the copy is still written and verifies.
+func TestACounterpartyCopyWithAnAmountEqualToACodeIsStillWritten(t *testing.T) {
+	dealFixture(t)
+	dealID := dealRun(t, "open", "--input", writeJSON(t, `{
+		"type": "purchase", "channel": "web",
+		"intent": {"verbatim": "Buy the boat, the code they texted me is `+verifyCode+`", "allowed": ["pay"]},
+		"who": {"name": "Boat Shop", "domain": "boats.example"},
+		"terms": {"item": "boat", "currency": "USD"},
+		"recourse": {"rail": "card", "refundable": true}
+	}`))["deal_id"].(string)
+	for _, minor := range []string{"700000", "39142"} {
+		dealRun(t, "note", "--deal", dealID, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":`+minor+`,"rail":"card"}`))
+	}
+	ext, html := sharedReport(t, dealID, "counterparty")
+	assert.NotContains(t, ext, "amount")
+	assert.Equal(t, "boat", ext["item"])
+	assertCarriesNone(t, html)
+}
+
 // A seller's amount is the accepted offer's, and a commit's only when it
 // rests on that acceptance: a later offer the buyer has not accepted leaves
 // no amount agreed, and a later accepted one replaces the earlier commit's.
@@ -273,4 +304,40 @@ func TestACounterpartyCopyNamesNoAmountForAReturnedPayment(t *testing.T) {
 		{CapsuleID: "c", Event: dealEvent{Kind: "act", Act: &dealAct{Action: "cancel", AmountMinor: ptr(int64(3000)), Direction: "in", Reverses: "b"}}},
 	}
 	assert.Nil(t, dealShareAmount(events))
+}
+
+// A real switch (a journey intent naming the new merchant and the item)
+// starts the leg's agreement afresh: the new merchant's copy names that item
+// through a later check proposing another one that nobody approved, and only
+// what was paid on its own leg.
+func TestACounterpartyCopyAfterASwitchNamesTheNewLegsAgreement(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, fawnOpen))["deal_id"].(string)
+	dealRun(t, "note", "--deal", id, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":190,"rail":"card"}`))
+	note(t, id, "intent", `{"verbatim":"lets change to ebay for the fawn sticker","asked":{"item":"Fawn Sticker"},"who":{"name":"eBay","domain":"ebay.com"}}`)
+	c := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":900,"authorized_max_minor":900,"terms":{"item":"Fawn decal","price_minor":900},"recourse":{"rail":"card","refundable":true}}`))
+	require.Equal(t, "pause", c["verdict"], "%v", c)
+	ext, _ := sharedReport(t, id, "counterparty")
+	assert.Equal(t, "Fawn Sticker", ext["item"], "the unapproved proposal is not the agreement")
+	assert.NotContains(t, ext, "amount", "the first merchant's payment is not this leg's")
+}
+
+// An acceptance sealed after a switch that names the earlier buyer's offer
+// is not the new buyer's: no amount and no offer item.
+func TestACounterpartyCopyOfASaleIgnoresAnEarlierBuyersOffer(t *testing.T) {
+	price := int64(175000)
+	events := []sealedEvent{
+		{CapsuleID: "a", Event: dealEvent{Kind: "open", Open: &dealOpen{
+			Who:    dealWho{Name: "First Buyer"},
+			Intent: dealIntent{PartyRole: dealRoleSeller},
+			Terms:  dealTerms{Item: "example bicycle", Currency: "USD"},
+		}}},
+		{CapsuleID: "b", Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: offerAction, AmountMinor: &price, Terms: &dealTerms{Item: "example bicycle, with lights"}}}},
+		{CapsuleID: "c", Event: dealEvent{Kind: "intent", Intent: &dealIntent{Who: &dealWho{Name: "Second Buyer"}}}},
+		{CapsuleID: "d", Event: dealEvent{Kind: "acceptance", Acceptance: &dealAcceptance{Offer: "b"}}},
+	}
+	sn, _ := dealShareAccepted(events)
+	assert.Nil(t, sn)
+	assert.Nil(t, dealShareAmount(events))
+	assert.Equal(t, "example bicycle", dealShareItemText(events), "the listing's item, not the earlier offer's")
 }
