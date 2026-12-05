@@ -1,7 +1,7 @@
 ### Changed (breaking): the root package imports no capsule-engine or deal package (#1282)
 
 - `go list -deps` of `github.com/action-state-group/evidencebook` names no capsule-engine, `deal` or `dealprofile` package, and CI checks it. The engine's front door is package `agentact` (`agentact.RecordAct`, `agentact.EvaluatePack`, `agentact.Options`), which replaces `Book.RecordAct`, `Book.EvaluatePack`, `EvaluateOptions` and `RecordTypeAgentAct` (`agentact.RecordType`); none of them was in a release.
-- `Book.Append` no longer checks an `agent_act` record's act: that check is `agentact.RecordAct`'s, and `agentact.EvaluatePack` refuses a book holding an act it cannot read with `ErrInvalid` naming the record (ruling for Steven, non-stop: https://github.com/action-state-group/company-internal-all/issues/201#issuecomment-7433783811).
+- `Book.Append` no longer checks an `agent_act` record's act: that check is `agentact.RecordAct`'s, and `agentact.EvaluatePack` refuses a book holding an act it cannot read with `ErrInvalid` naming the record. A caller that appends an `agent_act` with `Book.Append` directly is no longer checked.
 - New: `Book.QueryCommitted` answers as `Query` after committing a record a failed append left stored but pending, under one lock; `agentact.EvaluatePack` reads the acts with it, so an unreadable act left pending is refused rather than sealed past.
 - `agentact.RecordAct` checks the act's canonical form, the bytes the book seals, and refuses an act two of whose top-level member names differ only in case (the engine's decoder folds the case of member names, so such an act could read differently as written and as sealed).
 - `Book.SealResultOnce` and `Book.QueryCommitted` refuse a released book with `ErrReleased`.
