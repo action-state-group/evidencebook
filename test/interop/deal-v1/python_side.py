@@ -15,11 +15,11 @@ from datetime import datetime, timezone
 
 from agent_action_capsule.canonical import FloatInDigestError, jcs
 
-import evidencebook.deal.v1 as v1
-from evidencebook.deal.v1 import report as v1_report
-from evidencebook.deal.v1 import status as v1_status
+import evidencebook_deal.v1 as v1
+from evidencebook_deal.v1 import report as v1_report
+from evidencebook_deal.v1 import status as v1_status
 from evidencebook._capsule import seal_payload
-from evidencebook.deal.names import REPORT_ACTION_ID
+from evidencebook_deal.names import REPORT_ACTION_ID
 from evidencebook.signer import Ed25519Signer
 
 # The record key of the seller in dealprofile/xdealv1's receive tests, which

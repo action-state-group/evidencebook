@@ -431,7 +431,6 @@ version = "0.0.26"
 dependencies = [
  "agent-action-capsule 0.15.0",
  "base64",
- "boon",
  "capsule-emit-artifact",
  "checkpointed-local-log",
  "ciborium",
@@ -439,12 +438,32 @@ dependencies = [
  "ed25519-dalek",
  "evidence-request",
  "hex",
+ "libc",
+ "rand_core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "evidencebook-deal"
+version = "0.0.1"
+dependencies = [
+ "agent-action-capsule 0.15.0",
+ "boon",
+ "capsule-emit-artifact",
+ "ed25519-dalek",
+ "evidence-request",
+ "evidencebook",
+ "hex",
  "hmac",
  "icu_casemap",
  "icu_normalizer",
  "icu_properties",
  "idna",
- "libc",
  "rand_core",
  "regex",
  "rusqlite",
@@ -467,6 +486,7 @@ dependencies = [
  "ed25519-dalek",
  "evidence-request",
  "evidencebook",
+ "evidencebook-deal",
  "hex",
  "rusqlite",
  "serde_json",

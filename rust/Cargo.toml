@@ -1,4 +1,5 @@
 [workspace]
 resolver = "2"
-# interop holds the programs the interop CI job runs; it is never published.
-members = ["evidencebook", "interop"]
+# evidencebook-deal is the deal record profiles (evidencebook#1282); interop
+# holds the programs the interop CI job runs and is never published.
+members = ["evidencebook", "evidencebook-deal", "interop"]

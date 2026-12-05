@@ -96,7 +96,7 @@ expect "root: capsulectl, report, prose and workflow changes race nothing" "" ro
   capsulectl/internal/book/x.go report/report.go docs/GUIDE.md changelog.d/x.md .github/workflows/rust.yml
 expect_has "root: an xdealv1 change races xdealv1" ./dealprofile/xdealv1 root dealprofile/xdealv1/types.go
 expect_lacks "root: an xdealv1 change does not race adapter/acp" ./adapter/acp root dealprofile/xdealv1/types.go
-expect_has "root: a Python file the root tests read races the root package" . root python/evidencebook/deal/_data/x-deal-v1-types.json
+expect_has "root: a Python file the root tests read races the root package" . root python/deal/evidencebook_deal/_data/x-deal-v1-types.json
 expect "root: go.mod races everything" "$root_all" root go.mod
 expect "root: testdata races everything" "$root_all" root testdata/shelf/after-continue.json
 expect "root: the shared test queue alone races everything" "$root_all" root .github/scripts/go-test-queue.sh
