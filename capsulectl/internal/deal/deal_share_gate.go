@@ -472,7 +472,7 @@ func gateEvidenceDetail(ev *dealEvidence) string {
 }
 
 func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
-	return gateSecretsFor(events, false)
+	return gateSecretsFor(events, false, "")
 }
 
 // gateSecretsFor is gateSecrets; forRef leaves out what a checkout order
@@ -481,7 +481,12 @@ func gateSecrets(events []sealedEvent) (secrets, words, placeWords []string) {
 // the deal's texts repeat them (its subject, its body). Every other value the
 // texts hold, a phone or a code in the email's body included, still counts,
 // so what is left is what a payment reference must never equal or contain.
-func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWords []string) {
+//
+// item, when not "", is the item a counterparty's copy names
+// (dealShareableItem): its own words are taken out of every text before the
+// texts' numbers and runs are read, so what is left is what that item must
+// never contain. Identifiers, places and names are kept whole.
+func gateSecretsFor(events []sealedEvent, forRef bool, item string) (secrets, words, placeWords []string) {
 	var places, ids, texts, names []string
 	// Each merchant email's own texts, with the order id and tracking number
 	// it repeats (read only when forRef).
@@ -667,6 +672,9 @@ func gateSecretsFor(events []sealedEvent, forRef bool) (secrets, words, placeWor
 		}
 		for _, t := range list {
 			t = foldText(t)
+			if item != "" {
+				t = replaceFold(t, foldText(item), " ")
+			}
 			// Every number of four digits or more, as written and digits only,
 			// and every letter-and-digit run holding four digits.
 			kept := gateKept.FindAllStringIndex(t, -1)

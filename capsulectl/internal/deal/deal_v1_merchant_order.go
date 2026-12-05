@@ -159,7 +159,7 @@ func v1GateScrubbed(data []byte, events []sealedEvent, audience string, own ...s
 	}
 	own = append(dealOwnIDs(events), own...)
 	allowed := append(dealShareableIDs(events, audience), own...)
-	secrets, words, placeWords := gateSecretsFor(events, true)
+	secrets, words, placeWords := gateSecretsFor(events, true, "")
 	for _, ref := range paymentRefValues(data) {
 		text := removeAllowed([]byte(foldText(ref)), allowed)
 		if err := gateCheck(text, secrets, words, placeWords, allowed, 0); err != nil {
