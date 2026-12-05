@@ -198,6 +198,8 @@ func TestRecordActRefusesWhatTheEngineCannotRead(t *testing.T) {
 		"verbs that differ in case, reversed": `{"verb":"pay","Verb":"","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
 		// Both forms read, but differently.
 		"verbs that differ in case, both read": `{"verb":"pay","Verb":"buy","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
+		// An empty list and null, which the engine's rule evidence tells apart.
+		"lists that differ in case, empty and null": `{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z","listing_classes":[],"Listing_Classes":null}`,
 	} {
 		_, err := RecordAct(ctx, book, json.RawMessage(act))
 		assert.ErrorIs(t, err, evidencebook.ErrInvalid, name)

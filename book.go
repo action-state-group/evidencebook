@@ -753,11 +753,13 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 
 // QueryCommitted answers as Query does, after committing the record a
 // failed append left stored but not yet committed, if there is one, as the
-// next append would first, both under the book's lock: the answer then
-// covers every record the book holds at that moment. A reader that refuses a
-// book holding a record it cannot read queries with it. An error committing
-// the pending record (an index failure after the commit included) is
-// returned and nothing is answered. A released book refuses it with
+// next append would first, both under one hold of the book's lock: no append
+// can leave a record pending between the commit and the answer. A reader
+// that refuses a book holding a record it cannot read queries with it. An
+// error committing the pending record (an index failure after the commit
+// included) is returned and nothing is answered. Like Query, it answers from
+// the operational index, which may still lack a record whose indexing failed
+// at an earlier commit until Rebuild. A released book refuses it with
 // ErrReleased, as it refuses every write.
 func (b *Book) QueryCommitted(ctx context.Context, filter Filter) ([]Record, error) {
 	b.mu.Lock()

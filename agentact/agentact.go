@@ -19,6 +19,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,56 +54,34 @@ const RecordType = "agent_act"
 // cannot read.
 func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (evidencebook.Record, error) {
 	// The engine reads the canonical form, the bytes the book seals and
-	// EvaluatePack reads back. Its decoder matches struct member names
-	// without regard to case, so the canonical order of two names that differ
-	// only in case can change what it reads: the act is refused unless the
-	// engine reads it as written and as sealed alike.
+	// EvaluatePack reads back, so that is the form checked. The engine's
+	// decoder matches member names to its action's fields without regard to
+	// case, and the action has no nested struct, so only top-level names fold:
+	// with no two of them differing only in case, each field is read from one
+	// member whatever the order, and the act means as written what it means as
+	// sealed.
 	decoded, err := evidencerequest.DecodeJSON(act)
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not JSON: %v", evidencebook.ErrInvalid, err)
+	}
+	if object, ok := decoded.(map[string]any); ok {
+		names := slices.Sorted(maps.Keys(object))
+		for i, name := range names {
+			for _, other := range names[i+1:] {
+				if strings.EqualFold(name, other) {
+					return evidencebook.Record{}, fmt.Errorf("%w: the act's members %q and %q differ only in case", evidencebook.ErrInvalid, name, other)
+				}
+			}
+		}
 	}
 	canonical, err := evidencerequest.EncodeJCS(decoded)
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act has no canonical form: %v", evidencebook.ErrInvalid, err)
 	}
-	written, err := guard.DecodeAction(bytes.NewReader(act))
-	if err != nil {
+	if _, err := guard.DecodeAction(bytes.NewReader(canonical)); err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
-	sealed, err := guard.DecodeAction(bytes.NewReader(canonical))
-	if err != nil {
-		return evidencebook.Record{}, fmt.Errorf("%w: the act's canonical form is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
-	}
-	if alike, err := readAlike(written, sealed); err != nil || !alike {
-		return evidencebook.Record{}, fmt.Errorf("%w: the engine reads the act differently in its canonical form (members whose names differ only in case)", evidencebook.ErrInvalid)
-	}
 	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
-}
-
-// readAlike reports whether two actions the engine decoded carry the same
-// values, compared in canonical JSON, so members the engine keeps as raw JSON
-// compare by value, not by their formatting.
-func readAlike(a, b guard.Action) (bool, error) {
-	canonicalOf := func(action guard.Action) ([]byte, error) {
-		raw, err := json.Marshal(action)
-		if err != nil {
-			return nil, err
-		}
-		decoded, err := evidencerequest.DecodeJSON(raw)
-		if err != nil {
-			return nil, err
-		}
-		return evidencerequest.EncodeJCS(decoded)
-	}
-	ca, err := canonicalOf(a)
-	if err != nil {
-		return false, err
-	}
-	cb, err := canonicalOf(b)
-	if err != nil {
-		return false, err
-	}
-	return bytes.Equal(ca, cb), nil
 }
 
 // Options selects how EvaluatePack bundles the Result. Bundle names the
