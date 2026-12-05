@@ -1,6 +1,6 @@
 # PRD: Evidence Layer — Evidence Interoperability and History Sharing
 
-**Draft · 2026-10-12 · status updated 2026-10-16**
+**Draft · 2026-10-12 · status updated 2026-12-04** (amendments FR-27a, FR-34a, FR-35a, §4.1, §6 items 5 and 8, §8, §9, §11 approved 2026-10-19)
 
 **Status:** product requirements proposal. Not a standard, not a published protocol, and this document supersedes no published spec. The neutral pieces it builds on are individual Internet-Drafts and pre-Internet-Draft specifications, none adopted by any working group.
 
@@ -56,6 +56,20 @@ Everything else (history views, requirement sets, two-sided records, payment rec
 | **Resolve** | What can be verified, accepted, asked about or disputed? | Evidence Request, Evidence Result, lifecycle links | Formal dispute processes |
 
 Flow of one exchange: **Discover** → **Request** → **Authorize and respond** → **Independently verify** → **Evaluate** → **Ask again** for what is not established.
+
+### 4.1 Related standards: what is reused, what is added
+
+This layer does not claim that portable verification is unsolved. It reuses mature pieces and adds the part none of them define: how unrelated agents ask for, disclose, corroborate and independently evaluate evidence of actions and their history.
+
+| Existing system | Reused for | What this layer adds |
+|---|---|---|
+| SCITT / COSE receipts | signed statements, registration receipts, checkpoint witnessing | what agent records mean, requests, disclosure, reconciliation of halves |
+| W3C Verifiable Credentials 2.0 (Recommendation 2025-05-15) and OpenID4VP 1.0 with DCQL (final 2025-07-10) | issuer / holder / verifier roles; presenting already-issued credentials (identity, third-party transaction attestations) | queries over recorded activity in independently kept logs, dynamic evidence production, signed refusal and recorded absence, coverage declarations, per-requirement results. A VC presentation is an **optional outbound projection** of an Artifact; capsules and book records are never required to be wrapped as credentials |
+| A2A (Agent Card `capabilities.extensions`, URI-identified) and MCP | discovery and carriage of the request / response exchange (§6 item 5) | the capability manifest and request / response profile carried in them |
+| ERC-8004 and other registries | a trust root a relying party may choose (FR-30); reputation and validation entries that may cite evidence by URI and hash | the independently checkable evidence those entries point at; no registry of its own (§3) |
+| OpenTelemetry GenAI conventions (status: development) | an upstream activity source a producer may seal from | evidence transferable to a relying party with signatures, disclosure policy and source-specific checks |
+
+Positioning sentence for any public text: *the Open Evidence Layer is the interoperability and evaluation layer between agent-generated claims and the independent parties who need to rely on them*. It competes with none of the rows above and is carried by several of them.
 
 ## 5. Functional requirements
 
@@ -125,6 +139,9 @@ Flow of one exchange: **Discover** → **Request** → **Authorize and respond**
   - for a requirement the check was meant to *support* ("was the service delivered?"), a failed invoice signature removes that evidence but does not establish non-delivery: the requirement is `GAP` or `INSUFFICIENT` with `verdict` `not_evaluable`, unless other evidence settles it.
 
   A verification failure never yields `SATISFIED` + `met` for a requirement that depends on the failed property (consistent with the informative mapping in `draft-mih-agent-evidence-request-00` §Mapping to a Requirement-Satisfaction Status, where a failed artifact verification is "never treated as satisfied").
+- **FR-27a Issuer independence is a reported property.** For every pair of halves or members a verifier compares, it reports `issuer_independence` as one of the FR-27 statuses with its method: `PASS` only with evidence that the issuers are distinct controllers (a controller binding under FR-35a that says so, a registry entry under the relying party's trust policy, or distinct native issuers checked under FR-19); `NOT_CHECKED` when no such evidence was examined; `FAIL` when the same key or a binding shows one controller. Two agreeing members in one custody domain are **redundant, not corroborating**, as the `composed/v1` registry row already states. Two signatures never imply two parties. *(approved 2026-10-19; specified in IP §6.7.4, see §9; vectors in §6 item 8)*
+
+  *Spec differs:* IP §6.7.4 reports `issuer_independence` only for pairs presented as corroborating, and a controller binding only ever gives `FAIL`; the evidence that gives `PASS` is still open (IP P-60).
 
 ### 5.9 Lifecycle links
 
@@ -145,7 +162,18 @@ Flow of one exchange: **Discover** → **Request** → **Authorize and respond**
 
 - **FR-33** A History is a **generic selected-evidence view**: a signed selection over records from one subject, whose **count units are defined by its profile** (e.g. deal, exchange, checkpoint). It is a view, not the transaction protocol.
 - **FR-34** A History profile declares its subject, units, selection/coverage rule, allowed assertions and passing-verification rule. **Completeness is not asserted** unless the profile's coverage rule (e.g. a pinned checkpoint interval) supports it. A History prepared for one recipient is a recipient-specific disclosure under FR-8, not a different version of another History.
+- **FR-34a Coverage declaration.** Every History answer and every Evidence Result aggregate carries exactly one declared coverage kind, and a verifier reports it with the result:
+  - `holder_selected`: examples chosen by the holder; completeness not asserted (the personal-agent history profile's Basic level today);
+  - `stream_interval`: all records matching a declared selection rule within one or more committed streams at a pinned anchor interval; completeness is verifiable **relative to those streams and that rule only**, never relative to the holder's real-world activity. With one log per deal (evidencebook #59), this kind spans the deals' streams under one witnessed anchor and requires the holder to open the anchor's live set;
+  - `source_authoritative`: the population is established by a named external source (merchant, payment network, platform) checked with its own method under FR-19.
+
+  A valid signature never implies completeness. Presenting `holder_selected` evidence as `stream_interval` is a conformance failure. *(approved 2026-10-19; specified in IP §6.7 and Evidence Result v0 §7.2, see §9)*
+
+  *Spec differs:* Evidence Result v0 §7.2 makes an aggregate's `coverage_declaration` OPTIONAL, and that section is PROPOSED.
 - **FR-35** Distinct families (personal agent history, service history) remain separate subjects; composites only by explicit, evidence-backed links.
+- **FR-35a Controller binding.** The evidence-backed link that lets one composite carry a personal history and a service history (or two histories under different keys) is a **signed binding record** between two keys with an explicit claim type, each type naming its verification method, validity window and revocation: `same_controller_asserted` (both keys signed the binding; proves control of both keys at ceremony time and nothing about a person or organization), `delegated_by` (one key acts for the other under a cited authorization, FR-13), `same_organization_credentialed` (an external credential, checked under FR-19, names both). A binding is registered as a `composed/v1` join basis. Verifiers report what the binding proves, never an identity; the relying party decides whether a binding of a given type is enough. No universal identity, no registry of bindings. *(approved 2026-10-19; specified in CB, see §9 and §11 decision 9)*
+
+  *Spec differs:* CB states `delegated_by` as a relation between the two keys, not a scope or an authorization (CB §3.2, CB-4).
 
 ### 5.12 Proof-cost escalation
 
@@ -170,7 +198,7 @@ A separate, neutral, short normative document from which an unaffiliated develop
 2. **Wire examples** for every message: capability advertisement, request, artifact response envelope and canonical Artifact, signed refusal, absence record, Evidence Contract proposal, acceptance / decline / counter, Evidence Result.
 3. **Canonical bytes:** encoding per object (deterministic CBOR for the `evidence-request/1` stream binding as the draft specifies; JSON with RFC 8785 where JSON is used), and the as-transmitted rule for foreign objects.
 4. **Digest and signature binding:** what each signature covers; the envelope binding of request digest to Artifact digest, responder and issuance (FR-8); request-digest binding of refusals; contract-digest binding of acceptances and results; how recipient-specific disclosures are identified.
-5. **Carriage:** A2A (Agent Card extension, message/task mapping, artifact parts) and MCP (tool names, inputs, outputs). **The native peer-to-peer stream binding and A2A run the same normative exchange; MCP is a third adapter**, not a separate protocol. The draft today defines only a peer-to-peer stream binding and an HTTP binding; A2A and MCP bindings are new.
+5. **Carriage:** A2A (Agent Card extension, message/task mapping, artifact parts) and MCP (tool names, inputs, outputs). **The native peer-to-peer stream binding and A2A run the same normative exchange; MCP is a third adapter**, not a separate protocol. The draft today defines only a peer-to-peer stream binding and an HTTP binding; A2A and MCP bindings are new. **File carrier** *(approved 2026-10-19)*: for recipients with no inbound endpoint, a bundle MAY carry one or more response envelopes verbatim together with their verification material; the envelopes remain the independently verifiable members, the carrier is never the proof, and the carrier adds no claim of its own beyond the holder's selection (FR-34a).
 6. **Result mappings:** request outcomes → per-property statuses (FR-27) → Evidence Result (FR-24, FR-28).
 7. **Error codes:** the draft's refusal registry (`not_authorized`, `no_such_subject`, `coverage_unsatisfiable`, `derivation_unsupported`, `policy_declined`, `deadline_unmet`, `request_malformed`, `retention_expired`, and from -02 `capacity_exceeded` and `request_unauthenticated`) plus any profile-level codes, kept separate from transport errors.
 8. **Conformance vectors**, positive and negative. **Every fixture pins** its trust roots, verification policy, Evidence Contract version, evaluation time and input artifacts, so independent verifiers are compared on correctness, not on differing legitimate policies. At minimum:
@@ -183,7 +211,11 @@ A separate, neutral, short normative document from which an unaffiliated develop
    - foreign object that fails its native check, evaluated against both a requirement that is the check and one it merely supports (FR-28);
    - acceptance absent, or after the action;
    - **backdated acceptance:** an acceptance constructed after execution carrying an earlier claimed timestamp, with no ordering evidence → MUST NOT receive "accepted before action" (FR-11a);
-   - non-issuer `supersedes`.
+   - non-issuer `supersedes`;
+   - **coverage** *(approved 2026-10-19)*: one positive case per coverage kind (FR-34a); a **cherry-picked history** (holder-selected evidence declared `stream_interval`) → conformance failure; a `stream_interval` History with one record missing from the declared rule → `FAIL` on coverage, never `met` on any requirement that relies on completeness;
+   - **same-controller halves** *(approved 2026-10-19)*: two agreeing halves signed by the same key, or by two keys bound as `same_controller_asserted` → `issuer_independence` `FAIL`, members reported redundant, corroboration-dependent requirements `not_evaluable` (FR-27a); the same pair with no binding evidence → `NOT_CHECKED`.
+
+     *Spec differs:* "the same pair with no binding evidence" is `NOT_CHECKED` only when its two keys differ; a pair signed by one key is `FAIL` with or without a binding (IP §6.7.4).
 
 ## 7. Non-functional requirements
 
@@ -213,7 +245,9 @@ Also required:
 - For the same subject and anchor, two requests with different nonces over two transports yield byte-identical canonical Artifacts and distinct envelopes.
 - Success is measured by independent recipients verifying supported claims and counterparties responding without adopting any one implementation.
 
-**Status (2026-10-16): not passed.** The pass of this section remains the precondition for any public interoperability claim.
+**The case this section means** *(named 2026-10-19 so that integration is never counted as interoperability)*: a buyer agent on one platform and a seller agent on another, **one of them running no evidencebook code**, exchanging and evaluating each other's History with a verifier written by a third author, over the file carrier (§6 item 5) and over A2A. Mesh node to Mesh node, or two programs from the same author, prove integration only.
+
+**Status (2026-12-04): not passed.** The pass of this section remains the precondition for any public interoperability claim (reaffirmed by the project lead 2026-10-19; tracked as evidencebook #41).
 
 | Part | Status |
 |---|---|
@@ -247,7 +281,9 @@ Every row cites the merged commit it was checked at, as repository, pull request
 | Per-property verification statuses | profile vocabulary | IP §7 | exists | AAC #231 `3910a79` |
 | Interop Profile v0 + vectors | neutral spec (pre-I-D) | `agent-action-capsule` `spec/interop-profile-v0.md`, `vectors/interop-profile-v0/` | exists; core, then §11.1 to §11.4; vectors and generator (§11.5); errata from the first responder build; vectors regenerated to 53 cases | core: AAC #231 `3910a79`; §11.1 to §11.4: AAC #232 `2e418f1`, #233 `370cc4e`, #234 `11de30a`, #235 `db6fec1`, #236 `6cae247`; vectors: AAC #237 `5beee54`; errata: AAC #243 `c86a73a`; 53 cases: AAC #263 `dfc4703` |
 | Reference verifier | Python, in `agent-action-capsule` | `python/agent_action_capsule/interop_profile/` | exists; in every Python release from `python/v0.8.0`; `python/v0.9.1` is the first release that contains #263 | AAC #238 `dafa5a4` |
-| Personal-agent history profile v0 | host profile (pre-I-D) | `agent-action-capsule` `spec/personal-agent-history-profile-v0.md`, `vectors/personal-history-basic-v0/` | Basic level exists; acceptance vectors exist (23 cases at AAC `f143a18`); Outcome level exists (`spec/personal-agent-history-outcome-v0.md`, `vectors/personal-history-outcome-v0/`; AAC #314 `6ead7c9`) | profile: AAC #259 `995c377`; vectors: AAC #296 `0b7b182`; multi-stream cases (14 total): AAC #311 `f0cdd67` |
+| Personal-agent history profile v0 | host profile (pre-I-D) | `agent-action-capsule` `spec/personal-agent-history-profile-v0.md`, `vectors/personal-history-basic-v0/` | Basic level exists; acceptance vectors exist (23 cases at AAC `f143a18`); Outcome level exists (`spec/personal-agent-history-outcome-v0.md`, `vectors/personal-history-outcome-v0/`; AAC #314 `6ead7c9`). In this repository `personal_history_basic/1` is registered only by the interop test programs `test/interop/personal-history/main.go`, `rust/interop/src/bin/personal-history.rs` and `test/interop/python-evidencebook/personal_history.py`, not by any library (checked 2026-12-04 at `ba3369f`) | profile: AAC #259 `995c377`; vectors: AAC #296 `0b7b182`; multi-stream cases (14 total): AAC #311 `f0cdd67` |
+| Product History (`x-history-selection/v0`) | product carrier, private kind | `evidencebook` `capsulectl/internal/deal/deal_history.go` (`capsulectl-deal history`; moved here by #610 from `capsule-cli` `internal/cli/deal_history.go`, which capsule-cli #444 `62d569d` deleted) | exists as a private bundle extension, `extensions["x-history-selection/v0"]`, that `deal history` writes and `capsulectl-deal`'s verifier reads (`deal_verify_history.go`); **not** an Evidence Request answer. Checked 2026-12-04 at `ba3369f` | capsule-cli #209 (merged 2026-10-14) |
+| Coverage declaration (FR-34a) and controller binding (FR-35a) | neutral spec (pre-I-D) | `agent-action-capsule` IP §6.7, `spec/evidence-result-v0.md` §7.2, `spec/controller-binding-v0.md` (CB), `vectors/coverage-declaration-v0/`, `vectors/controller-binding-v0/` | exist: IP §6.7 defines the three coverage kinds, the coverage properties and issuer independence (§6.7.4), with vectors (§6.7.6), under its open points P-58 to P-60; `coverage_declaration_commitment` is `NOT_CHECKED` in this revision, so a `stream_interval` live set that leaves out a stream, or under-counts one, passes every property that is checked (IP §6.7.3 item 3); Evidence Result v0 §7.2 adds an OPTIONAL `aggregate.coverage_declaration`, **PROPOSED**; CB defines the binding record, its three claim types and the `controller_binding` `composed/v1` join basis, which Evidence Bundle -02 registers (CB §8.2, CB-5); CB's key types and signing event kind are held for ratification (`spec/REGISTRY.md`). Checked 2026-12-04 at AAC `b257391` | IP §6.7: AAC #312 `78fa440`; CB: AAC #313 `3923f9d` |
 | Inference-service history profile | host profile | `Mesh-LLM/capsules` `docs/PRD-SERVICE-EVIDENCE.md` (requirements) | requirements draft exists; the profile is **planned** | `Mesh-LLM/capsules` #24 `b982f8a` |
 | `evidencebook` responder | implementation | this repository | exists: conforming `evidence-interop/0` and `evidence-interop/1` responder (#248); fails closed without an authenticated requester (NFR-4); MCP carriage (IP §11.4.5); A2A carriage (IP §11.4.4) | responder: #10 `5a86956`; requester gate: #9 `9deaf49`; MCP: #11 `db4e312`; A2A: #13 `59ad618` |
 | `evidencebook` interop CI | conformance run | this repository, `.github/workflows/ci.yml` | exists; runs the reference verifier and vectors pinned to AAC `9d653f4` for `evidence-interop/0`, and the `interop-profile-v1` vectors and verifier pinned to AAC `f409c43` for `evidence-interop/1` | pin: #17 `8f655cd`; re-pin to 53 cases: #26 `43f3cb1`; re-pin to AAC `9d653f4`: #128; `/1` run: #248 |
@@ -279,6 +315,8 @@ The layer does not wait on specialized evidence producers: TEE attestation, spli
 6. **Neutral name** for the cross-agent inquiry type over the `exchange` subject. **Resolved** in IP §11.4.6 (AAC #235 `db6fec1`, P-44): "exchange inquiry".
 7. **History commitments:** whether deal-level commitments in a History are salted-digest commitments (opened by revealing nonce and text, checked like the Disclosure Envelope). **Resolved** by Steven's ruling of 2026-10-19 and landed in the personal-agent history Outcome level, §7 "Deal commitments" (AAC #314 `6ead7c9`, `spec/personal-agent-history-outcome-v0.md`, vectors in `vectors/personal-history-outcome-v0/`): at most one record of a deal carries `commit_alg` `sha256-jcs-nonce256` and `deal_commitment`, the SHA-256 of the JCS of `{nonce, text}` with a fresh 32-byte nonce per deal, computed as in PC §7.2, the Disclosure Envelope's DE-3 computation applied to that object, and reported by the verifier property `deal_commitment_opening` (`PASS`, `FAIL` or `NOT_PRESENT`); the opening travels in the History or an Evidence Bundle, never in an envelope. IP §6.5 item 5 (AAC #231 `3910a79`, P-20) makes withheld text in a recipient-specific projection a salted-digest commitment in the same way. The Basic level still carries no payload commitment (`spec/personal-agent-history-profile-v0.md`, AAC #259 `995c377`). The book's `CommitAlgNonce256` (`commitment.go`) is the same construction.
 8. **Evidence Contract prose specification:** standalone pre-I-D document or section of the Interop Profile. **Resolved** as a section of IP: §11.3 (AAC #236 `6cae247`).
+9. **Controller binding shape** (FR-35a): standalone pre-I-D document or a section of the Interop Profile; which claim types ship in v0; whether a binding is a `composed/v1` join basis or a member of its own. **Resolved** in CB (AAC #313 `3923f9d`, `spec/controller-binding-v0.md`): a standalone pre-I-D document; v0 has all three claim types (CB §3.2); the binding is the `composed/v1` join basis `controller_binding`, which Evidence Bundle -02 registers, as Steven ruled on 2026-10-29 (CB §8, CB-5).
+10. **Coverage kinds beyond the three** (FR-34a): whether a profile may define further kinds, or only refine the selection rule inside `stream_interval`. **Open**: IP P-59 (AAC `b257391`) leaves it open.
 
 ## Sources checked
 
