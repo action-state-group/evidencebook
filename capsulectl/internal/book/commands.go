@@ -46,7 +46,7 @@ func BookCommands() []*cobra.Command {
 	caseBundleOnce.Do(func() { cli.ExtendBundle(cli.BundleExtension{Flags: caseBundleFlags, Run: caseBundleExtension}) })
 	commands := []*cobra.Command{closeCommand(), acknowledgeCommand(), rebutCommand(), reconcileCommand(), request, respond, remote, resultCommands(), reportCommands(), holderPageCommand(), backfillCommands(), migrateCommand(), doctorCommand(), policyCommands(), bundleDiffCommand(), cardCommands(), windowCommands(), caseCommands(), recordCommands()}
 	addCaseFlags(commands)
-	return commands
+	return setHelpGroups(commands)
 }
 
 // BookAliases are `capsulectl book list|get|head`, which read another
@@ -60,7 +60,7 @@ func BookAliases() []*cobra.Command {
 			aliases = append(aliases, remoteAlias(sub.Name()))
 		}
 	}
-	return aliases
+	return setHelpGroups(aliases)
 }
 
 // bookRequestCommand is `capsulectl book request` on the profile's own book.
