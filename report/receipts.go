@@ -323,12 +323,13 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 	if scan.Opening {
 		return refusef("receipts: the receipt bundle of deal %q carries the buyer's opening (the seller's name and the buyer's own limits), which only the holder's own keep copy may carry, so it is not carried in a settlement report", deal)
 	}
-	if err := receiptPageGate(value); err != nil {
+	verified, err := receiptPageVerdict(value)
+	if err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not pass the page gate, so it is not carried: %s", deal, cli.SafeError(err))
 	}
 	extensions, _ := value["extensions"].(map[string]interface{})
 	kind, _ := value["bundle_kind"].(string)
-	profiles := profilesOf(value)
+	profiles := profilesOf(value, verified)
 	ids := make([]string, 0, len(modules))
 	for _, module := range modules {
 		if module.accepts(kind, extensions, profiles) {
@@ -422,17 +423,28 @@ func scanReceipt(raw []byte) (receiptScan, error) {
 // (bundle.VerifyBundleForPage and bundle.Verified; capsule-viewer#386). Any
 // other bundle the page gate refuses stays refused, with its reason.
 func receiptPageGate(value map[string]interface{}) error {
+	_, err := receiptPageVerdict(value)
+	return err
+}
+
+// receiptPageVerdict is receiptPageGate that also returns a verification of
+// value for the receipt's root profile to be read under: VerifyBundle when
+// the page gate passes, and the page verdict's (VerifyBundleForPage) when it
+// is needed to admit a selection. The profile reads only the per-record
+// results and disclosure statuses, which the two give alike.
+func receiptPageVerdict(value map[string]interface{}) (aacbundle.VerificationResult, error) {
 	gate := cli.PageGate(value)
 	if gate == nil {
-		return nil
+		return aacbundle.VerifyBundle(value), nil
 	}
-	if !admittedSelection(aacbundle.VerifyBundleForPage(value)) {
-		return gate
+	verified := aacbundle.VerifyBundleForPage(value)
+	if !admittedSelection(verified) {
+		return verified, gate
 	}
 	if shown, total, ok := cli.ReportRowsShown(value); ok && (total == 0 || shown < total) {
-		return gate
+		return verified, gate
 	}
-	return nil
+	return verified, nil
 }
 
 // admittedSelection says whether a page verdict admits a bundle the page
@@ -456,12 +468,12 @@ func admittedSelection(result aacbundle.VerificationResult) bool {
 
 // profilesOf are the profiles a bundle's root declares, as the viewer's
 // module resolution reads them: "spec_version:<v>" from the root's disclosed
-// agent_input, and "result_version:evidence-result-v0" when the root carries a
-// Result by the same rule the report's own root gate applies
-// (resultCandidates: payload form in agent_output or agent_input, or book form
-// in an evidence_result header), so the two never disagree on what a Result
-// root is.
-func profilesOf(bundle map[string]interface{}) map[string]bool {
+// agent_input, and "result_version:evidence-result-v0" when the verified root
+// discloses a member carrying a Result, in either form
+// (evidenceresult.CarriesResult, the dispatch test of the gate the report's
+// own root gate runs), so the two never disagree on what a Result root is.
+// verified is the caller's verification of bundle.
+func profilesOf(bundle map[string]interface{}, verified aacbundle.VerificationResult) map[string]bool {
 	profiles := make(map[string]bool)
 	root, _ := bundle["root"].(string)
 	disclosures, _ := bundle["disclosures"].(map[string]interface{})
@@ -471,13 +483,7 @@ func profilesOf(bundle map[string]interface{}) map[string]bool {
 			profiles["spec_version:"+version] = true
 		}
 	}
-	inline := false
-	for _, raw := range asSlice(bundle["records"]) {
-		if record, ok := raw.(map[string]interface{}); ok && record["capsule_id"] == root {
-			_, inline = record[evidencebook.RecordHeaderMember]
-		}
-	}
-	if len(resultCandidates(root, members, inline)) > 0 {
+	if evidenceresult.CarriesResult(bundle, verified) {
 		profiles["result_version:"+evidenceresult.Version] = true
 	}
 	return profiles

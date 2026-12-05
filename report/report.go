@@ -255,10 +255,10 @@ const contractReportExtension = "contract-report/v1"
 // The forms a Result root takes (Page.Form).
 const (
 	// FormPayload: the Result is a disclosed member of the root.
-	FormPayload = "payload"
+	FormPayload = evidenceresult.FormPayload
 	// FormBook: the root's disclosed agent_input is an evidence_result
 	// record header whose statement is the Result.
-	FormBook = "book"
+	FormBook = evidenceresult.FormBook
 )
 
 // The labels of a bundle's verification (Page.Verification).
@@ -345,7 +345,9 @@ type Page struct {
 // root or the view is an ErrRefused, and nothing is rendered; under
 // View.Diagnostic a bundle that fails verification is not refused but rendered
 // as a marked diagnostic page (Page.Diagnostic, Page.Failure), provided its
-// root still decodes to a Result. Every page passes checkPage before it is
+// root record still verifies on its own and carries a Result in a member
+// whose disclosure matches its commitment (the root gate reads nothing
+// else). Every page passes checkPage before it is
 // returned. When all of those pass but the bundle is not VALID by
 // `verify --bundle`'s verdict, Build returns the Page with no HTML and the
 // page gate's error, so a caller can still report what it found.
@@ -407,6 +409,8 @@ func Build(bundle []byte, view View) (*Page, error) {
 	// goes on past a verification failure, keeping what failed.
 	var reasons []string
 	var failure error
+	// The root gate reads this verification too: only the per-record results
+	// and disclosure statuses, which VerifyBundleForPage leaves unchanged.
 	verified := aacbundle.VerifyBundle(value)
 	verification, err := acceptHeldVerification(verified)
 	if err != nil {
@@ -417,7 +421,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 		failure = cli.Hint(cli.ErrBundleInvalid, err.Error())
 		verification = VerificationFailed
 	}
-	root, err := resultRootOf(value)
+	root, err := resultRootFrom(value, verified)
 	if err != nil {
 		return nil, err
 	}
@@ -744,114 +748,107 @@ type resultRoot struct {
 	document map[string]interface{}
 }
 
-// resultCandidates is the viewer's dispatch test (aac ts/src/result-root.ts
-// resultDocument) over one record's disclosed members, kept to every member
-// that qualifies: agent_output first, then agent_input; a member IS the
-// Result when it names itself one (result_version), and agent_input is the
-// Result in book form when it is an evidence_result record header whose
-// statement is the document (document is nil when the header carries none).
-// A record that carries its header in its capsule (inline) discloses its own
-// agent_input, never a header, so only the first test applies to it.
-func resultCandidates(id string, members map[string]interface{}, inline bool) []resultRoot {
-	var found []resultRoot
-	for _, member := range []string{"agent_output", "agent_input"} {
-		payload, ok := members[member].(map[string]interface{})
-		if !ok {
-			continue
-		}
-		if payload["result_version"] == evidenceresult.Version {
-			found = append(found, resultRoot{id: id, member: member, form: FormPayload, document: payload})
-		} else if member == "agent_input" && !inline && payload["record_type"] == evidencebook.RecordTypeEvidenceResult {
-			statement, _ := payload["statement"].(map[string]interface{})
-			found = append(found, resultRoot{id: id, member: member, form: FormBook, document: statement})
-		}
-	}
-	return found
-}
-
 // dealV1Extension is the bundle extension an x-deal-v1 deal's bundle
 // carries (docs/design/461-deal-profile.md §2.3, §9): the record version's
 // name, xdealv1.Profile.
 const dealV1Extension = "x-deal-v1"
 
-// resultRootOf is the Go mirror of the viewer's root gate: the root carries
-// the one Result the page is built on, and no other disclosed member of the
-// bundle -- the root's other member, or any other record -- carries one, so
-// what the report renders is never a matter of which Result was found
-// first. It names what it found when the root is not a Result.
+// resultRootOf is resultRootFrom under the bundle's own verification, for a
+// caller that holds none. The gate reads only the per-record results and the
+// disclosure statuses, which bundle.VerifyBundleForPage leaves as
+// VerifyBundle gives them, so the plain verification suffices.
 func resultRootOf(value map[string]interface{}) (resultRoot, error) {
-	id, _ := value["root"].(string)
-	var rootRecord map[string]interface{}
-	inline := make(map[string]bool)
-	for _, raw := range asSlice(value["records"]) {
-		record, ok := raw.(map[string]interface{})
-		if !ok {
-			continue
+	return resultRootFrom(value, aacbundle.VerifyBundle(value))
+}
+
+// resultRootFrom is agent-action-capsule's root gate (evidenceresult.RootOf,
+// which owns the decision) under verified, the caller's verification of
+// value: the root carries the one Result the page is built on, and no other
+// verified member of the bundle (the root's other member, or any other
+// record) carries one, so what the report renders is never a matter of
+// which Result was found first. Only records whose identity verified and
+// members whose disclosure matched are read. Its refusals are the report's
+// own wording over the gate's typed refusal.
+func resultRootFrom(value map[string]interface{}, verified aacbundle.VerificationResult) (resultRoot, error) {
+	// A bundle that discloses nothing omits disclosures (agent-action-capsule's
+	// producer writes none, and its verifier reads the absent member as
+	// empty); the gate takes that for a malformed bundle
+	// (agent-action-capsule#788), so it is given the empty object the
+	// verifier read, and the root is refused for what it discloses.
+	if _, present := value["disclosures"]; !present {
+		shallow := make(map[string]interface{}, len(value)+1)
+		for k, v := range value {
+			shallow[k] = v
 		}
-		capsuleID, _ := record["capsule_id"].(string)
-		if capsuleID == id {
-			rootRecord = record
+		shallow["disclosures"] = map[string]interface{}{}
+		value = shallow
+	}
+	root, err := evidenceresult.RootOf(value, verified)
+	if err == nil {
+		return resultRoot{id: root.CapsuleID, member: root.Member, form: root.Form, document: root.Document}, nil
+	}
+	var refused *evidenceresult.RootError
+	if !errors.As(err, &refused) {
+		return resultRoot{}, refusedBy{err}
+	}
+	return resultRoot{}, rootRefusal(refused, verified)
+}
+
+// rootRefusal words the root gate's refusal for the report; verified is the
+// verification the gate ran under, which says why a disclosed member of the
+// root was not read.
+func rootRefusal(e *evidenceresult.RootError, verified aacbundle.VerificationResult) error {
+	id := e.CapsuleID
+	notSealed := "root " + id + " is not a sealed Evidence Result v0: "
+	switch e.Kind {
+	case evidenceresult.RootBundleMalformed:
+		return refusal("the bundle carries no records list, or a disclosures member that is not an object, so it has no root to read; nothing was rendered")
+	case evidenceresult.RootNotSupplied:
+		return refusef("root %s is not among the bundle's records; nothing was rendered", id)
+	case evidenceresult.RootFailedVerification:
+		return refusef("root %s does not verify, so no Result it carries is read; nothing was rendered", id)
+	case evidenceresult.RootBothMembers:
+		return refusef("root %s carries a Result in both its agent_output and its agent_input; a report is rooted on exactly one Result document; nothing was rendered", id)
+	case evidenceresult.RootSecondCarrier:
+		other := e.Carriers[0]
+		return refusef("the bundle carries two Result documents: root %s and record %s (its %s); a report is rooted on exactly one Result, so build the bundle on the one it reports, with a closure that reaches no other; nothing was rendered", id, other.CapsuleID, other.Member)
+	case evidenceresult.RootStatementMissing:
+		return refusef("root %s is an evidence_result record whose header carries no statement object; nothing was rendered", id)
+	case evidenceresult.RootNotResult:
+		n := e.NotResult
+		if n == nil {
+			n = &evidenceresult.NotResult{Reason: evidenceresult.NoCarrier}
 		}
-		if _, ok := record[evidencebook.RecordHeaderMember]; ok {
-			inline[capsuleID] = true
-		}
-	}
-	if rootRecord == nil {
-		return resultRoot{}, refusef("root %s is not among the bundle's records; nothing was rendered", id)
-	}
-	disclosures, _ := value["disclosures"].(map[string]interface{})
-	members, _ := disclosures[id].(map[string]interface{})
-	// A book profile's own capsule carries its record header itself; it is
-	// never an evidence_result record, which the book seals, though its
-	// disclosed payload may be a Result document.
-	header, ownRoot := rootRecord[evidencebook.RecordHeaderMember].(map[string]interface{})
-	notResult := func() error {
-		recordType, _ := header["record_type"].(string)
-		return refusef("root %s is not a sealed Evidence Result v0: it is a book record of record_type %q, not %q", id, recordType, evidencebook.RecordTypeEvidenceResult)
-	}
-	if ownRoot && len(members) == 0 {
-		return resultRoot{}, notResult()
-	}
-	if len(members) == 0 {
-		return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: the bundle discloses nothing for it (build the bundle with disclose, not bundle)", id)
-	}
-	if candidates := resultCandidates(id, members, inline[id]); len(candidates) > 0 {
-		if len(candidates) > 1 {
-			return resultRoot{}, refusef("root %s carries a Result in both its agent_output and its agent_input; a report is rooted on exactly one Result document; nothing was rendered", id)
-		}
-		root := candidates[0]
-		if root.document == nil {
-			return resultRoot{}, refusef("root %s is an evidence_result record whose header carries no statement object; nothing was rendered", id)
-		}
-		others := make([]string, 0, len(disclosures))
-		for other := range disclosures {
-			if other != id {
-				others = append(others, other)
+		switch n.Reason {
+		case evidenceresult.NothingDisclosed:
+			// The gate reads a member only when its disclosure matched: a
+			// member the bundle discloses but the verifier did not match is
+			// named for that, not as withheld.
+			for _, d := range verified.Disclosures {
+				if d.CapsuleID != id || d.Status == disclosure.Match || d.Status == "withheld" {
+					continue
+				}
+				switch {
+				case d.Member == "" && d.Status == disclosure.Mismatch:
+					// The verifier names no member when the root's disclosure
+					// entry is not an object.
+					return refusal(notSealed + "the bundle's disclosure entry for it is not an object, so no Result it carries is read")
+				case d.Member == "agent_output" || d.Member == "agent_input":
+					return refusef(notSealed+"its disclosed %s does not match its commitment (%s), so no Result it carries is read", d.Member, d.Status)
+				}
 			}
-		}
-		sort.Strings(others)
-		for _, other := range others {
-			otherMembers, _ := disclosures[other].(map[string]interface{})
-			if second := resultCandidates(other, otherMembers, inline[other]); len(second) > 0 {
-				return resultRoot{}, refusef("the bundle carries two Result documents: root %s and record %s (its %s); a report is rooted on exactly one Result, so build the bundle on the one it reports, with a closure that reaches no other; nothing was rendered", id, other, second[0].member)
+			return refusal(notSealed + "the bundle discloses nothing for it (build the bundle with disclose, not bundle)")
+		case evidenceresult.OtherRecordType:
+			if n.HeaderMember == evidenceresult.RecordHeaderMember {
+				return refusef(notSealed+"it is a book record of record_type %q, not %q", n.RecordType, evidencebook.RecordTypeEvidenceResult)
 			}
+			return refusef(notSealed+"its %s is a book record header of record_type %q, not %q", n.HeaderMember, n.RecordType, evidencebook.RecordTypeEvidenceResult)
+		case evidenceresult.OtherDocument:
+			return refusef(notSealed+"its %s is a %s document", n.Member, n.SpecVersion)
 		}
-		return root, nil
+		return refusef(notSealed+"no disclosed member carries an %s document or an %s record header", evidenceresult.Version, evidencebook.RecordTypeEvidenceResult)
 	}
-	if ownRoot {
-		return resultRoot{}, notResult()
-	}
-	input, _ := members["agent_input"].(map[string]interface{})
-	if recordType, ok := input["record_type"].(string); ok {
-		return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: its agent_input is a book record header of record_type %q, not %q", id, recordType, evidencebook.RecordTypeEvidenceResult)
-	}
-	for _, member := range []string{"agent_output", "agent_input"} {
-		payload, _ := members[member].(map[string]interface{})
-		if family, ok := payload["spec_version"].(string); ok {
-			return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: its %s is a %s document", id, member, family)
-		}
-	}
-	return resultRoot{}, refusef("root %s is not a sealed Evidence Result v0: no disclosed member carries an %s document or an %s record header", id, evidenceresult.Version, evidencebook.RecordTypeEvidenceResult)
+	return refusedBy{e}
 }
 
 // resultRecords is the records a Result rooted in the bundle is checked

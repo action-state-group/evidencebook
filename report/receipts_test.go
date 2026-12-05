@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
@@ -357,24 +358,41 @@ func TestAModuleManifestTakesABundleByItsExtensions(t *testing.T) {
 func TestAModuleManifestForbidsTheProfilesOfAResultRoot(t *testing.T) {
 	var m moduleManifest
 	require.NoError(t, json.Unmarshal([]byte(`{"id":"x","forbids":{"profiles":["spec_version:report/v1","result_version:evidence-result-v0"]}}`), &m))
-	bundleWith := func(input map[string]any) map[string]any {
-		return map[string]any{"root": "r", "disclosures": map[string]any{"r": map[string]any{"agent_input": input}}}
-	}
-	assert.True(t, m.accepts("", nil, profilesOf(bundleWith(map[string]any{"deal": "x"}))))
-	assert.False(t, m.accepts("", nil, profilesOf(bundleWith(map[string]any{"spec_version": "report/v1"}))))
-	assert.False(t, m.accepts("", nil, profilesOf(bundleWith(map[string]any{"result_version": "evidence-result-v0"}))))
-	assert.False(t, m.accepts("", nil, profilesOf(bundleWith(map[string]any{"record_type": "evidence_result", "statement": map[string]any{}}))), "a book-form Result root, whatever its statement holds")
-	assert.False(t, m.accepts("", nil, profilesOf(map[string]any{"root": "r", "disclosures": map[string]any{"r": map[string]any{"agent_output": map[string]any{"result_version": "evidence-result-v0"}}}})), "a Result in agent_output")
-	assert.Empty(t, profilesOf(map[string]any{}), "a bundle with no disclosed root declares no profile")
+	bundleWith := func(input map[string]any) map[string]any { return sealedBundle(t, sealedRecord{input: input}) }
+	assert.True(t, m.accepts("", nil, profilesOfOwn(bundleWith(map[string]any{"deal": "x"}))))
+	assert.False(t, m.accepts("", nil, profilesOfOwn(bundleWith(map[string]any{"spec_version": "report/v1"}))))
+	assert.False(t, m.accepts("", nil, profilesOfOwn(bundleWith(map[string]any{"result_version": "evidence-result-v0"}))))
+	assert.False(t, m.accepts("", nil, profilesOfOwn(bundleWith(map[string]any{"record_type": "evidence_result", "statement": map[string]any{}}))), "a book-form Result root, whatever its statement holds")
+	assert.False(t, m.accepts("", nil, profilesOfOwn(bundleWith(map[string]any{"record_type": "evidence_result"}))), "a book-form Result root with no statement")
+	assert.False(t, m.accepts("", nil, profilesOfOwn(sealedBundle(t, sealedRecord{output: map[string]any{"result_version": "evidence-result-v0"}}))), "a Result in agent_output")
+	assert.Empty(t, profilesOfOwn(map[string]any{}), "a bundle with no disclosed root declares no profile")
+	// Only a matched disclosure carries a Result, as the report's own root
+	// gate reads it (evidenceresult.CarriesResult).
+	mismatched := bundleWith(map[string]any{"deal": "x"})
+	mismatched["disclosures"].(map[string]any)[mismatched["root"].(string)].(map[string]any)["agent_input"] = map[string]any{"result_version": "evidence-result-v0"}
+	assert.True(t, m.accepts("", nil, profilesOfOwn(mismatched)), "a mismatched member declares no Result profile")
 }
 
 func TestProfilesOfReadsAResultRootAsTheBuilderGetsIt(t *testing.T) {
-	var bundle map[string]any
-	require.NoError(t, json.Unmarshal(mustRead(t, settlementBundle), &bundle))
-	assert.Equal(t, map[string]bool{"result_version:evidence-result-v0": true}, profilesOf(bundle), "the settlement Result's root, in book form, declares its result version")
-	var receipt map[string]any
-	require.NoError(t, json.Unmarshal(mustRead(t, settlementReceipt), &receipt))
-	assert.Empty(t, profilesOf(receipt), "a receipt rooted at a response record declares no profile")
+	bundle := decode(t, mustRead(t, settlementBundle))
+	assert.Equal(t, map[string]bool{"result_version:evidence-result-v0": true}, profilesOfOwn(bundle), "the settlement Result's root, in book form, declares its result version")
+	receipt := decode(t, mustRead(t, settlementReceipt))
+	assert.Empty(t, profilesOfOwn(receipt), "a receipt rooted at a response record declares no profile")
+}
+
+// A carried receipt's root profile is read under the verification its page
+// gate ran (checkReceiptBundle): a Result-rooted bundle that passes the gate
+// is taken by a module that allows its profile and refused by one that
+// forbids it.
+func TestACarriedReceiptsRootProfileIsReadUnderItsVerification(t *testing.T) {
+	var allows, forbids moduleManifest
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"allows"}`), &allows))
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"forbids","forbids":{"profiles":["result_version:evidence-result-v0"]}}`), &forbids))
+	r := Receipt{Bundle: string(mustRead(t, settlementBundle))}
+	require.NoError(t, checkReceiptBundle("d1", r, []moduleManifest{allows}), "the bundle passes the page gate")
+	err := checkReceiptBundle("d1", r, []moduleManifest{forbids})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "is not one the page's receipt modules (forbids) draw")
 }
 
 func TestAModuleManifestRequiresItsBundleKind(t *testing.T) {
@@ -492,4 +510,9 @@ func TestBuildFilesAClaimUnderTheSubjectOfTheMemberItCites(t *testing.T) {
 	page, err = Build(bundle, settlementView(t, Receipt{Exchange: exchange(t), NotClosed: true}))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"deal-S": map[string]any{"state": "not-closed"}}, optionsOf(t, string(page.HTML))["receipts"])
+}
+
+// profilesOfOwn is profilesOf under the bundle's own page verification.
+func profilesOfOwn(bundle map[string]any) map[string]bool {
+	return profilesOf(bundle, aacbundle.VerifyBundleForPage(bundle))
 }
