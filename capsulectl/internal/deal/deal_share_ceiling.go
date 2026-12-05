@@ -354,6 +354,85 @@ func dealOwnIDs(events []sealedEvent) []string {
 	return own
 }
 
+// dealShareableItem is the item a counterparty's copy names (evidencebook#677,
+// Steven's ruling that the counterparty copy keeps item, amount and order
+// number): the item the copy's counterparty dealt over (dealShareItemText),
+// which they already hold. It is "" on any other copy, when the deal names no
+// item, and when the item alone would trip the share gate, read against every
+// private value the deal holds with no exception (its own fields included, so
+// an item with a long number such as "Lot 48213" stays withheld), or the
+// spending-limit gate, or holds an address, an email, a phone number or a
+// condition. The gate allows no value for it: the copy carries the item as
+// any other text, so nothing else on the page is taken out with it.
+func dealShareableItem(events []sealedEvent, audience string) string {
+	if audience != cli.DealAudienceCounterparty {
+		return ""
+	}
+	item := dealShareItemText(events)
+	if item == "" {
+		return ""
+	}
+	// An address, an email or a phone number in the item, in any written
+	// form: the scrubber's detectors read the folded text.
+	folded := foldText(item)
+	if shareAddress.MatchString(folded) || scanEmail.MatchString(folded) || len(phoneLocs(folded)) > 0 {
+		return ""
+	}
+	// A condition is withheld whatever its words, and the gate reads
+	// conditions only for numbers: an item that repeats one stays withheld.
+	low := strings.ToLower(folded)
+	for _, c := range dealConditionValues(events) {
+		if c = strings.ToLower(foldText(strings.TrimSpace(c))); len(c) >= 4 && strings.Contains(low, c) {
+			return ""
+		}
+	}
+	secrets, words, placeWords := gateSecrets(events)
+	if gateCheck([]byte(item), secrets, words, placeWords, nil, 0) != nil {
+		return ""
+	}
+	raw, err := json.Marshal(map[string]string{"item": item})
+	if err != nil || dealCeilingGate(raw, events, audience) != nil {
+		return ""
+	}
+	return item
+}
+
+// dealConditionValues are the values of every condition the deal's terms
+// state, wherever they are sealed.
+func dealConditionValues(events []sealedEvent) []string {
+	var out []string
+	add := func(t *dealTerms) {
+		if t != nil {
+			for _, v := range t.Conditions {
+				out = append(out, v)
+			}
+		}
+	}
+	for _, se := range events {
+		e := se.Event
+		if e.Open != nil {
+			add(&e.Open.Terms)
+			add(&e.Open.Intent.Asked)
+		}
+		if e.Intent != nil {
+			add(&e.Intent.Asked)
+		}
+		if e.Change != nil {
+			add(e.Change.Terms)
+		}
+		if e.Snapshot != nil {
+			add(e.Snapshot.Terms)
+		}
+		if e.Outcome != nil {
+			add(e.Outcome.Delivered)
+		}
+		if e.Close != nil {
+			add(e.Close.Delivered)
+		}
+	}
+	return out
+}
+
 // dealShareGate is the last check before a shared copy is written or a share
 // is put on record: the share gate, then the spending-limit gate for the
 // counterparty.
