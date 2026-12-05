@@ -756,10 +756,14 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 // does nothing. A reader that must see every record the book holds before it
 // acts on them, such as one that refuses a book holding a record it cannot
 // read, calls it before Query. An error after the commit (an index failure)
-// is returned as Append returns it.
+// is returned as Append returns it. A released book refuses it with
+// ErrReleased, as it refuses every write.
 func (b *Book) CommitPending(ctx context.Context) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.released {
+		return ErrReleased
+	}
 	return b.flushPendingLocked(ctx)
 }
 

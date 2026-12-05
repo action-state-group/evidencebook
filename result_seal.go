@@ -33,6 +33,9 @@ func (b *Book) SealResultOnce(ctx context.Context, result json.RawMessage, subje
 	reuse := func() (Record, bool, error) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
+		if b.released {
+			return Record{}, false, ErrReleased
+		}
 		if err := b.flushPendingLocked(ctx); err != nil {
 			if b.pending != nil {
 				return Record{}, false, err

@@ -19,8 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -54,51 +53,30 @@ const RecordType = "agent_act"
 // cannot read.
 func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (evidencebook.Record, error) {
 	// The engine reads the canonical form, the bytes the book seals and
-	// EvaluatePack reads back. Its decoder matches member names without
-	// regard to case, so two members whose names differ only in case would
-	// read differently as written and in canonical order: such an act is
-	// refused, and the act as written and as sealed then read alike.
+	// EvaluatePack reads back. Its decoder matches struct member names
+	// without regard to case, so the canonical order of two names that differ
+	// only in case can change what it reads: the act is refused unless the
+	// engine reads it as written and as sealed alike.
 	decoded, err := evidencerequest.DecodeJSON(act)
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not JSON: %v", evidencebook.ErrInvalid, err)
-	}
-	if a, b, ok := caseFoldedPair(decoded); ok {
-		return evidencebook.Record{}, fmt.Errorf("%w: the act's members %q and %q differ only in case", evidencebook.ErrInvalid, a, b)
 	}
 	canonical, err := evidencerequest.EncodeJCS(decoded)
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act has no canonical form: %v", evidencebook.ErrInvalid, err)
 	}
-	if _, err := guard.DecodeAction(bytes.NewReader(canonical)); err != nil {
+	written, err := guard.DecodeAction(bytes.NewReader(act))
+	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
-	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
-}
-
-// caseFoldedPair finds, in any object of v, two member names that differ
-// only in case.
-func caseFoldedPair(v any) (string, string, bool) {
-	switch v := v.(type) {
-	case map[string]any:
-		names := slices.Sorted(maps.Keys(v))
-		for i, name := range names {
-			for _, other := range names[i+1:] {
-				if strings.EqualFold(name, other) {
-					return name, other, true
-				}
-			}
-			if a, b, ok := caseFoldedPair(v[name]); ok {
-				return a, b, true
-			}
-		}
-	case []any:
-		for _, item := range v {
-			if a, b, ok := caseFoldedPair(item); ok {
-				return a, b, true
-			}
-		}
+	sealed, err := guard.DecodeAction(bytes.NewReader(canonical))
+	if err != nil {
+		return evidencebook.Record{}, fmt.Errorf("%w: the act's canonical form is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
-	return "", "", false
+	if !reflect.DeepEqual(written, sealed) {
+		return evidencebook.Record{}, fmt.Errorf("%w: the engine reads the act differently in its canonical form (members whose names differ only in case)", evidencebook.ErrInvalid)
+	}
+	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
 }
 
 // Options selects how EvaluatePack bundles the Result. Bundle names the
@@ -140,6 +118,10 @@ type Options struct {
 // holding an agent_act record the engine cannot read (one appended through
 // Book.Append directly, which does not check the type) are refused with
 // evidencebook.ErrInvalid, the last naming the record; nothing is sealed.
+// The acts are those the book holds when EvaluatePack reads them, a record
+// an earlier failed append left pending included; an act appended while it
+// runs is a later act, which the Result does not cite and the next
+// EvaluatePack reads.
 func EvaluatePack(ctx context.Context, b *evidencebook.Book, p pack.Pack, opts Options) (evidencebook.Report, error) {
 	contract, err := packContractRef(p.ID)
 	if err != nil {

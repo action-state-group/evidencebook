@@ -14,8 +14,9 @@ producer seals them with its own sealer and key. The feature `shelf` adds the
 x-deal-v1 holder over the core crate's shelf, which does seal: in the holder's
 own deal books, the statements naming an adjudicator's rulings that the
 profile requires of a receiving library, when called (`v1::name_rulings`,
-`v1::name_all_rulings`) and on its own before each stamp of a shelf whose
-status is `v1::DealStatus`.
+`v1::name_all_rulings`), and on its own when a receive with the v1 receive
+profile admits a record and before each stamp of a shelf whose status is
+`v1::DealStatus`.
 
 The crate is not published yet: it uses core items (`record::CORRELATION_NAMES`,
 `row_status::parse_time`) that no `evidencebook` release carries, so its first

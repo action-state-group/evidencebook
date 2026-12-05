@@ -313,3 +313,58 @@ func sealedResultFor(t *testing.T, id string) json.RawMessage {
 	t.Helper()
 	return json.RawMessage(fmt.Sprintf(`{"result":"v0","cites":%q}`, id))
 }
+
+// countingSubstrate counts appends and fails while failing is set.
+type countingSubstrate struct {
+	Substrate
+	failing bool
+	appends int
+}
+
+func (c *countingSubstrate) Append(ctx context.Context, recordID string, at time.Time) (uint64, error) {
+	c.appends++
+	if c.failing {
+		return 0, errors.New("substrate unavailable")
+	}
+	return c.Substrate.Append(ctx, recordID, at)
+}
+
+// CommitPending commits a pending record, and a released book refuses it
+// with ErrReleased without asking its substrate again, as every write does.
+func TestCommitPending(t *testing.T) {
+	ctx := context.Background()
+	open := func(t *testing.T, seed byte) (*Book, *countingSubstrate) {
+		f := newFixture(t, "commit-pending", seed)
+		cfg := f.config(t)
+		counting := &countingSubstrate{Substrate: cfg.Substrate}
+		cfg.Substrate = counting
+		book, err := Open(ctx, cfg)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = book.Release() })
+		return book, counting
+	}
+	t.Run("commits", func(t *testing.T) {
+		book, counting := open(t, 13)
+		require.NoError(t, book.CommitPending(ctx), "nothing pending")
+		counting.failing = true
+		_, err := book.Append(ctx, observation("s", "one"))
+		require.Error(t, err)
+		counting.failing = false
+		require.NoError(t, book.CommitPending(ctx))
+		records, err := book.Query(ctx, Filter{})
+		require.NoError(t, err)
+		assert.Len(t, records, 1)
+	})
+	t.Run("released", func(t *testing.T) {
+		book, counting := open(t, 14)
+		counting.failing = true
+		_, err := book.Append(ctx, observation("s", "one"))
+		require.Error(t, err)
+		calls := counting.appends
+		require.NoError(t, book.Release())
+		assert.ErrorIs(t, book.CommitPending(ctx), ErrReleased)
+		_, err = book.SealResultOnce(ctx, sealedResultFor(t, "x"), "ec:t@1", nil)
+		assert.ErrorIs(t, err, ErrReleased)
+		assert.Equal(t, calls, counting.appends, "the substrate is not asked again")
+	})
+}

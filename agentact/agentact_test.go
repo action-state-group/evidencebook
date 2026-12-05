@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-engine/go/guard"
 	"github.com/action-state-group/capsule-engine/go/pack"
@@ -197,6 +196,8 @@ func TestRecordActRefusesWhatTheEngineCannotRead(t *testing.T) {
 		// The reverse: the engine refuses it as written and reads it in
 		// canonical order.
 		"verbs that differ in case, reversed": `{"verb":"pay","Verb":"","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
+		// Both forms read, but differently.
+		"verbs that differ in case, both read": `{"verb":"pay","Verb":"buy","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z"}`,
 	} {
 		_, err := RecordAct(ctx, book, json.RawMessage(act))
 		assert.ErrorIs(t, err, evidencebook.ErrInvalid, name)
@@ -299,25 +300,16 @@ func TestEvaluatePackRefusesABookHoldingAnUnreadableAct(t *testing.T) {
 	assert.Empty(t, results)
 }
 
-func TestCaseFoldedPair(t *testing.T) {
-	for _, c := range []struct {
-		json string
-		a, b string
-	}{
-		{`{"verb":"pay","operator":"alice"}`, "", ""},
-		{`{"verb":"pay","VERB":"pay"}`, "VERB", "verb"},
-		{`{"items":[{"sku":"a"},{"sku":"b","Sku":"c"}]}`, "Sku", "sku"},
-		{`{"outer":{"inner":{"k":1,"K":2}}}`, "K", "k"},
-		// U+212A KELVIN SIGN folds to k, as encoding/json folds it.
-		{"{\"k\":1,\"\u212a\":2}", "k", "\u212a"},
-	} {
-		v, err := evidencerequest.DecodeJSON([]byte(c.json))
-		require.NoError(t, err, c.json)
-		a, b, ok := caseFoldedPair(v)
-		assert.Equal(t, c.a != "", ok, c.json)
-		assert.Equal(t, c.a, a, c.json)
-		assert.Equal(t, c.b, b, c.json)
-	}
+// Member names that differ only in case inside a map the engine reads as
+// written (counterparty_ids) read alike in either order, so the act is
+// recorded.
+func TestRecordActTakesCaseSensitiveMapKeys(t *testing.T) {
+	ctx := context.Background()
+	book := openBook(t, "alice", 1)
+	act := `{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z","counterparty_ids":{"domain":"fp-a","DOMAIN":"fp-b"}}`
+	rec, err := RecordAct(ctx, book, json.RawMessage(act))
+	require.NoError(t, err)
+	assert.Contains(t, string(rec.Header.Statement), `"DOMAIN":"fp-b"`)
 }
 
 // flakySubstrate fails its next failures appends, as a substrate that lost
