@@ -123,6 +123,14 @@ jobs:
           git diff --exit-code -- go.mod go.sum
       - name: Vet
         run: go vet ./...
+      # The root package carries no engine and no deal profile
+      # (evidencebook#1282): they are agentact's and dealprofile's.
+      - name: The root package imports no capsule-engine or deal package
+        run: |
+          deps=$(go list -deps .)
+          if printf '%s\n' "$deps" | grep -E '^github.com/action-state-group/(capsule-engine/|evidencebook/(deal|dealprofile)(/|$))'; then
+            echo "::error::the root package imports a capsule-engine or deal package"; exit 1
+          fi
 
   unit:
     name: Unit tests
@@ -520,7 +528,7 @@ jobs:
       - name: Build the Go side and install the Python side
         run: |
           go build -o "$RUNNER_TEMP/shelf-go" ./test/interop/shelf
-          python -m pip install ./python "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
+          python -m pip install ./python ./python/deal "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
           printf '#!/bin/sh\nexec python "%s/test/interop/python-evidencebook/shelf.py" "$@"\n' "$PWD" > "$RUNNER_TEMP/shelf-py"
           chmod +x "$RUNNER_TEMP/shelf-py"
       - name: Write, continue and compare, in every pair of languages
@@ -789,7 +797,7 @@ jobs:
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin deal-v1
           cp rust/target/debug/deal-v1 "$RUNNER_TEMP/deal-v1-rs"
       - name: Install the Python side
-        run: python -m pip install ./python "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
+        run: python -m pip install ./python ./python/deal "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
       - name: Compare on random inputs
         # Python is compared with Go on every kind it answers
         # (python_side.py).
@@ -991,10 +999,15 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
-      # jsonschema 4.23.0 is the reference checker's, whose wording the
-      # profile's negative fixtures quote (the deal-profile job pins it too).
+      # The core package alone first: its tests run with neither the deal
+      # profiles nor their dependencies installed (evidencebook#1282).
       - name: Install the package and its pinned dependencies
-        run: python -m pip install "./evidencebook/python[test]" "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5" "jsonschema==4.23.0"
+        run: python -m pip install "./evidencebook/python[test]" "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.17.0" "cbor2==6.1.5"
+      - name: The core package needs no deal profile, jsonschema or idna
+        run: |
+          ! python -c 'import evidencebook_deal' 2>/dev/null
+          ! python -c 'import jsonschema' 2>/dev/null
+          ! python -c 'import idna' 2>/dev/null
       # evidence.evaluate runs capsule-engine's `admission evaluate`
       # (capsule-engine#278); build it and hold it to the shared admission vectors.
       - name: Check out capsule-engine
@@ -1014,6 +1027,12 @@ jobs:
           CAPSULE_ENGINE: ${{ runner.temp }}/capsule-engine
           CAPSULE_ENGINE_VECTORS: ${{ github.workspace }}/capsule-engine/conformance-vectors/admission/v0
         run: python -m pytest -q evidencebook/python/tests
+      # jsonschema 4.23.0 is the reference checker's, whose wording the
+      # profile's negative fixtures quote (the deal-profile job pins it too).
+      - name: Install the deal profiles' distribution (capsule-evidencebook-deal)
+        run: python -m pip install "./evidencebook/python/deal[test]" "jsonschema==4.23.0"
+      - name: The deal profiles' tests
+        run: python -m pytest -q evidencebook/python/deal/tests
       - name: Build the baseline deal chains in Python, check them with the reference checker, and match Go's byte for byte
         shell: bash
         run: |
@@ -1022,7 +1041,7 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           mkdir "$work/go" "$work/py"
           DEALPROFILE_BUILT_CHAINS="$work/go" go -C evidencebook test ./dealprofile -run TestBaselineSteps -count=1
-          EVIDENCEBOOK_DEAL_BUILT_CHAINS="$work/py" python -m pytest -q evidencebook/python/tests/test_deal.py -k baseline_steps
+          EVIDENCEBOOK_DEAL_BUILT_CHAINS="$work/py" python -m pytest -q evidencebook/python/deal/tests/test_deal.py -k baseline_steps
           test "$(ls "$work/py" | wc -l)" -ge 10
           (cd evidencebook/dealprofile/x-deal-v0 && python check_profile.py "$work"/py/*.json) | tee "$work/py.out"
           tail -n 1 "$work/py.out" | grep -qx "ALL OK"

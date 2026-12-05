@@ -53,6 +53,9 @@ go test -race ./...
 # Python (python/, the package capsule-evidencebook, imported as evidencebook;
 # CI: the python job in ci.yml)
 (cd python && python -m venv .venv && .venv/bin/pip install -e ".[test]" && .venv/bin/python -m pytest -q)
+# The deal record profiles (python/deal/, the distribution capsule-evidencebook-deal, imported as
+# evidencebook_deal; evidencebook#1282), in the same venv
+(cd python && .venv/bin/pip install -e "./deal[test]" && (cd deal && ../.venv/bin/python -m pytest -q))
 
 # Third-party verifier guide: every command and value of docs/THIRD-PARTY-VERIFIER.md
 # (CI: the verifier-pack job in ci.yml; needs network access)
@@ -78,7 +81,7 @@ python3 testdata/row-status/generate.py testdata/row-status/vectors.json && git 
 go build -o /tmp/rs-go ./test/interop/row-status && (cd rust && cargo build --locked -p evidencebook-interop --bin row-status) \
   && python/.venv/bin/python test/interop/row-status/diff.py /tmp/rs-go rust/target/debug/row-status
 
-# x-deal-v1 in Go, Rust and Python (dealprofile/xdealv1, rust deal::v1, python evidencebook.deal.v1):
+# x-deal-v1 in Go, Rust and Python (dealprofile/xdealv1, rust evidencebook_deal::v1, python evidencebook_deal.v1):
 # records mutated from the fixtures and books from the vectors, on random inputs; Python on the
 # kinds it implements (CI: deal-v1-diff in ci.yml)
 go build -o /tmp/dv1-go ./test/interop/deal-v1 && (cd rust && cargo build --locked -p evidencebook-interop --bin deal-v1) \
@@ -150,15 +153,17 @@ text.
 
 | Path | Contents |
 |---|---|
-| repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage) |
+| repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage); it imports no capsule-engine or deal package (evidencebook#1282, checked in CI) |
+| `agentact/` | Go package `agentact`: `RecordAct` and `EvaluatePack`, the book owner's agent acts and a capsule-engine rules pack over them (the front door), and the Examples that run capsule-engine |
 | `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py` |
 | `adapter/` | Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
 | `report/` | the nested module `github.com/action-state-group/evidencebook/report`: package `report`, which renders a verified Result-rooted bundle into an offline page and seals the page's digest (what `capsulectl book report` runs); its own module so the root's graph gains no CLI (`report/v*` tags) |
 | `cmd/evidencebook/` | the `evidencebook` command, which runs the adapters |
 | `capsulectl/` | the nested module `github.com/action-state-group/evidencebook/capsulectl`: two capsulectl plugins, the launchers `capsulectl-book` (`cmd/capsulectl-book`, `internal/book`, over books) and `capsulectl-deal` (`cmd/capsulectl-deal`, `internal/deal`, over deals; moved from evidencebook-deal with its history, evidencebook#610); neither links the other's package; `skills/deal` is the one agent skill for both (evidencebook#995); its own CI workflow and one `capsulectl/v*` release for both |
 | `rust/evidencebook/` | crate `evidencebook`, a Rust implementation of the same semantics |
+| `rust/evidencebook-deal/` | crate `evidencebook-deal` (lib `evidencebook_deal`): the x-deal-v0 and x-deal-v1 deal record profiles over the core crate, feature `shelf` for the holder (evidencebook#1282) |
 | `rust/interop/` | `evidencebook-interop` (not published): the crate's Personal-Agent History and interop-profile runs, which the Rust CI `interop` job checks against the vectors and the Go runs, and the Rust side of the shelf storage interlock (bin `shelf`, `shelf-interlock` in ci.yml) |
-| `python/` | the Python package `capsule-evidencebook` (import `evidencebook`): the book, the shelf and its cadence, the evidence request interaction, `evidencebook.deal` (x-deal-v0) and `evidencebook.deal.v1` (x-deal-v1), byte for byte with Go; not yet published |
+| `python/` | the Python package `capsule-evidencebook` (import `evidencebook`): the book, the shelf and its cadence, the evidence request interaction, byte for byte with Go; `python/deal/` is the distribution `capsule-evidencebook-deal` (import `evidencebook_deal`): the x-deal-v0 and x-deal-v1 profiles; neither is published yet |
 | `test/interop/` | cross-implementation programs and checks that CI runs |
 | `testdata/` | vectors and fixtures the Go, Rust and Python tests read |
 | `schemas/`, `docs/` | the record header schema and vendored schemas; design notes, the interop PRD and the adapter and verifier guides |

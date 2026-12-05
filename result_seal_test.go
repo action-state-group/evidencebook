@@ -6,8 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSealResultSealsOnceAndCovers(t *testing.T) {
@@ -147,4 +152,74 @@ func TestSealResultKeepsTheRecordWhenTheCheckpointCutFails(t *testing.T) {
 			t.Fatalf("reused %v: id %q already %v checkpoint %d", reused, sealed.RecordID, already, cut)
 		}
 	}
+}
+
+// SealResultOnce seals one Result once however many callers race to seal
+// it, and returns the same record to each.
+func TestSealResultOnceSealsAResultOnceUnderConcurrency(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "seal-once", 9).open(t)
+	act := mustAppend(t, book, observation("s", "act"))
+	statement := sealedResultFor(t, act.RecordID)
+	links := []Link{{Type: Cites, Target: act.RecordID}}
+	same := func(h Header) bool { return h.SubjectRef == "ec:t@1" }
+
+	const callers = 8
+	ids := make([]string, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sealed, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+			assert.NoError(t, err)
+			ids[i] = sealed.RecordID
+		}()
+	}
+	wg.Wait()
+	results, err := book.Query(ctx, Filter{RecordType: RecordTypeEvidenceResult})
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	for _, id := range ids {
+		assert.Equal(t, results[0].RecordID, id)
+	}
+	// A Result same does not accept is sealed anew, even when it reads alike.
+	other, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, func(Header) bool { return false })
+	require.NoError(t, err)
+	assert.NotEqual(t, results[0].RecordID, other.RecordID)
+}
+
+// A Result whose first seal was stored but left pending by a substrate
+// failure is committed before the look-up, so the retry returns it rather
+// than sealing a second one.
+func TestSealResultOnceFindsAResultLeftPending(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "seal-pending", 10)
+	cfg := f.config(t)
+	flaky := &flakySubstrate{Substrate: cfg.Substrate}
+	cfg.Substrate = flaky
+	book, err := Open(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = book.Release() })
+	act := mustAppend(t, book, observation("s", "act"))
+	statement := sealedResultFor(t, act.RecordID)
+	links := []Link{{Type: Cites, Target: act.RecordID}}
+	same := func(h Header) bool { return h.SubjectRef == "ec:t@1" }
+
+	flaky.failures = 1
+	_, err = book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+	require.Error(t, err, "the first seal fails at the substrate")
+	again, err := book.SealResultOnce(ctx, statement, "ec:t@1", links, same)
+	require.NoError(t, err)
+	results, err := book.Query(ctx, Filter{RecordType: RecordTypeEvidenceResult})
+	require.NoError(t, err)
+	require.Len(t, results, 1, "one Result, the pending one")
+	assert.Equal(t, results[0].RecordID, again.RecordID)
+}
+
+// sealedResultFor is a statement SealResultOnce takes as a Result about the
+// record id cites; it is not checked as one.
+func sealedResultFor(t *testing.T, id string) json.RawMessage {
+	t.Helper()
+	return json.RawMessage(fmt.Sprintf(`{"result":"v0","cites":%q}`, id))
 }

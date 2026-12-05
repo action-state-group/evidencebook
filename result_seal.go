@@ -3,9 +3,50 @@
 package evidencebook
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 )
+
+// SealResultOnce seals result, an Evidence Result v0 document the caller has
+// already checked, as SealResult does with Book.Append, at most once: when
+// the book already holds an evidence_result record whose statement is
+// result's canonical form and whose header same accepts, that record is
+// returned and nothing is appended. same tells this caller's earlier Result
+// from another's that reads alike (one that cites the same response, or is
+// about the same contract).
+//
+// The look-up and the seal run under the book's own report lock, so calls
+// that may seal the same Result concurrently seal it once, and the look-up
+// reads the committed log, with any record left pending by an earlier failed
+// append committed first, never an index that may lag it. As SealResult, a
+// failure after the record was committed returns it with the error.
+func (b *Book) SealResultOnce(ctx context.Context, result json.RawMessage, subject string, links []Link, same func(Header) bool) (Record, error) {
+	canonical, err := canonicalStatement(result)
+	if err != nil {
+		return Record{}, err
+	}
+	b.reportMu.Lock()
+	defer b.reportMu.Unlock()
+	reuse := func() (Record, bool, error) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if err := b.flushPendingLocked(ctx); err != nil {
+			return Record{}, false, err
+		}
+		for _, record := range b.logLocked() {
+			if record.Header.RecordType != RecordTypeEvidenceResult || !same(record.Header) {
+				continue
+			}
+			if existing, err := canonicalStatement(record.Header.Statement); err == nil && bytes.Equal(existing, canonical) {
+				return record, true, nil
+			}
+		}
+		return Record{}, false, nil
+	}
+	sealed, _, _, err := b.SealResult(ctx, canonical, subject, links, reuse, func(entry Entry) (Record, error) { return b.Append(ctx, entry) })
+	return sealed, err
+}
 
 // SealResult seals statement, an Evidence Result v0 document the caller has
 // already checked, as one RecordTypeEvidenceResult record about subject
