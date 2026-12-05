@@ -3,20 +3,26 @@
 package report
 
 import (
+	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/capsule-viewer/go/presentation"
 	"github.com/action-state-group/evidencebook"
 	"github.com/stretchr/testify/assert"
@@ -275,70 +281,182 @@ func TestCardsAreTheContractProfiles(t *testing.T) {
 }
 
 func TestResultRootOfNamesWhatItFound(t *testing.T) {
-	root := strings.Repeat("1", 64)
-	bundle := func(members map[string]interface{}) map[string]interface{} {
-		value := map[string]interface{}{"root": root, "records": []interface{}{map[string]interface{}{"capsule_id": root}}, "disclosures": map[string]interface{}{}}
-		if members != nil {
-			value["disclosures"].(map[string]interface{})[root] = members
-		}
-		return value
+	type doc = map[string]interface{}
+	refused := func(records ...sealedRecord) string {
+		t.Helper()
+		_, err := resultRootOf(sealedBundle(t, records...))
+		require.ErrorIs(t, err, ErrRefused)
+		return err.Error()
 	}
-	_, err := resultRootOf(bundle(map[string]interface{}{"agent_input": map[string]interface{}{"spec_version": "evaluation-summary/v1"}}))
-	assert.Contains(t, err.Error(), "its agent_input is a evaluation-summary/v1 document")
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"spec_version": "report/v1"}}))
-	assert.Contains(t, err.Error(), "its agent_output is a report/v1 document")
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_input": map[string]interface{}{"hello": "world"}}))
-	assert.Contains(t, err.Error(), "no disclosed member carries an evidence-result-v0 document or an evidence_result record header")
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_input": map[string]interface{}{"record_type": "close"}}))
-	assert.Contains(t, err.Error(), `its agent_input is a book record header of record_type "close"`)
-	_, err = resultRootOf(bundle(nil))
-	assert.Contains(t, err.Error(), "the bundle discloses nothing for it")
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult}}))
-	assert.Contains(t, err.Error(), "header carries no statement object")
+	assert.Contains(t, refused(sealedRecord{input: doc{"spec_version": "evaluation-summary/v1"}}), "its agent_input is a evaluation-summary/v1 document")
+	assert.Contains(t, refused(sealedRecord{output: doc{"spec_version": "report/v1"}}), "its agent_output is a report/v1 document")
+	assert.Contains(t, refused(sealedRecord{input: doc{"hello": "world"}}), "no disclosed member carries an evidence-result-v0 document or an evidence_result record header")
+	assert.Contains(t, refused(sealedRecord{input: doc{"record_type": "close"}}), `its agent_input is a book record header of record_type "close"`)
+	assert.Contains(t, refused(sealedRecord{input: doc{"hello": "world"}, withheld: true}), "the bundle discloses nothing for it")
+	assert.Contains(t, refused(sealedRecord{input: doc{"record_type": evidencebook.RecordTypeEvidenceResult}}), "header carries no statement object")
+
+	root := strings.Repeat("1", 64)
+	_, err := resultRootOf(map[string]interface{}{"root": root, "records": []interface{}{}, "disclosures": map[string]interface{}{}})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "root "+root+" is not among the bundle's records")
 	_, err = resultRootOf(map[string]interface{}{"root": root, "records": []interface{}{}})
 	require.ErrorIs(t, err, ErrRefused)
-	assert.Contains(t, err.Error(), "is not among the bundle's records")
-	found, err := resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}, "agent_input": map[string]interface{}{"record_type": recordTypePublished}}))
+	assert.Contains(t, err.Error(), "the bundle carries no records list and disclosures object")
+
+	// A root whose identity does not verify is never read.
+	tampered := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}})
+	tampered["records"].([]interface{})[0].(map[string]interface{})["operator"] = "someone-else"
+	_, err = resultRootOf(tampered)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "root "+tampered["root"].(string)+" does not verify, so no Result it carries is read")
+	raw, err := json.Marshal(tampered)
+	require.NoError(t, err)
+	page, err := Build(raw, View{Card: "outcome", Diagnostic: true})
+	require.ErrorIs(t, err, ErrRefused, "no diagnostic page is rendered from a root that does not verify")
+	assert.Nil(t, page)
+	assert.Contains(t, err.Error(), "does not verify, so no Result it carries is read")
+
+	found, err := resultRootOf(sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}, input: doc{"record_type": recordTypePublished}}))
 	require.NoError(t, err)
 	assert.Equal(t, "agent_output", found.member)
-	assert.Equal(t, "payload", found.form)
+	assert.Equal(t, FormPayload, found.form)
+	found, err = resultRootOf(sealedBundle(t, sealedRecord{input: doc{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": doc{"result_version": evidenceresult.Version}}}))
+	require.NoError(t, err)
+	assert.Equal(t, "agent_input", found.member)
+	assert.Equal(t, FormBook, found.form)
+	assert.Equal(t, doc{"result_version": evidenceresult.Version}, found.document)
 
 	// Exactly one Result: a root carrying one in both members, or any other
-	// disclosed record carrying one, is refused with both named.
-	_, err = resultRootOf(bundle(map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}, "agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{}}}))
+	// verified record carrying one, is refused with both named.
+	bookResult := doc{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": doc{}}
+	both := sealedBundle(t, sealedRecord{output: doc{"result_version": evidenceresult.Version}, input: bookResult})
+	_, err = resultRootOf(both)
 	require.ErrorIs(t, err, ErrRefused)
-	assert.Contains(t, err.Error(), "root "+root+" carries a Result in both its agent_output and its agent_input; a report is rooted on exactly one Result document")
-	other := strings.Repeat("2", 64)
-	two := bundle(map[string]interface{}{"agent_input": map[string]interface{}{"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{}}})
-	two["records"] = append(two["records"].([]interface{}), map[string]interface{}{"capsule_id": other})
-	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_output": map[string]interface{}{"result_version": evidenceresult.Version}}
+	assert.Contains(t, err.Error(), "root "+both["root"].(string)+" carries a Result in both its agent_output and its agent_input; a report is rooted on exactly one Result document")
+	two := sealedBundle(t, sealedRecord{input: bookResult}, sealedRecord{output: doc{"result_version": evidenceresult.Version}})
 	_, err = resultRootOf(two)
 	require.ErrorIs(t, err, ErrRefused)
-	assert.Contains(t, err.Error(), "the bundle carries two Result documents: root "+root+" and record "+other+" (its agent_output); a report is rooted on exactly one Result")
-	two["disclosures"].(map[string]interface{})[other] = map[string]interface{}{"agent_input": map[string]interface{}{"record_type": recordTypePublished, "statement": map[string]interface{}{"result_version": evidenceresult.Version}}}
-	_, err = resultRootOf(two)
+	assert.Contains(t, err.Error(), "the bundle carries two Result documents: root "+two["root"].(string)+" and record "+recordID(two, 1)+" (its agent_output); a report is rooted on exactly one Result")
+	_, err = resultRootOf(sealedBundle(t, sealedRecord{input: bookResult}, sealedRecord{input: doc{"record_type": recordTypePublished, "statement": doc{"result_version": evidenceresult.Version}}}))
 	require.NoError(t, err, "a non-Result record whose statement merely mentions a result_version is not a Result")
+}
+
+// recordID is the capsule_id of the bundle's i-th record.
+func recordID(bundle map[string]interface{}, i int) string {
+	return bundle["records"].([]interface{})[i].(map[string]interface{})["capsule_id"].(string)
+}
+
+// A root whose Result statement is missing while another verified record
+// carries a second Result is refused for the second Result: the order of
+// agent-action-capsule's gate (evidenceresult.RootOf), which the report
+// keeps (evidencebook#1237). Each caller handles that refusal as it handles
+// any other.
+func TestASecondResultIsNamedBeforeAMissingStatement(t *testing.T) {
+	type doc = map[string]interface{}
+	value := sealedBundle(t,
+		sealedRecord{input: doc{"record_type": evidencebook.RecordTypeEvidenceResult}},
+		sealedRecord{output: doc{"result_version": evidenceresult.Version}})
+	raw, err := json.Marshal(value)
+	require.NoError(t, err)
+	want := "the bundle carries two Result documents: root " + value["root"].(string) + " and record " + recordID(value, 1) + " (its agent_output)"
+
+	_, err = resultRootOf(value)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), want)
+	assert.NotContains(t, err.Error(), "statement")
+
+	// Build: the refusal is the page's (a diagnostic page, since a bundle
+	// with no checkpoint does not verify as a whole).
+	_, err = Build(raw, View{Card: "outcome", Diagnostic: true})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), want)
+
+}
+
+// The case-set callers of the root gate (VerifyCaseSet, checkCaseSetView)
+// refuse, or read nothing from, a book's Result bundle whose closure reaches
+// a second Result: here an own capsule of the profile book whose disclosed
+// agent_input is a Result document.
+func TestACaseSetIsNotReadFromABundleWithASecondResult(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	identity, err := emit.NewEd25519SigningIdentity(caseKey(1))
+	require.NoError(t, err)
+	seal := func(_ evidencebook.Header, header []byte) (emit.Result, error) {
+		in := emit.SealInput{Capsule: emit.Input{ActionID: "second-result", ActionType: emit.ActionTypeFYI, Operator: "tau2-demo", Developer: "report-test", Timestamp: f.clock},
+			Payload: map[string]any{"result_version": evidenceresult.Version}, Identity: identity}
+		in.Capsule.Extensions = append(in.Capsule.Extensions, emit.Extension{Name: evidencebook.RecordHeaderMember, Value: header})
+		return emit.Seal(in)
+	}
+	// The payload is its own canonical form; bound to agent_input_digest, a
+	// bundle with payloads=all discloses it as the capsule's agent_input.
+	original := []artifact.Artifact{{Name: "payload", Binding: artifact.PayloadDigest, State: artifact.Present, Content: []byte(`{"result_version":"` + evidenceresult.Version + `"}`)}}
+	second, err := f.profile.AppendCapsule(f.ctx, evidencebook.Entry{RecordType: recordTypeOwnCapsule, EpistemicType: evidencebook.ProducerClaim, Links: []evidencebook.Link{}}, original, seal)
+	require.NoError(t, err)
+	raw := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), append(s.links(), second.RecordID))
+	value := decode(t, raw)
+	want := "the bundle carries two Result documents: root " + value["root"].(string) + " and record " + second.RecordID + " (its agent_input)"
+
+	_, err = VerifyCaseSet(raw, CaseSetOptions{CheckpointKey: holderKeyID()})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), want)
+
+	// checkCaseSetView reads no Result from a root the gate refuses, so it
+	// does not take this for a report over case books (which would need
+	// View.CaseSet) and returns nothing; Build has refused the bundle first.
+	require.NoError(t, checkCaseSetView(raw, View{}, &Page{bundle: value}))
+	_, err = Build(raw, View{Card: "outcome"})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), want)
+
+	// Without the second Result the same Result is a report over case books.
+	plain := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	err = checkCaseSetView(plain, View{}, &Page{bundle: decode(t, plain)})
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), "the Result cites case books")
+}
+
+// The gate reads only members whose disclosure matched their commitment
+// (evidenceresult.RootOf): a mismatched member carries no Result, on the root
+// or on any other record. Only a diagnostic page reaches the gate with one,
+// since verification refuses such a bundle first otherwise.
+func TestAMismatchedMemberCarriesNoResult(t *testing.T) {
+	type doc = map[string]interface{}
+	result := doc{"result_version": evidenceresult.Version}
+
+	root := sealedBundle(t, sealedRecord{output: result})
+	root["disclosures"].(map[string]interface{})[root["root"].(string)].(map[string]interface{})["agent_output"] = doc{"result_version": evidenceresult.Version, "edited": true}
+	want := "its disclosed agent_output does not match its commitment (disclosure_mismatch), so no Result it carries is read"
+	_, err := resultRootOf(root)
+	require.ErrorIs(t, err, ErrRefused)
+	assert.Contains(t, err.Error(), want)
+	assert.NotContains(t, err.Error(), "discloses nothing", "a member the bundle does disclose is not named withheld")
+	raw, err := json.Marshal(root)
+	require.NoError(t, err)
+	page, err := Build(raw, View{Card: "outcome", Diagnostic: true})
+	require.ErrorIs(t, err, ErrRefused, "no diagnostic page is rendered from a Result that does not match its commitment")
+	assert.Nil(t, page)
+	assert.Contains(t, err.Error(), want)
+
+	other := sealedBundle(t, sealedRecord{output: result}, sealedRecord{output: doc{"note": "x"}})
+	other["disclosures"].(map[string]interface{})[recordID(other, 1)].(map[string]interface{})["agent_output"] = result
+	found, err := resultRootOf(other)
+	require.NoError(t, err, "a second record's mismatched member is not a second Result")
+	assert.Equal(t, other["root"], found.id)
 }
 
 // A book profile's own capsule as root is named for what it is, whether or
 // not the bundle discloses its payload; a payload shaped like an
 // evidence_result header is not a Result in book form.
 func TestResultRootOfNamesAnOwnCapsule(t *testing.T) {
-	own := strings.Repeat("b", 64)
-	value := map[string]interface{}{
-		"root": own,
-		"records": []interface{}{map[string]interface{}{
-			"capsule_id":                    own,
-			evidencebook.RecordHeaderMember: map[string]interface{}{"record_type": "own_capsule"},
-		}},
-	}
-	_, err := resultRootOf(value)
+	type doc = map[string]interface{}
+	header := doc{"record_type": "own_capsule"}
+	_, err := resultRootOf(sealedBundle(t, sealedRecord{header: header, input: doc{"hello": "world"}, withheld: true}))
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), `is not a sealed Evidence Result v0: it is a book record of record_type "own_capsule", not "evidence_result"`)
-	value["disclosures"] = map[string]interface{}{own: map[string]interface{}{"agent_input": map[string]interface{}{
-		"record_type": evidencebook.RecordTypeEvidenceResult, "statement": map[string]interface{}{"result_version": "x"},
-	}}}
-	_, err = resultRootOf(value)
+	_, err = resultRootOf(sealedBundle(t, sealedRecord{header: header, input: doc{
+		"record_type": evidencebook.RecordTypeEvidenceResult, "statement": doc{"result_version": "x"},
+	}}))
 	require.ErrorIs(t, err, ErrRefused)
 	assert.Contains(t, err.Error(), `it is a book record of record_type "own_capsule"`)
 }
@@ -537,4 +655,64 @@ func TestBuildCarriesTheHostsVerifierHint(t *testing.T) {
 // (evidencebook#1224).
 func TestTheEvidencebookThisModulePinsHoldsABundleToItsOwnLimit(t *testing.T) {
 	assert.Greater(t, evidencebook.MaxBundleBytes, evidencebook.MaxReplyBytes)
+}
+
+// sealedRecord is one record of a sealedBundle: a capsule sealed with input
+// as its agent_input and output as its agent_output (nil leaves the member
+// out), carrying header as its inline evidence_record_header when set. Each
+// member it carries is disclosed unless withheld.
+type sealedRecord struct {
+	input, output map[string]interface{}
+	header        map[string]interface{}
+	withheld      bool
+}
+
+// sealedBundle is a bundle, decoded as the report decodes one, whose records
+// are real capsules, each under its own capsule_id, with every disclosure
+// matching its commitment, so that agent-action-capsule's root gate, which
+// reads only verified records and matched disclosures, reads them; the first
+// record is the root. It is what the gate reads, not a bundle a book wrote:
+// it carries no checkpoint, so it does not verify as a whole.
+func sealedBundle(t *testing.T, records ...sealedRecord) map[string]interface{} {
+	t.Helper()
+	identity, err := emit.NewEd25519SigningIdentity(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize)))
+	require.NoError(t, err)
+	var list []json.RawMessage
+	disclosures := map[string]interface{}{}
+	var root string
+	for i, r := range records {
+		input := emit.Input{ActionID: fmt.Sprintf("root-gate/%d", i), ActionType: emit.ActionTypeFYI, Operator: "report-test", Developer: "report-test",
+			Timestamp: time.Date(2026, 12, 4, 12, 0, i, 0, time.UTC)}
+		if r.header != nil {
+			raw, err := json.Marshal(r.header)
+			require.NoError(t, err)
+			input.Extensions = append(input.Extensions, emit.Extension{Name: evidencebook.RecordHeaderMember, Value: raw})
+		}
+		in := emit.SealInput{Capsule: input, Identity: identity}
+		if r.input != nil {
+			in.Payload = r.input
+		}
+		if r.output != nil {
+			in.AgentOutput = r.output
+		}
+		sealed, err := emit.Seal(in)
+		require.NoError(t, err)
+		list = append(list, sealed.Payload)
+		if i == 0 {
+			root = sealed.CapsuleID
+		}
+		members := map[string]interface{}{}
+		if r.input != nil && !r.withheld {
+			members["agent_input"] = r.input
+		}
+		if r.output != nil && !r.withheld {
+			members["agent_output"] = r.output
+		}
+		if len(members) > 0 {
+			disclosures[sealed.CapsuleID] = members
+		}
+	}
+	raw, err := json.Marshal(map[string]interface{}{"root": root, "records": list, "disclosures": disclosures})
+	require.NoError(t, err)
+	return decode(t, raw)
 }
