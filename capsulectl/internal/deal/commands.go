@@ -18,13 +18,13 @@ var DealMetadata = cli.PluginMetadata{Name: Name, Vendor: Vendor, Subcommands: [
 
 // DealCommands are capsulectl-deal's own commands: `capsulectl deal ...`.
 func DealCommands() []*cobra.Command {
-	return dealCommands().Commands()
+	return setHelpGroups(dealCommands()).Commands()
 }
 
 // DealGroup is the deal commands under one `deal` command, as the core tree
 // holds a plugin's: what tests run `deal ...` against.
 func DealGroup() *cobra.Command {
-	return dealCommands()
+	return setHelpGroups(dealCommands())
 }
 
 // dealCommands' own request, respond and compose: a deal profile's copies.

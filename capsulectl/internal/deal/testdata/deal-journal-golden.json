@@ -103,7 +103,7 @@
       "\u003ctmp\u003e/012/in.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-7bc5c57c7aa9dff4 has no intent yet: seal the user's intent first, with `deal note --deal deal-7bc5c57c7aa9dff4 --kind intent --input FILE --opening FILE`",
+    "error": "deal deal-7bc5c57c7aa9dff4 has no intent yet: seal the user's intent first, with `deal note --deal deal-7bc5c57c7aa9dff4 --kind intent --input FILE --opening FILE`",
     "exit": 2
   },
   {
@@ -118,7 +118,7 @@
       "\u003ctmp\u003e/013/in.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-7bc5c57c7aa9dff4 has no intent yet: seal the user's intent first, with `deal note --deal deal-7bc5c57c7aa9dff4 --kind intent --input FILE`",
+    "error": "deal deal-7bc5c57c7aa9dff4 has no intent yet: seal the user's intent first, with `deal note --deal deal-7bc5c57c7aa9dff4 --kind intent --input FILE`",
     "exit": 2
   },
   {
@@ -177,7 +177,7 @@
       "\u003ctmp\u003e/019/x1.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: no payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 was sent: run deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --sent before the handoff",
+    "error": "no payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 was sent: run deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --sent before the handoff",
     "exit": 2
   },
   {
@@ -208,7 +208,7 @@
       "ln.payment_hash"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: a payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is in flight (4500 USD, ln.payment_hash abababababababababababababababababababababababababababababababab): when the rail answers, run deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --status settled|failed --out FILE",
+    "error": "a payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is in flight (4500 USD, ln.payment_hash abababababababababababababababababababababababababababababababab): when the rail answers, run deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --status settled|failed --out FILE",
     "exit": 2
   },
   {
@@ -223,7 +223,7 @@
       "\u003ctmp\u003e/020/in.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: a payment of deal deal-7bc5c57c7aa9dff4 is in flight (check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2): a detail_change record that changes the deal's details would void its authorization, so it waits until the payment is settled or failed (`deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --status settled|failed --out FILE`)",
+    "error": "a payment of deal deal-7bc5c57c7aa9dff4 is in flight (check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2): a detail_change record that changes the deal's details would void its authorization, so it waits until the payment is settled or failed (`deal settle --deal deal-7bc5c57c7aa9dff4 --check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 --status settled|failed --out FILE`)",
     "exit": 2
   },
   {
@@ -278,7 +278,7 @@
       "\u003ctmp\u003e/021/x2.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: the payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is already sealed as leg 32afff55fa6a059ce52daf504d42bf130ba2d0aba8f031296ee1fa223b651266 with other inputs; a check authorizes one payment, and a payer leg is never sealed again",
+    "error": "the payment on check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is already sealed as leg 32afff55fa6a059ce52daf504d42bf130ba2d0aba8f031296ee1fa223b651266 with other inputs; a check authorizes one payment, and a payer leg is never sealed again",
     "exit": 2
   },
   {
@@ -294,7 +294,7 @@
       "ln.payment_hash"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is used: its payment was sealed as leg 32afff55fa6a059ce52daf504d42bf130ba2d0aba8f031296ee1fa223b651266, and a check authorizes one payment",
+    "error": "check 217500863b1bb75e83f2f428823c93ddc67f841ddae13fdb1c6df778ff39b3e2 is used: its payment was sealed as leg 32afff55fa6a059ce52daf504d42bf130ba2d0aba8f031296ee1fa223b651266, and a check authorizes one payment",
     "exit": 2
   },
   {
