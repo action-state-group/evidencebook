@@ -329,12 +329,13 @@ func (c *countingSubstrate) Append(ctx context.Context, recordID string, at time
 	return c.Substrate.Append(ctx, recordID, at)
 }
 
-// CommitPending commits a pending record, and a released book refuses it
-// with ErrReleased without asking its substrate again, as every write does.
-func TestCommitPending(t *testing.T) {
+// QueryCommitted commits a pending record before it answers, and a
+// released book refuses it with ErrReleased without asking its substrate
+// again, as every write does.
+func TestQueryCommitted(t *testing.T) {
 	ctx := context.Background()
 	open := func(t *testing.T, seed byte) (*Book, *countingSubstrate) {
-		f := newFixture(t, "commit-pending", seed)
+		f := newFixture(t, "query-committed", seed)
 		cfg := f.config(t)
 		counting := &countingSubstrate{Substrate: cfg.Substrate}
 		cfg.Substrate = counting
@@ -345,15 +346,27 @@ func TestCommitPending(t *testing.T) {
 	}
 	t.Run("commits", func(t *testing.T) {
 		book, counting := open(t, 13)
-		require.NoError(t, book.CommitPending(ctx), "nothing pending")
+		records, err := book.QueryCommitted(ctx, Filter{})
+		require.NoError(t, err)
+		assert.Empty(t, records, "nothing pending, nothing held")
+		counting.failing = true
+		_, err = book.Append(ctx, observation("s", "one"))
+		require.Error(t, err)
+		records, err = book.Query(ctx, Filter{})
+		require.NoError(t, err)
+		assert.Empty(t, records, "Query does not see a pending record")
+		counting.failing = false
+		records, err = book.QueryCommitted(ctx, Filter{})
+		require.NoError(t, err)
+		assert.Len(t, records, 1, "QueryCommitted commits it and answers with it")
+	})
+	t.Run("still failing", func(t *testing.T) {
+		book, counting := open(t, 15)
 		counting.failing = true
 		_, err := book.Append(ctx, observation("s", "one"))
 		require.Error(t, err)
-		counting.failing = false
-		require.NoError(t, book.CommitPending(ctx))
-		records, err := book.Query(ctx, Filter{})
-		require.NoError(t, err)
-		assert.Len(t, records, 1)
+		_, err = book.QueryCommitted(ctx, Filter{})
+		assert.ErrorContains(t, err, "substrate unavailable")
 	})
 	t.Run("released", func(t *testing.T) {
 		book, counting := open(t, 14)
@@ -362,7 +375,8 @@ func TestCommitPending(t *testing.T) {
 		require.Error(t, err)
 		calls := counting.appends
 		require.NoError(t, book.Release())
-		assert.ErrorIs(t, book.CommitPending(ctx), ErrReleased)
+		_, err = book.QueryCommitted(ctx, Filter{})
+		assert.ErrorIs(t, err, ErrReleased)
 		_, err = book.SealResultOnce(ctx, sealedResultFor(t, "x"), "ec:t@1", nil)
 		assert.ErrorIs(t, err, ErrReleased)
 		assert.Equal(t, calls, counting.appends, "the substrate is not asked again")

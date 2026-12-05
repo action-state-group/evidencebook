@@ -751,20 +751,24 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 	return sr, nil
 }
 
-// CommitPending commits the record a failed append left stored but not yet
-// committed, if there is one, as the next append would first; with none it
-// does nothing. A reader that must see every record the book holds before it
-// acts on them, such as one that refuses a book holding a record it cannot
-// read, calls it before Query. An error after the commit (an index failure)
-// is returned as Append returns it. A released book refuses it with
+// QueryCommitted answers as Query does, after committing the record a
+// failed append left stored but not yet committed, if there is one, as the
+// next append would first, both under the book's lock: the answer then
+// covers every record the book holds at that moment. A reader that refuses a
+// book holding a record it cannot read queries with it. An error committing
+// the pending record (an index failure after the commit included) is
+// returned and nothing is answered. A released book refuses it with
 // ErrReleased, as it refuses every write.
-func (b *Book) CommitPending(ctx context.Context) error {
+func (b *Book) QueryCommitted(ctx context.Context, filter Filter) ([]Record, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.released {
-		return ErrReleased
+		return nil, ErrReleased
 	}
-	return b.flushPendingLocked(ctx)
+	if err := b.flushPendingLocked(ctx); err != nil {
+		return nil, err
+	}
+	return b.queryLocked(ctx, filter)
 }
 
 // Query answers from the operational index. Its result is a local lookup,

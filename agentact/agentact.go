@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -73,10 +72,36 @@ func RecordAct(ctx context.Context, b *evidencebook.Book, act json.RawMessage) (
 	if err != nil {
 		return evidencebook.Record{}, fmt.Errorf("%w: the act's canonical form is not in capsule-engine's action form: %v", evidencebook.ErrInvalid, err)
 	}
-	if !reflect.DeepEqual(written, sealed) {
+	if alike, err := readAlike(written, sealed); err != nil || !alike {
 		return evidencebook.Record{}, fmt.Errorf("%w: the engine reads the act differently in its canonical form (members whose names differ only in case)", evidencebook.ErrInvalid)
 	}
 	return b.Append(ctx, evidencebook.Entry{RecordType: RecordType, EpistemicType: evidencebook.ProducerClaim, Statement: canonical})
+}
+
+// readAlike reports whether two actions the engine decoded carry the same
+// values, compared in canonical JSON, so members the engine keeps as raw JSON
+// compare by value, not by their formatting.
+func readAlike(a, b guard.Action) (bool, error) {
+	canonicalOf := func(action guard.Action) ([]byte, error) {
+		raw, err := json.Marshal(action)
+		if err != nil {
+			return nil, err
+		}
+		decoded, err := evidencerequest.DecodeJSON(raw)
+		if err != nil {
+			return nil, err
+		}
+		return evidencerequest.EncodeJCS(decoded)
+	}
+	ca, err := canonicalOf(a)
+	if err != nil {
+		return false, err
+	}
+	cb, err := canonicalOf(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(ca, cb), nil
 }
 
 // Options selects how EvaluatePack bundles the Result. Bundle names the
@@ -127,12 +152,10 @@ func EvaluatePack(ctx context.Context, b *evidencebook.Book, p pack.Pack, opts O
 	if err != nil {
 		return evidencebook.Report{}, err
 	}
-	// A record a failed append left pending is committed first, so an act
-	// it holds is read, and refused if unreadable, before anything is sealed.
-	if err := b.CommitPending(ctx); err != nil {
-		return evidencebook.Report{}, err
-	}
-	acts, err := b.Query(ctx, evidencebook.Filter{RecordType: RecordType})
+	// A record a failed append left pending is committed in the same step
+	// as the read, so an act it holds is read, and refused if unreadable,
+	// before anything is sealed.
+	acts, err := b.QueryCommitted(ctx, evidencebook.Filter{RecordType: RecordType})
 	if err != nil {
 		return evidencebook.Report{}, err
 	}

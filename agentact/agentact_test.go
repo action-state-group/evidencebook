@@ -300,6 +300,18 @@ func TestEvaluatePackRefusesABookHoldingAnUnreadableAct(t *testing.T) {
 	assert.Empty(t, results)
 }
 
+// Members the engine keeps as raw JSON, written with other spacing and
+// member order than their canonical form, still read alike, so the act is
+// recorded, and sealed in canonical form.
+func TestRecordActTakesRawMembersInAnyFormatting(t *testing.T) {
+	ctx := context.Background()
+	book := openBook(t, "alice", 1)
+	act := `{"verb":"pay","operator":"alice","developer":"alice-agent","timestamp":"2026-10-27T12:00:00Z","action":{"kind": "pay", "b": 1, "a": 2}}`
+	rec, err := RecordAct(ctx, book, json.RawMessage(act))
+	require.NoError(t, err)
+	assert.Contains(t, string(rec.Header.Statement), `"action":{"a":2,"b":1,"kind":"pay"}`)
+}
+
 // Member names that differ only in case inside a map the engine reads as
 // written (counterparty_ids) read alike in either order, so the act is
 // recorded.
