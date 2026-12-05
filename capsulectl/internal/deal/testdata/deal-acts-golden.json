@@ -59,7 +59,7 @@
       "paid_as_agreed=met"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no agreement of yours yet: `deal agree` opens your deal book",
+    "error": "deal deal-a835b0a508ba0269 has no agreement of yours yet: `deal agree` opens your deal book",
     "exit": 2
   },
   {
@@ -72,7 +72,7 @@
       "paid_as_agreed"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no agreement of yours yet: `deal agree` opens your deal book",
+    "error": "deal deal-a835b0a508ba0269 has no agreement of yours yet: `deal agree` opens your deal book",
     "exit": 2
   },
   {
@@ -154,7 +154,7 @@
       "\u003ctmp\u003e/015/early.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: your first act on deal deal-a835b0a508ba0269 waits on the other side's stamp proof: no_counterparty_proof",
+    "error": "your first act on deal deal-a835b0a508ba0269 waits on the other side's stamp proof: no_counterparty_proof",
     "exit": 2
   },
   {
@@ -184,7 +184,7 @@
       "\u003ctmp\u003e/016/x1.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
+    "error": "deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
     "exit": 2
   },
   {
@@ -205,7 +205,7 @@
       "\u003ctmp\u003e/017/x2.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --statement item_delivered=fine: the value is met, not_met or cannot_tell",
+    "error": "--statement item_delivered=fine: the value is met, not_met or cannot_tell",
     "exit": 2
   },
   {
@@ -226,7 +226,7 @@
       "\u003ctmp\u003e/018/x3.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --statement item_delivered=not_met:refund: row item_delivered allows no remedy refund",
+    "error": "--statement item_delivered=not_met:refund: row item_delivered allows no remedy refund",
     "exit": 2
   },
   {
@@ -249,7 +249,7 @@
       "\u003ctmp\u003e/019/x4.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --statement names row item_delivered twice: one statement per row in a record",
+    "error": "--statement names row item_delivered twice: one statement per row in a record",
     "exit": 2
   },
   {
@@ -270,7 +270,7 @@
       "\u003ctmp\u003e/020/x5.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --mark paid: the offer says the buyer writes it, and you are the seller",
+    "error": "--mark paid: the offer says the buyer writes it, and you are the seller",
     "exit": 2
   },
   {
@@ -291,7 +291,7 @@
       "\u003ctmp\u003e/021/x6.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --mark shipped: the offer of deal deal-a835b0a508ba0269 names no record shipped",
+    "error": "--mark shipped: the offer of deal deal-a835b0a508ba0269 names no record shipped",
     "exit": 2
   },
   {
@@ -314,7 +314,7 @@
       "\u003ctmp\u003e/022/x7.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --mark names delivered twice",
+    "error": "--mark names delivered twice",
     "exit": 2
   },
   {
@@ -335,7 +335,7 @@
       "\u003ctmp\u003e/023/x8.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
+    "error": "deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
     "exit": 2
   },
   {
@@ -354,7 +354,7 @@
       "\u003ctmp\u003e/024/x9.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: the act is not authorized: [authorization] act 1: it cites no check the journal holds",
+    "error": "the act is not authorized: [authorization] act 1: it cites no check the journal holds",
     "exit": 2
   },
   {
@@ -373,7 +373,7 @@
       "\u003ctmp\u003e/025/taken.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: \u003ctmp\u003e/025/taken.json exists: --out names a new file, and this seals a new record",
+    "error": "\u003ctmp\u003e/025/taken.json exists: --out names a new file, and this seals a new record",
     "exit": 2
   },
   {
@@ -448,7 +448,7 @@
       "\u003ctmp\u003e/027/x10.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: the act is not authorized: [authorization] act 2: its approval already authorized act 1",
+    "error": "the act is not authorized: [authorization] act 2: its approval already authorized act 1",
     "exit": 2
   },
   {
@@ -516,7 +516,7 @@
       "nope=met"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
+    "error": "deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
     "exit": 2
   },
   {
@@ -529,7 +529,7 @@
       "paid_as_agreed=met"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-0000000000000000 is not an x-deal-v1 deal this profile holds",
+    "error": "deal deal-0000000000000000 is not an x-deal-v1 deal this profile holds",
     "exit": 2
   },
   {
@@ -542,7 +542,7 @@
       "item_delivered"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --forum is required: the agreement accepts auto:twin, external:panel",
+    "error": "--forum is required: the agreement accepts auto:twin, external:panel",
     "exit": 2
   },
   {
@@ -557,7 +557,7 @@
       "auto:twin"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
+    "error": "deal deal-a835b0a508ba0269 has no row nope: the rows are the ones its offer names",
     "exit": 2
   },
   {
@@ -571,7 +571,7 @@
       "--withdraw"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: you have no open dispute on row item_delivered of deal deal-a835b0a508ba0269 to take back",
+    "error": "you have no open dispute on row item_delivered of deal deal-a835b0a508ba0269 to take back",
     "exit": 2
   },
   {
@@ -622,7 +622,7 @@
       "external:panel"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: you already have an open dispute on row item_delivered in forum auto:twin: take it back with --withdraw first",
+    "error": "you already have an open dispute on row item_delivered in forum auto:twin: take it back with --withdraw first",
     "exit": 2
   },
   {
@@ -673,7 +673,7 @@
       "\u003ctmp\u003e/031/grounds.txt"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: ruling 7777777777777777777777777777777777777777777777777777777777777777 is unavailable: this profile holds no such ruling of deal deal-a835b0a508ba0269 from its adjudicator; take the adjudicator's file with deal receive first",
+    "error": "ruling 7777777777777777777777777777777777777777777777777777777777777777 is unavailable: this profile holds no such ruling of deal deal-a835b0a508ba0269 from its adjudicator; take the adjudicator's file with deal receive first",
     "exit": 2
   },
   {
@@ -775,7 +775,7 @@
       "\u003ctmp\u003e/034/x11.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: leg e1609c4dd5beb2d26b78aab07362e8dc2d466241a6031f62cfb96a5aad360e74 is already superseded: a later observation names the latest one of its payment",
+    "error": "leg e1609c4dd5beb2d26b78aab07362e8dc2d466241a6031f62cfb96a5aad360e74 is already superseded: a later observation names the latest one of its payment",
     "exit": 2
   },
   {
@@ -800,7 +800,7 @@
       "\u003ctmp\u003e/035/x12.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --supersedes must name an earlier leg of what you received in your own book, of the same payment",
+    "error": "--supersedes must name an earlier leg of what you received in your own book, of the same payment",
     "exit": 2
   },
   {
@@ -825,7 +825,7 @@
       "\u003ctmp\u003e/036/x13.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: row item_delivered owes no amount: a leg settles a payment row",
+    "error": "row item_delivered owes no amount: a leg settles a payment row",
     "exit": 2
   },
   {
@@ -850,7 +850,7 @@
       "\u003ctmp\u003e/037/x14.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: --reverses must name a settle record of your own deal book: 9999999999999999999999999999999999999999999999999999999999999999 is not one",
+    "error": "--reverses must name a settle record of your own deal book: 9999999999999999999999999999999999999999999999999999999999999999 is not one",
     "exit": 2
   },
   {
@@ -875,7 +875,7 @@
       "\u003ctmp\u003e/038/x15.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: a refund you make is a payer leg: it rests on your cancel check (--check), sent with --sent first",
+    "error": "a refund you make is a payer leg: it rests on your cancel check (--check), sent with --sent first",
     "exit": 2
   },
   {
@@ -898,7 +898,7 @@
       "\u003ctmp\u003e/039/x16.json"
     ],
     "out": "",
-    "error": "invalid input or profile configuration: you owe this row: a payment you make rests on your pay check (--check), sent with --sent first",
+    "error": "you owe this row: a payment you make rests on your pay check (--check), sent with --sent first",
     "exit": 2
   }
 ]
