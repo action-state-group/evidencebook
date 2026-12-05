@@ -481,9 +481,9 @@
     "capsulectl verify --bundle page.html",
     "this page's code:",
     "@action-state-group/capsule-viewer",
-    "0.30.1 plus unreleased changes",
+    "0.31.0",
     "at",
-    "0038d6709253",
+    "6cb276fef22c",
     ", verifier",
     "@action-state-group/agent-action-capsule",
     "0.17.1",
@@ -784,7 +784,7 @@
     "example:support:case-8:trial-0",
     "Proofs for this report: the terms, what ran, and how to verify the whole bundle",
     "Checked by this page",
-    "Dec 5, 2026, 13:41 UTC",
+    "Dec 5, 2026, 16:27 UTC",
     ": this report's sealed results are unchanged and signed by the keys named in it. Not that the judgement was right, that items outside its scope were met, or who owns each key.",
     "This copy leaves out names, payees and contact."
   ]
