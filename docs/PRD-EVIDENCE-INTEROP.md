@@ -141,6 +141,8 @@ Positioning sentence for any public text: *the Open Evidence Layer is the intero
   A verification failure never yields `SATISFIED` + `met` for a requirement that depends on the failed property (consistent with the informative mapping in `draft-mih-agent-evidence-request-00` §Mapping to a Requirement-Satisfaction Status, where a failed artifact verification is "never treated as satisfied").
 - **FR-27a Issuer independence is a reported property.** For every pair of halves or members a verifier compares, it reports `issuer_independence` as one of the FR-27 statuses with its method: `PASS` only with evidence that the issuers are distinct controllers (a controller binding under FR-35a that says so, a registry entry under the relying party's trust policy, or distinct native issuers checked under FR-19); `NOT_CHECKED` when no such evidence was examined; `FAIL` when the same key or a binding shows one controller. Two agreeing members in one custody domain are **redundant, not corroborating**, as the `composed/v1` registry row already states. Two signatures never imply two parties. *(approved 2026-10-19; specified in IP §6.7.4, see §9; vectors in §6 item 8)*
 
+  *Spec differs:* IP §6.7.4 reports `issuer_independence` only for pairs presented as corroborating, and a controller binding only ever gives `FAIL`; the evidence that gives `PASS` is still open (IP P-60).
+
 ### 5.9 Lifecycle links
 
 - **FR-29** Corrections and challenges are new signed records citing the earlier one by digest; signed records are never mutated. Required semantics: **amends, contradicts, disputes, resolves, supersedes**, each carrying issuer, affected claim, basis and effective scope.
@@ -166,8 +168,12 @@ Positioning sentence for any public text: *the Open Evidence Layer is the intero
   - `source_authoritative`: the population is established by a named external source (merchant, payment network, platform) checked with its own method under FR-19.
 
   A valid signature never implies completeness. Presenting `holder_selected` evidence as `stream_interval` is a conformance failure. *(approved 2026-10-19; specified in IP §6.7 and Evidence Result v0 §7.2, see §9)*
+
+  *Spec differs:* Evidence Result v0 §7.2 makes an aggregate's `coverage_declaration` OPTIONAL, and that section is PROPOSED.
 - **FR-35** Distinct families (personal agent history, service history) remain separate subjects; composites only by explicit, evidence-backed links.
 - **FR-35a Controller binding.** The evidence-backed link that lets one composite carry a personal history and a service history (or two histories under different keys) is a **signed binding record** between two keys with an explicit claim type, each type naming its verification method, validity window and revocation: `same_controller_asserted` (both keys signed the binding; proves control of both keys at ceremony time and nothing about a person or organization), `delegated_by` (one key acts for the other under a cited authorization, FR-13), `same_organization_credentialed` (an external credential, checked under FR-19, names both). A binding is registered as a `composed/v1` join basis. Verifiers report what the binding proves, never an identity; the relying party decides whether a binding of a given type is enough. No universal identity, no registry of bindings. *(approved 2026-10-19; specified in CB, see §9 and §11 decision 9)*
+
+  *Spec differs:* CB states `delegated_by` as a relation between the two keys, not a scope or an authorization (CB §3.2, CB-4).
 
 ### 5.12 Proof-cost escalation
 
@@ -209,6 +215,8 @@ A separate, neutral, short normative document from which an unaffiliated develop
    - **coverage** *(approved 2026-10-19)*: one positive case per coverage kind (FR-34a); a **cherry-picked history** (holder-selected evidence declared `stream_interval`) → conformance failure; a `stream_interval` History with one record missing from the declared rule → `FAIL` on coverage, never `met` on any requirement that relies on completeness;
    - **same-controller halves** *(approved 2026-10-19)*: two agreeing halves signed by the same key, or by two keys bound as `same_controller_asserted` → `issuer_independence` `FAIL`, members reported redundant, corroboration-dependent requirements `not_evaluable` (FR-27a); the same pair with no binding evidence → `NOT_CHECKED`.
 
+     *Spec differs:* "the same pair with no binding evidence" is `NOT_CHECKED` only when its two keys differ; a pair signed by one key is `FAIL` with or without a binding (IP §6.7.4).
+
 ## 7. Non-functional requirements
 
 **Privacy**
@@ -239,7 +247,7 @@ Also required:
 
 **The case this section means** *(named 2026-10-19 so that integration is never counted as interoperability)*: a buyer agent on one platform and a seller agent on another, **one of them running no evidencebook code**, exchanging and evaluating each other's History with a verifier written by a third author, over the file carrier (§6 item 5) and over A2A. Mesh node to Mesh node, or two programs from the same author, prove integration only.
 
-**Status (2026-10-19): not passed.** The pass of this section remains the precondition for any public interoperability claim (reaffirmed by the project lead 2026-10-19; tracked as evidencebook #41).
+**Status (2026-12-04): not passed.** The pass of this section remains the precondition for any public interoperability claim (reaffirmed by the project lead 2026-10-19; tracked as evidencebook #41).
 
 | Part | Status |
 |---|---|
