@@ -235,6 +235,70 @@ fn settle_rail_vectors() {
     }
 }
 
+/// settle-counterparty-class (`testdata/deal-v1/records/`): counterparty_class
+/// is a top-level member of a payer settle record of a payment and of no other
+/// record, one of three values (evidencebook#1349, SH section 7). A record that
+/// passes also reads into the typed record and writes back as it came; the
+/// values Go's Decode refuses are refused here too.
+#[test]
+fn settle_counterparty_class_vectors() {
+    let v = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/deal-v1/records/settle-counterparty-class.json"),
+    );
+    let cases = v["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let text = serde_json::to_vec(&c["record"]).unwrap();
+        let got = v1::check(&text);
+        if c["valid"].as_bool().unwrap() {
+            got.unwrap_or_else(|e| panic!("{name}: {e}"));
+            let typed = v1::decode(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(
+                typed.counterparty_class.as_deref(),
+                c["record"]["counterparty_class"].as_str(),
+                "{name}"
+            );
+            assert_eq!(
+                &serde_json::to_value(&typed).unwrap(),
+                &c["record"],
+                "{name}"
+            );
+        } else {
+            let err = got.expect_err(name);
+            assert_eq!(
+                err.stage().map(|s| s.stage),
+                c["stage"].as_str(),
+                "{name}: {err}"
+            );
+        }
+    }
+}
+
+/// Decode reads only the three values of counterparty_class; null reads as
+/// none and the round trip refuses the text.
+#[test]
+fn decode_refuses_a_counterparty_class_outside_the_three() {
+    let v = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/deal-v1/records/settle-counterparty-class.json"),
+    );
+    let base = v["cases"][0]["record"].clone();
+    for bad in [
+        serde_json::json!("shop"),
+        serde_json::json!(""),
+        serde_json::json!("Shop_Preauth"),
+        serde_json::json!(null),
+        serde_json::json!(1),
+    ] {
+        let mut rec = base.clone();
+        rec["counterparty_class"] = bad.clone();
+        let text = serde_json::to_vec(&rec).unwrap();
+        assert!(v1::decode(&text).is_err(), "{bad}");
+    }
+}
+
 /// A member named as serde_json's arbitrary_precision names its private
 /// number would be read as a number, not as written: it is refused at the
 /// canonicalization stage, so no two texts share one digest (Codex, #533).
