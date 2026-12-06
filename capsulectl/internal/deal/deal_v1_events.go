@@ -531,6 +531,16 @@ func (s *dealSession) unsentOfferDeal(ctx context.Context, offerDigest string) (
 		 JOIN deal_versions v ON v.deal_id=s.deal_id LEFT JOIN deal_v1 d ON d.deal_id=s.deal_id
 		 WHERE s.record_digest=? AND s.kind=?`, offerDigest, xdealv1.TypePropose).Scan(&dealID, &state, &own, &theirs)
 	if errors.Is(err, sql.ErrNoRows) {
+		// No offer of this digest: the cancellation reports it. An offer whose
+		// deal has no state row cannot take the declaration, and must not
+		// drop it silently.
+		var n int
+		if qerr := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM deal_sent WHERE record_digest=? AND kind=?`, offerDigest, xdealv1.TypePropose).Scan(&n); qerr != nil {
+			return "", qerr
+		}
+		if n > 0 {
+			return "", cli.InputError("this offer's deal has no state in this store, so --unsent cannot be recorded: cancel it without --unsent")
+		}
 		return "", nil
 	}
 	if err != nil {

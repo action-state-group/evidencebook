@@ -209,3 +209,17 @@ func TestUnsentTakesAnOfferWithoutADealRow(t *testing.T) {
 	next, _ := draftOffer(t)
 	assert.True(t, firstDealing(t, payPause(t, next)))
 }
+
+// The ARD re-ask: the first draft's pause already noted the new profile, so the
+// re-ask after an unsent cancel does not note it again (Sherlock2, evidencebook#1331).
+func TestAReAskAfterAnUnsentCancelDoesNotNoteTheNewProfileTwice(t *testing.T) {
+	newV1Side(t)
+	first, offer := draftOffer(t)
+	paused := payPause(t, first)
+	require.Equal(t, true, paused["recipient"].(map[string]any)["new_profile"], "%v", paused["recipient"])
+	cancelOffer(t, offer, "--unsent")
+	second, _ := draftOffer(t)
+	again := payPause(t, second)
+	assert.True(t, firstDealing(t, again), "the cancelled draft is not a dealing")
+	assert.NotEqual(t, true, again["recipient"].(map[string]any)["new_profile"], "said once")
+}

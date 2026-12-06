@@ -172,7 +172,9 @@ this cancelled offer no longer counts as an earlier dealing with its counterpart
 (a later check on that party reads as a first dealing unless another dealing with
 it is remembered). Without it, the
 offer counts as before, as does any offer cancelled before this flag existed. It is
-refused for a deal that has an agreement. Nothing prints or shares the declaration.`,
+refused for a deal that is past its offer (an agreement of either side, a decline).
+If a run stops, repeat the same command with --unsent. Nothing prints or shares the
+declaration.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			offer := args[0]
