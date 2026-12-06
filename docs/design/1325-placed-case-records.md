@@ -118,10 +118,16 @@ exactly) cannot carry another value; verification refuses a malformed member,
 one that disagrees with a shown header, and a shown header that does not parse
 beside a member. An altered or removed member breaks `capsule_id`.
 
-One limit stays: a record sealed by the caller (`AppendCapsule`) carries its
-whole header inside its Capsule, so a bundle shows that header (and its
-statement) whatever `Suppress` says; the marker member is visible either way,
-and committing such a header by digest instead is evidencebook#1334.
+One limit stays, ruled by Steven on evidencebook#1334 (option A): a record
+sealed by the caller (`AppendCapsule`) carries its whole header inside its
+Capsule, so a bundle shows that header (and its statement) whatever `Suppress`
+says; the marker member is visible either way. Suppression does not apply to an
+inline header, and private `Statement` content belongs behind
+`field_commitments`. So a bundle that suppresses `HeaderMember` never reads as
+content-free: its disclosure statement lists every carried caller-sealed record
+whose header travels inline in `inline_headers` (also `Bundle.InlineHeaders`),
+and `BundleRequest.RefuseInlineHeaders` is an opt-in strict mode that refuses
+such a bundle, naming the records, and writes nothing.
 
 Withheld bundles of each case, from Go, are in `testdata/time-marker` for the
 capsule-cli refusal (`index.json` names each case's record and expected
