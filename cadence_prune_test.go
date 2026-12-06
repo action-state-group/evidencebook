@@ -139,12 +139,13 @@ func TestALateReceiptPrunesItsOwnCopy(t *testing.T) {
 		ticks = append(ticks, tick)
 		now = tick.DueNext
 	}
+	// The first receipt names tick 3; the older ticks 1 and 2 carry the same
+	// checkpoint and the name never moves backward, so their copies go.
 	mustWitness(t, c, ticks[2].N)
-	assert.Equal(t, []uint64{1, 2, 3}, leafCopies(t, c, "deal/a"), "unwitnessed ticks 1 and 2 keep their copies")
-	mustWitness(t, c, ticks[0].N)
-	assert.Equal(t, []uint64{2, 3}, leafCopies(t, c, "deal/a"))
-	mustWitness(t, c, ticks[1].N)
 	assert.Equal(t, []uint64{3}, leafCopies(t, c, "deal/a"))
+	mustWitness(t, c, ticks[0].N)
+	mustWitness(t, c, ticks[1].N)
+	assert.Equal(t, []uint64{3}, leafCopies(t, c, "deal/a"), "the late receipts name nothing")
 }
 
 // A tick whose checkpoint no receipt has verified keeps its copy: the receipt
@@ -387,5 +388,112 @@ func TestTicksOfAnOlderWriterAreBacklogAfterReopen(t *testing.T) {
 	next := mustTick(t, c, now)
 	assert.Equal(t, uint64(5), next.N)
 	assert.True(t, inEffect(t, shelf))
-	assert.Equal(t, []uint64{3, 5}, leafCopies(t, c, "deal/a"), "the older writer's copy goes, the named one stays")
+	assert.Equal(t, []uint64{3, 4, 5}, leafCopies(t, c, "deal/a"), "ticks newer than the named one keep their copies until a receipt names one")
+	mustWitness(t, c, next.N)
+	assert.Equal(t, []uint64{5}, leafCopies(t, c, "deal/a"), "the receipt names tick 5, and the older copies, the older writer's included, go")
+}
+
+// An older tick that carries the named checkpoint and has no receipt yet may
+// still be the one a later receipt names: the backlog pass keeps its copy, so
+// the chain proof from that checkpoint still reads a statement afterwards.
+func TestABacklogTickNewerThanTheNameKeepsItsCopy(t *testing.T) {
+	ctx := context.Background()
+	f := newShelfFixture(t)
+	shelf := f.open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	now := tickTime
+	var ticks []CadenceTick
+	for i := 0; i < 3; i++ {
+		tick := mustTick(t, c, now)
+		ticks = append(ticks, tick)
+		now = tick.DueNext
+	}
+	mustWitness(t, c, ticks[0].N) // tick 1 holds the name; 2 and 3 carry the checkpoint unwitnessed
+	restoreUnpruned(t, shelf)
+	require.NoError(t, shelf.Release())
+	shelf = f.open(t)
+	c, _ = newCadence(t, shelf)
+	for i := 0; i < 2; i++ { // two writes drain the backlog
+		tick := mustTick(t, c, now)
+		now = tick.DueNext
+	}
+	require.True(t, inEffect(t, shelf))
+	assert.Contains(t, leafCopies(t, c, "deal/a"), uint64(1), "the named tick keeps its copy")
+	assert.Contains(t, leafCopies(t, c, "deal/a"), uint64(2), "an unwitnessed tick newer than the name keeps its copy")
+	// Tick 2's receipt arrives: it names tick 2, which still has its statement.
+	mustWitness(t, c, ticks[1].N)
+	statement := mustDecode(t, ticks[1].Leaves.Deals["deal/a"].Statement)
+	got, err := c.Chain(ctx, statement)
+	require.NoError(t, err)
+	assert.Equal(t, "all", got["extent"])
+}
+
+// A strip that fails does not undo the receipt: the tick is witnessed, and the
+// marker says the shelf is not pruned until the pass has been through the tick.
+func TestAFailedStripKeepsTheReceiptAndTheMarkerHonest(t *testing.T) {
+	ctx := context.Background()
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	first := mustTick(t, c, tickTime)
+	mustWitness(t, c, first.N)
+	second := mustTick(t, c, first.DueNext)
+	_, err := shelf.db.Exec(`UPDATE cadence_ticks SET leaves = 'not json' WHERE tick = 1`)
+	require.NoError(t, err)
+	check, err := c.Witnessed(ctx, second.N, receiptFor(t, second.Checkpoint, testWitnessURL))
+	require.NoError(t, err)
+	assert.Equal(t, WitnessVerified, check.State)
+	got, err := c.Get(ctx, second.N)
+	require.NoError(t, err)
+	assert.True(t, got.Witnessed)
+	assert.False(t, inEffect(t, shelf), "the pass has to go back through tick 1")
+}
+
+// A finished tick another writer put in the file, an import included, is not
+// pruned by this build: the marker says so at once, and the pass drains it.
+func TestAForeignTickInTheFileIsNotPrunedYet(t *testing.T) {
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	first := mustTick(t, c, tickTime)
+	mustWitness(t, c, first.N)
+	require.True(t, inEffect(t, shelf))
+	_, err := shelf.db.Exec(`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt)
+		SELECT 2, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, 0, NULL FROM cadence_ticks WHERE tick = 1`)
+	require.NoError(t, err)
+	assert.False(t, inEffect(t, shelf))
+}
+
+// Every receipt of a migrated shelf takes the stamp branch of Witnessed; the
+// pass runs there too, so a shelf that is only receiving receipts drains.
+func TestAStampReceiptDrainsTheBacklog(t *testing.T) {
+	ctx := context.Background()
+	f := newShelfFixture(t)
+	shelf := f.open(t)
+	c, values := newStampCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("a", "1"))
+	now := tickTime
+	var tick CadenceTick
+	for i := 0; i < 3; i++ {
+		tick = mustTick(t, c, now)
+		now = tick.DueNext
+		mustWitness(t, c, tick.N)
+	}
+	require.NoError(t, c.Migrate(ctx, now.Add(time.Minute)))
+	now = now.Add(7 * time.Minute)
+	values.set("deal/a", `{"s":1}`)
+	res, err := c.Tick(ctx, now)
+	require.NoError(t, err)
+	restoreUnpruned(t, shelf)
+	require.NoError(t, shelf.Release())
+	shelf = f.open(t)
+	c, _ = newStampCadence(t, shelf)
+	require.False(t, inEffect(t, shelf))
+	mustWitness(t, c, res.Tick.N) // a stamp's receipt, no tick written
+	assert.True(t, inEffect(t, shelf))
 }

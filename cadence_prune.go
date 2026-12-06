@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Pruning of the cadence store (evidencebook#1356).
@@ -22,9 +23,10 @@ import (
 // newest witnessed tick carrying it. So the rule, per table:
 //
 //   - cadence_ticks.leaves, statement of a tree tick's leaf: kept for the tick
-//     cadence_witnessed names and for a checkpoint no receipt has verified
-//     yet (a later receipt names that tick and needs its copy); removed from
-//     every other tick carrying the same (log, checkpoint). A stamp tick's
+//     cadence_witnessed names, for a tick newer than that one and for a
+//     checkpoint no receipt has verified yet (a later receipt names such a
+//     tick and needs its copy); removed from every older tick carrying the
+//     same (log, checkpoint), since the name never moves backward. A stamp tick's
 //     leaves are never touched: Handover and the stamp proof read the
 //     statements a stamp's leaves kept (shelf_handover.go, shelf_stamp_proof.go).
 //   - cadence_ticks.checkpoint and cadence_ticks.receipt: kept for every tick;
@@ -50,83 +52,196 @@ const pruneVersion = 1
 const pruneBatch = 64
 
 // initPrune writes the marker row the first time a file meets this build: the
-// backlog is every tick already stored. On a later open, ticks newer than the
-// newest one this build saw after its last write (written_through) were
-// written by a build that does not prune; they join the backlog, from where
-// the pass stood, so the marker says "not pruned" until they are drained.
+// backlog is every finished tick already stored. On a later open, finished
+// ticks newer than the newest one this build knew of after its last write
+// (written_through) were written by a build that does not prune; they join
+// the backlog, from where the pass stood, so the marker says "not pruned"
+// until they are drained.
 func initPrune(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO shelf_prune (id, version, backlog_through, cursor, written_through) SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks`, pruneVersion); err != nil {
+		`INSERT OR IGNORE INTO shelf_prune (id, version, backlog_through, cursor, written_through)
+		SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`, pruneVersion); err != nil {
 		return err
 	}
+	var newest uint64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&newest); err != nil {
+		return err
+	}
+	return adoptForeignTicks(ctx, tx, newest)
+}
+
+// adoptForeignTicks puts the finished ticks above written_through, up to
+// through, in the backlog: the pass rescans them from where it stood.
+func adoptForeignTicks(ctx context.Context, tx *sql.Tx, through uint64) error {
 	_, err := tx.ExecContext(ctx,
-		`UPDATE shelf_prune SET cursor = MIN(cursor, written_through), backlog_through = (SELECT MAX(tick) FROM cadence_ticks)
-		WHERE id = 1 AND (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) > written_through`)
+		`UPDATE shelf_prune SET cursor = MIN(cursor, written_through), backlog_through = MAX(backlog_through, ?) WHERE id = 1 AND ? > written_through`, through, through)
 	return err
 }
 
 // PruningInEffect reports whether the shelf's file is pruned by the current
-// rule: the marker names this build's rule version and the backlog pass has
-// drained every tick the file held before the marker was written. Ticks
-// written since are pruned as their receipts arrive. A host opens a signer
-// that makes checkpoints larger only when this is true (evidencebook#1355).
-// It reads the marker alone, so its cost does not grow with the store.
+// rule: the marker names this build's rule version, the backlog pass has
+// drained every tick the file held before the marker was written, and every
+// finished tick in the file was written by a build that prunes. Ticks written
+// since are pruned as their receipts arrive. A host makes checkpoints larger
+// only when this is true (evidencebook#1355). It reads the marker and the
+// newest finished tick, so its cost does not grow with the store.
+//
+// A receipt an older build, or the Python or Rust implementation, adds for a
+// tick that already exists can leave one more statement copy than the rule
+// keeps; that is bounded by one copy per such receipt and is not detected.
 func (s *Shelf) PruningInEffect(ctx context.Context) (bool, error) {
 	if err := s.live(); err != nil {
 		return false, err
 	}
-	var version, through, cursor int64
-	err := s.db.QueryRowContext(ctx, `SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1`).Scan(&version, &through, &cursor)
+	var version, through, cursor, written, newest int64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT version, backlog_through, cursor, written_through, (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0) FROM shelf_prune WHERE id = 1`).
+		Scan(&version, &through, &cursor, &written, &newest)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return version == pruneVersion && cursor >= through, nil
+	return version == pruneVersion && cursor >= through && newest <= written, nil
 }
 
-// stripLeafStatement removes the statement copy of logID's leaf in tree tick
-// n. A stamp tick, a tick without that leaf or a leaf without a copy is left
-// as it is.
-func stripLeafStatement(ctx context.Context, tx *sql.Tx, n uint64, logID string) error {
-	var text string
-	if err := tx.QueryRowContext(ctx, `SELECT leaves FROM cadence_ticks WHERE tick = ?`, n).Scan(&text); err != nil {
-		return fmt.Errorf("prune tick %d: %w", n, err)
+// removeStatement takes the statement member out of a leaves text without
+// re-encoding the rest, so every other member keeps the bytes whichever
+// implementation wrote it. A statement is unique to its log and checkpoint.
+func removeStatement(text, statement string) (string, bool) {
+	member := `,"statement":"` + statement + `"`
+	if !strings.Contains(text, member) {
+		return text, false
 	}
-	var leaves TickLeaves
-	if err := json.Unmarshal([]byte(text), &leaves); err != nil {
-		return fmt.Errorf("%w: tick %d leaves: %v", ErrCorrupt, n, err)
+	return strings.Replace(text, member, "", 1), true
+}
+
+// tickLeavesOf reads tree tick n's leaves text and leaves; stamp is true for a
+// stamp tick, which pruning never touches.
+func tickLeavesOf(ctx context.Context, tx *sql.Tx, n uint64) (text string, leaves TickLeaves, stamp bool, err error) {
+	if err = tx.QueryRowContext(ctx, `SELECT leaves FROM cadence_ticks WHERE tick = ?`, n).Scan(&text); err != nil {
+		return "", TickLeaves{}, false, err
 	}
-	if leaves.Stamp != nil {
-		return nil
+	if err = json.Unmarshal([]byte(text), &leaves); err != nil {
+		return "", TickLeaves{}, false, fmt.Errorf("%w: tick %d leaves: %v", ErrCorrupt, n, err)
 	}
-	leaf, ok := leaves.Deals[logID]
-	if !ok || leaf.Statement == "" {
-		return nil
+	return text, leaves, leaves.Stamp != nil, nil
+}
+
+// stripSuperseded removes, in tx, the statement copies a receipt for tick n
+// has made redundant: for each of the tick's leaves, the copies in the ticks
+// that carry the same checkpoint and are older than the tick cadence_witnessed
+// now names (named is the tick that held the name before the receipt, 0 for
+// none; the name never moves backward). A leaf whose name is newer than n
+// loses n's own copy. A tick between the old name and n that no receipt has
+// named is older than the new name, so it is cleared too. On failure it
+// returns the tick it could not process.
+func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string]uint64, leaves map[string]TickLeaf) (failed uint64, err error) {
+	// Leaves whose copy in tick n itself is superseded.
+	var own []string
+	// The contiguous run of older ticks that carry the leaf's checkpoint,
+	// down to the old name (inclusive).
+	type run struct {
+		sha   string
+		floor uint64
 	}
-	leaf.Statement = ""
-	leaves.Deals[logID] = leaf
-	encoded, err := json.Marshal(leaves)
-	if err != nil {
+	active := map[string]run{}
+	for id, leaf := range leaves {
+		switch old := named[id]; {
+		case old > n:
+			own = append(own, id)
+		case old < n:
+			floor := old
+			if floor == 0 {
+				floor = 1
+			}
+			active[id] = run{leaf.CheckpointSHA256, floor}
+		}
+	}
+	apply := func(m uint64, ids []string) error {
+		text, row, stamp, err := tickLeavesOf(ctx, tx, m)
+		if err != nil {
+			return err
+		}
+		if stamp {
+			return nil
+		}
+		changed := false
+		for _, id := range ids {
+			if leaf, ok := row.Deals[id]; ok && leaf.Statement != "" {
+				var done bool
+				if text, done = removeStatement(text, leaf.Statement); done {
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE cadence_ticks SET leaves = ? WHERE tick = ?`, text, m)
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE cadence_ticks SET leaves = ? WHERE tick = ?`, string(encoded), n)
+	if len(own) > 0 {
+		if err := apply(n, own); err != nil {
+			return n, err
+		}
+	}
+	for m := n - 1; m >= 1 && len(active) > 0; m-- {
+		_, row, stamp, err := tickLeavesOf(ctx, tx, m)
+		if err != nil {
+			return m, err
+		}
+		var ids []string
+		for id, r := range active {
+			leaf, ok := row.Deals[id]
+			if stamp || !ok || leaf.CheckpointSHA256 != r.sha || m < r.floor {
+				delete(active, id)
+				continue
+			}
+			ids = append(ids, id)
+			if m == r.floor {
+				delete(active, id)
+			}
+		}
+		if len(ids) > 0 {
+			if err := apply(m, ids); err != nil {
+				return m, err
+			}
+		}
+	}
+	return 0, nil
+}
+
+// rewindPrune puts the pass back below a tick a strip could not process and
+// the backlog up to at least through, so the marker says "not pruned" and the
+// pass tries the tick again.
+func rewindPrune(ctx context.Context, tx *sql.Tx, tick, through uint64) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE shelf_prune SET cursor = MIN(cursor, ?), backlog_through = MAX(backlog_through, ?) WHERE id = 1`, tick-1, through)
 	return err
 }
 
-// pruneBacklogLocked visits the next pruneBatch ticks of the backlog: each
-// tree tick's statement copy goes unless cadence_witnessed names that tick
-// for the (log, checkpoint) or names none yet. Called with the shelf's lock
-// held, after the write that triggered it has committed. Its error leaves the
-// cursor where it was, so the marker still says the shelf is not pruned and
-// the next write tries again; it is not the write's error.
-func (s *Shelf) pruneBacklogLocked(ctx context.Context) {
+// pruneBacklogLocked records that this build wrote finished tick written
+// (0 when it wrote none) and visits the next pruneBatch ticks of the backlog:
+// a tree tick's statement copy goes when cadence_witnessed names a newer tick
+// for that (log, checkpoint). The name never moves backward, so that copy can
+// never be read. A copy of a tick newer than the name stays: a later receipt
+// may name that tick. Called with the shelf's lock held, after the write that
+// triggered it has committed. Its error leaves the cursor where it was, so
+// the marker still says the shelf is not pruned and the next write tries
+// again; it is not the write's error.
+func (s *Shelf) pruneBacklogLocked(ctx context.Context, written uint64) {
 	_ = s.inTx(ctx, func(tx *sql.Tx) error {
-		// This build has seen every tick stored so far; initPrune finds any
-		// tick a build that does not prune writes later.
-		if _, err := tx.ExecContext(ctx, `UPDATE shelf_prune SET written_through = (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) WHERE id = 1`); err != nil {
-			return err
+		if written > 0 {
+			// Finished ticks between written_through and this one were not
+			// written by this build.
+			if err := adoptForeignTicks(ctx, tx, written-1); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1`, written); err != nil {
+				return err
+			}
 		}
 		var through, cursor uint64
 		if err := tx.QueryRowContext(ctx, `SELECT backlog_through, cursor FROM shelf_prune WHERE id = 1`).Scan(&through, &cursor); err != nil {
@@ -140,19 +255,14 @@ func (s *Shelf) pruneBacklogLocked(ctx context.Context) {
 			end = through
 		}
 		for n := cursor + 1; n <= end; n++ {
-			var text string
-			err := tx.QueryRowContext(ctx, `SELECT leaves FROM cadence_ticks WHERE tick = ?`, n).Scan(&text)
+			text, leaves, stamp, err := tickLeavesOf(ctx, tx, n)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
 			if err != nil {
 				return err
 			}
-			var leaves TickLeaves
-			if err := json.Unmarshal([]byte(text), &leaves); err != nil {
-				return fmt.Errorf("%w: tick %d leaves: %v", ErrCorrupt, n, err)
-			}
-			if leaves.Stamp != nil {
+			if stamp {
 				continue
 			}
 			changed := false
@@ -167,20 +277,17 @@ func (s *Shelf) pruneBacklogLocked(ctx context.Context) {
 				case err != nil:
 					return err
 				}
-				if named != n {
-					leaf.Statement = ""
-					leaves.Deals[id] = leaf
-					changed = true
+				if named > n {
+					var done bool
+					if text, done = removeStatement(text, leaf.Statement); done {
+						changed = true
+					}
 				}
 			}
 			if !changed {
 				continue
 			}
-			encoded, err := json.Marshal(leaves)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE cadence_ticks SET leaves = ? WHERE tick = ?`, string(encoded), n); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE cadence_ticks SET leaves = ? WHERE tick = ?`, text, n); err != nil {
 				return err
 			}
 		}

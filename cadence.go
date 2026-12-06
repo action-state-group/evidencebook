@@ -779,7 +779,7 @@ func (c *Cadence) finishLocked(ctx context.Context, tick CadenceTick) (TickResul
 		tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint, tick.N); err != nil {
 		return TickResult{}, err
 	}
-	s.pruneBacklogLocked(ctx)
+	s.pruneBacklogLocked(ctx, tick.N)
 	return TickResult{Ticked: true, Tick: tick, DueNext: tick.DueNext}, nil
 }
 
@@ -872,6 +872,7 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		if err != nil {
 			return WitnessCheck{}, err
 		}
+		s.pruneBacklogLocked(ctx, 0)
 		return check, nil
 	}
 	ended := map[string]bool{}
@@ -887,26 +888,21 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		if err := keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified); err != nil {
 			return err
 		}
+		// The tick that held each name before this receipt (none: absent), so
+		// the copies this receipt supersedes are pruned in this transaction
+		// (cadence_prune.go).
+		named := map[string]uint64{}
 		for id, leaf := range tick.Leaves.Deals {
-			// The tick that held the name before this receipt, if any: the
-			// copy that stops being the named one is pruned in this same
-			// transaction (cadence_prune.go).
-			var named uint64
-			if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			var old uint64
+			if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
+			named[id] = old
+		}
+		for id, leaf := range tick.Leaves.Deals {
 			if _, err := tx.ExecContext(ctx,
 				indexWitnessed,
 				id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-				return err
-			}
-			switch {
-			case named > n:
-				err = stripLeafStatement(ctx, tx, n, id)
-			case named > 0 && named < n:
-				err = stripLeafStatement(ctx, tx, named, id)
-			}
-			if err != nil {
 				return err
 			}
 			var witnessed uint64
@@ -927,12 +923,17 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 				}
 			}
 		}
+		// A strip that fails does not undo the receipt: the pass goes back to
+		// retry the tick, and the marker says "not pruned" meanwhile.
+		if failed, err := stripSuperseded(ctx, tx, n, named, tick.Leaves.Deals); err != nil {
+			return rewindPrune(ctx, tx, failed, n)
+		}
 		return nil
 	})
 	if err != nil {
 		return WitnessCheck{}, err
 	}
-	s.pruneBacklogLocked(ctx)
+	s.pruneBacklogLocked(ctx, 0)
 	return check, nil
 }
 
