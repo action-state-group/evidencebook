@@ -97,9 +97,29 @@ func newBody(recordType string) Body {
 type Record struct {
 	Block Block
 	Body  Body
+	// CounterpartyClass is SH §7's counterparty_class, a top-level member of
+	// the record beside the block and the body (as x-deal-v0 carries it on a
+	// pay check): the payer's own statement of what kind of party it paid.
+	// "" leaves it out; only a payer settle record of a payment may carry it
+	// (the schema's rule), so a deal's records state it on at most one
+	// record (evidencebook#1349).
+	CounterpartyClass string
 }
 
-// MarshalJSON is the record's JSON: {"x-deal-v1": block, "body": body}.
+// The values of a record's CounterpartyClass (AAC standard-history §7).
+const (
+	ClassPersonAgent   = "person_agent"
+	ClassBusinessAgent = "business_agent"
+	ClassShopPreauth   = "shop_preauth"
+)
+
+// ValidCounterpartyClass reports whether class is one of the three values.
+func ValidCounterpartyClass(class string) bool {
+	return class == ClassPersonAgent || class == ClassBusinessAgent || class == ClassShopPreauth
+}
+
+// MarshalJSON is the record's JSON: {"x-deal-v1": block, "body": body}, and
+// counterparty_class when set.
 func (r Record) MarshalJSON() ([]byte, error) {
 	if r.Body == nil || reflect.ValueOf(r.Body).Kind() == reflect.Pointer && reflect.ValueOf(r.Body).IsNil() {
 		return nil, fmt.Errorf("xdealv1: a %s record has no body", r.Block.RecordType)
@@ -108,9 +128,10 @@ func (r Record) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("xdealv1: %s body on a %s record", t, r.Block.RecordType)
 	}
 	return json.Marshal(struct {
-		Block Block `json:"x-deal-v1"`
-		Body  Body  `json:"body"`
-	}{r.Block, r.Body})
+		Block             Block  `json:"x-deal-v1"`
+		Body              Body   `json:"body"`
+		CounterpartyClass string `json:"counterparty_class,omitempty"`
+	}{r.Block, r.Body, r.CounterpartyClass})
 }
 
 // UnmarshalJSON reads a v1 record, as Decode does.
@@ -119,8 +140,9 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	var raw struct {
-		Block json.RawMessage `json:"x-deal-v1"`
-		Body  json.RawMessage `json:"body"`
+		Block             json.RawMessage `json:"x-deal-v1"`
+		Body              json.RawMessage `json:"body"`
+		CounterpartyClass *string         `json:"counterparty_class"`
 	}
 	if err := strictUnmarshal(data, &raw); err != nil {
 		return err
@@ -140,6 +162,12 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("xdealv1: a %s body: %w", blk.RecordType, err)
 	}
 	rec := Record{Block: blk, Body: body}
+	if raw.CounterpartyClass != nil {
+		if !ValidCounterpartyClass(*raw.CounterpartyClass) {
+			return fmt.Errorf("xdealv1: counterparty_class is person_agent, business_agent or shop_preauth")
+		}
+		rec.CounterpartyClass = *raw.CounterpartyClass
+	}
 	if err := sameRecord(data, rec); err != nil {
 		return err
 	}

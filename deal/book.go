@@ -28,6 +28,10 @@ type BookRecord struct {
 	// settlement leg a settle record carries), passed to the entry as they
 	// are.
 	Members map[string]json.RawMessage
+	// CounterpartyClass is the record's top-level counterparty_class (AAC
+	// standard-history §7), "" for none; xdealv1's schema lets only a payer
+	// settle record carry it.
+	CounterpartyClass string
 	// Validate, when set, checks the finished record (its chain members
 	// included) before anything is stored: what is checked is what is
 	// sealed.
@@ -144,7 +148,7 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 		if in.Seen != "" && !noLayer {
 			block.Seen = xdealv1.Some(in.Seen)
 		}
-		rec := xdealv1.Record{Block: block, Body: in.Body}
+		rec := xdealv1.Record{Block: block, Body: in.Body, CounterpartyClass: in.CounterpartyClass}
 		if in.Validate != nil {
 			if err := in.Validate(rec); err != nil {
 				return placeappend.Try{}, err

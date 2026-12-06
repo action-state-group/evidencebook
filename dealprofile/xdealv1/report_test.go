@@ -737,3 +737,21 @@ func TestBuildReportPaymentLegs(t *testing.T) {
 	_, err = BuildReport(reportBooks(t, early), keepCopy("2026-11-01T10:05:00Z"))
 	assert.ErrorContains(t, err, "do not hold")
 }
+
+// counterparty_kind follows the status value (evidencebook#1349): the class
+// the payer's settle record states, null for a deal that states none.
+func TestBuildReportCounterpartyKindFollowsTheClass(t *testing.T) {
+	_, full := appendixAStatus(t)
+	at := "2026-11-12T12:00:00Z"
+	b := heldAt(full, at)
+	b.Own = append([]StatusRecord(nil), b.Own...)
+	require.Equal(t, TypeSettle, b.Own[1].Record.Block.RecordType)
+	b.Own[1].Record.CounterpartyClass = ClassShopPreauth
+	r, err := BuildReport(reportBooks(t, b), keepCopy(at))
+	require.NoError(t, err)
+	require.NotNil(t, r.RestsOn.CounterpartyKind)
+	assert.Equal(t, ClassShopPreauth, *r.RestsOn.CounterpartyKind)
+	raw, err := ReportPayload(r)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"counterparty_kind":"shop_preauth"`)
+}

@@ -392,3 +392,95 @@ func TestAPayerLegWithNoRailSealsNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(out), "rail")
 }
+
+// A payer leg of a payment carries the buyer's counterparty class as a
+// top-level member of its record, sealed when the rail answers; a leg
+// already sealed is not sealed again under another class or none
+// (evidencebook#1349, AAC standard-history §7).
+func TestAPayerLegCarriesItsCounterpartyClass(t *testing.T) {
+	ctx := t.Context()
+	buyer, seller, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+
+	buyer.tick()
+	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: "shop"})
+	assert.Equal(t, "counterparty_class is person_agent, business_agent or shop_preauth", inputReason(t, err))
+
+	leg, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassShopPreauth})
+	require.NoError(t, err)
+	assert.Equal(t, xdealv1.ClassShopPreauth, leg.Record.CounterpartyClass)
+	raw, err := json.Marshal(leg.Record)
+	require.NoError(t, err)
+	var top map[string]any
+	require.NoError(t, json.Unmarshal(raw, &top))
+	assert.Equal(t, "shop_preauth", top["counterparty_class"], "a top-level member of the record, beside the block and the body")
+	assert.NotContains(t, top["body"], "counterparty_class")
+	require.NoError(t, xdealv1.Check(leg.Record))
+
+	buyer.tick()
+	again, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassShopPreauth})
+	require.NoError(t, err)
+	assert.True(t, again.Again)
+	for name, class := range map[string]string{"another class": xdealv1.ClassPersonAgent, "no class": ""} {
+		_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: class})
+		assert.Contains(t, inputReason(t, err), "already sealed as leg", name)
+	}
+
+	// The seller states none on what it received.
+	seller.tick()
+	_, err = seller.store.Settle(ctx, dealID, SettleIn{Status: LegSettled, Received: 6000, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassShopPreauth})
+	assert.Equal(t, "counterparty_class goes only on the payer leg of a payment: not on what you received, a refund, a remedy or a superseding leg", inputReason(t, err))
+}
+
+// A payer leg given no class seals none.
+func TestAPayerLegWithNoClassSealsNone(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+	buyer.tick()
+	leg, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef})
+	require.NoError(t, err)
+	out, err := json.Marshal(leg.Record)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "counterparty_class")
+	assert.Empty(t, leg.Record.CounterpartyClass)
+}
+
+// The class goes on no refund, superseding, remedy or checkless leg, and a
+// deal's records carry it once: a second payer leg stating it is refused.
+func TestACounterpartyClassIsRefusedOnOtherLegsAndASecondTime(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+	buyer.tick()
+	leg, err := buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent})
+	require.NoError(t, err)
+
+	for name, in := range map[string]SettleIn{
+		"a refund":            {Check: check, Reverses: leg.Digest, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent},
+		"a superseding leg":   {Check: check, Supersedes: leg.Digest, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent},
+		"a remedy payment":    {Check: check, RemedyRow: "paid_as_agreed", Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent},
+		"a leg with no check": {Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent},
+	} {
+		_, err := buyer.store.Settle(ctx, dealID, in)
+		assert.Equal(t, "counterparty_class goes only on the payer leg of a payment: not on what you received, a refund, a remedy or a superseding leg", inputReason(t, err), name)
+	}
+
+	// A second payment of the row stating the class again.
+	check2 := paidCheck(t, buyer, dealID, "pay again")
+	buyer.tick()
+	_, err = buyer.store.SendPayment(ctx, dealID, SendIn{Check: check2, PaymentRef: lnRef})
+	require.NoError(t, err)
+	buyer.tick()
+	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check2, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassBusinessAgent})
+	assert.Equal(t, "your deal book already states a counterparty class on one record, and a deal's records carry it once", inputReason(t, err))
+	buyer.tick()
+	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check2, Status: LegSettled, PaymentRef: lnRef})
+	require.NoError(t, err, "a leg that states none is still sealed")
+}
