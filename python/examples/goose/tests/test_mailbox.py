@@ -79,6 +79,24 @@ def test_a_request_outside_the_disclosure_policy_gets_a_signed_refusal_never_sil
     assert record["statement"]["reason"] in ("policy_declined", "not_authorized")
 
 
+def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_answered(nodes, factory):
+    """The node serves ``history_card/2`` only (evidencebook#996): the refusal is the node key's, recorded by the
+    asker's real ``deal node request --response`` path as a refusal for this request with the registered token."""
+    asker, asked = nodes
+    one = mx.ask(asker, advertise(asked), "checkpoints", derivation="history_card/1", min_freshness=0,
+                 relay_factory=factory)
+    two = mx.ask(asker, advertise(asked), "checkpoints", derivation="history_card/2", min_freshness=0,
+                 relay_factory=factory)
+    assert sorted(mx.answer_round(asked, [WSS], factory)) == sorted([one["request_event_id"], two["request_event_id"]])
+    refused = mx.poll(asker, one["request_event_id"], factory)
+    assert refused["status"] == "answered" and refused["outcome"] == "refusal"
+    [record] = [r for r in asker.notes(mx.RESPONSE) if r["record_id"] == refused["record_id"]]
+    assert record["statement"]["key_id"] == asked.key_id
+    assert record["statement"]["reason"] == mx.UNSUPPORTED
+    answered = mx.poll(asker, two["request_event_id"], factory)
+    assert answered["status"] == "answered" and answered["outcome"] == "artifact"
+
+
 def test_a_commitment_that_does_not_verify_is_not_asked_through(nodes, factory):
     asker, asked = nodes
     doc = advertise(asked)

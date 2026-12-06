@@ -6,8 +6,8 @@ A Goose node hosts no server. The commitment it signs names a Nostr mailbox
 
 * the **answering** side polls: :func:`answer_round` reads the evidence requests addressed to its
   mailbox key on those relays and answers each from its own node book with ``deal node respond``,
-  under the node key. A request outside the node's disclosure policy gets a signed refusal, never
-  silence. An answered request is sealed in the node book, so a restart does not answer it again;
+  under the node key. A request outside the node's disclosure policy, or for ``history_card/1`` (this node serves
+  ``history_card/2`` only), gets a signed refusal, never silence. An answered request is sealed in the node book, so a restart does not answer it again;
 * the **asking** side seals the request before sending (:func:`ask`), publishes it to the asked
   node's advertised mailbox with a ``deadline`` of the commitment's ``answers_within``, and polls
   for the reply (:func:`poll`): an answer in time is verified under the node's listed keys and
@@ -23,7 +23,9 @@ The events are not encrypted (binding §8, N-3): use a relay that authenticates 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -47,6 +49,14 @@ MINIMUM_ABSENCE_WINDOW = timedelta(minutes=1)
 #: from, and the book refuses a window that ends less than the minimum after the request was recorded.
 SEAL_MARGIN = timedelta(seconds=30)
 HISTORY_CARD_2 = "history_card/2"
+#: The card form this node no longer answers: its `/2` is the one History card a Goose node serves (evidencebook#996).
+HISTORY_CARD_1 = "history_card/1"
+#: The registered token for a derivation a host does not serve (the library's answer for one it has switched off).
+UNSUPPORTED = "derivation_unsupported"
+#: The most a request may be (the library's ``DefaultMaxRequestBytes``).
+MAX_REQUEST_BYTES = 64 << 10
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_UTC_TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$")
 
 __all__ = ["MEDIA", "ANSWERED", "ASKED", "LATE", "answer_round", "route", "ask", "poll"]
 
@@ -59,6 +69,40 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def _asks_history_card_1(octets: bytes) -> tuple[bool, bool]:
+    """Whether a request is a JSON map naming ``history_card/1``, and whether it is one the library would read
+    (profile §6.1: one subject form, exactly one coverage member of the right shape, text members text, no
+    profile named, within the size limit). A request that is not well formed is left to ``deal node respond``,
+    which refuses it with the token its malformedness earns."""
+    try:
+        root = json.loads(octets)
+    except ValueError:
+        return False, False
+    if not isinstance(root, dict) or root.get("derivation") != HISTORY_CARD_1:
+        return False, False
+    coverage, subject = root.get("coverage"), root.get("subject")
+    floor, pin = (coverage or {}).get("min_freshness"), (coverage or {}).get("expected_pin")
+    ok = (len(octets) <= MAX_REQUEST_BYTES and isinstance(subject, dict) and len(subject) == 1
+          and isinstance(coverage, dict) and ("min_freshness" in coverage) != ("expected_pin" in coverage)
+          and "profile" not in root
+          and all(isinstance(root.get(k, ""), str) for k in ("deadline", "nonce", "route")))
+    if ok and "expected_pin" in coverage:
+        ok = isinstance(pin, str) and bool(_DIGEST.match(pin))
+    if ok and "min_freshness" in coverage:
+        ok = (isinstance(floor, int) and not isinstance(floor, bool) and 0 <= floor < 2 ** 53) or (
+            isinstance(floor, str) and bool(_UTC_TIME.match(floor)))
+    return True, ok
+
+
+def _refusal(node: gn.Node, octets: bytes, at: float) -> bytes:
+    """A refusal of the request ``octets``, signed by the node key as the library signs its own (evidence
+    request §4.2: the signature covers the JCS of ``issued_at``, ``reason`` and ``request_digest``)."""
+    body = {"issued_at": datetime.fromtimestamp(int(at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "reason": UNSUPPORTED, "request_digest": hashlib.sha256(octets).hexdigest()}
+    return json.dumps({**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()},
+                      sort_keys=True, separators=(",", ":")).encode()
+
+
 def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
                  now: Callable[[], float] | None = None) -> list[str]:
     """One poll of the node's own mailbox: answer the requests addressed to it that this node has
@@ -69,6 +113,9 @@ def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
     answered = {r["statement"]["request_event_id"] for r in node.notes(ANSWERED)}
 
     def answer(octets: bytes, media: str) -> bytes | None:
+        asks_card_1, well_formed = _asks_history_card_1(octets)
+        if asks_card_1 and well_formed:
+            return _refusal(node, octets, (now or time_now)())  # this node serves history_card/2 only
         out = node._out("reply.bin")
         try:
             node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", octets),
@@ -77,6 +124,8 @@ def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
             return None  # not a well-formed request: no reply (binding §5.2)
         reply = open(out, "rb").read()
         os.unlink(out)
+        if asks_card_1 and "reason" not in json.loads(reply):
+            return _refusal(node, octets, (now or time_now)())  # never an answer to history_card/1
         return reply
 
     done = mb.serve_round([factory(u) for u in relays], node.mailbox_secret, answer, answered,
