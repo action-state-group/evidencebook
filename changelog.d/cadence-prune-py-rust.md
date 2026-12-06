@@ -1,0 +1,2 @@
+<!-- changelog: python/CHANGELOG.md -->
+- The shelf prunes the cadence store as Go does (#1356, #1359): the checkpoint statement copy a tree tick keeps in each live log's leaf is removed from every tick but the one `cadence_witnessed` names, in the transaction that records the receipt, and a file written before this change is drained a batch per tick, stamp, receipt and `import_legacy`. Stamps are never pruned. The shelf reads and keeps the `shelf_prune` marker Go writes, and `Shelf.pruning_in_effect()` reports it. A shelf Go pruned and Python continues stays pruned.
