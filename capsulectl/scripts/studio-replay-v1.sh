@@ -108,6 +108,10 @@ network=eip155:8453
 if [ "$mode" = rule ]; then
   deal=$6
   row=paid_as_agreed
+  # Only the deal whose payment does not match its row is disputed: any other deal is refused
+  # before anything is sealed.
+  status=$(side "$buyer_home" report --deal "$deal" | jq -r --arg row "$row" '.report.rows[]|select(.id==$row)|.status')
+  [ "$status" = in_disagreement ] || { echo "deal $deal: row $row is $status, not in_disagreement; rule takes the disputable deal the seed printed" >&2; exit 2; }
   d="$work/ruling"
   mkdir -p "$d"
   side "$buyer_home" dispute --deal "$deal" --row "$row" --forum "$forum" --out "$d/dispute.json" >/dev/null

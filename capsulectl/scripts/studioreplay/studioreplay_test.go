@@ -45,6 +45,7 @@ type replay struct {
 	env                  []string
 	seller, buyer, ref   string
 	script, fixture, dir string
+	bin                  string
 }
 
 func newReplay(t *testing.T) *replay {
@@ -52,7 +53,7 @@ func newReplay(t *testing.T) *replay {
 	b := bins(t)
 	home, err := testtmp.MkdirTemp("studio-homes-")
 	require.NoError(t, err)
-	r := &replay{t: t, dir: home, script: "../studio-replay-v1.sh", fixture: "../../testdata/studio/sticker-trades.json"}
+	r := &replay{t: t, dir: home, bin: b, script: "../studio-replay-v1.sh", fixture: "../../testdata/studio/sticker-trades.json"}
 	r.seller, r.buyer, r.ref = filepath.Join(home, "seller"), filepath.Join(home, "buyer"), filepath.Join(home, "referee")
 	r.env = append(os.Environ(), "PATH="+b+string(os.PathListSeparator)+os.Getenv("PATH"), "CAPSULECTL_PLUGIN_ROOTS="+filepath.Join(b, "plugins"))
 	return r
@@ -74,9 +75,7 @@ func (r *replay) stage(mode string, extra ...string) []byte {
 // deal runs capsulectl deal VERB... on the profile `deal` under one party's config home.
 func (r *replay) deal(home string, args ...string) map[string]any {
 	r.t.Helper()
-	cmd := exec.Command("capsulectl", append([]string{"--profile", "deal", "deal"}, args...)...)
-	cmd.Env = append(r.env, "XDG_CONFIG_HOME="+home)
-	out, err := cmd.Output()
+	out, err := r.capsulectl(home, args...)
 	require.NoError(r.t, err, "deal %v: %s", args, out)
 	var v map[string]any
 	require.NoError(r.t, json.Unmarshal(out, &v), string(out))
@@ -150,7 +149,17 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 		}
 	}
 
+	// The story of the v0 replay: what each trade offered and what the buyer paid.
+	offers := []int{150, 150, 200, 150, 175, 150, 150, 150, 200, 150}
 	for i, tr := range trades {
+		require.Equal(t, i+1, tr.Trade)
+		assert.Equal(t, offers[i], tr.OfferMinor, "trade %d offer", tr.Trade)
+		assert.Equal(t, offers[i], tr.CommitMinor, "trade %d commit", tr.Trade)
+		if i == 6 {
+			assert.Equal(t, 175, tr.PaidMinor, "trade 7 is paid at the raised price")
+		} else {
+			assert.Equal(t, offers[i], tr.PaidMinor, "trade %d paid as offered", tr.Trade)
+		}
 		for _, home := range []string{r.seller, r.buyer} {
 			delivered := r.row(home, tr.Deal, "delivered")
 			assert.Equal(t, "met", delivered["value"], "trade %d delivered", tr.Trade)
@@ -163,6 +172,7 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 				assert.Equal(t, "in_disagreement", paid["status"], "trade 7: the buyer paid 175 for a 150 offer")
 				assert.Equal(t, "failed", paid["check"], "trade 7: the payment does not match the row")
 				assert.Nil(t, paid["ruling"], "trade 7: no ruling yet")
+				assert.Empty(t, r.deal(home, "report", "--deal", tr.Deal)["report"].(map[string]any)["disputes"], "trade 7: not disputed by the seed")
 			} else {
 				assert.Equal(t, "agreed_so_far", paid["status"], "trade %d", tr.Trade)
 				assert.Equal(t, "met", paid["value"], "trade %d", tr.Trade)
@@ -171,17 +181,25 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 		}
 	}
 
+	// The second stage refuses a deal that is not the disputable one, before it seals anything.
+	out, err := r.run("rule", r.fixture, r.seller, r.buyer, r.ref, trades[0].Deal)
+	var ee *exec.ExitError
+	require.ErrorAs(t, err, &ee, string(out))
+	assert.Equal(t, 2, ee.ExitCode(), string(out))
+	assert.Contains(t, string(out), "not in_disagreement")
+	assert.Empty(t, r.deal(r.buyer, "report", "--deal", trades[0].Deal)["report"].(map[string]any)["disputes"], "nothing was disputed")
+
 	// Second stage: the buyer disputes, the referee rules, both parties keep the ruling.
 	ruled := r.stage("rule", summary.Disputable)
-	var out struct {
+	var got struct {
 		Ruled, Row, Value, Against, Ruling string
 	}
-	require.NoError(t, json.Unmarshal(ruled, &out), string(ruled))
-	assert.Equal(t, summary.Disputable, out.Ruled)
-	assert.Equal(t, "paid_as_agreed", out.Row)
-	assert.Equal(t, "not_met", out.Value)
-	assert.Equal(t, "seller", out.Against)
-	require.Len(t, out.Ruling, 64)
+	require.NoError(t, json.Unmarshal(ruled, &got), string(ruled))
+	assert.Equal(t, summary.Disputable, got.Ruled)
+	assert.Equal(t, "paid_as_agreed", got.Row)
+	assert.Equal(t, "not_met", got.Value)
+	assert.Equal(t, "seller", got.Against)
+	require.Len(t, got.Ruling, 64)
 
 	for _, home := range []string{r.seller, r.buyer} {
 		paid := r.row(home, summary.Disputable, "paid_as_agreed")
@@ -192,6 +210,9 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 		assert.Equal(t, "not_met", ruling["value"])
 		assert.Equal(t, "seller", ruling["against"])
 		assert.Equal(t, true, ruling["final"])
+		disputes := r.deal(home, "report", "--deal", summary.Disputable)["report"].(map[string]any)["disputes"].([]any)
+		require.Len(t, disputes, 1, "one dispute, the buyer's")
+		assert.Equal(t, map[string]any{"row": "paid_as_agreed", "claimant": "buyer", "outcome": "for_claimant", "forum": "auto:twin"}, disputes[0])
 	}
 	// The other nine are as the seed left them.
 	other := trades[0].Deal
@@ -199,10 +220,16 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 }
 
 func listDeals(r *replay, home string) (string, error) {
-	cmd := exec.Command("capsulectl", "--profile", "deal", "deal", "list")
-	cmd.Env = append(r.env, "XDG_CONFIG_HOME="+home)
-	out, err := cmd.Output()
+	out, err := r.capsulectl(home, "list")
 	return string(out), err
+}
+
+// capsulectl runs the built capsulectl (by its path, never one found on the caller's PATH) with
+// deal VERB... on the profile `deal` under one party's config home.
+func (r *replay) capsulectl(home string, args ...string) ([]byte, error) {
+	cmd := exec.Command(filepath.Join(r.bin, "capsulectl"), append([]string{"--profile", "deal", "deal"}, args...)...)
+	cmd.Env = append(r.env, "XDG_CONFIG_HOME="+home)
+	return cmd.Output()
 }
 
 // A script given the wrong arguments or an unreadable fixture stops before it touches a store.
