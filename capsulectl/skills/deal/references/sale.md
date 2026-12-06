@@ -26,8 +26,9 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   the rail says so; a later observation of the same payment names the
   earlier leg with `--supersedes`.
 - **A Lightning payment the user received** can also seal its proof of
-  payment, the preimage the payer revealed when it paid (never the invoice).
-  Put the preimage in a file, or pipe it in with `-`, and never write it on
+  payment: the preimage whose SHA-256 is the payment hash, which the payer also
+  holds once it has paid (never the invoice).
+  Put the preimage in a file, or pipe it in with `--preimage-file -`, and never write it on
   the command line, where the shell history and the process list keep it:
 
   ```sh
@@ -40,9 +41,9 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   its per-deal fingerprint is sealed. The preimage must be the one whose
   SHA-256 is `PAYMENT_HASH` and the leg must be `--status settled`; otherwise
   nothing is sealed. The proof is sealed as an evidence record in the user's
-  own journal: it is not in `payee-leg.json`, not in the record the buyer
-  receives, and not in a report or countersign bundle, so those files do not
-  carry it. That is a fact about those files, not about the Lightning
+  own journal: it is not in the leg, the file written to `--out` (the record
+  the buyer receives) or any report or countersign bundle, so those files do
+  not carry it. That is a fact about those files, not about the Lightning
   network, where the payer learns the preimage when it pays. If a run stops
   after the leg is sealed, run the same command again and it seals the
   proof. No export or bundle carries the proof, so only a copy of the user's

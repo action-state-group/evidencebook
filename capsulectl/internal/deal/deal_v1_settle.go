@@ -203,15 +203,19 @@ reference. A later observation of it names the earlier one with --supersedes.
 
 For a Lightning payment you received (--status settled, --payment-ref-type
 ln.payment_hash), --preimage-file names a file holding the payment's preimage,
-or - for standard input (never an argument: it would reach your shell history
-and the process list), and --received-to the node id the payment came to (66
-lowercase hex characters). The preimage must be the one whose SHA-256 is the
-payment hash, or nothing is sealed. It is sealed as an evidence record in your
-own journal, the proof that the payment settled (never the invoice), and is
-not in the leg, the file written to --out or any bundle: the records and
-bundles the deal sends or shows do not carry it. That says nothing of the
-Lightning network, where the payer learns the preimage when it pays. Run again
-with the same flags, a run that stopped after the leg seals the proof.
+or - for standard input (never the preimage itself as an argument: it would
+reach your shell history and the process list), and --received-to the node id
+the payment came to (66 lowercase hex characters). The preimage must be the
+one whose SHA-256 is the payment hash, or nothing is sealed. It is sealed as an
+evidence record in your own journal, the proof of payment (never the invoice),
+and is not in the leg, the file written to --out (the record the counterparty
+receives) or any report or countersign bundle: the records and bundles the deal
+sends or shows do not carry it. No export or bundle carries the proof, so only
+a copy of your deal store itself keeps it. That is a fact about those files, not
+about the Lightning network, where the payer learns the preimage when it pays. If
+a run stops after the leg is sealed, run it again with the same flags and it
+seals the proof.
+
 --reverses names a leg of your own book that this leg refunds. Once a refund
 leg is in a book, the report no longer matches that row's payment legs against
 each other, the payment's included: a refund needs its own terms, which are not
@@ -332,7 +336,7 @@ func dealSettleCommand() *cobra.Command {
 	f.Int64("routing-fee", 0, "A routing fee you paid, in minor units")
 	f.Int64("received", 0, "What you received, in minor units, net of any receive fee")
 	f.Int64("receive-fee", 0, "A fee taken from what you received, in minor units (0 when none)")
-	f.String("preimage-file", "", "For a Lightning payment you received: a file holding its preimage (- for standard input), sealed in your own journal as proof it settled; with --received-to")
+	f.String("preimage-file", "", "For a Lightning payment you received: a file holding its preimage (- for standard input), sealed in your own journal as proof of payment; with --received-to")
 	f.String("received-to", "", "With --preimage-file: the node id the payment was received to (66 lowercase hex characters), sealed only as its per-deal fingerprint")
 	f.String("rail", "", "The rail this payment ran on, from the run itself: simulated (no money moved) or the rail's id, such as lightning. Sealed on the leg; leave it out when you do not know it, and the record says nothing about the rail")
 	f.StringArray("statement", nil, "row=value[:remedy], how a row went (repeatable)")
@@ -875,7 +879,7 @@ func readPreimageFlags(c *cobra.Command, in *settleIn) error {
 	case in.reverses != "":
 		return cli.InputError("--preimage-file goes with a payment you received, not a refund (--reverses)")
 	case in.status != legSettled || in.ref.Type != "ln.payment_hash":
-		return cli.InputError("--preimage-file goes with --status settled and --payment-ref-type ln.payment_hash: the payer revealed the preimage when it paid")
+		return cli.InputError("--preimage-file goes with --status settled and --payment-ref-type ln.payment_hash: the preimage is the proof of payment")
 	case !nodeIDPattern.MatchString(in.receivedTo):
 		return cli.InputError("--received-to is the node id the payment came to: 66 lowercase hex characters")
 	}
