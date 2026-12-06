@@ -21,8 +21,9 @@ The node's profile holds:
 - **the cadence**: `deal tick` commits every log's checkpoint in one checkpoint, the one a witness sees
   and the anchor of the node's cards.
 
-The node answers `history_card/2` (its cadence checkpoints, no deal counts) and `standard_history/5`
-(its x-deal-v1 deals, counted) as of its newest checkpoint.
+The node answers `history_card/2` (its cadence checkpoints, no deal counts) to anyone who asks over its mailbox,
+and `loop_standard_history` writes its `standard_history/5` card (its x-deal-v1 deals, counted) as of its newest
+checkpoint.
 
 ## Run it
 

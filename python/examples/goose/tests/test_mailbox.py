@@ -6,7 +6,10 @@ Two nodes share one in-memory relay. The asked node advertises ``ask.nostr``; th
 signed commitment, seals the request, publishes it, and records what comes back."""
 from __future__ import annotations
 
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import pytest
 from conftest import needs_binaries
@@ -79,6 +82,20 @@ def test_a_request_outside_the_disclosure_policy_gets_a_signed_refusal_never_sil
     assert record["statement"]["reason"] in ("policy_declined", "not_authorized")
 
 
+def _reply(node, request: dict | bytes) -> dict:
+    octets = request if isinstance(request, bytes) else json.dumps(request).encode()
+    reply = json.loads(mx.respond(node, octets, lambda: 1_800_000_000))
+    digest = hashlib.sha256(octets).hexdigest()
+    checked = node._run("node", "reply-check", "--reply", node._file("reply.json", json.dumps(reply)),
+                        "--request-digest", digest, "--signer", node.key_id)
+    assert (checked["signed"], checked["kind"]) == (True, "refusal")
+    assert reply["request_digest"] == digest and reply["key_id"] == node.key_id
+    return reply
+
+
+CARD_1 = {"subject": {"checkpoints": None}, "derivation": "history_card/1", "coverage": {"min_freshness": 0}}
+
+
 def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_answered(nodes, factory):
     """The node serves ``history_card/2`` only (evidencebook#996): the refusal is the node key's, recorded by the
     asker's real ``deal node request --response`` path as a refusal for this request with the registered token."""
@@ -95,6 +112,32 @@ def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_
     assert record["statement"]["reason"] == mx.UNSUPPORTED
     answered = mx.poll(asker, two["request_event_id"], factory)
     assert answered["status"] == "answered" and answered["outcome"] == "artifact"
+
+
+def test_a_history_card_1_ask_is_refused_for_the_reason_the_library_gives_that_request(nodes):
+    """The library decides: a request it reads well is unsupported, one it cannot read keeps ``request_malformed``,
+    an expired one ``deadline_unmet``, an unknown profile is the library's; each signed over the request sent."""
+    _, node = nodes
+    assert _reply(node, CARD_1)["reason"] == mx.UNSUPPORTED
+    assert _reply(node, {**CARD_1, "profile": "evidence-interop/0"})["reason"] == mx.UNSUPPORTED
+    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] == "request_malformed"
+    assert _reply(node, {**CARD_1, "deadline": "soon"})["reason"] == "request_malformed"
+    assert _reply(node, {**CARD_1, "coverage": [1]})["reason"] == "request_malformed"
+    assert _reply(node, {**CARD_1, "deadline": "2020-01-01T00:00:00Z"})["reason"] == "deadline_unmet"
+    assert _reply(node, {**CARD_1, "profile": "no-such/9"})["reason"] == "request_malformed"
+
+
+def test_a_request_that_cannot_stop_the_round_is_left_to_the_library(nodes):
+    _, node = nodes
+    deep = b"[" * 100_000 + b"]" * 100_000
+    assert mx._asks_history_card_1(deep) is False and mx._asks_history_card_1(b"\x00") is False
+    assert "reason" in json.loads(mx.respond(node, deep))  # the library's own refusal, not an exception
+
+
+def test_the_sample_pack_asks_history_card_2_only():
+    pack = json.loads((Path(__file__).resolve().parents[1] / "admission-pack.json").read_text())
+    asked = {row["ask"]["derivation"] for row in pack["rows"] if "ask" in row}
+    assert asked == {"history_card/2"}
 
 
 def test_a_commitment_that_does_not_verify_is_not_asked_through(nodes, factory):

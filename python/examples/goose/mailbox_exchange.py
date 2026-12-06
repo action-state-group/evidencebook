@@ -25,7 +25,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -51,12 +50,11 @@ SEAL_MARGIN = timedelta(seconds=30)
 HISTORY_CARD_2 = "history_card/2"
 #: The card form this node no longer answers: its `/2` is the one History card a Goose node serves (evidencebook#996).
 HISTORY_CARD_1 = "history_card/1"
-#: The registered token for a derivation a host does not serve (the library's answer for one it has switched off).
+#: The token a refusal carries when the library's probe did not refuse (a derivation a host does not serve).
 UNSUPPORTED = "derivation_unsupported"
-#: The most a request may be (the library's ``DefaultMaxRequestBytes``).
-MAX_REQUEST_BYTES = 64 << 10
-_DIGEST = re.compile(r"^[0-9a-f]{64}$")
-_UTC_TIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$")
+#: The unregistered form a ``history_card/1`` request is probed as: the library, which owns every rule a request
+#: is read by (§6.1: size, shape, deadline, profile, derivation), then gives the reason it would refuse it for.
+PROBE_DERIVATION = "history_card/0"
 
 __all__ = ["MEDIA", "ANSWERED", "ASKED", "LATE", "answer_round", "route", "ask", "poll"]
 
@@ -69,38 +67,43 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def _asks_history_card_1(octets: bytes) -> tuple[bool, bool]:
-    """Whether a request is a JSON map naming ``history_card/1``, and whether it is one the library would read
-    (profile §6.1: one subject form, exactly one coverage member of the right shape, text members text, no
-    profile named, within the size limit). A request that is not well formed is left to ``deal node respond``,
-    which refuses it with the token its malformedness earns."""
+def _asks_history_card_1(octets: bytes) -> bool:
+    """Whether the request is a JSON map naming ``history_card/1`` (anything else is left to ``deal node respond``,
+    which refuses what it cannot read, and a deeper-nested request than the JSON reader takes is not one)."""
     try:
         root = json.loads(octets)
-    except ValueError:
-        return False, False
-    if not isinstance(root, dict) or root.get("derivation") != HISTORY_CARD_1:
-        return False, False
-    coverage, subject = root.get("coverage"), root.get("subject")
-    floor, pin = (coverage or {}).get("min_freshness"), (coverage or {}).get("expected_pin")
-    ok = (len(octets) <= MAX_REQUEST_BYTES and isinstance(subject, dict) and len(subject) == 1
-          and isinstance(coverage, dict) and ("min_freshness" in coverage) != ("expected_pin" in coverage)
-          and "profile" not in root
-          and all(isinstance(root.get(k, ""), str) for k in ("deadline", "nonce", "route")))
-    if ok and "expected_pin" in coverage:
-        ok = isinstance(pin, str) and bool(_DIGEST.match(pin))
-    if ok and "min_freshness" in coverage:
-        ok = (isinstance(floor, int) and not isinstance(floor, bool) and 0 <= floor < 2 ** 53) or (
-            isinstance(floor, str) and bool(_UTC_TIME.match(floor)))
-    return True, ok
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(root, dict) and root.get("derivation") == HISTORY_CARD_1
 
 
-def _refusal(node: gn.Node, octets: bytes, at: float) -> bytes:
-    """A refusal of the request ``octets``, signed by the node key as the library signs its own (evidence
-    request §4.2: the signature covers the JCS of ``issued_at``, ``reason`` and ``request_digest``)."""
+def _refusal(node: gn.Node, octets: bytes, reason: str, at: float, detail: str = "") -> bytes:
+    """A refusal of the request ``octets`` for ``reason``, signed by the node key as the library signs its own
+    (evidence request §4.2: the signature covers the JCS of ``issued_at``, ``reason`` and ``request_digest``)."""
     body = {"issued_at": datetime.fromtimestamp(int(at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "reason": UNSUPPORTED, "request_digest": hashlib.sha256(octets).hexdigest()}
-    return json.dumps({**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()},
-                      sort_keys=True, separators=(",", ":")).encode()
+            "reason": reason, "request_digest": hashlib.sha256(octets).hexdigest()}
+    signed = {**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()}
+    return json.dumps({**signed, **({"detail": detail} if detail else {})}, sort_keys=True,
+                      separators=(",", ":")).encode()
+
+
+def respond(node: gn.Node, octets: bytes, now: Callable[[], float] | None = None) -> bytes:
+    """The reply to one request: ``deal node respond``'s, except that this node serves ``history_card/2`` only
+    (evidencebook#996). A ``history_card/1`` request is run through the library as an unregistered derivation to
+    learn the reason it refuses that request for (a malformed one is ``request_malformed``, an expired one
+    ``deadline_unmet``, a well-formed one ``derivation_unsupported``), and the node signs that refusal over the
+    digest of the request it was sent. Raises :class:`Refused` for a request the library gives no reply
+    (binding §5.2)."""
+    asks_card_1 = _asks_history_card_1(octets)
+    probe = octets.replace(b'"history_card/1"', b'"%s"' % PROBE_DERIVATION.encode()) if asks_card_1 else octets
+    out = node._out("reply.bin")
+    node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", probe), "--output", out)
+    reply = open(out, "rb").read()
+    os.unlink(out)
+    if not asks_card_1:
+        return reply
+    refusal = json.loads(reply)  # an answer (the probe did not match the request's own spelling) is refused too
+    return _refusal(node, octets, refusal.get("reason") or UNSUPPORTED, (now or time_now)(), refusal.get("detail", ""))
 
 
 def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
@@ -113,20 +116,10 @@ def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
     answered = {r["statement"]["request_event_id"] for r in node.notes(ANSWERED)}
 
     def answer(octets: bytes, media: str) -> bytes | None:
-        asks_card_1, well_formed = _asks_history_card_1(octets)
-        if asks_card_1 and well_formed:
-            return _refusal(node, octets, (now or time_now)())  # this node serves history_card/2 only
-        out = node._out("reply.bin")
         try:
-            node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", octets),
-                         "--output", out)
+            return respond(node, octets, now)
         except Refused:
             return None  # not a well-formed request: no reply (binding §5.2)
-        reply = open(out, "rb").read()
-        os.unlink(out)
-        if asks_card_1 and "reason" not in json.loads(reply):
-            return _refusal(node, octets, (now or time_now)())  # never an answer to history_card/1
-        return reply
 
     done = mb.serve_round([factory(u) for u in relays], node.mailbox_secret, answer, answered,
                           now or time_now, with_media=True)
