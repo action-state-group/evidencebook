@@ -173,12 +173,6 @@ func (s *dealSession) coverageStartTime(ctx context.Context, c *evidencebook.Cad
 	return "", fmt.Errorf("%w: no finished checkpoint ends the format switch's stamp (shelf log entry %d)", evidencebook.ErrCorrupt, coverageEntries)
 }
 
-// statusOpeningForCard, when set (tests only), edits each v1 book's decoded
-// status value before its entry is made. No v1 record carries SH §7's class
-// yet, so counterparty_kind is null in every real status value (DP §8.1); a
-// test sets it here to drive a shop_preauth deal through the real card verb.
-var statusOpeningForCard func(*xdealv1.StatusValue)
-
 // dealEntries3 makes the /3 deal entry of each v1 deal book among the latest
 // facts, as of the anchor's time at (SH §11.1, §11.2). A journal fact, a book
 // of another profile, and a deal that has not started give no entry.
@@ -191,9 +185,6 @@ func (s *dealSession) dealEntries3(ctx context.Context, latest []evidencebook.Ha
 		var status xdealv1.StatusValue
 		if err := cli.DecodeJSON(l.StatusOpening.Value, &status); err != nil {
 			return nil, fmt.Errorf("%w: the status opening of book %s: %v", evidencebook.ErrCorrupt, l.Fact.BookID, err)
-		}
-		if statusOpeningForCard != nil {
-			statusOpeningForCard(&status)
 		}
 		deal, started, err := s.dealEntry3(ctx, l.Fact.BookID, status, at, derivation)
 		if err != nil {

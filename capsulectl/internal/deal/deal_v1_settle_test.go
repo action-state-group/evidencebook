@@ -29,7 +29,14 @@ var v1LnHash = strings.Repeat("ab", 32)
 // passing pay check of 4500 USD under paymentRef; the buyer is acting.
 func buyerChecked(t *testing.T, paymentRef string) (*handshakeV1, string) {
 	t.Helper()
-	h := agreedBoth(t, offerTo)
+	return buyerCheckedOn(t, offerTo, paymentRef)
+}
+
+// buyerCheckedOn is buyerChecked on the offer made from the seller's key by
+// offer.
+func buyerCheckedOn(t *testing.T, offer func(key string) string, paymentRef string) (*handshakeV1, string) {
+	t.Helper()
+	h := agreedBoth(t, offer)
 	h.buyer.act(t)
 	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1BuyerIntent), "--opening", writeJSON(t, v1Opening))
 	out := dealRun(t, "check", "--deal", h.dealID, "--input", writeJSON(t, fmt.Sprintf(payInput, `,"payment_ref":"`+paymentRef+`"`)))
