@@ -524,9 +524,11 @@ func (s *dealSession) v1MemorySteps(ctx context.Context, kinds []string) ([]inde
 // (the other side has answered, so the offer was sent).
 func (s *dealSession) unsentOfferDeal(ctx context.Context, offerDigest string) (string, error) {
 	var dealID, state, own, theirs string
+	// An offer written before the deal_v1 table had a row per offer has none:
+	// it holds no agreement.
 	err := s.db.QueryRowContext(ctx,
-		`SELECT s.deal_id, v.state, d.own_agreement_id, d.counterparty_agreement FROM deal_sent s
-		 JOIN deal_versions v ON v.deal_id=s.deal_id JOIN deal_v1 d ON d.deal_id=s.deal_id
+		`SELECT s.deal_id, v.state, COALESCE(d.own_agreement_id, ''), COALESCE(d.counterparty_agreement, '') FROM deal_sent s
+		 JOIN deal_versions v ON v.deal_id=s.deal_id LEFT JOIN deal_v1 d ON d.deal_id=s.deal_id
 		 WHERE s.record_digest=? AND s.kind=?`, offerDigest, xdealv1.TypePropose).Scan(&dealID, &state, &own, &theirs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

@@ -197,3 +197,15 @@ func TestAnUncancelledDraftCountsAndTheFileNamesNoDeclaration(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, strings.ToLower(string(data)), "unsent")
 }
+
+// An offer written before deal_v1 had a row per offer takes the declaration
+// like any other.
+func TestUnsentTakesAnOfferWithoutADealRow(t *testing.T) {
+	newV1Side(t)
+	_, offer := draftOffer(t)
+	_, err := openWritableDB(t).Exec(`DELETE FROM deal_v1`)
+	require.NoError(t, err)
+	cancelOffer(t, offer, "--unsent")
+	next, _ := draftOffer(t)
+	assert.True(t, firstDealing(t, payPause(t, next)))
+}
