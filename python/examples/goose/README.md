@@ -152,7 +152,7 @@ shorter than `poll_interval`, nor than 90 seconds (a book records no absence win
 Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange is `evidence-interop/1`'s, carried unchanged):
 
 - **Answering.** `loop_mailbox_poll` reads the evidence requests addressed to the node's mailbox key on its relays and answers
-  each from the node book under the node key (`deal node respond`): `history_card/2` to anyone (a `history_card/1` request gets a signed `derivation_unsupported` refusal: this node serves `/2` only), and for
+  each from the node book under the node key (`deal node respond`): `history_card/2` to anyone (a `history_card/1` request the library would answer gets a signed `derivation_unsupported` refusal instead: this node serves `/2` only; the library's own refusals stand), and for
   anything else the node's default policy decides, with a signed refusal (never silence) for a request outside it. An answered
   request is sealed in the node book (`goose_mailbox_answered`), so a restart does not answer it again. Call it at least as often
   as `poll_interval`.

@@ -123,11 +123,12 @@ def test_a_history_card_1_ask_is_refused_whatever_its_spelling_and_the_library_k
     assert _reply(node, CARD_1)["reason"] == mx.UNSUPPORTED
     escaped = json.dumps(CARD_1).replace("history_card/1", "history_card\\u002f1").encode()
     assert b"u002f" in escaped and _reply(node, escaped)["reason"] == mx.UNSUPPORTED
-    big = json.dumps(CARD_1)[:-1].encode() + b',"extension":123456789012345678901234567890}'
+    digits = b"9" * 5000  # past Python's 4300-digit int limit, within the request size limit
+    big = json.dumps(CARD_1)[:-1].encode() + b',"extension":' + digits + b"}"
     assert _reply(node, big)["reason"] == mx.UNSUPPORTED
     twin = {**CARD_1, "extension": {"history_card/1": 1, "history_card/0": 2}}
     assert _reply(node, twin)["reason"] == mx.UNSUPPORTED
-    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] != "history_card/1"
+    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] == "request_malformed"
     assert _reply(node, {**CARD_1, "deadline": "2020-01-01T00:00:00Z"})["reason"] == "deadline_unmet"
     deep = b"[" * 100_000 + b"]" * 100_000
     assert "reason" in json.loads(mx.respond(node, deep)), "the library's own refusal, not an exception"
