@@ -50,11 +50,8 @@ SEAL_MARGIN = timedelta(seconds=30)
 HISTORY_CARD_2 = "history_card/2"
 #: The card form this node no longer answers: its `/2` is the one History card a Goose node serves (evidencebook#996).
 HISTORY_CARD_1 = "history_card/1"
-#: The token a refusal carries when the library's probe did not refuse (a derivation a host does not serve).
+#: The token of a refusal for a derivation a host does not serve.
 UNSUPPORTED = "derivation_unsupported"
-#: The unregistered form a ``history_card/1`` request is probed as: the library, which owns every rule a request
-#: is read by (§6.1: size, shape, deadline, profile, derivation), then gives the reason it would refuse it for.
-PROBE_DERIVATION = "history_card/0"
 
 __all__ = ["MEDIA", "ANSWERED", "ASKED", "LATE", "answer_round", "route", "ask", "poll"]
 
@@ -67,43 +64,33 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def _asks_history_card_1(octets: bytes) -> bool:
-    """Whether the request is a JSON map naming ``history_card/1`` (anything else is left to ``deal node respond``,
-    which refuses what it cannot read, and a deeper-nested request than the JSON reader takes is not one)."""
-    try:
-        root = json.loads(octets)
-    except (ValueError, RecursionError):
-        return False
-    return isinstance(root, dict) and root.get("derivation") == HISTORY_CARD_1
-
-
-def _refusal(node: gn.Node, octets: bytes, reason: str, at: float, detail: str = "") -> bytes:
+def _refusal(node: gn.Node, octets: bytes, reason: str, at: float) -> bytes:
     """A refusal of the request ``octets`` for ``reason``, signed by the node key as the library signs its own
     (evidence request §4.2: the signature covers the JCS of ``issued_at``, ``reason`` and ``request_digest``)."""
     body = {"issued_at": datetime.fromtimestamp(int(at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "reason": reason, "request_digest": hashlib.sha256(octets).hexdigest()}
-    signed = {**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()}
-    return json.dumps({**signed, **({"detail": detail} if detail else {})}, sort_keys=True,
+    return json.dumps({**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()}, sort_keys=True,
                       separators=(",", ":")).encode()
 
 
 def respond(node: gn.Node, octets: bytes, now: Callable[[], float] | None = None) -> bytes:
     """The reply to one request: ``deal node respond``'s, except that this node serves ``history_card/2`` only
-    (evidencebook#996). A ``history_card/1`` request is run through the library as an unregistered derivation to
-    learn the reason it refuses that request for (a malformed one is ``request_malformed``, an expired one
-    ``deadline_unmet``, a well-formed one ``derivation_unsupported``), and the node signs that refusal over the
-    digest of the request it was sent. Raises :class:`Refused` for a request the library gives no reply
-    (binding §5.2)."""
-    asks_card_1 = _asks_history_card_1(octets)
-    probe = octets.replace(b'"history_card/1"', b'"%s"' % PROBE_DERIVATION.encode()) if asks_card_1 else octets
+    (evidencebook#996). The request is never read here: the library reads it by its own rules and refuses what it
+    cannot answer with the token that earns, and an answer it built for ``history_card/1`` (its envelope names the
+    derivation, signed) is not sent: the node signs ``derivation_unsupported`` over the digest of the request it was
+    sent instead. The discarded answer is the public checkpoint commitments, and the mailbox passes no requester, so
+    the book seals no record of it. Raises :class:`Refused` for a request the library gives no reply (binding §5.2)."""
     out = node._out("reply.bin")
-    node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", probe), "--output", out)
+    node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", octets), "--output", out)
     reply = open(out, "rb").read()
     os.unlink(out)
-    if not asks_card_1:
+    try:
+        answered_card_1 = json.loads(reply).get("derivation") == HISTORY_CARD_1
+    except ValueError:  # not JSON: nothing this node can sign a reply over
+        raise Refused("deal node respond wrote a reply that is not JSON") from None
+    if not answered_card_1:
         return reply
-    refusal = json.loads(reply)  # an answer (the probe did not match the request's own spelling) is refused too
-    return _refusal(node, octets, refusal.get("reason") or UNSUPPORTED, (now or time_now)(), refusal.get("detail", ""))
+    return _refusal(node, octets, UNSUPPORTED, (now or time_now)())
 
 
 def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,

@@ -93,7 +93,7 @@ def _reply(node, request: dict | bytes) -> dict:
     return reply
 
 
-CARD_1 = {"subject": {"checkpoints": None}, "derivation": "history_card/1", "coverage": {"min_freshness": 0}}
+CARD_1 = {"profile": "evidence-interop/0", "nonce": "00", "subject": {"checkpoints": None}, "derivation": "history_card/1", "coverage": {"min_freshness": 0}}
 
 
 def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_answered(nodes, factory):
@@ -114,24 +114,23 @@ def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_
     assert answered["status"] == "answered" and answered["outcome"] == "artifact"
 
 
-def test_a_history_card_1_ask_is_refused_for_the_reason_the_library_gives_that_request(nodes):
-    """The library decides: a request it reads well is unsupported, one it cannot read keeps ``request_malformed``,
-    an expired one ``deadline_unmet``, an unknown profile is the library's; each signed over the request sent."""
+def test_a_history_card_1_ask_is_refused_whatever_its_spelling_and_the_library_keeps_its_own_refusals(nodes):
+    """The request is not read here, so no spelling of it (a JSON escape, a long integer in an extension member,
+    a duplicate-looking extension key) gets a ``history_card/1`` answer; a request the library refuses
+    keeps its token; each reply is signed over the request sent."""
     _, node = nodes
+    advertise(node)  # cuts the checkpoint the library answers a card from
     assert _reply(node, CARD_1)["reason"] == mx.UNSUPPORTED
-    assert _reply(node, {**CARD_1, "profile": "evidence-interop/0"})["reason"] == mx.UNSUPPORTED
-    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] == "request_malformed"
-    assert _reply(node, {**CARD_1, "deadline": "soon"})["reason"] == "request_malformed"
-    assert _reply(node, {**CARD_1, "coverage": [1]})["reason"] == "request_malformed"
+    escaped = json.dumps(CARD_1).replace("history_card/1", "history_card\\u002f1").encode()
+    assert b"u002f" in escaped and _reply(node, escaped)["reason"] == mx.UNSUPPORTED
+    big = json.dumps(CARD_1)[:-1].encode() + b',"extension":123456789012345678901234567890}'
+    assert _reply(node, big)["reason"] == mx.UNSUPPORTED
+    twin = {**CARD_1, "extension": {"history_card/1": 1, "history_card/0": 2}}
+    assert _reply(node, twin)["reason"] == mx.UNSUPPORTED
+    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] != "history_card/1"
     assert _reply(node, {**CARD_1, "deadline": "2020-01-01T00:00:00Z"})["reason"] == "deadline_unmet"
-    assert _reply(node, {**CARD_1, "profile": "no-such/9"})["reason"] == "request_malformed"
-
-
-def test_a_request_that_cannot_stop_the_round_is_left_to_the_library(nodes):
-    _, node = nodes
     deep = b"[" * 100_000 + b"]" * 100_000
-    assert mx._asks_history_card_1(deep) is False and mx._asks_history_card_1(b"\x00") is False
-    assert "reason" in json.loads(mx.respond(node, deep))  # the library's own refusal, not an exception
+    assert "reason" in json.loads(mx.respond(node, deep)), "the library's own refusal, not an exception"
 
 
 def test_the_sample_pack_asks_history_card_2_only():
