@@ -897,7 +897,7 @@ func TestDealHistoryRefusesWhatIsNotAPickedDeal(t *testing.T) {
 func TestDealViewForbidsAHistory(t *testing.T) {
 	var m map[string]interface{}
 	require.NoError(t, json.Unmarshal(DealViewComposedManifestJSON, &m))
-	assert.True(t, cli.ManifestSet(cli.ManifestMap(m, "forbids")["extensions"])[HistorySelectionExtension])
+	assert.Contains(t, m["forbids"].(map[string]interface{})["extensions"], HistorySelectionExtension)
 }
 
 // sealHistory writes a History the holder seals for recipient over any

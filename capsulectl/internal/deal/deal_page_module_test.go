@@ -202,7 +202,7 @@ func TestTheDealViewIsAPresentationModule(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(codes[0][1]), &inCode))
 	inCode["executable"].(map[string]interface{})["script_sha256"] = strings.TrimSpace(DealViewJSSHA256)
 	assert.Equal(t, manifest, inCode)
-	assert.Equal(t, []interface{}{"composed/v1"}, cli.AsList(cli.ManifestMap(cli.ManifestMap(manifest, "requires"), "extensions")["required"]))
+	assert.Equal(t, []interface{}{"composed/v1"}, manifest["requires"].(map[string]interface{})["extensions"].(map[string]interface{})["required"])
 	assert.NotContains(t, DealViewJS, "capsulectlDealView =", "no entry point beside the module")
 
 	module, err := dealViewModule()
