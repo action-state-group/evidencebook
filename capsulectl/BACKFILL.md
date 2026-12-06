@@ -295,7 +295,7 @@ anything was observed or committed:
   placed (`placed_records`);
 - a placed record never follows a live one, and times in a case book never
   move backwards: a pass whose case states an earlier time than the book's last
-  record, a case whose rows span two UTC days, and a stated time that is not in
+  record, a case whose rows span more than one UTC day, and a stated time that is not in
   the past are refused before anything is written;
 - the case shelf's live commits keep the wall clock and still refuse
   `SOURCE_DATE_EPOCH`; only this path sets a past time.
