@@ -21,8 +21,8 @@ The node's profile holds:
 - **the cadence**: `deal tick` commits every log's checkpoint in one checkpoint, the one a witness sees
   and the anchor of the node's cards.
 
-The node answers `history_card/2` (its cadence checkpoints, no deal counts) to anyone who asks over its mailbox,
-and `loop_standard_history` writes its `standard_history/5` card (its x-deal-v1 deals, counted) as of its newest
+The node answers `history_card/2` (its cadence checkpoints, no deal counts) to anyone who asks over its mailbox (anything else is
+left to the node's default policy), and `loop_standard_history` writes its `standard_history/5` card (its x-deal-v1 deals, counted) as of its newest
 checkpoint.
 
 ## Run it
@@ -152,7 +152,7 @@ shorter than `poll_interval`, nor than 90 seconds (a book records no absence win
 Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange is `evidence-interop/1`'s, carried unchanged):
 
 - **Answering.** `loop_mailbox_poll` reads the evidence requests addressed to the node's mailbox key on its relays and answers
-  each from the node book under the node key (`deal node respond`): `history_card/2` to anyone (a `history_card/1` request the library would answer gets a signed `derivation_unsupported` refusal instead: this node serves `/2` only; the library's own refusals stand), and for
+  each from the node book under the node key (`deal node respond`): `history_card/2` to anyone (the evidencebook library can answer a `history_card/1` request, but this node refuses it with its own signed reason `derivation_unsupported`: it serves `/2` only; the library's other refusals stand), and for
   anything else the node's default policy decides, with a signed refusal (never silence) for a request outside it. An answered
   request is sealed in the node book (`goose_mailbox_answered`), so a restart does not answer it again. Call it at least as often
   as `poll_interval`.
