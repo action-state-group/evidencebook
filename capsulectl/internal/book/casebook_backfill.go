@@ -281,6 +281,9 @@ type casePlan struct {
 	// placedAt is the time the pass's records for the case are committed at;
 	// zero commits them at the book's clock.
 	placedAt time.Time
+	// placing is --place-at-stated-time; without it nothing is placed and no
+	// placement rule applies.
+	placing bool
 }
 
 // planCase reads case caseID's book and plans its pass, writing nothing. The
@@ -329,7 +332,10 @@ func planCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfill
 	} else {
 		st.Notes = append(st.Notes, "the source names no person for this case: "+declared.NoPerson)
 	}
-	plan := &casePlan{caseID: caseID, logID: logID, book: book, declared: declared, imports: imports, st: st, candidates: candidates}
+	plan := &casePlan{caseID: caseID, logID: logID, book: book, declared: declared, imports: imports, st: st, candidates: candidates, placing: opt.placeAtStated}
+	if !opt.placeAtStated {
+		return plan, nil // as before #1325: everything at the book's clock, unmarked
+	}
 	if plan.placedAt, err = casePlacement(ctx, book, caseID, st.SourceTimeSpan, importedAt); err != nil {
 		return nil, err
 	}
@@ -368,7 +374,7 @@ func (p *casePlan) commit(ctx context.Context, t *cli.Target, opt backfillOption
 		place = placeAt(at)
 	} else if _, placed, err := rootPlacement(ctx, book); err != nil {
 		return caseImport{}, err
-	} else if placed {
+	} else if placed && p.placing {
 		place = refuseLiveInPlaced(p.caseID)
 	}
 	if err := retainBackfill(ctx, t, book, p.candidates, &st, opt, importedAt, listedRetained(imports), place); err != nil {

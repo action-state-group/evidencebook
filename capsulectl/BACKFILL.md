@@ -263,24 +263,25 @@ it (each case keeps its own witness state). `backfill status --case-books`
 reads the pass book. A Result over one case book is a Result over that
 ticket; one Result over many case books is evidencebook#1210.
 
-### A case's records are committed at the case's stated time
+### A case's records are committed at the case's stated time (`--place-at-stated-time`)
 
-A backfilled ticket is closed by the day it happened, so `--case-books`
-commits each case's records (its root, its import record, the Capsules the
-pass retains) at the case's stated time: the latest `at` of the case's rows in
-the pass (evidencebook#1325,
+A backfilled ticket is closed by the day it happened. With
+`backfill run --case-books --place-at-stated-time`, each case's records (its
+root, its import record, the Capsules the pass retains) are committed at the
+case's stated time: the latest `at` of the case's rows in the pass
+(evidencebook#1325,
 [docs/design/1325-placed-case-records.md](../docs/design/1325-placed-case-records.md)).
-Then `book close --case ID --period day --date YYYY-MM-DD --counterparty ID` of that past day
-covers them; a day that has not ended is still refused.
+Then `book close --case ID --period day --date YYYY-MM-DD --counterparty ID` of
+that past day covers them; a day that has not ended is still refused. Without
+the flag, `--case-books` commits everything at the time of the run, as before.
 
-**Scope until the visible capsule marker lands (Sherlock2, #1325):** placement
-is reachable only on the case shelf, from `backfill run --case-books` and, on a
-case book that pass placed, `book case publish --backfilled`. No other verb,
-profile or store sets a past time, and it is meant for demo and tau2 case books
-only: the marker is in the record header, which a withheld bundle does not show
-without disclosing the record's statement, and a marker visible on the Capsule
-itself is a separate follow-up. Do not use `--case-books` placement for other
-sources before that lands.
+**The flag is for demo and tau2 case books until evidencebook#1330.** The marker
+is in the record header, which a withheld bundle does not show without
+disclosing the record's statement; a marker visible on the Capsule itself is
+evidencebook#1330 (Sherlock2, #1325). Placement is reachable only on the case
+shelf, from this flag and, on a case book it placed, `book case publish
+--backfilled`; no other verb, profile or store sets a past time. Do not place
+other sources before #1330 lands.
 
 A time stated by the host is its own claim, so it never reads as the time
 anything was observed or committed:

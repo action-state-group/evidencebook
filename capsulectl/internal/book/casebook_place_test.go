@@ -15,6 +15,17 @@ import (
 
 // evidencebook#1325: a case's records are committed at its stated time.
 
+// runPlacedBackfillCmd is runCaseBackfillCmd with --place-at-stated-time.
+func runPlacedBackfillCmd(t *testing.T, p cli.Profile, source string) (caseBackfillResult, error) {
+	t.Helper()
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books", "--place-at-stated-time")
+	var result caseBackfillResult
+	if strings.HasPrefix(out, "{") {
+		require.NoError(t, json.Unmarshal([]byte(out), &result), out)
+	}
+	return result, err
+}
+
 func withCaseBook(t *testing.T, p cli.Profile, logID string, fn func(book *evidencebook.Book)) {
 	t.Helper()
 	opened, err := openBook(t.Context(), caseProfile(p, logID), false)
@@ -46,7 +57,7 @@ func placedCaseA(t *testing.T) (cli.Profile, caseImport) {
 	t.Helper()
 	p := backfillProfile(t)
 	backfillPinClock(t, "2026-09-30T19:05:00Z")
-	pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	pass, err := runPlacedBackfillCmd(t, p, twoTickets(t))
 	require.NoError(t, err)
 	return p, caseOf(t, pass, caseA)
 }
@@ -263,7 +274,7 @@ func TestAnOlderAppendToAnExistingCaseIsRefused(t *testing.T) {
 		caseHorizon(3, "2026-09-27T16:00:00Z"),
 	)
 	backfillPinClock(t, "2026-10-01T00:00:00Z")
-	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", older, "--case-books")
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", older, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Contains(t, out+err.Error(), "only move forward")
 	assert.Len(t, caseRecords(t, p, a.LogID), before, "nothing written")
@@ -274,7 +285,7 @@ func TestAnOlderAppendToAnExistingCaseIsRefused(t *testing.T) {
 		caseRow(caseA, "call-a3", 3, "2026-09-27T20:00:00Z", false),
 		caseHorizon(3, "2026-09-27T20:00:00Z"),
 	)
-	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", newer, "--case-books")
+	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", newer, "--case-books", "--place-at-stated-time")
 	require.NoError(t, err, out)
 	records := caseRecords(t, p, a.LogID)
 	require.Greater(t, len(records), before)
@@ -344,7 +355,7 @@ func TestATimeRungOverclaimStillFailsOnTheCaseShelf(t *testing.T) {
 func TestPlacedBackfillRetryAndPreflight(t *testing.T) {
 	p, a := placedCaseA(t)
 	before := len(caseRecords(t, p, a.LogID))
-	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", twoTickets(t), "--case-books")
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", twoTickets(t), "--case-books", "--place-at-stated-time")
 	require.NoError(t, err, out)
 	assert.Len(t, caseRecords(t, p, a.LogID), before, "a retry of the same pass adds nothing")
 
@@ -358,7 +369,7 @@ func TestPlacedBackfillRetryAndPreflight(t *testing.T) {
 		caseRow(caseA, "call-a2", 2, "2026-09-28T01:00:00Z", false),
 		caseHorizon(0, "2026-09-27T18:00:00Z"),
 	)
-	out, err = invoke(t, "", "backfill", "run", "--profile", fresh.Name, "--source", spanning, "--case-books")
+	out, err = invoke(t, "", "backfill", "run", "--profile", fresh.Name, "--source", spanning, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Contains(t, out+err.Error(), "more than one UTC day")
 	assert.Empty(t, caseList(t, fresh), "no case of the pass was written")
@@ -419,7 +430,7 @@ func TestPlacedBackfillIsAllOrNothingAndCreatesCasesWithRows(t *testing.T) {
 		caseRow(caseA, "call-a9", 4, "2026-09-28T09:00:00Z", false),
 		caseHorizon(3, "2026-09-27T21:00:00Z"),
 	)
-	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books")
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Contains(t, out+err.Error(), "a case stays on one UTC day")
 	assert.Len(t, caseRecords(t, p, a.LogID), sizeA)
@@ -434,14 +445,14 @@ func TestPlacedBackfillIsAllOrNothingAndCreatesCasesWithRows(t *testing.T) {
 	// A case whose only row is refused has no book, then is placed later.
 	fresh := backfillProfile(t)
 	backfillPinClock(t, "2026-09-30T19:05:00Z")
-	result, err := runCaseBackfillCmd(t, fresh, writeSource(t,
+	result, err := runPlacedBackfillCmd(t, fresh, writeSource(t,
 		caseLine(caseA, ""), caseLine(caseB, ""),
 		caseRow(caseA, "call-x", 0, "2026-09-27T17:00:00Z", false),
 		caseRow(caseB, "call-x", 0, "2026-09-27T17:00:00Z", false)))
 	require.ErrorIs(t, err, cli.ErrPartial)
 	assert.Empty(t, caseOf(t, result, caseB).LogID, "case B has no book yet")
 	next := writeSource(t, caseLine(caseB, ""), caseRow(caseB, "call-y", 1, "2026-09-27T18:00:00Z", false))
-	out, err = invoke(t, "", "backfill", "run", "--profile", fresh.Name, "--source", next, "--case-books")
+	out, err = invoke(t, "", "backfill", "run", "--profile", fresh.Name, "--source", next, "--case-books", "--place-at-stated-time")
 	require.NoError(t, err, out)
 	logID, err := caseLogID(fresh, caseB)
 	require.NoError(t, err)
@@ -478,7 +489,7 @@ func TestPlacedBackfillPreflightsTheTailOfExistingCases(t *testing.T) {
 		caseRow(caseB, "call-b9", 4, "2026-09-27T19:00:00Z", false),
 		caseHorizon(3, "2026-09-27T18:00:00Z"),
 	)
-	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books")
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Contains(t, out+err.Error(), "never follows a live one")
 	assert.Len(t, caseRecords(t, p, a.LogID), sizeA, "case A, valid alone, was not written")
@@ -491,7 +502,7 @@ func TestPlacedBackfillPreflightsTheTailOfExistingCases(t *testing.T) {
 		caseRow(caseA, "call-a8", 3, "2026-09-27T16:00:00Z", false),
 		caseHorizon(3, "2026-09-27T16:00:00Z"),
 	)
-	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", older, "--case-books")
+	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", older, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Contains(t, out+err.Error(), "only move forward")
 }
@@ -503,7 +514,7 @@ func TestPlacedBackfillAfterTheDaysClose(t *testing.T) {
 	_, err := closeCaseDay(t, p, caseA, "2026-09-27")
 	require.NoError(t, err)
 	size := len(caseRecords(t, p, a.LogID))
-	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", twoTickets(t), "--case-books")
+	out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", twoTickets(t), "--case-books", "--place-at-stated-time")
 	require.NoError(t, err, out)
 	assert.Len(t, caseRecords(t, p, a.LogID), size, "the same file again writes nothing")
 
@@ -512,7 +523,7 @@ func TestPlacedBackfillAfterTheDaysClose(t *testing.T) {
 		caseRow(caseA, "call-a7", 5, "2026-09-27T17:00:00Z", false),
 		caseHorizon(5, "2026-09-27T17:00:00Z"),
 	)
-	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", gap, "--case-books")
+	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", gap, "--case-books", "--place-at-stated-time")
 	require.Error(t, err, out)
 	assert.Len(t, caseRecords(t, p, a.LogID), size)
 }
@@ -532,7 +543,7 @@ func TestALiveRootedCaseBookKeepsItsClock(t *testing.T) {
 	require.NoError(t, placeCase(t.Context(), book, caseA, backfillSourceRecord{Person: "mia_li_3668"}, time.Time{}))
 	require.NoError(t, opened.release())
 
-	result, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	result, err := runPlacedBackfillCmd(t, p, twoTickets(t))
 	require.NoError(t, err)
 	records := caseRecords(t, p, logID)
 	require.Greater(t, len(records), 1)
@@ -543,4 +554,30 @@ func TestALiveRootedCaseBookKeepsItsClock(t *testing.T) {
 	for _, r := range caseRecords(t, p, caseOf(t, result, caseB).LogID) {
 		assert.NotNil(t, r.Header.Placement)
 	}
+}
+
+// Placement is explicit opt-in: without --place-at-stated-time a case-books
+// pass commits everything at the book's clock, unmarked, as before #1325; the
+// flag needs --case-books.
+func TestPlacementNeedsTheFlag(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-30T19:05:00Z")
+	result, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.NoError(t, err)
+	a := caseOf(t, result, caseA)
+	records := caseRecords(t, p, a.LogID)
+	require.Greater(t, len(records), 1)
+	for _, r := range records {
+		assert.Nil(t, r.Header.Placement, "%s: no flag, no placement", r.Header.RecordType)
+		at, err := time.Parse(time.RFC3339Nano, r.Header.CommittedAt)
+		require.NoError(t, err)
+		assert.WithinDuration(t, time.Now(), at, time.Hour, "committed at the clock")
+	}
+	// Nothing for --backfilled to place after, either.
+	out, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseA, "--request", caseConversationRequest(t, a.ImportBatch, a.ImportedAt), "--backfilled")
+	require.Error(t, err, out)
+
+	out, err = invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", backfillFixture, "--place-at-stated-time")
+	require.Error(t, err, out)
+	assert.Contains(t, out+err.Error(), "--place-at-stated-time needs --case-books")
 }

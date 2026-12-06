@@ -45,6 +45,11 @@ with `placed_records > 0` but not the placed records still says so.
 
 ## capsulectl
 
+Placement is opt-in: `backfill run --case-books --place-at-stated-time`. Without the
+flag nothing is placed and every rule below is off, as before #1325. The flag is
+for demo and tau2 case books until evidencebook#1330 (a marker visible on the
+Capsule).
+
 - the stated time of a case is the latest `at` of its rows in the pass; rows on
   more than one UTC day (the consumer places a case on the day of its first
   row) or a time not before the pass clock refuse the pass, before any case is
