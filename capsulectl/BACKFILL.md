@@ -273,6 +273,15 @@ the pass (evidencebook#1325,
 Then `book close --case ID --period day --date YYYY-MM-DD --counterparty ID` of that past day
 covers them; a day that has not ended is still refused.
 
+**Scope until the visible capsule marker lands (Sherlock2, #1325):** placement
+is reachable only on the case shelf, from `backfill run --case-books` and, on a
+case book that pass placed, `book case publish --backfilled`. No other verb,
+profile or store sets a past time, and it is meant for demo and tau2 case books
+only: the marker is in the record header, which a withheld bundle does not show
+without disclosing the record's statement, and a marker visible on the Capsule
+itself is a separate follow-up. Do not use `--case-books` placement for other
+sources before that lands.
+
 A time stated by the host is its own claim, so it never reads as the time
 anything was observed or committed:
 
