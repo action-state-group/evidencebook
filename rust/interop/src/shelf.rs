@@ -455,10 +455,16 @@ pub fn prune_import(dir: &Path) -> Result<(), Error> {
         cut.push(other.tick()?);
     }
     other.witness(cut.last().unwrap())?;
+    // A pre-shelf writer kept every statement copy: put back what the scratch
+    // shelf's own pruning took out, so the importing shelf has to strip them.
+    let statement = other.cadence.get(cut.last().unwrap().n)?.leaves.deals["legacy/x"]
+        .statement
+        .clone();
     let mut ticks = Vec::new();
     for tick in &cut {
-        let held = other.cadence.get(tick.n)?;
+        let mut held = other.cadence.get(tick.n)?;
         if held.entry_seq > newest {
+            held.leaves.deals.get_mut("legacy/x").unwrap().statement = statement.clone();
             ticks.push(held);
         }
     }

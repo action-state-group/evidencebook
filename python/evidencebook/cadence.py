@@ -1362,11 +1362,11 @@ class Cadence:
                                            (log_id,)).fetchone()[0]
                     if witnessed and _held_size(db, log_id) <= witnessed:
                         db.execute("DELETE FROM cadence_live WHERE log_id = ?", (log_id,))
-            # The witnessed ticks imported keep their receipts in shelf_receipts too.
-            backfill_receipts_locked(self)
-            # This build wrote the imported ticks: the marker's written_through moves past them.
-            with shelf._tx() as db:
+                # This build wrote the imported ticks: the marker's written_through moves past
+                # them in the import's own transaction.
                 db.execute("UPDATE shelf_prune SET written_through = MAX(written_through, "
                            "(SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0)) "
                            "WHERE id = 1")
+            # The witnessed ticks imported keep their receipts in shelf_receipts too.
+            backfill_receipts_locked(self)
             prune_backlog_locked(shelf)

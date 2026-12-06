@@ -41,6 +41,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -559,10 +560,14 @@ def prune_import(path: str) -> None:
                 if witnessed.state != WITNESS_VERIFIED:
                     raise RuntimeError(f"legacy tick receipt is {witnessed.state}")
                 legacy = []
+                # A pre-shelf writer kept every statement copy: put back what the scratch shelf's own
+                # pruning took out, so the importing shelf is the one that has to strip them.
+                statement = other.cadence.get(ticks[-1].n).leaves.deals["legacy/x"].statement
                 for cut in ticks:
                     held = other.cadence.get(cut.n)
                     if held.entry_seq <= newest:
                         continue  # the cadence holds its entries up to its newest tick
+                    held.leaves.deals["legacy/x"] = replace(held.leaves.deals["legacy/x"], statement=statement)
                     legacy.append(CadenceTick(0, held.at, held.due_next, held.entry_seq, held.checkpoint_size,
                                               held.checkpoint, held.leaves, held.witnessed, held.receipt))
             finally:
