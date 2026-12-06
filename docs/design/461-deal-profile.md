@@ -1392,8 +1392,13 @@ the witness receipts it is handed (A, above).
   `checked_over` (8.2). `check_not_checked` is how many refund or remedy legs citing the offer's
   terms leg the check did not read: it runs on the payment's own legs, and a refund's terms are not
   defined yet (Steven, evidencebook#722).
-- **`counterparty_kind`** is `null` until the counterparty's profile record feeds it. No v1 record
-  carries SH §7's class yet.
+- **`counterparty_kind`** is SH §7's class as the deal's payer `settle` record states it
+  (evidencebook#1349; PROFILE §4, `counterparty_class`): the buyer's own statement of how it paid,
+  a top-level member of that record, found by record digest in the holder's book and the counted
+  prefix of the counterparty's. The journal-only `counterparty_profile` overlay and the pay
+  `check` are not among the status inputs, so neither feeds it. It is `null` when no record
+  states it, or when two or more different records do (SH §7, first bullet), and no payment
+  command writes it yet.
 - **The no-layer marking.** A deal whose counterparty runs no layer has `counterparty_layer` false and
   `counterparty_proof_held` false. Counted from the holder's receipt only, that is what the
   receipt and the card read to say the other side sent no stamp proof (PR 5).
@@ -1507,7 +1512,7 @@ at `99d61f4`, `state` at line 425). v0's report stays unchanged.
 PROFILE §10). It is as proposed below, with these additions and limits:
 
 - **Card members** (Sherlock2, #526 and #528 reviews; the coordinator made them PR 5's acceptance).
-  `rests_on.counterparty_kind` (the status value's, null: a page shows "not stated");
+  `rests_on.counterparty_kind` (the status value's, null when no payer `settle` record states it: a page shows "not stated");
   `rests_on.counterparty_proof`, one of `held`, `not_yet` and `no_layer`, reading the layer and the
   held proof together (the no-layer marking); `disputes`, the status value's one entry per
   dispute record; `rulings_unnamed` (#527), shown as "ruling held, unnamed" beside an `open`
