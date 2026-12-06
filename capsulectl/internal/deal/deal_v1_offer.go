@@ -163,11 +163,23 @@ func dealOfferCancelCommand() *cobra.Command {
 		Short: "Withdraw an offer you sent, before the deal starts, and write the file to send",
 		Long: `Withdraw an offer you wrote (OFFER_DIGEST is the digest 'deal offer' printed):
 seal a cancellation in your journal and write the Capsule that carries it whole
-to --out (standard output with none). An offer is cancelled once.`,
+to --out (standard output with none). An offer is cancelled once.
+
+--unsent is your own statement that the offer's file never left this device (the
+other side never heard of it). capsulectl does not check it. It is still this same
+cancellation, not a third state of the offer; it changes only this profile's memory:
+this cancelled offer no longer counts as an earlier dealing with its counterparty
+(a later check on that party reads as a first dealing unless another dealing with
+it is remembered). Without it, the
+offer counts as before, as does any offer cancelled before this flag existed. It is
+refused for a deal that is past its offer (an agreement of either side, a decline).
+If a run stops, repeat the same command with --unsent. Nothing prints or shares the
+declaration.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			offer := args[0]
 			out, _ := c.Flags().GetString("out")
+			unsent, _ := c.Flags().GetBool("unsent")
 			request := v1Request([]byte("cancellation"), []byte(offer))
 			return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
 				// The setting governs the offers a profile writes, not a deal it
@@ -178,9 +190,23 @@ to --out (standard output with none). An offer is cancelled once.`,
 				if err := s.ensureV1Tables(ctx); err != nil {
 					return err
 				}
+				var unsentDeal string
+				if unsent {
+					var err error
+					if unsentDeal, err = s.unsentOfferDeal(ctx, offer); err != nil {
+						return err
+					}
+				}
 				sent, err := s.store.CancelOffer(ctx, offer, request)
 				if err != nil {
 					return libErr(err)
+				}
+				// Only after this call made (or resumed) the cancellation: an
+				// "already cancelled" refusal above leaves no declaration.
+				if unsentDeal != "" {
+					if err = s.markDealUnsent(ctx, unsentDeal); err != nil {
+						return err
+					}
 				}
 				if err = s.writeSent(ctx, c, out, sent); err != nil {
 					return err
@@ -193,5 +219,6 @@ to --out (standard output with none). An offer is cancelled once.`,
 		},
 	}
 	cmd.Flags().String("out", "", "Where to write the Capsule that carries the cancellation (default: standard output)")
+	cmd.Flags().Bool("unsent", false, "Your statement that the offer's file never left this device; capsulectl does not check it. The cancelled offer then does not count as an earlier dealing with its counterparty")
 	return cmd
 }

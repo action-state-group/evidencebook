@@ -517,6 +517,87 @@ func (s *dealSession) v1MemorySteps(ctx context.Context, kinds []string) ([]inde
 	return out, rows.Err()
 }
 
+// unsentOfferDeal is the deal of the offer a `deal offer cancel --unsent` is
+// about, or "" when this profile wrote no such offer (the cancellation then
+// reports it). The declaration is refused for a deal that is more than an
+// offer: one whose state moved on, or that holds an agreement of either side
+// (the other side has answered, so the offer was sent).
+func (s *dealSession) unsentOfferDeal(ctx context.Context, offerDigest string) (string, error) {
+	var dealID, state, own, theirs string
+	// An offer written before the deal_v1 table had a row per offer has none:
+	// it holds no agreement.
+	err := s.db.QueryRowContext(ctx,
+		`SELECT s.deal_id, v.state, COALESCE(d.own_agreement_id, ''), COALESCE(d.counterparty_agreement, '') FROM deal_sent s
+		 JOIN deal_versions v ON v.deal_id=s.deal_id LEFT JOIN deal_v1 d ON d.deal_id=s.deal_id
+		 WHERE s.record_digest=? AND s.kind=?`, offerDigest, xdealv1.TypePropose).Scan(&dealID, &state, &own, &theirs)
+	if errors.Is(err, sql.ErrNoRows) {
+		// No offer of this digest: the cancellation reports it. An offer whose
+		// deal has no state row cannot take the declaration, and must not
+		// drop it silently.
+		var n int
+		if qerr := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM deal_sent WHERE record_digest=? AND kind=?`, offerDigest, xdealv1.TypePropose).Scan(&n); qerr != nil {
+			return "", qerr
+		}
+		if n > 0 {
+			return "", cli.InputError("this offer's deal has no state in this store, so --unsent cannot be recorded: cancel it without --unsent")
+		}
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if (state != "offered" && state != "cancelled") || own != "" || theirs != "" {
+		return "", cli.InputError("this deal is past its offer (" + state + "), so the offer was sent: cancel it without --unsent")
+	}
+	return dealID, nil
+}
+
+// markDealUnsent records the writer's declaration that a deal's offer never
+// left the device (`deal offer cancel --unsent`), in deal_unsent, a table of
+// capsulectl's own beside the deal store's (created here, so an older store
+// gains it with no migration). It is the caller's statement and nothing
+// checks it. It is written only after the cancellation was sealed by this
+// call, so a cancellation that was already made without the declaration, or
+// one this call did not make, never carries it; a run that stopped between
+// the two is finished by its re-run, which returns the same cancellation. It
+// counts only on a deal whose state is cancelled (v1UnsentDeals).
+func (s *dealSession) markDealUnsent(ctx context.Context, dealID string) error {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_unsent (deal_id TEXT PRIMARY KEY)`); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO deal_unsent (deal_id) VALUES (?) ON CONFLICT(deal_id) DO NOTHING`, dealID)
+	return err
+}
+
+// v1UnsentDeals is the set of cancelled v1 deals whose offer its writer
+// declared never sent (`deal offer cancel --unsent`, deal_unsent). A marker
+// counts only on a deal whose state is cancelled. A store without the table,
+// or an older one, gives none: its deals keep counting as dealings.
+func (s *dealSession) v1UnsentDeals(ctx context.Context) (map[string]bool, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='deal_unsent'`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT u.deal_id FROM deal_unsent u JOIN deal_versions v ON v.deal_id=u.deal_id WHERE v.state='cancelled'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // digestBytesHex is the SHA-256 of b, hex.
 func digestBytesHex(b []byte) string {
 	sum := sha256.Sum256(b)
