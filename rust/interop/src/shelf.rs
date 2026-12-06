@@ -362,14 +362,17 @@ pub fn recover(dir: &Path) -> Result<(), Error> {
 /// statement copy of a checkpoint `cadence_witnessed` names for a newer tick.
 pub fn prune_state(dir: &Path) -> Result<(), Error> {
     let db = Connection::open(file(dir))?;
-    let marker: Option<(i64, i64, i64)> = db
+    let marker: Option<(i64, i64, i64, i64, i64)> = db
         .query_row(
-            "SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1",
+            "SELECT version, backlog_through, cursor, written_through, \
+             (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0) \
+             FROM shelf_prune WHERE id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .ok();
-    if !matches!(marker, Some((1, through, cursor)) if cursor >= through) {
+    if !matches!(marker, Some((1, through, cursor, written, newest)) if cursor >= through && newest <= written)
+    {
         return Err(format!("pruning is not in effect: marker {marker:?}").into());
     }
     let mut ticks = db.prepare("SELECT tick, leaves FROM cadence_ticks ORDER BY tick")?;
@@ -445,11 +448,10 @@ pub fn prune_import(dir: &Path) -> Result<(), Error> {
             })?;
             Ok(())
         })?;
-    let mut cut = Vec::new();
-    while cut
-        .last()
-        .is_none_or(|t: &evidencebook::shelf::CadenceTick| t.entry_seq <= newest)
-    {
+    let mut cut: Vec<evidencebook::shelf::CadenceTick> = Vec::new();
+    // At least two ticks past the cadence's newest, so the witnessed last one
+    // supersedes the first.
+    while cut.iter().filter(|t| t.entry_seq > newest).count() < 2 {
         cut.push(other.tick()?);
     }
     other.witness(cut.last().unwrap())?;

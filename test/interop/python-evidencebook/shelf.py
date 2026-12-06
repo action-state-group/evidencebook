@@ -504,8 +504,10 @@ def prune_state(path: str) -> None:
     copy of a checkpoint ``cadence_witnessed`` names for a newer tick."""
     db = sqlite3.connect(path)
     try:
-        marker = db.execute("SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1").fetchone()
-        if marker is None or marker[0] != 1 or marker[2] < marker[1]:
+        marker = db.execute("SELECT version, backlog_through, cursor, written_through, "
+                            "(SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0) "
+                            "FROM shelf_prune WHERE id = 1").fetchone()
+        if marker is None or marker[0] != 1 or marker[2] < marker[1] or marker[4] > marker[3]:
             raise RuntimeError(f"pruning is not in effect: marker {marker}")
         for n, text in db.execute("SELECT tick, leaves FROM cadence_ticks ORDER BY tick").fetchall():
             leaves = TickLeaves.decode(text)
@@ -550,7 +552,8 @@ def prune_import(path: str) -> None:
                 other.shelf.host_log("legacy/x", True).write(
                     lambda stores: stores.log.append(AppendInput(hashlib.sha256(b"legacy").digest(), other.clock())))
                 ticks = []
-                while not ticks or ticks[-1].entry_seq <= newest:
+                # At least two ticks past the cadence's newest, so the witnessed last one supersedes the first.
+                while sum(t.entry_seq > newest for t in ticks) < 2:
                     ticks.append(other.tick())
                 witnessed = other.cadence.witnessed(ticks[-1].n, mint_receipt(ticks[-1].checkpoint))
                 if witnessed.state != WITNESS_VERIFIED:

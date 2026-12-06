@@ -689,22 +689,16 @@ def rewind_prune(db, tick: int, through: int) -> None:
                "WHERE id = 1", (tick - 1, through))
 
 
-def prune_backlog_locked(shelf, written: int = 0, absorb: bool = False) -> None:
+def prune_backlog_locked(shelf, written: int = 0) -> None:
     """Record that this build wrote finished tick ``written`` (0 when it wrote
     none) and visit the next ``PRUNE_BATCH`` ticks of the backlog (Go
     ``pruneBacklogLocked``): a tree tick's copy goes when ``cadence_witnessed``
     names a newer tick for that (log, checkpoint). It runs in its own
     transaction after the write that triggered it committed; an error leaves
-    the cursor where it was and is not the write's error. ``absorb`` first
-    puts every finished tick stored so far in the backlog (an import's)."""
+    the cursor where it was and is not the write's error."""
     try:
         with shelf._tx() as db:
-            if absorb:
-                (newest,) = db.execute("SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks "
-                                       "WHERE checkpoint_size > 0").fetchone()
-                _adopt_foreign_ticks(db, newest)
-                written = newest
-            elif written > 0:
+            if written > 0:
                 _adopt_foreign_ticks(db, written - 1)
             if written > 0:
                 db.execute("UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1", (written,))
@@ -1315,9 +1309,24 @@ class Cadence:
                     _claim_kind(db, log_id, "host")
                     _mark_live(db, log_id)
 
+                # Finished ticks held before this import: the backlog adopts any a build
+                # that does not prune wrote, and the import's own are pruned below.
+                (before,) = db.execute("SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks "
+                                       "WHERE checkpoint_size > 0").fetchone()
+                _adopt_foreign_ticks(db, before)
+
                 def witness(n: int, leaves: TickLeaves) -> None:
+                    # As ``witnessed``: the copies a newly witnessed tick supersedes go in this transaction.
+                    named = {}
+                    for log_id, leaf in leaves.deals.items():
+                        row = db.execute("SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?",
+                                         (log_id, leaf.checkpoint_sha256)).fetchone()
+                        named[log_id] = row[0] if row else 0
                     for log_id, leaf in leaves.deals.items():
                         db.execute(_WITNESS_INDEX, (log_id, leaf.checkpoint_sha256, leaf.size, n))
+                    failed = strip_superseded(db, n, named, leaves.deals)
+                    if failed:
+                        rewind_prune(db, failed, n)
 
                 for i, tick in enumerate(ticks):
                     held = db.execute("SELECT tick, checkpoint, witnessed, leaves FROM cadence_ticks "
@@ -1355,6 +1364,9 @@ class Cadence:
                         db.execute("DELETE FROM cadence_live WHERE log_id = ?", (log_id,))
             # The witnessed ticks imported keep their receipts in shelf_receipts too.
             backfill_receipts_locked(self)
-            # The ticks imported carry their statement copies: they join the
-            # prune backlog now, so the marker is true after this write.
-            prune_backlog_locked(shelf, absorb=True)
+            # This build wrote the imported ticks: the marker's written_through moves past them.
+            with shelf._tx() as db:
+                db.execute("UPDATE shelf_prune SET written_through = MAX(written_through, "
+                           "(SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0)) "
+                           "WHERE id = 1")
+            prune_backlog_locked(shelf)

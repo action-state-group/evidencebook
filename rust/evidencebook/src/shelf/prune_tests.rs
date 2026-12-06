@@ -300,12 +300,118 @@ fn import_legacy_on_a_pruned_shelf_keeps_the_marker_true() {
     c.import_legacy(&legacy).unwrap();
     assert!(
         shelf.pruning_in_effect().unwrap(),
-        "the imported ticks joined the backlog and were drained"
+        "the imported ticks were written by this build"
     );
     c.import_legacy(&legacy).unwrap();
     assert!(shelf.pruning_in_effect().unwrap());
     assert_eq!(
-        count(&shelf, "SELECT backlog_through FROM shelf_prune", []),
+        count(&shelf, "SELECT written_through FROM shelf_prune", []),
         2
     );
+}
+
+/// `count` ticks of a legacy log that does not grow (one checkpoint in each), the
+/// last witnessed, read back from a scratch shelf as a pre-shelf writer's ticks
+/// with every statement copy a pre-shelf writer kept.
+fn legacy_ticks(dir: &std::path::Path, count: usize, first_entry: u64) -> Vec<CadenceTick> {
+    let source = open(&dir.join("source.db"));
+    let c = source.cadence(config(directory())).unwrap();
+    source
+        .host_log("legacy/x", true)
+        .unwrap()
+        .write(|s| -> Result<(), super::ShelfError> {
+            s.log
+                .append(&cll::log::AppendInput {
+                    value: vec![9; 32],
+                    appended_at: cll::log::Timestamp::from_unix_millis(0),
+                })
+                .map_err(|e| super::ShelfError::Log(e.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    let mut at = tick_time();
+    let cut: Vec<_> = (0..count).map(|_| self::cut(&c, &mut at)).collect();
+    witness(&c, cut.last().unwrap());
+    let mut ticks: Vec<CadenceTick> = (1..=count as u64).map(|n| c.get(n).unwrap()).collect();
+    let statement = ticks.last().unwrap().leaves.deals["legacy/x"]
+        .statement
+        .clone();
+    for (i, tick) in ticks.iter_mut().enumerate() {
+        tick.leaves.deals.get_mut("legacy/x").unwrap().statement = statement.clone();
+        tick.entry_seq = first_entry + i as u64;
+    }
+    source.release().unwrap();
+    ticks
+}
+
+fn copies_of(c: &Cadence, id: &str) -> Vec<u64> {
+    let last = c.last().unwrap().unwrap().n;
+    (1..=last)
+        .filter(|n| {
+            let tick = c.get(*n).unwrap();
+            tick.leaves.stamp.is_none()
+                && tick
+                    .leaves
+                    .deals
+                    .get(id)
+                    .is_some_and(|l| !l.statement.is_empty())
+        })
+        .collect()
+}
+
+#[test]
+fn a_rerun_import_that_adds_a_receipt_prunes_the_copies_it_supersedes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ticks = legacy_ticks(dir.path(), 2, 100);
+    let unwitnessed: Vec<CadenceTick> = ticks
+        .iter()
+        .cloned()
+        .map(|mut t| {
+            t.witnessed = false;
+            t.receipt = None;
+            t
+        })
+        .collect();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let c = shelf.cadence(config(directory())).unwrap();
+    let import = |ticks: Vec<CadenceTick>| {
+        c.import_legacy(&super::LegacyCadence {
+            logs: vec!["legacy/x".into()],
+            ticks,
+        })
+        .unwrap()
+    };
+    import(unwitnessed);
+    assert_eq!(
+        copies_of(&c, "legacy/x"),
+        [1, 2],
+        "no receipt names either yet"
+    );
+    import(ticks);
+    assert!(c.get(2).unwrap().witnessed);
+    assert_eq!(copies_of(&c, "legacy/x"), [2]);
+    assert!(shelf.pruning_in_effect().unwrap());
+}
+
+#[test]
+fn an_import_into_a_long_pruned_shelf_leaves_the_marker_true() {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let c = shelf.cadence(config(directory())).unwrap();
+    append(&shelf, "deal/a", "1");
+    let mut at = tick_time();
+    for _ in 0..PRUNE_BATCH + 6 {
+        cut(&c, &mut at);
+    }
+    assert!(shelf.pruning_in_effect().unwrap());
+    let newest = c.last().unwrap().unwrap().entry_seq;
+    let scratch = tempfile::tempdir().unwrap();
+    let ticks = legacy_ticks(scratch.path(), 3, newest + 1);
+    c.import_legacy(&super::LegacyCadence {
+        logs: vec!["legacy/x".into()],
+        ticks,
+    })
+    .unwrap();
+    assert!(shelf.pruning_in_effect().unwrap());
+    assert_eq!(copies_of(&c, "legacy/x"), [c.last().unwrap().unwrap().n]);
 }

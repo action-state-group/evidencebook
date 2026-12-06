@@ -559,7 +559,7 @@ jobs:
         # write the marker is still true and no tree tick holds a statement copy
         # of a checkpoint cadence_witnessed names for a newer tick (prune-state); every
         # language dumps the shelf, proofs and all, to the same bytes; and Go
-        # reopens the file with the marker unchanged.
+        # reopens the file and Shelf.PruningInEffect is still true (prune-state).
         run: |
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
@@ -575,7 +575,7 @@ jobs:
             cmp "$dir/after-prune.go.json" "$dir/after-prune.py.json"
             cmp "$dir/after-prune.go.json" "$dir/after-prune.rs.json"
             "$RUNNER_TEMP/shelf-$continuer" prune-import "$dir" < /dev/null
-            "$RUNNER_TEMP/shelf-go" try "$dir" 1000 < /dev/null
+            "$RUNNER_TEMP/shelf-go" prune-state "$dir" < /dev/null
             "$RUNNER_TEMP/shelf-$continuer" prune-state "$dir" < /dev/null
             echo "pruned by go, continued by $continuer: marker true, no regrown copy, every dump equal"
           done

@@ -17,7 +17,8 @@ def copies(c, log_id: str = "deal/a") -> list[int]:
     out = []
     for n in range(1, c.last().n + 1):
         tick = c.get(n)
-        if tick.leaves.stamp is None and tick.leaves.deals[log_id].statement:
+        leaf = tick.leaves.deals.get(log_id)
+        if tick.leaves.stamp is None and leaf is not None and leaf.statement:
             out.append(n)
     return out
 
@@ -180,3 +181,76 @@ def test_import_legacy_on_a_pruned_shelf_keeps_the_marker_true(fx):
         c.import_legacy(LegacyCadence(["legacy/x"], ticks))
         assert shelf.pruning_in_effect()
         assert copies(c, "legacy/x") == [1]  # the named copy stays
+
+
+def _legacy_ticks(fx, count: int):
+    """``count`` ticks of a legacy log that does not grow (one checkpoint in each), the last
+    witnessed, read back from a scratch shelf as a pre-shelf writer's ticks."""
+    import hashlib
+    from dataclasses import replace
+
+    from cll.log import AppendInput
+
+    from test_shelf import replace_tick
+
+    with fx.open() as shelf:
+        c = cadence(shelf, ended=("legacy/x",))
+        host = shelf.host_log("legacy/x", True)
+        host.write(lambda s: s.log.append(AppendInput(hashlib.sha256(b"x").digest(), START)))
+        now = START
+        for _ in range(count):
+            tick = c.tick(now).tick
+            now = tick.due_next
+        witness(c, c.get(count))
+        ticks = [replace_tick(c.get(n)) for n in range(1, count + 1)]
+        # A pre-shelf writer kept every copy: put back what this shelf's own pruning took out.
+        statement = ticks[-1].leaves.deals["legacy/x"].statement
+        for tick in ticks:
+            tick.leaves.deals["legacy/x"] = replace(tick.leaves.deals["legacy/x"], statement=statement)
+    db = sqlite3.connect(fx.path)
+    for table in ("cadence_ticks", "cadence_witnessed", "cadence_live", "cadence_logs", "shelf_logs", "shelf_receipts",
+                  "shelf_prune"):
+        db.execute(f"DELETE FROM {table}")
+    db.commit()
+    db.close()
+    return ticks
+
+
+def test_a_rerun_import_that_adds_a_receipt_prunes_the_copies_it_supersedes(fx):
+    from dataclasses import replace
+
+    from evidencebook.cadence import LegacyCadence
+
+    ticks = _legacy_ticks(fx, 2)
+    unwitnessed = [replace(t, witnessed=False, receipt=None) for t in ticks]
+    with fx.open() as shelf:
+        c = cadence(shelf, ended=("legacy/x",))
+        c.import_legacy(LegacyCadence(["legacy/x"], unwitnessed))
+        assert copies(c, "legacy/x") == [1, 2]  # no receipt names either yet
+        c.import_legacy(LegacyCadence(["legacy/x"], ticks))  # the second tick now carries its receipt
+        assert c.get(2).witnessed
+        assert copies(c, "legacy/x") == [2]
+        assert shelf.pruning_in_effect()
+
+
+def test_an_import_into_a_long_pruned_shelf_leaves_the_marker_true(fx):
+    from evidencebook.cadence import LegacyCadence
+
+    ticks = _legacy_ticks(fx, 3)
+    with fx.open() as shelf:
+        c = cadence(shelf, ended=("legacy/x",))
+        shelf.open("deal/a").append(obs())
+        now = START
+        for _ in range(PRUNE_BATCH + 6):
+            tick = c.tick(now).tick
+            now = tick.due_next
+        assert shelf.pruning_in_effect()
+        newest = c.last().entry_seq
+        later = [t for t in ticks]
+        # Legacy ticks after the cadence's newest entry: shift their entries past it.
+        from dataclasses import replace
+
+        later = [replace(t, entry_seq=newest + 1 + i) for i, t in enumerate(ticks)]
+        c.import_legacy(LegacyCadence(["legacy/x"], later))
+        assert shelf.pruning_in_effect()
+        assert copies(c, "legacy/x") == [c.last().n]

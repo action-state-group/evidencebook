@@ -592,7 +592,7 @@ impl Cadence {
             "UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?",
             params![tick.entry_seq as i64, tick.checkpoint_size as i64, tick.checkpoint, tick.n as i64],
         )?;
-        super::prune::prune_backlog(&mut self.shelf.shared().db(), tick.n as i64, false);
+        super::prune::prune_backlog(&mut self.shelf.shared().db(), tick.n as i64);
         Ok(TickResult {
             ticked: true,
             due_next: tick.due_next,
@@ -661,7 +661,7 @@ impl Cadence {
             keep_receipt(&tx, &tick.checkpoint, &receipt, &encoded, &verified)?;
             tx.commit()?;
             drop(db);
-            super::prune::prune_backlog(&mut self.shelf.shared().db(), 0, false);
+            super::prune::prune_backlog(&mut self.shelf.shared().db(), 0);
             return Ok(check);
         }
         let mut ended = BTreeMap::new();
@@ -718,7 +718,7 @@ impl Cadence {
         }
         tx.commit()?;
         drop(db);
-        super::prune::prune_backlog(&mut self.shelf.shared().db(), 0, false);
+        super::prune::prune_backlog(&mut self.shelf.shared().db(), 0);
         Ok(check)
     }
 

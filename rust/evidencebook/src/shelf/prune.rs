@@ -24,7 +24,7 @@ pub(crate) const PRUNE_BATCH: i64 = 64;
 /// Put the finished ticks above `written_through`, up to `through`, in the
 /// backlog: the pass rescans them from where it stood (Go
 /// `adoptForeignTicks`).
-fn adopt_foreign_ticks(conn: &Connection, through: i64) -> Result<(), ShelfError> {
+pub(crate) fn adopt_foreign_ticks(conn: &Connection, through: i64) -> Result<(), ShelfError> {
     conn.execute(
         "UPDATE shelf_prune SET cursor = MIN(cursor, written_through), \
          backlog_through = MAX(backlog_through, ?1) WHERE id = 1 AND ?1 > written_through",
@@ -33,7 +33,7 @@ fn adopt_foreign_ticks(conn: &Connection, through: i64) -> Result<(), ShelfError
     Ok(())
 }
 
-fn newest_finished(conn: &Connection) -> Result<i64, ShelfError> {
+pub(crate) fn newest_finished(conn: &Connection) -> Result<i64, ShelfError> {
     Ok(conn.query_row(
         "SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0",
         [],
@@ -184,18 +184,14 @@ pub(crate) fn rewind_prune(conn: &Connection, tick: i64, through: i64) -> Result
 /// `pruneBacklogLocked`): a tree tick's copy goes when `cadence_witnessed`
 /// names a newer tick for that (log, checkpoint). It runs after the write
 /// that triggered it committed; an error leaves the cursor where it was and
-/// is not the write's error. `absorb` first puts every finished tick stored
-/// so far in the backlog (an import's).
-pub(crate) fn prune_backlog(db: &mut Connection, written: i64, absorb: bool) {
-    let _ = prune_pass(db, written, absorb);
+/// is not the write's error.
+pub(crate) fn prune_backlog(db: &mut Connection, written: i64) {
+    let _ = prune_pass(db, written);
 }
 
-fn prune_pass(db: &mut Connection, mut written: i64, absorb: bool) -> Result<(), ShelfError> {
+fn prune_pass(db: &mut Connection, written: i64) -> Result<(), ShelfError> {
     let tx = store::write_tx(db)?;
-    if absorb {
-        written = newest_finished(&tx)?;
-        adopt_foreign_ticks(&tx, written)?;
-    } else if written > 0 {
+    if written > 0 {
         adopt_foreign_ticks(&tx, written - 1)?;
     }
     if written > 0 {
