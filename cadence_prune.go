@@ -76,12 +76,14 @@ func initPrune(ctx context.Context, tx *sql.Tx) error {
 }
 
 // adoptForeignTicks puts the finished ticks above written_through, up to
-// through, in the backlog (the pass rescans them from where it stood) and
-// counts them as seen: from then on the backlog, not written_through, says
+// through, in the backlog and sends the pass back to the first tick: a
+// foreign tick can carry, and a receipt it holds can name, a checkpoint whose
+// older copies the pass has already gone by while nothing named them, so
+// every tick is checked against the names again. It counts the ticks as seen: from then on the backlog, not written_through, says
 // whether they are drained.
 func adoptForeignTicks(ctx context.Context, tx *sql.Tx, through uint64) error {
 	_, err := tx.ExecContext(ctx,
-		`UPDATE shelf_prune SET cursor = MIN(cursor, written_through), backlog_through = MAX(backlog_through, ?), written_through = ? WHERE id = 1 AND ? > written_through`, through, through, through)
+		`UPDATE shelf_prune SET cursor = 0, backlog_through = MAX(backlog_through, ?), written_through = ? WHERE id = 1 AND ? > written_through`, through, through, through)
 	return err
 }
 

@@ -538,9 +538,13 @@ func TestAFailedStripIsRetriedFromTheFloorOfItsRun(t *testing.T) {
 		ticks = append(ticks, tick)
 		now = tick.DueNext
 	}
+	// A file whose backlog is drained up to tick 4: a retry from the failed
+	// tick would skip tick 1.
+	_, err := shelf.db.Exec(`UPDATE shelf_prune SET cursor = 4, backlog_through = 4`)
+	require.NoError(t, err)
 	var good string
 	require.NoError(t, shelf.db.QueryRow(`SELECT leaves FROM cadence_ticks WHERE tick = 2`).Scan(&good))
-	_, err := shelf.db.Exec(`UPDATE cadence_ticks SET leaves = 'not json' WHERE tick = 2`)
+	_, err = shelf.db.Exec(`UPDATE cadence_ticks SET leaves = 'not json' WHERE tick = 2`)
 	require.NoError(t, err)
 	// Tick 4's receipt strips tick 3, fails at tick 2 and leaves tick 1.
 	check, err := c.Witnessed(ctx, ticks[3].N, receiptFor(t, ticks[3].Checkpoint, testWitnessURL))
@@ -589,4 +593,44 @@ func TestAReceiptDrainsAForeignTick(t *testing.T) {
 	require.False(t, inEffect(t, shelf))
 	mustWitness(t, c, first.N) // a receipt again: no tick is written
 	assert.True(t, inEffect(t, shelf))
+}
+
+// A tick another writer adds can hold the receipt that names a checkpoint
+// whose older copies the pass already went by while nothing named them: the
+// pass starts over and strips them.
+func TestAForeignWitnessedTickSendsThePassBackOverOlderCopies(t *testing.T) {
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	now := tickTime
+	var first CadenceTick
+	for i := 0; i < 3; i++ {
+		first = mustTick(t, c, now)
+		now = first.DueNext
+	}
+	require.True(t, inEffect(t, shelf))
+	require.Equal(t, []uint64{1, 2, 3}, leafCopies(t, c, "deal/a"))
+	// A file whose backlog is drained up to tick 3, so the pass stands past
+	// the copies; then another writer's tick 4 over the same checkpoint,
+	// already witnessed and named.
+	_, err := shelf.db.Exec(`UPDATE shelf_prune SET cursor = 3, backlog_through = 3`)
+	require.NoError(t, err)
+	_, err = shelf.db.Exec(`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt)
+		SELECT 4, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, 0, NULL FROM cadence_ticks WHERE tick = 3`)
+	require.NoError(t, err)
+	leaf := first.Leaves.Deals["deal/a"]
+	_, err = shelf.db.Exec(`INSERT INTO cadence_witnessed (log_id, checkpoint_sha256, mmr_size, tick) VALUES (?, ?, ?, 4)`,
+		leaf.LogID, leaf.CheckpointSHA256, leaf.Size)
+	require.NoError(t, err)
+	require.False(t, inEffect(t, shelf))
+	for i := 0; i < 3 && !inEffect(t, shelf); i++ {
+		next := mustTick(t, c, now)
+		now = next.DueNext
+	}
+	assert.True(t, inEffect(t, shelf))
+	copies := leafCopies(t, c, "deal/a")
+	assert.NotContains(t, copies, uint64(1))
+	assert.NotContains(t, copies, uint64(2))
+	assert.NotContains(t, copies, uint64(3))
 }
