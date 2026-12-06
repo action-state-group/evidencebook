@@ -381,8 +381,10 @@ func TestContractAskHumanResumesWithAPinnedApproversAnswer(t *testing.T) {
 
 	// A replay sends nothing more.
 	_, err = invoke(t, "", sentArgs(h, check, "--approval", approval)...)
-	require.Error(t, err)
+	require.ErrorIs(t, err, cli.ErrApprovalSpent, "a replay is the contract's approval_spent")
 	assert.Len(t, v1ActEvents(t, h.dealID), 1)
+	after := checkLogCapsules(t)
+	assert.Equal(t, "approval_spent", after[len(after)-1].Payload["check"])
 }
 
 func TestContractApprovalsThatAreNotAccepted(t *testing.T) {
@@ -784,4 +786,44 @@ func TestContractRecordNotSealedAfterTheSendIsFinishedOnce(t *testing.T) {
 	require.Equal(t, []string{"check-answer/v0", "check-action-record/v0"}, kinds(caps), "sealed once")
 	assert.Equal(t, true, caps[1].Payload["ran"])
 	assert.Len(t, v1ActEvents(t, h.dealID), 1, "no second send")
+}
+
+// A checker that fails and echoes the record it was given on stderr, and a
+// finding whose reason carries deal text, leave neither in the sealed log.
+func TestContractSealedReasonsCarryNoCheckerWords(t *testing.T) {
+	for name, later := range map[string]string{
+		"stderr echo":    `echo "bad record: lamp-secret-text" >&2; exit 3`,
+		"finding reason": checkerPrints("deny", `{"id":"weekly","check":"caps/1","verdict":"fail","reason":"lamp-secret-text over the limit"}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), later, nil)
+			_, err := invoke(t, "", sentArgs(h, check)...)
+			require.ErrorIs(t, err, cli.ErrRefused)
+			for _, c := range checkLogCapsules(t) {
+				raw, _ := json.Marshal(c.Record)
+				for _, a := range c.Record.Artifacts {
+					raw = append(raw, a.Content...)
+				}
+				assert.NotContains(t, string(raw), "lamp-secret-text", c.Kind)
+			}
+		})
+	}
+}
+
+// A frozen request is finished only for a send this deal holds and an answer
+// this log holds for the same action.
+func TestContractFinishCheckRecordIsBound(t *testing.T) {
+	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
+	body, _ := json.Marshal(map[string]any{"kind": "check-action-record/v0", "answer_capsule_id": strings.Repeat("ab", 32), "action_digest": strings.Repeat("cd", 32), "ran": true})
+	req := cli.Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{ActionID: "check-action-record:x", ActionType: emit.ActionTypeFYI, Operator: "capsulectl", Developer: "capsulectl", Timestamp: time.Now().UTC()}, Payload: body}
+	raw, _ := json.Marshal(req)
+	file := filepath.Join(t.TempDir(), "forged.json")
+	require.NoError(t, os.WriteFile(file, raw, 0o600))
+	// No send yet on this check.
+	out, err := invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
+	require.Error(t, err, out)
+	require.NoError(t, func() error { _, e := invoke(t, "", sentArgs(h, check)...); return e }())
+	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
+	require.Error(t, err, out)
+	assert.Len(t, checkLogCapsules(t), 2, "the forged request was never sealed")
 }

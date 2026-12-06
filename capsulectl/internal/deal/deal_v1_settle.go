@@ -430,7 +430,7 @@ func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *deal
 		if s.contract == nil {
 			return cli.InputError("--finish-check-record is for a profile that pins a check plugin")
 		}
-		return s.finishCheckRecord(ctx, c, in.finishRecord)
+		return s.finishCheckRecord(ctx, c, st, in)
 	}
 	if in.approval != "" && s.contract == nil {
 		return cli.InputError("--approval answers an ask_human check, and this profile pins no check plugin")
@@ -504,6 +504,9 @@ func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *deal
 			return local, nonce, err
 		},
 	})
+	if err != nil && gate == nil && in.approval != "" {
+		err = s.replayedApproval(ctx, c, st, in, err)
+	}
 	err = s.finishGate(ctx, c, st, gate, in, err)
 	if err != nil {
 		return libErr(err)

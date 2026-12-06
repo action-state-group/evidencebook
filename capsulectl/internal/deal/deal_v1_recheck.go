@@ -88,6 +88,12 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 		return recheckRefusal(dealID, "your check no longer passes now", now.Verdict, added)
 	}
 	if len(s.p.RulesChecker.Command) == 0 {
+		if s.contract != nil && sealed != nil {
+			// The check read the counterparty's History through a rules
+			// checker this profile's pin no longer names, so its digests
+			// cannot be compared now: the check is stale.
+			return cli.InputError("check " + checkDigest + " read the counterparty's History through a rules checker this profile no longer pins: run deal check again. Nothing was sent")
+		}
 		return nil
 	}
 	input, history, err := s.rulesInput(ctx, events[si].CapsuleID, base)

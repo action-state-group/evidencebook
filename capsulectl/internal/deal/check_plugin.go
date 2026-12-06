@@ -275,18 +275,26 @@ func mapRulesAnswer(orig *dealRules, now dealRules) cli.CheckAnswer {
 		if code == "" {
 			code = "not_evaluated"
 		}
-		return adapterRefuse(code, now.Reason)
+		// The sealed reason is the cause alone: the checker's own words (its
+		// stderr's first line) may carry the record it was given, and only the
+		// payload digest may reach the log.
+		return adapterRefuse(code, "the rules checker could not give an answer: "+code)
 	}
-	refuse, lead, why := rulesChange(orig, now)
+	refuse, lead, _ := rulesChange(orig, now)
+	// Free-form finding reasons are the ruleset's words about this deal; the
+	// sealed answer names the findings that stand by id only.
+	var ids []string
+	for _, f := range now.Findings {
+		if f.Verdict != "pass" && f.Verdict != "" {
+			ids = append(ids, f.ID)
+		}
+	}
 	reasons := func(code string) []cli.CheckReason {
-		if len(why) == 0 {
-			return []cli.CheckReason{{Code: code, Text: lead}}
+		text := lead
+		if len(ids) > 0 {
+			text += " (findings: " + strings.Join(ids, ", ") + ")"
 		}
-		out := make([]cli.CheckReason, len(why))
-		for i, w := range why {
-			out[i] = cli.CheckReason{Code: code, Text: w}
-		}
-		return out
+		return []cli.CheckReason{{Code: code, Text: text}}
 	}
 	switch {
 	case !refuse:
@@ -495,7 +503,15 @@ func (s *dealSession) contractGate(ctx context.Context, c *cobra.Command, dealID
 	argvJSON, _ := json.Marshal(argv)
 	name := "deal.settle.sent." + cb.Action
 	payloadDigest := "sha256:" + gateSHA256Hex(payload)
-	ctxJSON, err := json.Marshal(map[string]string{"deal_id": dealID, "check": in.check, "candidate_sha256": gateSHA256Hex(body)})
+	// The approval binds what the store will send, not only the candidate
+	// record: the check's own body (action, amount, currency, the reference it
+	// carries) and the leg the send names, a refund's original included.
+	checkBody, err := json.Marshal(cb)
+	if err != nil {
+		return nil, err
+	}
+	ctxJSON, err := json.Marshal(map[string]string{"deal_id": dealID, "check": in.check, "candidate_sha256": gateSHA256Hex(body),
+		"check_body_sha256": gateSHA256Hex(checkBody), "row": in.row, "reverses": in.reverses, "remedy_row": in.remedyRow})
 	if err != nil {
 		return nil, err
 	}
@@ -618,7 +634,14 @@ func (s *dealSession) finishGate(ctx context.Context, c *cobra.Command, st *deal
 
 // finishCheckRecord seals a frozen action-record request a failed run left,
 // once: it first looks for the record the request would make.
-func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, path string) error {
+func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, st *dealapi.Store, in settleIn) error {
+	path := in.finishRecord
+	// Only a send this deal's store holds can have a record to finish.
+	if prev, err := st.SendOf(ctx, in.dealID, in.check); err != nil {
+		return err
+	} else if prev == nil {
+		return cli.InputError("--finish-check-record finishes the record of a payment sent on this check, and none was sent")
+	}
 	checker, err := s.checker(ctx)
 	if err != nil {
 		return err
@@ -637,6 +660,21 @@ func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, p
 	}
 	answer, _ := payload["answer_capsule_id"].(string)
 	human, _ := payload["human_answer_capsule_id"].(string)
+	// The request must belong to a sealed answer of this log, for the same
+	// action digest: a request made elsewhere is never signed here.
+	arec, gerr := checker.Log.Get(ctx, answer)
+	if gerr != nil {
+		return cli.InputError("--finish-check-record names an answer this profile's check log does not hold")
+	}
+	var apayload map[string]any
+	for _, a := range arec.Artifacts {
+		if a.Name == "payload" && a.State == emitartifact.Present {
+			_ = json.Unmarshal(a.Content, &apayload)
+		}
+	}
+	if apayload["kind"] != "check-answer/v0" || apayload["action_digest"] == nil || apayload["action_digest"] != payload["action_digest"] {
+		return cli.InputError("--finish-check-record's request is not for the action that answer was given for")
+	}
 	if id, found, ferr := checker.FindActionRecord(ctx, answer, human); ferr != nil {
 		return ferr
 	} else if found {
@@ -647,4 +685,50 @@ func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, p
 		return err
 	}
 	return cli.Output(c, map[string]any{"record_capsule_id": pub.CapsuleID, "already_sealed": false})
+}
+
+// replayedApproval answers a --approval run that SendPayment refused before
+// the gate ran: the payment is already in flight (the in-flight check comes
+// first), so the person's answer may be one this send already spent. The
+// answer is checked against the action digest it names; a spent one is the
+// contract's approval_spent (exit 2) with a best-effort not-run record, and
+// any other outcome keeps the store's own refusal.
+func (s *dealSession) replayedApproval(ctx context.Context, c *cobra.Command, st *dealapi.Store, in settleIn, sendErr error) error {
+	prev, err := st.SendOf(ctx, in.dealID, in.check)
+	if err != nil || prev == nil {
+		return sendErr
+	}
+	checker, err := s.checker(ctx)
+	if err != nil {
+		return sendErr
+	}
+	raw, err := cli.ReadInput(in.approval)
+	if err != nil {
+		return sendErr
+	}
+	var approval emitartifact.Record
+	if cli.DecodeJSONAs("--approval", raw, &approval) != nil {
+		return sendErr
+	}
+	var body struct {
+		ActionDigest string `json:"action_digest"`
+	}
+	for _, a := range approval.Artifacts {
+		if a.Name == "payload" && a.State == emitartifact.Present {
+			_ = json.Unmarshal(a.Content, &body)
+		}
+	}
+	if body.ActionDigest == "" {
+		return sendErr
+	}
+	appr, aerr := checker.Approve(ctx, approval, body.ActionDigest)
+	if !errors.Is(aerr, cli.ErrApprovalSpent) {
+		return sendErr
+	}
+	rec := map[string]any{"action_digest": body.ActionDigest, "check": "approval_spent", "answer_capsule_id": appr.AnswerID,
+		"claim_capsule_id": appr.ClaimID, "ran": false, "decision": "approval_spent"}
+	if pub, _, perr := checker.SealActionRecord(ctx, body.ActionDigest, rec); perr == nil {
+		fmt.Fprintln(c.ErrOrStderr(), "recorded as not run: "+pub.CapsuleID)
+	}
+	return aerr
 }
