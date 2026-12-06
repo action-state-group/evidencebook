@@ -111,7 +111,12 @@ if [ "$mode" = rule ]; then
   # Only the deal whose payment does not match its row is disputed: any other deal is refused
   # before anything is sealed.
   status=$(side "$buyer_home" report --deal "$deal" | jq -r --arg row "$row" '.report.rows[]|select(.id==$row)|.status')
-  [ "$status" = in_disagreement ] || { echo "deal $deal: row $row is $status, not in_disagreement; rule takes the disputable deal the seed printed" >&2; exit 2; }
+  # (in_dispute: a run stopped after the dispute was sealed finds it again and goes on.)
+  case "$status" in in_disagreement | in_dispute) ;; *)
+    echo "deal $deal: row $row is $status, not in_disagreement; rule takes the disputable deal the seed printed" >&2
+    exit 2
+    ;;
+  esac
   d="$work/ruling"
   mkdir -p "$d"
   side "$buyer_home" dispute --deal "$deal" --row "$row" --forum "$forum" --out "$d/dispute.json" >/dev/null
