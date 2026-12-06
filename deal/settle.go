@@ -398,6 +398,80 @@ type SettleIn struct {
 	Rail string
 	// Before is the caller's own check of the leg (nil: none).
 	Before BeforeSeal
+	// Proof, on a payee leg of a Lightning payment received, is the
+	// payment's preimage with the step that seals it (nil: none). See
+	// [PaymentProof].
+	Proof *PaymentProof
+}
+
+// PaymentProof is the proof of a Lightning payment the holder received: its
+// preimage, sealed as a journey evidence record in the holder's journal,
+// never on the leg (Steven: "seal the preimage, not the BOLT11", Buzz
+// 79b46dfb item 5). The record is journal-only: the leg's Capsule, the pair
+// that travels and every bundle are built without it, so the records and
+// bundles the deal sends or shows do not carry the preimage. That is a fact
+// about those files, not a secrecy claim about the Lightning network, where
+// the payer learns the preimage when it pays.
+//
+// Settle checks the preimage before it seals anything: the leg is a payee
+// leg of status settled, not a refund, whose payment_ref is ln.payment_hash,
+// and [dealprofile.PreimageMatches] holds. Step builds the evidence step
+// (the caller's local form and its journal record, body_evidence with
+// received_to and this preimage) once the leg is sealed; Settle refuses a
+// record that does not carry the preimage. Run again with the same
+// preimage, Settle seals the step only if the journal holds none with it, so
+// a run that stopped after the leg finishes the proof.
+type PaymentProof struct {
+	Preimage string
+	Step     func(StepFacts) (StepParts, error)
+}
+
+// checkProof refuses a proof the leg cannot carry.
+func checkProof(p *PaymentProof, in SettleIn, ref map[string]any) error {
+	switch {
+	case p.Step == nil:
+		return inputError("a payment proof needs the step that seals it")
+	case in.Check != "" || in.Reverses != "":
+		return fieldError("preimage", " goes with what you received for a payment, not a payment you make or a refund")
+	case in.Status != LegSettled:
+		return fieldError("preimage", " goes with a settled payment: the preimage whose SHA-256 is the payment hash is the proof of payment, which the payer also holds once it has paid")
+	case ref["type"] != "ln.payment_hash":
+		return fieldError("preimage", " goes with a payment_ref of type ln.payment_hash")
+	}
+	if hash, _ := ref["value"].(string); !dealprofile.PreimageMatches(p.Preimage, hash) {
+		return fieldError("preimage", " is not this payment's: its SHA-256 is not the payment_ref value")
+	}
+	return nil
+}
+
+// sealProof seals p's evidence step unless the journal already holds one
+// with its preimage.
+func (s *Store) sealProof(ctx context.Context, dealID string, p *PaymentProof) error {
+	// Steps first: it appends a step a stopped run stored and did not append,
+	// so the journal below holds a proof such a run began.
+	if _, err := s.Steps(ctx, dealID); err != nil {
+		return err
+	}
+	journal, err := s.DealJournal(ctx, dealID)
+	if err != nil {
+		return err
+	}
+	for _, r := range journal {
+		if e, ok := r.Body.(*dealprofile.EvidenceBody); ok && e.Preimage == p.Preimage {
+			return nil
+		}
+	}
+	_, err = s.SealJournal(ctx, dealID, JournalStep{Kind: "evidence", Build: func(f StepFacts) (StepParts, error) {
+		parts, err := p.Step(f)
+		if err != nil {
+			return StepParts{}, err
+		}
+		if parts.Record == nil || parts.Record.RecordType != xdealv1.TypeEvidence || parts.Record.Body["preimage"] != p.Preimage {
+			return StepParts{}, inputError("the proof's step is not an evidence record carrying the preimage")
+		}
+		return parts, nil
+	}})
+	return err
 }
 
 // Settle seals a payee leg in the holder's deal book of dealID: what it
@@ -413,8 +487,20 @@ func (s *Store) Settle(ctx context.Context, dealID string, in SettleIn) (Acted, 
 		return Acted{}, fieldError("rail", " is a lowercase token: simulated, or the id of the rail the payment ran on")
 	}
 	if in.Check != "" {
+		if in.Proof != nil {
+			return Acted{}, checkProof(in.Proof, in, nil)
+		}
 		return s.settlePayer(ctx, dealID, in)
 	}
+	acted, err := s.settlePayee(ctx, dealID, in)
+	if err != nil || in.Proof == nil {
+		return acted, err
+	}
+	return acted, s.sealProof(ctx, dealID, in.Proof)
+}
+
+// settlePayee is Settle for a payee leg, before its proof.
+func (s *Store) settlePayee(ctx context.Context, dealID string, in SettleIn) (Acted, error) {
 	a, err := s.loadActDeal(ctx, dealID)
 	if err != nil {
 		return Acted{}, err
@@ -477,6 +563,11 @@ func (s *Store) Settle(ctx context.Context, dealID string, in SettleIn) (Acted, 
 	ref, err := checkPaymentRef(in.PaymentRef, false)
 	if err != nil {
 		return Acted{}, err
+	}
+	if in.Proof != nil {
+		if err := checkProof(in.Proof, in, ref); err != nil {
+			return Acted{}, err
+		}
 	}
 	received, err := legAmount(in.Received, currency)
 	if err != nil {

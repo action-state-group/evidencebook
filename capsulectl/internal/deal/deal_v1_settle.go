@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	dealapi "github.com/action-state-group/evidencebook/deal"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/spf13/cobra"
 )
@@ -146,6 +149,10 @@ type settleIn struct {
 	remedyRow                                             string
 	// rail is --rail: the rail the run used, "" when not given.
 	rail string
+	// preimageFile and receivedTo are --preimage-file and --received-to: the
+	// proof of a Lightning payment received and the node id it was received
+	// to; preimage is what the file held, read once the flags are checked.
+	preimageFile, receivedTo, preimage string
 }
 
 const settleLong = `Seal a payment leg of an x-deal-v1 deal in your deal book: what you paid, a
@@ -193,6 +200,22 @@ recorded.
 What you received is a payee leg: --received and --receive-fee (0 when none was
 taken) in minor units, --status pending, settled or failed, and the payment's
 reference. A later observation of it names the earlier one with --supersedes.
+
+For a Lightning payment you received (--status settled, --payment-ref-type
+ln.payment_hash), --preimage-file names a file holding the payment's preimage,
+or - for standard input (never the preimage itself as an argument: it would
+reach your shell history and the process list), and --received-to the node id
+the payment came to (66 lowercase hex characters). The preimage must be the
+one whose SHA-256 is the payment hash, or nothing is sealed. It is sealed as an
+evidence record in your own journal, the proof of payment (never the invoice),
+and is not in the leg, the file written to --out (the record the counterparty
+receives) or any report or countersign bundle: the records and bundles the deal
+sends or shows do not carry it. No export or bundle carries the proof, so only
+a copy of your deal store itself keeps it. That is a fact about those files, not
+about the Lightning network, where the payer learns the preimage when it pays. If
+a run stops after the leg is sealed, run it again with the same flags and it
+seals the proof.
+
 --reverses names a leg of your own book that this leg refunds. Once a refund
 leg is in a book, the report no longer matches that row's payment legs against
 each other, the payment's included: a refund needs its own terms, which are not
@@ -236,6 +259,11 @@ func dealSettleCommand() *cobra.Command {
 			in.marks, _ = f.GetStringArray("mark")
 			in.remedyRow, _ = f.GetString("remedy-row")
 			in.rail, _ = f.GetString("rail")
+			in.preimageFile, _ = f.GetString("preimage-file")
+			in.receivedTo, _ = f.GetString("received-to")
+			if err := readPreimageFlags(c, &in); err != nil {
+				return err
+			}
 			if in.rail != "" && !xdealv1.ValidRail(in.rail) {
 				return cli.InputError("--rail is a lowercase token: simulated, or the id of the rail the payment ran on (such as lightning)")
 			}
@@ -308,6 +336,8 @@ func dealSettleCommand() *cobra.Command {
 	f.Int64("routing-fee", 0, "A routing fee you paid, in minor units")
 	f.Int64("received", 0, "What you received, in minor units, net of any receive fee")
 	f.Int64("receive-fee", 0, "A fee taken from what you received, in minor units (0 when none)")
+	f.String("preimage-file", "", "For a Lightning payment you received: a file holding its preimage (- for standard input), sealed in your own journal as proof of payment; with --received-to")
+	f.String("received-to", "", "With --preimage-file: the node id the payment was received to (66 lowercase hex characters), sealed only as its per-deal fingerprint")
 	f.String("rail", "", "The rail this payment ran on, from the run itself: simulated (no money moved) or the rail's id, such as lightning. Sealed on the leg; leave it out when you do not know it, and the record says nothing about the rail")
 	f.StringArray("statement", nil, "row=value[:remedy], how a row went (repeatable)")
 	f.StringArray("mark", nil, "A named record of the offer that this leg is (repeatable)")
@@ -610,8 +640,19 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	if err != nil {
 		return err
 	}
+	var proof *dealapi.PaymentProof
+	if in.preimage != "" {
+		// The node id's fingerprint is checked before anything is sealed: a
+		// leg is never sealed whose proof then cannot be.
+		if _, err := dealprofile.Fingerprint(s.dkey, "payee", in.receivedTo); err != nil {
+			return cli.InputError("--received-to cannot be recorded: it does not normalize")
+		}
+		ev := dealEvent{Kind: "evidence", Evidence: &dealEvidence{About: "payment received", Source: "lightning_wallet", ReceivedTo: in.receivedTo, Preimage: in.preimage}}
+		proof = &dealapi.PaymentProof{Preimage: in.preimage, Step: s.v1Step(in.dealID, events, ev, false).step.Build}
+	}
 	res, err := st.Settle(ctx, in.dealID, dealapi.SettleIn{
-		Row: in.row, Reverses: in.reverses, Supersedes: in.supersedes, Status: in.status,
+		Proof: proof,
+		Row:   in.row, Reverses: in.reverses, Supersedes: in.supersedes, Status: in.status,
 		Received: in.received, ReceiveFee: in.receiveFee, PaymentRef: ref,
 		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow, Rail: in.rail,
 		Before: func(xdealv1.Record, *xdealv1.ActAuthorization) error { return refuseExistingOut(in.out) },
@@ -821,4 +862,40 @@ func (s *dealSession) resolveV1Check(ctx context.Context, dealID, ref string) (s
 		}
 	}
 	return ref, nil
+}
+
+// readPreimageFlags checks --preimage-file and --received-to and reads the
+// preimage: from the file, or from standard input for "-". The preimage's
+// match with the payment hash is Store.Settle's check, not this one's.
+func readPreimageFlags(c *cobra.Command, in *settleIn) error {
+	if in.preimageFile == "" && in.receivedTo == "" {
+		return nil
+	}
+	switch {
+	case in.preimageFile == "" || in.receivedTo == "":
+		return cli.InputError("--preimage-file and --received-to go together: the proof of a Lightning payment you received, and the node id it came to")
+	case in.check != "":
+		return cli.InputError("--preimage-file goes with what you received, which cites no --check")
+	case in.reverses != "":
+		return cli.InputError("--preimage-file goes with a payment you received, not a refund (--reverses)")
+	case in.status != legSettled || in.ref.Type != "ln.payment_hash":
+		return cli.InputError("--preimage-file goes with --status settled and --payment-ref-type ln.payment_hash: the preimage is the proof of payment")
+	case !nodeIDPattern.MatchString(in.receivedTo):
+		return cli.InputError("--received-to is the node id the payment came to: 66 lowercase hex characters")
+	}
+	var raw []byte
+	var err error
+	if in.preimageFile == "-" {
+		raw, err = io.ReadAll(c.InOrStdin())
+	} else {
+		raw, err = os.ReadFile(in.preimageFile)
+	}
+	if err != nil {
+		return cli.InputError("cannot read the preimage from --preimage-file " + in.preimageFile)
+	}
+	in.preimage = strings.TrimSpace(string(raw))
+	if !paymentHashPattern.MatchString(in.preimage) {
+		return cli.InputError("--preimage-file holds the preimage: 64 lowercase hex characters")
+	}
+	return nil
 }

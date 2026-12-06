@@ -3,17 +3,21 @@
 package deal
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	dealapi "github.com/action-state-group/evidencebook/deal"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -790,4 +794,180 @@ func TestTheRailIsInTheReportBundle(t *testing.T) {
 	assert.Equal(t, "simulated", got)
 	_, ok = payerRail()
 	assert.False(t, ok, "a leg given no rail carries none")
+}
+
+// syntheticLightning is a made-up Lightning payment received: the preimage
+// (drawn from a label, written to a file at run time, never in this
+// repository), the hash it opens and a node id.
+func syntheticLightning(t *testing.T, label string) (preimage, hash, node, file string) {
+	t.Helper()
+	seed := sha256.Sum256([]byte("eb-1347 synthetic preimage " + label))
+	h := sha256.Sum256(seed[:])
+	preimage, hash = hex.EncodeToString(seed[:]), hex.EncodeToString(h[:])
+	node = "02" + strings.Repeat("ab", 32)
+	file = filepath.Join(t.TempDir(), "preimage")
+	require.NoError(t, os.WriteFile(file, []byte(preimage+"\n"), 0o600))
+	return preimage, hash, node, file
+}
+
+func lnReceived(h *handshakeV1, hash string, extra ...string) []string {
+	return append([]string{"settle", "--deal", h.dealID, "--payment-ref-type", "ln.payment_hash", "--payment-ref", hash,
+		"--received", "4470", "--receive-fee", "30", "--status", "settled", "--rail", "lightning"}, extra...)
+}
+
+// evidenceWith counts the seller's journal evidence records that carry preimage.
+func evidenceWith(t *testing.T, dealID, preimage string) int {
+	t.Helper()
+	n := 0
+	withSession(t, func(s *dealSession) {
+		journal, err := s.v1DealJournal(t.Context(), dealID)
+		require.NoError(t, err)
+		for _, r := range journal {
+			if e, ok := r.Body.(*dealprofile.EvidenceBody); ok && e.Preimage == preimage {
+				n++
+				assert.Equal(t, "lightning_wallet", e.Source)
+				require.NotNil(t, e.ReceivedTo)
+				assert.NotContains(t, e.ReceivedTo.Payee, "abab", "only the per-deal fingerprint of the node id is sealed")
+			}
+		}
+	})
+	return n
+}
+
+// The payee's Lightning settle seals the preimage as evidence in the
+// holder's journal and nowhere that travels: not the file written to --out,
+// not the command's own output, not the report bundle, not the withheld
+// bundle a countersigner is given. The counterparty still counts the leg.
+func TestAV1PayeeLightningSettleSealsThePreimageInTheJournalOnly(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.seller.act(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1Intent), "--opening", writeJSON(t, v1Opening))
+	preimage, hash, node, pfile := syntheticLightning(t, "sale")
+	leg := filepath.Join(t.TempDir(), "leg.json")
+	stdout, err := invoke(t, "", append([]string{"--profile", "deal", "deal"}, lnReceived(h, hash, "--preimage-file", pfile, "--received-to", node, "--out", leg)...)...)
+	require.NoError(t, err, stdout)
+
+	assert.Equal(t, 1, evidenceWith(t, h.dealID, preimage), "the proof is sealed in the holder's journal")
+	assert.NotContains(t, stdout, preimage, "the command's own output")
+	assert.NotContains(t, string(mustRead(t, leg)), preimage, "the file written to --out")
+
+	// The same flags seal nothing new.
+	again := dealRun(t, lnReceived(h, hash, "--preimage-file", pfile, "--received-to", node, "--out", leg)...)
+	assert.Equal(t, 1, evidenceWith(t, h.dealID, preimage))
+	assert.NotEmpty(t, again["digest"])
+
+	// The other side accepts the shared leg.
+	h.buyer.act(t)
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", leg)["record"])
+
+	// No bundle the seller makes carries it: the report bundle and the
+	// withheld one a countersigner takes.
+	h.seller.act(t)
+	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	for name, extra := range map[string][]string{"report bundle": nil, "withheld bundle": {"--withheld"}} {
+		file := filepath.Join(t.TempDir(), "bundle.json")
+		dealRun(t, append([]string{"report", "--deal", h.dealID, "--bundle", file}, extra...)...)
+		assert.NotContains(t, string(mustRead(t, file)), preimage, name)
+		decoded := payloadsDecoded(t, file)
+		if name == "report bundle" {
+			// The check has something to look at: the bundle carries the
+			// settle record's payload, and it holds no preimage.
+			require.NotEmpty(t, decoded)
+			assert.True(t, slices.ContainsFunc(decoded, func(p string) bool { return strings.Contains(p, `"leg":"payee"`) }), "the payee leg is in the report bundle")
+		} else {
+			assert.Empty(t, decoded, "the withheld form carries no payloads")
+		}
+		for _, p := range decoded {
+			assert.NotContains(t, p, preimage, name+"'s payloads, decoded")
+		}
+	}
+}
+
+// payloadsDecoded is a bundle's record payloads, base64url decoded; none when
+// the bundle carries no payloads extension (the withheld form).
+func payloadsDecoded(t *testing.T, file string) []string {
+	t.Helper()
+	var value map[string]interface{}
+	require.NoError(t, json.Unmarshal(mustRead(t, file), &value))
+	extensions, _ := value["extensions"].(map[string]interface{})
+	payloads, _ := extensions["evidencebook/payloads"].(map[string]interface{})
+	var out []string
+	for _, enc := range payloads {
+		raw, err := base64.RawURLEncoding.DecodeString(enc.(string))
+		require.NoError(t, err)
+		out = append(out, string(raw))
+	}
+	return out
+}
+
+func TestAV1PayeeLightningSettleWithAWrongPreimageSealsNothing(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.seller.act(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1Intent), "--opening", writeJSON(t, v1Opening))
+	_, hash, node, _ := syntheticLightning(t, "paid")
+	wrong, _, _, wrongFile := syntheticLightning(t, "someone else's")
+	leg := filepath.Join(t.TempDir(), "leg.json")
+	msg := v1Err(t, lnReceived(h, hash, "--preimage-file", wrongFile, "--received-to", node, "--out", leg)...)
+	assert.Contains(t, msg, "is not this payment's")
+	assert.NoFileExists(t, leg, "no file to send")
+	assert.Zero(t, evidenceWith(t, h.dealID, wrong), "no evidence record")
+	assert.Equal(t, 1, dealBookLen(t, h.dealID), "no leg was sealed: the book holds the agreement only")
+
+	// Nothing was sealed, so the right proof seals the leg as a new one.
+	_, _, _, rightFile := syntheticLightning(t, "paid")
+	out := dealRun(t, lnReceived(h, hash, "--preimage-file", rightFile, "--received-to", node, "--out", leg)...)
+	assert.EqualValues(t, 2, out["seq"])
+	assert.Equal(t, 2, dealBookLen(t, h.dealID))
+}
+
+// dealBookLen is the number of records in the acting holder's deal book.
+func dealBookLen(t *testing.T, dealID string) int {
+	t.Helper()
+	n := 0
+	withSession(t, func(s *dealSession) {
+		_, _, book, err := s.v1ActSession(t.Context(), dealID)
+		require.NoError(t, err)
+		n = len(book)
+	})
+	return n
+}
+
+func TestAV1SettleRefusesAPreimageWhereItDoesNotGo(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.seller.act(t)
+	_, hash, node, pfile := syntheticLightning(t, "refusals")
+	leg := filepath.Join(t.TempDir(), "leg.json")
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no node id", lnReceived(h, hash, "--preimage-file", pfile, "--out", leg), "go together"},
+		{"a malformed node id", lnReceived(h, hash, "--preimage-file", pfile, "--received-to", "abc", "--out", leg), "66 lowercase hex"},
+		{"a pending leg", append(lnReceived(h, hash, "--preimage-file", pfile, "--received-to", node, "--out", leg), "--status", "pending"), "--status settled"},
+		{"a leg of another reference type", []string{"settle", "--deal", h.dealID, "--payment-ref-type", "x402.transaction", "--payment-ref", hash, "--payment-ref-network", "base",
+			"--received", "4470", "--receive-fee", "30", "--status", "settled", "--preimage-file", pfile, "--received-to", node, "--out", leg}, "ln.payment_hash"},
+		{"a payer leg", []string{"settle", "--deal", h.dealID, "--check", hash, "--status", "settled", "--preimage-file", pfile, "--received-to", node, "--out", leg}, "cites no --check"},
+		{"a missing file", lnReceived(h, hash, "--preimage-file", filepath.Join(t.TempDir(), "none"), "--received-to", node, "--out", leg), "cannot read the preimage"},
+	} {
+		assert.Contains(t, v1Err(t, c.args...), c.want, c.name)
+		assert.NoFileExists(t, leg, c.name)
+	}
+	empty := filepath.Join(t.TempDir(), "empty")
+	require.NoError(t, os.WriteFile(empty, []byte("not hex\n"), 0o600))
+	assert.Contains(t, v1Err(t, lnReceived(h, hash, "--preimage-file", empty, "--received-to", node, "--out", leg)...), "64 lowercase hex")
+}
+
+// The preimage may come on standard input, so it need not appear in the
+// shell's history or the process list.
+func TestAV1PayeeLightningSettleReadsThePreimageFromStandardInput(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.seller.act(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1Intent), "--opening", writeJSON(t, v1Opening))
+	preimage, hash, node, _ := syntheticLightning(t, "stdin")
+	leg := filepath.Join(t.TempDir(), "leg.json")
+	out, err := invoke(t, preimage+"\n", append([]string{"--profile", "deal", "deal"}, lnReceived(h, hash, "--preimage-file", "-", "--received-to", node, "--out", leg)...)...)
+	require.NoError(t, err, out)
+	assert.Equal(t, 1, evidenceWith(t, h.dealID, preimage))
 }

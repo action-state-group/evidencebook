@@ -25,6 +25,29 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   On x402 add `--payment-ref-network NETWORK`. `--status pending` first when
   the rail says so; a later observation of the same payment names the
   earlier leg with `--supersedes`.
+- **A Lightning payment the user received** can also seal its proof of
+  payment: the preimage whose SHA-256 is the payment hash, which the payer also
+  holds once it has paid (never the invoice).
+  Put the preimage in a file, or pipe it in with `--preimage-file -`, and never write it on
+  the command line, where the shell history and the process list keep it:
+
+  ```sh
+  capsulectl --profile deal deal settle --deal ID --received 6000 --receive-fee 0 --status settled \
+    --payment-ref-type ln.payment_hash --payment-ref PAYMENT_HASH \
+    --preimage-file preimage.txt --received-to NODE_ID --out payee-leg.json
+  ```
+
+  `NODE_ID` is the node the payment came to (66 lowercase hex characters); only
+  its per-deal fingerprint is sealed. The preimage must be the one whose
+  SHA-256 is `PAYMENT_HASH` and the leg must be `--status settled`; otherwise
+  nothing is sealed. The proof is sealed as an evidence record in the user's
+  own journal: it is not in the leg, the file written to `--out` (the record
+  the buyer receives) or any report or countersign bundle, so those files do
+  not carry it. That is a fact about those files, not about the Lightning
+  network, where the payer learns the preimage when it pays. If a run stops
+  after the leg is sealed, run the same command again and it seals the
+  proof. No export or bundle carries the proof, so only a copy of the user's
+  deal store itself keeps it: say so if the user asks about backups.
 - **What was delivered** is an act on a commit check: `deal check` with
   `"action": "commit"`, the user's answer as in [Purchase](purchase.md#purchase) step 8, then
 
