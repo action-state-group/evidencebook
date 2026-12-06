@@ -1394,8 +1394,9 @@ the witness receipts it is handed (A, above).
   defined yet (Steven, evidencebook#722).
 - **`counterparty_kind`** is SH §7's class as the deal's payer `settle` record states it
   (evidencebook#1349; PROFILE §4, `counterparty_class`): the buyer's own statement of how it paid,
-  a top-level member of that record, found by record digest in the holder's book and the counted
-  prefix of the counterparty's. The journal-only `counterparty_profile` overlay and the pay
+  a top-level member of that record, found by record digest in the buyer's book (the holder's own
+  when it is the buyer, the counted prefix of the counterparty's when it is the seller; a record
+  the seller signs is not read). The journal-only `counterparty_profile` overlay and the pay
   `check` are not among the status inputs, so neither feeds it. It is `null` when no record
   states it, or when two or more different records do (SH §7, first bullet), and no payment
   command writes it yet.

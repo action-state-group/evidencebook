@@ -229,10 +229,10 @@ value. It is the buyer's own statement of how it paid, sealed on that leg when t
 and a verifier shows it as the buyer's statement, never as checked by anyone else. A producer
 that cannot tell writes none: no payment command sets it today, and a deal that states none is
 counted by a `/5` card in `class_missing`. A deal's records carry it once; `Store.Settle` refuses
-a second. A status value's `counterparty_kind` is the value of the one record, among the
-holder's book and the counted prefix of the counterparty's, that carries it, found by record
-digest (the payer's record held in the payee's counterpart book is one record); none, or two or
-more different records, give `null`.
+a second, and a seller's call to seal it. A status value's `counterparty_kind` is the value of
+the one record of the buyer's book that carries it, found by record digest: the holder's own book
+when the holder is the buyer, the counted prefix of the counterparty's when it is the seller. A
+record the seller signs is not read; none, or two or more different records, give `null`.
 
 **`statement`.** `statements` and `names`, which names one arrived record: a `cancellation` or a
 `ruling`, never both. A statement with empty `statements` and no `names` is invalid. An implementation that
