@@ -19,13 +19,13 @@ var DealMetadata = cli.PluginMetadata{Name: Name, Vendor: Vendor, Subcommands: [
 
 // DealCommands are capsulectl-deal's own commands: `capsulectl deal ...`.
 func DealCommands() []*cobra.Command {
-	return setHelpGroups(dealCommands()).Commands()
+	return setHelpGroups(withCheckAdapter(dealCommands())).Commands()
 }
 
 // DealGroup is the deal commands under one `deal` command, as the core tree
 // holds a plugin's: what tests run `deal ...` against.
 func DealGroup() *cobra.Command {
-	return setHelpGroups(dealCommands())
+	return setHelpGroups(withCheckAdapter(dealCommands()))
 }
 
 // dealCommands' own request, respond and compose: a deal profile's copies.
@@ -154,4 +154,10 @@ func dealBundleExtension(c *cobra.Command, use string) (bool, error) {
 		return true, cli.InputError("a deal's page is its receipt: `deal report --deal ID --html FILE` (or `--share ... --html FILE` for someone else)")
 	}
 	return true, dealBundleRun(c, use)
+}
+
+// withCheckAdapter adds the hidden check-plugin/v0 adapter to the deal commands.
+func withCheckAdapter(deal *cobra.Command) *cobra.Command {
+	deal.AddCommand(checkAdapterCommand())
+	return deal
 }

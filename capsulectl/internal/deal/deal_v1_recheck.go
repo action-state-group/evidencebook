@@ -95,6 +95,20 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 		return err
 	}
 	var rules dealRules
+	if s.contract != nil {
+		// A profile that pins a check plugin: the send-time rules re-run is the
+		// contract's answer (contractGate, check_plugin.go), asked for the same
+		// record, History and approved rules; the History digests are held to
+		// the check's below as before.
+		if h != nil {
+			if _, inputSHA256, err := withReceivedHistory(input, h); err != nil {
+				return err
+			} else if !slices.Equal(h.historySHA256(), sealed.HistorySHA256) || inputSHA256 != sealed.InputSHA256 {
+				return cli.InputError("--history is not the History check " + checkDigest + " read: its digests differ from the ones its verdict sealed. Nothing was sent")
+			}
+		}
+		return nil
+	}
 	if h != nil {
 		// The same History the verdict bound: the same documents, in the
 		// same order, and the same member (keys, statuses and documents).

@@ -96,6 +96,9 @@ type dealSession struct {
 	shelf   *evidencebook.Shelf
 	legacy  *evidencebook.LegacyLog
 	cadence *evidencebook.Cadence
+
+	// contract is set when the profile's rules_checker pin names check-plugin/v0.
+	contract *checkContract
 	// onBook is set when the current deal is kept on a book (deal_books.go),
 	// and book is that book, opened by a writer only (opening a book can
 	// commit a pending record); legacy is nil then. inFlight is the time the
@@ -175,6 +178,9 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 		return nil, cli.InputError("deal store does not exist; run `deal init`")
 	}
 	s := &dealSession{p: p, key: key, keys: keys}
+	// A profile that pins a check plugin: its adapter's rules checker is what the
+	// rest of the session reads (check_plugin.go).
+	s.contract = adoptContractPin(&s.p)
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, s.close())
