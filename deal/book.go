@@ -74,6 +74,25 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 	if d == nil {
 		return Sealed{}, inputError("deal " + dealID + " is not an x-deal-v1 deal this profile holds")
 	}
+	if in.CounterpartyClass != "" {
+		// The class is the buyer's own statement, and a deal's records carry
+		// it once (SH §7): checked here, on the one path every sealed
+		// record takes, so no caller seals a second.
+		if d.Role != xdealv1.RoleBuyer {
+			return Sealed{}, fieldError("counterparty_class", " is the buyer's statement of how it paid: you are the "+d.Role)
+		}
+		if d.OwnLogID != "" {
+			held, err := s.OwnBook(ctx, d)
+			if err != nil {
+				return Sealed{}, err
+			}
+			for _, r := range held {
+				if r.CounterpartyClass != "" {
+					return Sealed{}, inputError("your deal book already states a counterparty class on one record, and a deal's records carry it once")
+				}
+			}
+		}
+	}
 	logID := d.OwnLogID
 	if logID == "" {
 		if !isAgreement(in.Body) {

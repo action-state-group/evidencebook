@@ -96,11 +96,11 @@ func TestStatusVectors(t *testing.T) {
 	add("appendix-a", base, "2026-11-26T12:00:00Z", nil)
 
 	// counterparty_class (AAC standard-history §7, evidencebook#1349): the
-	// payer's settle record states the class; the status value's
-	// counterparty_kind is that record's value, null when no record states it
-	// and when two different records do. A record is told apart by its record
-	// digest, so the payer's record held in the other side's counterpart book
-	// is one record.
+	// buyer's payer settle record states the class; the status value's
+	// counterparty_kind is that record's value, read from the buyer's book
+	// only (the holder's own when it is the buyer, the counterparty's counted
+	// prefix when it is the seller), null when no record there states it and
+	// when two different records do. A record the seller signs is not read.
 	withClass := func(b StatusBooks, own bool, i int, class string) StatusBooks {
 		nb := b
 		nb.Own = append([]StatusRecord(nil), b.Own...)
@@ -112,22 +112,29 @@ func TestStatusVectors(t *testing.T) {
 		rs[i].Record.CounterpartyClass = class
 		return nb
 	}
+	swapped := func(b StatusBooks) StatusBooks {
+		nb := b
+		nb.Own, nb.Counterpart = b.Counterpart, b.Own
+		return nb
+	}
 	add("class-absent", base, "2026-11-26T12:00:00Z", nil)
 	stated := withClass(base, true, 1, ClassShopPreauth)
 	add("class-stated", stated, "2026-11-26T12:00:00Z", nil)
 	// The seller holds the buyer's payer record in its counterpart book.
-	seller := stated
-	seller.Own, seller.Counterpart = stated.Counterpart, stated.Own
-	add("class-stated-in-the-counterpart-book", seller, "2026-11-26T12:00:00Z", nil)
-	// The same record in both books is one record.
-	both := stated
-	both.Counterpart = append([]StatusRecord(nil), stated.Counterpart...)
-	both.Counterpart[1] = StatusRecord{Record: stated.Own[1].Record, RecordID: label("the payer record, held again"), Time: stated.Own[1].Time}
-	add("class-stated-by-one-record-in-both-books", both, "2026-11-26T12:00:00Z", nil)
-	// Two different records state it, even the same value: the deal reads as
-	// lacking it (SH §7).
-	twice := withClass(stated, false, 6, ClassShopPreauth)
+	add("class-stated-in-the-counterpart-book", swapped(stated), "2026-11-26T12:00:00Z", nil)
+	// Two different payer records of the buyer's book state it, even the same
+	// value: the deal reads as lacking it (SH §7).
+	twice := stated
+	twice.Own = append([]StatusRecord(nil), stated.Own...)
+	second := stated.Own[1]
+	second.Record.Block.At, second.Record.Block.Seq = "2026-11-05T10:00:00Z", int64(len(stated.Own))+1
+	second.RecordID = label("the buyer's second payer record")
+	twice.Own = append(twice.Own, second)
 	add("class-stated-twice", twice, "2026-11-26T12:00:00Z", nil)
+	// A record the seller signs states it: not read, from either side.
+	bySeller := withClass(base, false, 6, ClassShopPreauth)
+	add("class-stated-by-the-seller", bySeller, "2026-11-26T12:00:00Z", nil)
+	add("class-stated-by-the-seller-held-by-the-seller", swapped(bySeller), "2026-11-26T12:00:00Z", nil)
 	byName := func(name string) *string {
 		for _, c := range cases {
 			if c.Name == name {
@@ -141,8 +148,9 @@ func TestStatusVectors(t *testing.T) {
 	assert.Nil(t, byName("class-absent"))
 	assert.Equal(t, &shop, byName("class-stated"))
 	assert.Equal(t, &shop, byName("class-stated-in-the-counterpart-book"))
-	assert.Equal(t, &shop, byName("class-stated-by-one-record-in-both-books"))
 	assert.Nil(t, byName("class-stated-twice"))
+	assert.Nil(t, byName("class-stated-by-the-seller"))
+	assert.Nil(t, byName("class-stated-by-the-seller-held-by-the-seller"))
 
 	// payment-refund-not-checked: the payment row's check passed over the
 	// payment's own legs, with one refund leg it did not read
