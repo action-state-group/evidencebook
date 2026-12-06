@@ -257,7 +257,7 @@ impl Cadence {
         backfill_receipts(&mut db, self.cfg.witnesses.as_ref())?;
         // The ticks imported carry their statement copies: they join the prune
         // backlog now, so the marker is true after this write.
-        super::prune::prune_backlog(&mut db, true);
+        super::prune::prune_backlog(&mut db, 0, true);
         Ok(())
     }
 }

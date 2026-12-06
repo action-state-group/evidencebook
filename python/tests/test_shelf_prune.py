@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import sqlite3
 
-from evidencebook.cadence import PRUNE_BATCH, TickLeaves, strip_leaf_statement
+from datetime import timedelta
+
+from evidencebook.cadence import PRUNE_BATCH, TickLeaves, strip_superseded
 from test_shelf import START, cadence, fx, obs, witness  # noqa: F401 - fx is a fixture
 
 
@@ -79,9 +81,9 @@ def test_a_late_receipt_prunes_its_own_copy(fx):
             ticks.append(tick)
             now = tick.due_next
         witness(c, ticks[2])
-        assert copies(c) == [1, 2, 3]
-        witness(c, ticks[0])
-        assert copies(c) == [2, 3]
+        assert copies(c) == [3]  # ticks 1 and 2 never had a receipt and are older than the name
+        witness(c, ticks[0])  # a late receipt for an older tick: the name does not move back
+        assert copies(c) == [3]
         witness(c, ticks[1])
         assert copies(c) == [3]
 
@@ -150,17 +152,19 @@ def test_a_failed_pass_is_retried_and_never_fails_the_write(fx):
 
 
 def test_a_stamp_ticks_leaves_are_never_stripped(fx):
-    from evidencebook import shelf_stamp  # noqa: F401
-
     with fx.open() as shelf:
         c = cadence(shelf)
         shelf.open("deal/a").append(obs())
-        tick = c.tick(START).tick
-        witness(c, tick)
-        before = c.get(1).leaves.encode()
-        with shelf._tx() as db:  # strip is a no-op on a leaf without a copy and on a missing leaf
-            strip_leaf_statement(db, 1, "deal/absent")
-        assert c.get(1).leaves.encode() == before
+        c.tick(START)
+        c.migrate(START + timedelta(minutes=1))
+        stamp = c.stamp(START + timedelta(minutes=2)).tick
+        before = c.get(stamp.n).leaves.encode()
+        witness(c, stamp)
+        # A strip aimed at a stamp tick (a name newer than it, or a run reaching it) leaves it as it is.
+        with shelf._tx() as db:
+            assert strip_superseded(db, stamp.n + 1, {"deal/a": 0}, c.get(stamp.n).leaves.deals) == 0
+        assert c.get(stamp.n).leaves.encode() == before
+        assert shelf.pruning_in_effect()
 
 
 def test_import_legacy_on_a_pruned_shelf_keeps_the_marker_true(fx):

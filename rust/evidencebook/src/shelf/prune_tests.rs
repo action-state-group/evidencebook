@@ -117,9 +117,13 @@ fn a_late_receipt_prunes_its_own_copy() {
     let mut at = tick_time();
     let ticks: Vec<_> = (0..3).map(|_| cut(&c, &mut at)).collect();
     witness(&c, &ticks[2]);
-    assert_eq!(copies(&c), [1, 2, 3]);
-    witness(&c, &ticks[0]);
-    assert_eq!(copies(&c), [2, 3]);
+    assert_eq!(
+        copies(&c),
+        [3],
+        "ticks 1 and 2 never had a receipt and are older than the name"
+    );
+    witness(&c, &ticks[0]); // a late receipt for an older tick: the name does not move back
+    assert_eq!(copies(&c), [3]);
     witness(&c, &ticks[1]);
     assert_eq!(copies(&c), [3]);
 }
@@ -249,7 +253,15 @@ fn a_stamp_ticks_leaves_are_never_stripped() {
             .unwrap()
     };
     let before = text(stamp.n);
-    super::prune::strip_leaf_statement(&shelf.shared().db(), stamp.n, "deal/a").unwrap();
+    // A strip aimed at a stamp tick (a name newer than it) leaves it as it is.
+    let leaves = c.get(stamp.n).unwrap().leaves.deals;
+    let named = BTreeMap::from([("deal/a".to_string(), 0)]);
+    let db = shelf.shared().db();
+    assert_eq!(
+        super::prune::strip_superseded(&db, stamp.n as i64 + 1, &named, &leaves),
+        0
+    );
+    drop(db);
     assert_eq!(text(stamp.n), before);
     assert!(shelf.pruning_in_effect().unwrap());
     assert_eq!(count(&shelf, "SELECT COUNT(*) FROM shelf_prune", []), 1);

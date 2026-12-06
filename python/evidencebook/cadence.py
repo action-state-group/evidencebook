@@ -575,51 +575,139 @@ _WITNESS_INDEX = """INSERT INTO cadence_witnessed (log_id, checkpoint_sha256, mm
 ON CONFLICT (log_id, checkpoint_sha256) DO UPDATE SET tick = excluded.tick WHERE excluded.tick > cadence_witnessed.tick"""
 
 
-# Pruning of the cadence store (evidencebook#1356, Go cadence_prune.go): the
-# statement copy a tree tick's leaf keeps is removed from every tick but the one
-# ``cadence_witnessed`` names for that (log, checkpoint), and from none while no
-# receipt has verified the checkpoint. A stamp tick's leaves are never touched.
+# Pruning of the cadence store (evidencebook#1356, Go cadence_prune.go): the statement
+# copy a tree tick's leaf keeps is removed from every tick older than the one
+# ``cadence_witnessed`` names for that (log, checkpoint), since the name never moves
+# backward; a newer tick's copy and a checkpoint no receipt has verified keep theirs.
+# A stamp tick's leaves are never touched.
 PRUNE_VERSION = 1
 PRUNE_BATCH = 64
 
 
-def init_prune(db) -> None:
-    """Write the marker row the first time a file meets this build (the
-    backlog is every tick stored), and add to the backlog any tick a build that
-    does not prune wrote since (Go ``initPrune``). In the caller's transaction."""
-    db.execute("INSERT OR IGNORE INTO shelf_prune (id, version, backlog_through, cursor, written_through) "
-               "SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks", (PRUNE_VERSION,))
+def _adopt_foreign_ticks(db, through: int) -> None:
+    """Put the finished ticks above ``written_through``, up to ``through``, in
+    the backlog: the pass rescans them from where it stood (Go ``adoptForeignTicks``)."""
     db.execute("UPDATE shelf_prune SET cursor = MIN(cursor, written_through), "
-               "backlog_through = (SELECT MAX(tick) FROM cadence_ticks) "
-               "WHERE id = 1 AND (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) > written_through")
+               "backlog_through = MAX(backlog_through, ?) WHERE id = 1 AND ? > written_through", (through, through))
 
 
-def strip_leaf_statement(db, n: int, log_id: str) -> None:
-    """Remove the statement copy of ``log_id``'s leaf in tree tick ``n``; a
-    stamp tick, a tick without that leaf or a leaf without a copy is left."""
+def init_prune(db) -> None:
+    """Write the marker row the first time a file meets this build (the backlog
+    is every finished tick stored), and add to the backlog any finished tick a
+    build that does not prune wrote since (Go ``initPrune``). In the caller's
+    transaction."""
+    db.execute("INSERT OR IGNORE INTO shelf_prune (id, version, backlog_through, cursor, written_through) "
+               "SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks "
+               "WHERE checkpoint_size > 0", (PRUNE_VERSION,))
+    (newest,) = db.execute("SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0").fetchone()
+    _adopt_foreign_ticks(db, newest)
+
+
+def _remove_statement(text: str, statement: str) -> tuple[str, bool]:
+    """Take the statement member out of a leaves text without re-encoding the
+    rest, so every other member keeps the bytes whichever implementation wrote it."""
+    member = ',"statement":"' + statement + '"'
+    if member not in text:
+        return text, False
+    return text.replace(member, "", 1), True
+
+
+def _tick_leaves_of(db, n: int) -> tuple[str, TickLeaves, bool] | None:
     row = db.execute("SELECT leaves FROM cadence_ticks WHERE tick = ?", (n,)).fetchone()
     if row is None:
-        raise CorruptError(f"prune tick {n}: no such tick")
+        return None
     leaves = TickLeaves.decode(row[0])
-    leaf = leaves.deals.get(log_id)
-    if leaves.stamp is not None or leaf is None or leaf.statement == "":
+    return row[0], leaves, leaves.stamp is not None
+
+
+def _strip(db, m: int, ids: list[str]) -> None:
+    held = _tick_leaves_of(db, m)
+    if held is None:
+        raise CorruptError(f"prune tick {m}: no such tick")
+    text, row, stamp = held
+    if stamp:
         return
-    leaves.deals[log_id] = replace(leaf, statement="")
-    db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (leaves.encode(), n))
+    changed = False
+    for log_id in ids:
+        leaf = row.deals.get(log_id)
+        if leaf is not None and leaf.statement:
+            text, done = _remove_statement(text, leaf.statement)
+            changed = changed or done
+    if changed:
+        db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (text, m))
 
 
-def prune_backlog_locked(shelf, absorb: bool = False) -> None:
-    """Visit the next ``PRUNE_BATCH`` ticks of the backlog (Go
-    ``pruneBacklogLocked``), in its own transaction after the write that
-    triggered it committed. An error leaves the cursor where it was and is not
-    the write's error; the next write retries. ``absorb`` first adds ticks
-    stored since the marker was last advanced (an import's)."""
+def strip_superseded(db, n: int, named: dict[str, int], leaves: dict[str, TickLeaf]) -> int:
+    """Remove, in the caller's transaction, the statement copies a receipt for
+    tick ``n`` made redundant (Go ``stripSuperseded``): for each of the tick's
+    leaves, the copies in the older ticks that carry the same checkpoint, down
+    to the tick that held the name before (``named``, 0 for none). A leaf whose
+    name is newer than ``n`` loses ``n``'s own copy. Returns the tick it could
+    not process, 0 when all went."""
+    own: list[str] = []
+    active: dict[str, tuple[str, int]] = {}
+    for log_id, leaf in leaves.items():
+        old = named.get(log_id, 0)
+        if old > n:
+            own.append(log_id)
+        elif old < n:
+            active[log_id] = (leaf.checkpoint_sha256, old or 1)
+    if own:
+        try:
+            _strip(db, n, own)
+        except Exception:  # noqa: BLE001
+            return n
+    m = n - 1
+    while m >= 1 and active:
+        try:
+            held = _tick_leaves_of(db, m)
+            if held is None:
+                return m
+            _, row, stamp = held
+            ids = []
+            for log_id, (sha, floor) in list(active.items()):
+                leaf = row.deals.get(log_id)
+                if stamp or leaf is None or leaf.checkpoint_sha256 != sha or m < floor:
+                    del active[log_id]
+                    continue
+                ids.append(log_id)
+                if m == floor:
+                    del active[log_id]
+            if ids:
+                _strip(db, m, ids)
+        except Exception:  # noqa: BLE001
+            return m
+        m -= 1
+    return 0
+
+
+def rewind_prune(db, tick: int, through: int) -> None:
+    """Put the pass back below a tick a strip could not process and the backlog
+    up to at least ``through``, so the marker says "not pruned" and the pass
+    tries the tick again (Go ``rewindPrune``)."""
+    db.execute("UPDATE shelf_prune SET cursor = MIN(cursor, ?), backlog_through = MAX(backlog_through, ?) "
+               "WHERE id = 1", (tick - 1, through))
+
+
+def prune_backlog_locked(shelf, written: int = 0, absorb: bool = False) -> None:
+    """Record that this build wrote finished tick ``written`` (0 when it wrote
+    none) and visit the next ``PRUNE_BATCH`` ticks of the backlog (Go
+    ``pruneBacklogLocked``): a tree tick's copy goes when ``cadence_witnessed``
+    names a newer tick for that (log, checkpoint). It runs in its own
+    transaction after the write that triggered it committed; an error leaves
+    the cursor where it was and is not the write's error. ``absorb`` first
+    puts every finished tick stored so far in the backlog (an import's)."""
     try:
         with shelf._tx() as db:
             if absorb:
-                init_prune(db)
-            db.execute("UPDATE shelf_prune SET written_through = (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) "
-                       "WHERE id = 1")
+                (newest,) = db.execute("SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks "
+                                       "WHERE checkpoint_size > 0").fetchone()
+                _adopt_foreign_ticks(db, newest)
+                written = newest
+            elif written > 0:
+                _adopt_foreign_ticks(db, written - 1)
+            if written > 0:
+                db.execute("UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1", (written,))
             row = db.execute("SELECT backlog_through, cursor FROM shelf_prune WHERE id = 1").fetchone()
             if row is None:
                 return
@@ -628,23 +716,21 @@ def prune_backlog_locked(shelf, absorb: bool = False) -> None:
                 return
             end = min(cursor + PRUNE_BATCH, through)
             for n in range(cursor + 1, end + 1):
-                held = db.execute("SELECT leaves FROM cadence_ticks WHERE tick = ?", (n,)).fetchone()
-                if held is None:
+                held = _tick_leaves_of(db, n)
+                if held is None or held[2]:
                     continue
-                leaves = TickLeaves.decode(held[0])
-                if leaves.stamp is not None:
-                    continue
+                text, leaves, _ = held
                 changed = False
-                for log_id, leaf in list(leaves.deals.items()):
-                    if leaf.statement == "":
+                for log_id, leaf in leaves.deals.items():
+                    if not leaf.statement:
                         continue
                     named = db.execute("SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?",
                                        (log_id, leaf.checkpoint_sha256)).fetchone()
-                    if named is not None and named[0] != n:
-                        leaves.deals[log_id] = replace(leaf, statement="")
-                        changed = True
+                    if named is not None and named[0] > n:
+                        text, done = _remove_statement(text, leaf.statement)
+                        changed = changed or done
                 if changed:
-                    db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (leaves.encode(), n))
+                    db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (text, n))
             db.execute("UPDATE shelf_prune SET cursor = ? WHERE id = 1", (end,))
     except Exception:  # noqa: BLE001 - as Go: a failed pass is retried, never the write's error
         pass
@@ -824,7 +910,7 @@ class Cadence:
             db.execute("UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?",
                        (entry_seq, cp.tree_size, cp.statement, tick.n))
         tick = replace(tick, entry_seq=entry_seq, checkpoint_size=cp.tree_size, checkpoint=cp.statement)
-        prune_backlog_locked(shelf)
+        prune_backlog_locked(shelf, tick.n)
         return TickResult(True, tick.due_next, tick)
 
     # -- the shelf log of book facts (evidencebook#461) ---------------------------------
@@ -947,22 +1033,26 @@ class Cadence:
                 # cadence_witnessed and the live set index the tree's ticks; a
                 # stamp has no tree and its proof is the stamp proof
                 # (evidencebook#461), so a witnessed stamp touches neither.
-                for log_id, leaf in ({} if tick.leaves.stamp is not None else tick.leaves.deals).items():
-                    # The tick that held the name before this receipt, if any:
-                    # the copy that stops being the named one is pruned in this
-                    # same transaction (evidencebook#1356, Go ``Witnessed``).
+                leaves = {} if tick.leaves.stamp is not None else tick.leaves.deals
+                # The tick that held each name before this receipt (none: 0), so the
+                # copies this receipt supersedes are pruned in this transaction
+                # (evidencebook#1356, Go ``Witnessed``).
+                named = {}
+                for log_id, leaf in leaves.items():
                     row = db.execute("SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?",
                                      (log_id, leaf.checkpoint_sha256)).fetchone()
-                    named = row[0] if row else 0
+                    named[log_id] = row[0] if row else 0
+                for log_id, leaf in leaves.items():
                     db.execute(_WITNESS_INDEX, (log_id, leaf.checkpoint_sha256, leaf.size, n))
-                    if named > n:
-                        strip_leaf_statement(db, n, log_id)
-                    elif 0 < named < n:
-                        strip_leaf_statement(db, named, log_id)
                     witnessed = db.execute("SELECT COALESCE(MAX(mmr_size), 0) FROM cadence_witnessed WHERE log_id = ?",
                                            (log_id,)).fetchone()[0]
                     if ended[log_id] and _held_size(db, log_id) <= witnessed:
                         db.execute("DELETE FROM cadence_live WHERE log_id = ?", (log_id,))
+                # A strip that fails does not undo the receipt: the pass goes back to
+                # retry the tick, and the marker says "not pruned" meanwhile.
+                failed = strip_superseded(db, n, named, leaves)
+                if failed:
+                    rewind_prune(db, failed, n)
             prune_backlog_locked(shelf)
             return check
 

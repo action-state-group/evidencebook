@@ -1,17 +1,19 @@
 //! Pruning of the cadence store (evidencebook#1356, #1359; Go
 //! `cadence_prune.go`): the statement copy a tree tick's leaf keeps is
-//! removed from every tick but the one `cadence_witnessed` names for that
-//! (log, checkpoint), and from none while no receipt has verified the
-//! checkpoint. A stamp tick's leaves are never touched: the handover and the
-//! stamp proof read the statements a stamp's leaves kept. A file written
-//! before the rule is drained by a backlog pass, [`PRUNE_BATCH`] ticks after
-//! each tick, stamp and receipt, in its own transaction after the write, so
-//! a failed pass never undoes a write and the next write retries it.
+//! removed from every tick older than the one `cadence_witnessed` names for
+//! that (log, checkpoint), since the name never moves backward; a newer
+//! tick's copy and a checkpoint no receipt has verified keep theirs. A stamp
+//! tick's leaves are never touched: the handover and the stamp proof read
+//! the statements a stamp's leaves kept. A file written before the rule is
+//! drained by a backlog pass, [`PRUNE_BATCH`] ticks after each tick, stamp
+//! and receipt, in its own transaction after the write, so a failed pass
+//! never undoes a write and the next write retries it.
 
 use super::store;
-use super::tree::TickLeaves;
+use super::tree::{TickLeaf, TickLeaves};
 use super::{Shelf, ShelfError};
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::BTreeMap;
 
 /// The rule version recorded in `shelf_prune.version`.
 pub(crate) const PRUNE_VERSION: i64 = 1;
@@ -19,72 +21,189 @@ pub(crate) const PRUNE_VERSION: i64 = 1;
 /// How many backlog ticks one pass visits.
 pub(crate) const PRUNE_BATCH: i64 = 64;
 
+/// Put the finished ticks above `written_through`, up to `through`, in the
+/// backlog: the pass rescans them from where it stood (Go
+/// `adoptForeignTicks`).
+fn adopt_foreign_ticks(conn: &Connection, through: i64) -> Result<(), ShelfError> {
+    conn.execute(
+        "UPDATE shelf_prune SET cursor = MIN(cursor, written_through), \
+         backlog_through = MAX(backlog_through, ?1) WHERE id = 1 AND ?1 > written_through",
+        [through],
+    )?;
+    Ok(())
+}
+
+fn newest_finished(conn: &Connection) -> Result<i64, ShelfError> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
 /// Write the marker row the first time a file meets this build (the backlog
-/// is every tick stored), and add to the backlog any tick a build that does
-/// not prune wrote since (Go `initPrune`). In the caller's transaction.
+/// is every finished tick stored), and add to the backlog any finished tick
+/// a build that does not prune wrote since (Go `initPrune`). In the caller's
+/// transaction.
 pub(crate) fn init_prune(conn: &Connection) -> Result<(), ShelfError> {
     conn.execute(
         "INSERT OR IGNORE INTO shelf_prune (id, version, backlog_through, cursor, written_through) \
-         SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks",
+         SELECT 1, ?, COALESCE(MAX(tick), 0), 0, COALESCE(MAX(tick), 0) FROM cadence_ticks \
+         WHERE checkpoint_size > 0",
         [PRUNE_VERSION],
     )?;
-    conn.execute(
-        "UPDATE shelf_prune SET cursor = MIN(cursor, written_through), \
-         backlog_through = (SELECT MAX(tick) FROM cadence_ticks) \
-         WHERE id = 1 AND (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) > written_through",
-        [],
-    )?;
-    Ok(())
+    adopt_foreign_ticks(conn, newest_finished(conn)?)
 }
 
-/// Remove the statement copy of `log_id`'s leaf in tree tick `n`; a stamp
-/// tick, a tick without that leaf or a leaf without a copy is left as it is.
-pub(crate) fn strip_leaf_statement(
+/// Take the statement member out of a leaves text without re-encoding the
+/// rest, so every other member keeps the bytes whichever implementation
+/// wrote it. A statement is unique to its log and checkpoint.
+fn remove_statement(text: &str, statement: &str) -> Option<String> {
+    let member = format!(",\"statement\":\"{statement}\"");
+    text.contains(&member)
+        .then(|| text.replacen(&member, "", 1))
+}
+
+/// Tree tick `n`'s leaves text and leaves, and whether it is a stamp tick,
+/// which pruning never touches; `None` when there is no such tick.
+fn tick_leaves_of(
     conn: &Connection,
-    n: u64,
-    log_id: &str,
-) -> Result<(), ShelfError> {
-    let text: String = conn
+    n: i64,
+) -> Result<Option<(String, TickLeaves, bool)>, ShelfError> {
+    let text: Option<String> = conn
         .query_row(
             "SELECT leaves FROM cadence_ticks WHERE tick = ?",
-            [n as i64],
+            [n],
             |r| r.get(0),
         )
-        .map_err(|e| ShelfError::Corrupt(format!("prune tick {n}: {e}")))?;
-    let mut leaves: TickLeaves = serde_json::from_str(&text)
+        .optional()?;
+    let Some(text) = text else { return Ok(None) };
+    let leaves: TickLeaves = serde_json::from_str(&text)
         .map_err(|e| ShelfError::Corrupt(format!("tick {n} leaves: {e}")))?;
-    if leaves.stamp.is_some() {
+    let stamp = leaves.stamp.is_some();
+    Ok(Some((text, leaves, stamp)))
+}
+
+fn strip(conn: &Connection, m: i64, ids: &[String]) -> Result<(), ShelfError> {
+    let Some((mut text, row, stamp)) = tick_leaves_of(conn, m)? else {
+        return Err(ShelfError::Corrupt(format!("prune tick {m}: no such tick")));
+    };
+    if stamp {
         return Ok(());
     }
-    match leaves.deals.get_mut(log_id) {
-        Some(leaf) if !leaf.statement.is_empty() => leaf.statement.clear(),
-        _ => return Ok(()),
+    let mut changed = false;
+    for id in ids {
+        if let Some(leaf) = row.deals.get(id).filter(|l| !l.statement.is_empty()) {
+            if let Some(done) = remove_statement(&text, &leaf.statement) {
+                text = done;
+                changed = true;
+            }
+        }
     }
+    if changed {
+        conn.execute(
+            "UPDATE cadence_ticks SET leaves = ? WHERE tick = ?",
+            params![text, m],
+        )?;
+    }
+    Ok(())
+}
+
+/// Remove, in the caller's transaction, the statement copies a receipt for
+/// tick `n` made redundant (Go `stripSuperseded`): for each of the tick's
+/// leaves, the copies in the older ticks that carry the same checkpoint,
+/// down to the tick that held the name before (`named`, 0 for none). A leaf
+/// whose name is newer than `n` loses `n`'s own copy. Returns the tick it
+/// could not process, 0 when all went.
+pub(crate) fn strip_superseded(
+    conn: &Connection,
+    n: i64,
+    named: &BTreeMap<String, i64>,
+    leaves: &BTreeMap<String, TickLeaf>,
+) -> i64 {
+    let mut own: Vec<String> = Vec::new();
+    // Leaf id -> (checkpoint digest, the lowest tick of the run).
+    let mut active: BTreeMap<String, (String, i64)> = BTreeMap::new();
+    for (id, leaf) in leaves {
+        let old = named.get(id).copied().unwrap_or(0);
+        if old > n {
+            own.push(id.clone());
+        } else if old < n {
+            active.insert(id.clone(), (leaf.checkpoint_sha256.clone(), old.max(1)));
+        }
+    }
+    if !own.is_empty() && strip(conn, n, &own).is_err() {
+        return n;
+    }
+    let mut m = n - 1;
+    while m >= 1 && !active.is_empty() {
+        let step = || -> Result<(), ShelfError> {
+            let Some((_, row, stamp)) = tick_leaves_of(conn, m)? else {
+                return Err(ShelfError::Corrupt(format!("prune tick {m}: no such tick")));
+            };
+            let mut ids = Vec::new();
+            for (id, (sha, floor)) in active.clone() {
+                let carried = row.deals.get(&id);
+                if stamp || carried.is_none_or(|l| l.checkpoint_sha256 != sha) || m < floor {
+                    active.remove(&id);
+                    continue;
+                }
+                ids.push(id.clone());
+                if m == floor {
+                    active.remove(&id);
+                }
+            }
+            if ids.is_empty() {
+                Ok(())
+            } else {
+                strip(conn, m, &ids)
+            }
+        };
+        let mut step = step;
+        if step().is_err() {
+            return m;
+        }
+        m -= 1;
+    }
+    0
+}
+
+/// Put the pass back below a tick a strip could not process and the backlog
+/// up to at least `through`, so the marker says "not pruned" and the pass
+/// tries the tick again (Go `rewindPrune`).
+pub(crate) fn rewind_prune(conn: &Connection, tick: i64, through: i64) -> Result<(), ShelfError> {
     conn.execute(
-        "UPDATE cadence_ticks SET leaves = ? WHERE tick = ?",
-        params![leaves.to_json(), n as i64],
+        "UPDATE shelf_prune SET cursor = MIN(cursor, ?), backlog_through = MAX(backlog_through, ?) WHERE id = 1",
+        [tick - 1, through],
     )?;
     Ok(())
 }
 
-/// Visit the next [`PRUNE_BATCH`] ticks of the backlog (Go
-/// `pruneBacklogLocked`), after the write that triggered it committed. An
-/// error leaves the cursor where it was and is not the write's error; the
-/// next write retries. `absorb` first adds the ticks stored since the marker
-/// was last advanced (an import's).
-pub(crate) fn prune_backlog(db: &mut Connection, absorb: bool) {
-    let _ = prune_pass(db, absorb);
+/// Record that this build wrote finished tick `written` (0 when it wrote
+/// none) and visit the next [`PRUNE_BATCH`] ticks of the backlog (Go
+/// `pruneBacklogLocked`): a tree tick's copy goes when `cadence_witnessed`
+/// names a newer tick for that (log, checkpoint). It runs after the write
+/// that triggered it committed; an error leaves the cursor where it was and
+/// is not the write's error. `absorb` first puts every finished tick stored
+/// so far in the backlog (an import's).
+pub(crate) fn prune_backlog(db: &mut Connection, written: i64, absorb: bool) {
+    let _ = prune_pass(db, written, absorb);
 }
 
-fn prune_pass(db: &mut Connection, absorb: bool) -> Result<(), ShelfError> {
+fn prune_pass(db: &mut Connection, mut written: i64, absorb: bool) -> Result<(), ShelfError> {
     let tx = store::write_tx(db)?;
     if absorb {
-        init_prune(&tx)?;
+        written = newest_finished(&tx)?;
+        adopt_foreign_ticks(&tx, written)?;
+    } else if written > 0 {
+        adopt_foreign_ticks(&tx, written - 1)?;
     }
-    tx.execute(
-        "UPDATE shelf_prune SET written_through = (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks) WHERE id = 1",
-        [],
-    )?;
+    if written > 0 {
+        tx.execute(
+            "UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1",
+            [written],
+        )?;
+    }
     let row: Option<(i64, i64)> = tx
         .query_row(
             "SELECT backlog_through, cursor FROM shelf_prune WHERE id = 1",
@@ -93,28 +212,23 @@ fn prune_pass(db: &mut Connection, absorb: bool) -> Result<(), ShelfError> {
         )
         .optional()?;
     let Some((through, cursor)) = row else {
+        tx.commit()?;
         return Ok(());
     };
     if cursor >= through {
+        tx.commit()?;
         return Ok(());
     }
     let end = (cursor + PRUNE_BATCH).min(through);
     for n in cursor + 1..=end {
-        let held: Option<String> = tx
-            .query_row(
-                "SELECT leaves FROM cadence_ticks WHERE tick = ?",
-                [n],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(text) = held else { continue };
-        let mut leaves: TickLeaves = serde_json::from_str(&text)
-            .map_err(|e| ShelfError::Corrupt(format!("tick {n} leaves: {e}")))?;
-        if leaves.stamp.is_some() {
+        let Some((mut text, leaves, stamp)) = tick_leaves_of(&tx, n)? else {
+            continue;
+        };
+        if stamp {
             continue;
         }
         let mut changed = false;
-        for (id, leaf) in leaves.deals.iter_mut() {
+        for (id, leaf) in &leaves.deals {
             if leaf.statement.is_empty() {
                 continue;
             }
@@ -125,15 +239,17 @@ fn prune_pass(db: &mut Connection, absorb: bool) -> Result<(), ShelfError> {
                     |r| r.get(0),
                 )
                 .optional()?;
-            if matches!(named, Some(t) if t != n) {
-                leaf.statement.clear();
-                changed = true;
+            if matches!(named, Some(t) if t > n) {
+                if let Some(done) = remove_statement(&text, &leaf.statement) {
+                    text = done;
+                    changed = true;
+                }
             }
         }
         if changed {
             tx.execute(
                 "UPDATE cadence_ticks SET leaves = ? WHERE tick = ?",
-                params![leaves.to_json(), n],
+                params![text, n],
             )?;
         }
     }
@@ -144,23 +260,27 @@ fn prune_pass(db: &mut Connection, absorb: bool) -> Result<(), ShelfError> {
 
 impl Shelf {
     /// Whether the file is pruned by the current rule: the marker names this
-    /// build's rule version and the backlog pass has drained every tick the
-    /// file held before the marker was written (Go `PruningInEffect`). It
-    /// reads the marker alone.
+    /// build's rule version, the backlog pass has drained every tick the
+    /// file held before the marker was written, and every finished tick was
+    /// written by a build that prunes (Go `PruningInEffect`). It reads the
+    /// marker and the newest finished tick.
     pub fn pruning_in_effect(&self) -> Result<bool, ShelfError> {
         let state = self.lock();
         if state.released {
             return Err(ShelfError::Released);
         }
-        let row: Option<(i64, i64, i64)> = self
+        let row: Option<(i64, i64, i64, i64, i64)> = self
             .shared()
             .db()
             .query_row(
-                "SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1",
+                "SELECT version, backlog_through, cursor, written_through, \
+                 (SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0) \
+                 FROM shelf_prune WHERE id = 1",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?;
-        Ok(matches!(row, Some((v, through, cursor)) if v == PRUNE_VERSION && cursor >= through))
+        Ok(matches!(row, Some((v, through, cursor, written, newest))
+            if v == PRUNE_VERSION && cursor >= through && newest <= written))
     }
 }

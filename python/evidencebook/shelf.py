@@ -977,14 +977,18 @@ class Shelf:
     def pruning_in_effect(self) -> bool:
         """Whether the file is pruned by the current rule: the marker names this
         build's rule version and the backlog pass has drained every tick the
-        file held before the marker was written (Go ``PruningInEffect``)."""
+        file held before the marker was written, and every finished tick was written by a
+        build that prunes (Go ``PruningInEffect``)."""
         from .cadence import PRUNE_VERSION
 
         with self._mu:
             self._check_open()
             with self._read() as db:
-                row = db.execute("SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1").fetchone()
-        return row is not None and row[0] == PRUNE_VERSION and row[2] >= row[1]
+                row = db.execute(
+                    "SELECT version, backlog_through, cursor, written_through, "
+                    "(SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0) "
+                    "FROM shelf_prune WHERE id = 1").fetchone()
+        return row is not None and row[0] == PRUNE_VERSION and row[2] >= row[1] and row[4] <= row[3]
 
     def _check_open(self) -> None:
         if self._released:
