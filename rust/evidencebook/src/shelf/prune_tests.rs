@@ -168,10 +168,7 @@ fn an_existing_shelf_is_drained_a_batch_per_write() {
         steps += 1;
         assert!(steps < 10);
     }
-    assert_eq!(
-        steps,
-        (total + PRUNE_BATCH as usize - 1) / PRUNE_BATCH as usize
-    );
+    assert_eq!(steps, total.div_ceil(PRUNE_BATCH as usize));
     assert!(
         copies(&c).len() <= 2 + steps,
         "the named copy and the unwitnessed ticks"

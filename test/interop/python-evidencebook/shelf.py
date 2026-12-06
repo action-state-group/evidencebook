@@ -54,7 +54,8 @@ from cll.log import AppendInput
 from evidencebook import CITES, Correlation, Entry, Link, OBSERVED_EVENT
 from evidencebook._gojson import go_json_indent
 from evidencebook._random import deterministic_stream
-from evidencebook.cadence import CadenceConfig, WitnessReceipt, WITNESS_VERIFIED
+from evidencebook.cadence import (CadenceConfig, CadenceTick, LegacyCadence, TickLeaves, WitnessReceipt,
+                                  WITNESS_VERIFIED)
 from evidencebook.errors import InvalidError, NotFoundError
 from evidencebook.shelf import JOURNAL_LOG_ID, SHELF_VERSION_FACTS, Shelf
 from evidencebook.shelf_handover import Handover, verify_handover
@@ -516,9 +517,83 @@ def derive(path: str) -> dict:
         env.release()
 
 
+def prune_state(path: str) -> None:
+    """Fail unless the file is pruned (evidencebook#1356, #1359): the marker names
+    the rule and its backlog is drained, and no tree tick's leaf holds a statement
+    copy that ``cadence_witnessed`` gives to another tick."""
+    db = sqlite3.connect(path)
+    try:
+        marker = db.execute("SELECT version, backlog_through, cursor FROM shelf_prune WHERE id = 1").fetchone()
+        if marker is None or marker[0] != 1 or marker[2] < marker[1]:
+            raise RuntimeError(f"pruning is not in effect: marker {marker}")
+        for n, text in db.execute("SELECT tick, leaves FROM cadence_ticks ORDER BY tick").fetchall():
+            leaves = TickLeaves.decode(text)
+            if leaves.stamp is not None:
+                continue
+            for log_id, leaf in leaves.deals.items():
+                if not leaf.statement:
+                    continue
+                named = db.execute("SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?",
+                                   (log_id, leaf.checkpoint_sha256)).fetchone()
+                if named is not None and named[0] != n:
+                    raise RuntimeError(f"tick {n} regrew the copy of {log_id}'s checkpoint tick {named[0]} names")
+    finally:
+        db.close()
+
+
+def prune_writes(path: str) -> None:
+    """A witnessed tick on a pruned shelf (evidencebook#1359), then
+    :func:`prune_state`."""
+    env = Env(path, "evidencebook shelf prune writes", START)
+    try:
+        tick = env.tick()
+        check = env.cadence.witnessed(tick.n, mint_receipt(tick.checkpoint))
+        if check.state != WITNESS_VERIFIED:
+            raise RuntimeError(f"tick {tick.n}'s receipt is {check.state}: {check.reason}")
+    finally:
+        env.release()
+    prune_state(path)
+
+
+def prune_import(path: str) -> None:
+    """ImportLegacy of a legacy cadence cut on a scratch shelf, into a pruned
+    shelf (evidencebook#1359), then :func:`prune_state`. The imported ticks are
+    another log's, so the file is not dumped afterwards."""
+    env = Env(path, "evidencebook shelf prune import", START)
+    try:
+        newest = env.cadence.last().entry_seq
+        scratch = tempfile.mkdtemp()
+        try:
+            other = Env(os.path.join(scratch, FILE), "evidencebook shelf prune legacy", START)
+            try:
+                other.shelf.host_log("legacy/x", True).write(
+                    lambda stores: stores.log.append(AppendInput(hashlib.sha256(b"legacy").digest(), other.clock())))
+                ticks = []
+                while not ticks or ticks[-1].entry_seq <= newest:
+                    ticks.append(other.tick())
+                witnessed = other.cadence.witnessed(ticks[-1].n, mint_receipt(ticks[-1].checkpoint))
+                if witnessed.state != WITNESS_VERIFIED:
+                    raise RuntimeError(f"legacy tick receipt is {witnessed.state}")
+                legacy = []
+                for cut in ticks:
+                    held = other.cadence.get(cut.n)
+                    if held.entry_seq <= newest:
+                        continue  # the cadence holds its entries up to its newest tick
+                    legacy.append(CadenceTick(0, held.at, held.due_next, held.entry_seq, held.checkpoint_size,
+                                              held.checkpoint, held.leaves, held.witnessed, held.receipt))
+            finally:
+                other.release()
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        env.cadence.import_legacy(LegacyCadence(["legacy/x"], legacy))
+    finally:
+        env.release()
+    prune_state(path)
+
+
 def main(args: list[str]) -> int:
     if len(args) < 2:
-        print("usage: shelf.py write|continue|migrate|recover|dump|handover|record-time|subject|hold|try DIR [ARG]\n"
+        print("usage: shelf.py write|continue|migrate|recover|prune-writes|prune-import|prune-state|dump|handover|record-time|subject|hold|try DIR [ARG]\n"
               "       shelf.py verify-handover FILE", file=sys.stderr)
         return 1
     command, directory = args[0], args[1]
@@ -534,6 +609,12 @@ def main(args: list[str]) -> int:
         run(path, SCRIPT["migrate_phase"])
     elif command == "recover":
         run(path, SCRIPT["recover_phase"])
+    elif command == "prune-writes":
+        prune_writes(path)
+    elif command == "prune-import":
+        prune_import(path)
+    elif command == "prune-state":
+        prune_state(path)
     elif command == "dump":
         sys.stdout.buffer.write(dump(directory))
     elif command == "handover":
