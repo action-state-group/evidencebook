@@ -1,0 +1,4 @@
+<!-- changelog: capsulectl/CHANGELOG-deal.md -->
+### Added: an x-deal-v1 replay of the Terms Pack Studio's ten sticker trades (#1344)
+
+- `capsulectl/scripts/studio-replay-v1.sh seed` replays the ten trades of `capsulectl/testdata/studio/sticker-trades.json` into a seller's and a buyer's deal store with the x-deal-v1 verbs (offer, `deal receive`, `deal admit`, the agreement both ways, `deal settle` legs, `deal perform`, statements), the same story as the x-deal-v0 replay that `deal open` and `deal sale` took with them (#1279): in trade 7 the buyer pays 175 for a 150 offer, and its row is left in disagreement. Its second stage, `rule`, which the seed never runs, takes that trade through `deal dispute`, `deal ruling` and both parties' `deal receive`. A two-party test (`capsulectl/scripts/studioreplay`) runs both on fresh stores. No capsulectl command changed.
