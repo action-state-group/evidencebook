@@ -508,3 +508,28 @@ func TestSealInBookRefusesAClassFromTheSellerAndASecondOne(t *testing.T) {
 	_, err = buyer.store.SealInBook(ctx, dealID, leg())
 	assert.Equal(t, "your deal book already states a counterparty class on one record, and a deal's records carry it once", inputReason(t, err))
 }
+
+// Two writers racing to state the class: the one whose append finds the book
+// grown builds again and then finds the class stated, so it is refused.
+func TestARacingSecondClassIsRefusedOnTheRebuild(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	leg := func(c byte) BookRecord {
+		return BookRecord{Body: &xdealv1.SettleBody{Leg: xdealv1.LegPayer, Statements: []xdealv1.StatementItem{}, Check: &xdealv1.Ref{Type: xdealv1.RecordRef, DigestAlg: xdealv1.DigestAlg, Digest: strings.Repeat(string(c), 64)}},
+			CounterpartyClass: xdealv1.ClassShopPreauth}
+	}
+	buyer.tick()
+	var racer error
+	once := false
+	bookAppendHook = func() {
+		if once {
+			return
+		}
+		once = true
+		_, racer = buyer.store.SealInBook(ctx, dealID, leg('2'))
+	}
+	t.Cleanup(func() { bookAppendHook = func() {} })
+	_, err := buyer.store.SealInBook(ctx, dealID, leg('1'))
+	require.NoError(t, racer, "the racing writer sealed first")
+	assert.Equal(t, "your deal book already states a counterparty class on one record, and a deal's records carry it once", inputReason(t, err))
+}

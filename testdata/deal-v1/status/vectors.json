@@ -5720,20 +5720,7 @@
                 "check": {
                   "type": "deal-record",
                   "digest_alg": "SHA-256",
-                  "digest": "70476288825c348ddd0e5c1a1be9f2b2eb9dbcd76c945fd95f0e894134b4fb5f"
-                },
-                "reverses": {
-                  "type": "deal-record",
-                  "digest_alg": "SHA-256",
-                  "digest": "88ee83ce53ed4a09b82096c639e4b5bc3d4aafa9b97cde4b1e152650c355bf72"
-                },
-                "remedy_for": {
-                  "row": "as_described",
-                  "ruling": {
-                    "type": "deal-record",
-                    "digest_alg": "SHA-256",
-                    "digest": "6f7d98688119855aeb41ce4339aca260b1785162003fc3ff53850cd24c9333c3"
-                  }
+                  "digest": "1111111111111111111111111111111111111111111111111111111111111111"
                 }
               },
               "counterparty_class": "shop_preauth"
@@ -6022,7 +6009,7 @@
               "2026-11-12T09:00:00Z"
             ],
             "ruling_against": "seller",
-            "remedy_made": "2026-11-25T10:00:00Z"
+            "remedy_made": null
           }
         ],
         "disputes": [
@@ -6398,20 +6385,7 @@
                 "check": {
                   "type": "deal-record",
                   "digest_alg": "SHA-256",
-                  "digest": "70476288825c348ddd0e5c1a1be9f2b2eb9dbcd76c945fd95f0e894134b4fb5f"
-                },
-                "reverses": {
-                  "type": "deal-record",
-                  "digest_alg": "SHA-256",
-                  "digest": "88ee83ce53ed4a09b82096c639e4b5bc3d4aafa9b97cde4b1e152650c355bf72"
-                },
-                "remedy_for": {
-                  "row": "as_described",
-                  "ruling": {
-                    "type": "deal-record",
-                    "digest_alg": "SHA-256",
-                    "digest": "6f7d98688119855aeb41ce4339aca260b1785162003fc3ff53850cd24c9333c3"
-                  }
+                  "digest": "1111111111111111111111111111111111111111111111111111111111111111"
                 }
               },
               "counterparty_class": "shop_preauth"
@@ -7022,7 +6996,7 @@
               "2026-11-12T09:00:00Z"
             ],
             "ruling_against": "seller",
-            "remedy_made": "2026-11-25T10:00:00Z"
+            "remedy_made": null
           }
         ],
         "disputes": [
