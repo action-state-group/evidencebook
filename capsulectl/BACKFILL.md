@@ -275,13 +275,16 @@ Then `book close --case ID --period day --date YYYY-MM-DD --counterparty ID` of
 that past day covers them; a day that has not ended is still refused. Without
 the flag, `--case-books` commits everything at the time of the run, as before.
 
-**The flag is for demo and tau2 case books until evidencebook#1330.** The marker
+**The flag is for demo and tau2 case books until capsule-cli refuses on the Capsule's time marker (evidencebook#1330).** The marker
 is in the record header, which a withheld bundle does not show without
-disclosing the record's statement; a marker visible on the Capsule itself is
-evidencebook#1330 (Sherlock2, #1325). Placement is reachable only on the case
+disclosing the record's statement. The sealer now also copies it onto the
+Capsule (member `evidence_time_marker`, evidencebook#1330), which a withheld
+bundle always shows, but the limit stays until capsule-cli's countersign
+refusal on that member is merged and proven on the fixtures in
+`testdata/time-marker` (Sherlock2, #1325). Placement is reachable only on the case
 shelf, from this flag and, on a case book it placed, `book case publish
 --backfilled`; no other verb, profile or store sets a past time. Do not place
-other sources before #1330 lands.
+other sources before that refusal lands.
 
 A time stated by the host is its own claim, so it never reads as the time
 anything was observed or committed:
