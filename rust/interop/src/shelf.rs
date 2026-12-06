@@ -908,7 +908,8 @@ fn derive(e: &Env) -> Result<(Value, Value, Value, Value), Error> {
         .ok_or("the scripted cadence has no tick")?;
     let (mut roots, mut anchors, mut chains) = (Vec::new(), Vec::new(), Map::new());
     let mut carried: Vec<(u64, String, String, String)> = Vec::new();
-    let mut newest: std::collections::HashMap<(String, String), u64> = std::collections::HashMap::new();
+    let mut newest: std::collections::HashMap<(String, String), u64> =
+        std::collections::HashMap::new();
     for n in 1..=last.n {
         let tick = e.cadence.get(n)?;
         match &tick.leaves.stamp {
@@ -944,7 +945,12 @@ fn derive(e: &Env) -> Result<(Value, Value, Value, Value), Error> {
             if leaf.statement.is_empty() {
                 continue; // a fact whose checkpoint did not grow carries no new one
             }
-            carried.push((n, id.clone(), leaf.checkpoint_sha256.clone(), leaf.statement.clone()));
+            carried.push((
+                n,
+                id.clone(),
+                leaf.checkpoint_sha256.clone(),
+                leaf.statement.clone(),
+            ));
             newest.insert((id.clone(), leaf.checkpoint_sha256.clone()), n);
         }
     }
