@@ -775,6 +775,7 @@ func TestContractSealedReasonsCarryNoCheckerWords(t *testing.T) {
 		"stderr echo":    `echo "bad record: lamp-secret-text" >&2; exit 3`,
 		"finding reason": checkerPrints("deny", `{"id":"weekly","check":"caps/1","verdict":"fail","reason":"lamp-secret-text over the limit"}`),
 		"finding id":     checkerPrints("deny", `{"id":"lamp-secret-text over the limit","check":"caps/1","verdict":"fail","reason":"x"}`),
+		"item ref id":    checkerPrints("deny", `{"id":"lamp-secret-text","check":"caps/1","verdict":"fail","reason":"x"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), later, nil)
@@ -789,14 +790,6 @@ func TestContractSealedReasonsCarryNoCheckerWords(t *testing.T) {
 			}
 		})
 	}
-}
-
-// A finding id that is not a plain token is sealed as "finding", never as words.
-func TestSafeFindingID(t *testing.T) {
-	assert.Equal(t, "weekly_cap.v1", safeFindingID("weekly_cap.v1"))
-	assert.Equal(t, "finding", safeFindingID("lamp-secret-text over the limit"))
-	assert.Equal(t, "finding", safeFindingID(""))
-	assert.Equal(t, "finding", safeFindingID(strings.Repeat("a", 65)))
 }
 
 // An approval written for another action is not spent by a replay on this

@@ -14,7 +14,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -262,17 +261,6 @@ func adapterAnswer(ctx context.Context, inner cli.ProfileRulesChecker, raw []byt
 	return mapRulesAnswer(pay.Approved, rules), nil
 }
 
-// findingIDPattern is the shape of a rule's id; the schema takes any string, so
-// an id that is not a plain token is sealed as "finding" and never as words.
-var findingIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
-
-func safeFindingID(id string) string {
-	if findingIDPattern.MatchString(id) {
-		return id
-	}
-	return "finding"
-}
-
 // mapRulesAnswer is the verdict map (Sherlock2's rulings on capsule-emit#536,
 // plan section 8). now is the checker's answer to the record as it stands; orig
 // is the rules block of the check the user approved, nil when the send rests
@@ -293,18 +281,19 @@ func mapRulesAnswer(orig *dealRules, now dealRules) cli.CheckAnswer {
 		return adapterRefuse(code, "the rules checker could not give an answer: "+code)
 	}
 	refuse, lead, _ := rulesChange(orig, now)
-	// Free-form finding reasons are the ruleset's words about this deal; the
-	// sealed answer names the findings that stand by id only.
-	var ids []string
+	// A finding's id and reason are the ruleset's words about this deal (an id
+	// can be an item reference): the sealed answer counts the findings that
+	// stand and names none.
+	standing := 0
 	for _, f := range now.Findings {
 		if f.Verdict != "pass" && f.Verdict != "" {
-			ids = append(ids, safeFindingID(f.ID))
+			standing++
 		}
 	}
 	reasons := func(code string) []cli.CheckReason {
 		text := lead
-		if len(ids) > 0 {
-			text += " (findings: " + strings.Join(ids, ", ") + ")"
+		if standing > 0 {
+			text += fmt.Sprintf(" (%d finding(s) stand; see the deal check)", standing)
 		}
 		return []cli.CheckReason{{Code: code, Text: text}}
 	}
@@ -458,8 +447,8 @@ type sendGate struct {
 }
 
 // sendArgv is the settle command as the action's argv: its subcommand path and
-// every flag given, in flag order, without the flags that only carry a
-// person's answer or finish a record, so an approval binds to the send itself.
+// every flag given, in flag order, without the flag that only carries a
+// person's answer, so an approval binds to the send itself.
 func sendArgv(c *cobra.Command) []string {
 	argv := []string{c.CommandPath()}
 	c.Flags().Visit(func(f *pflag.Flag) {

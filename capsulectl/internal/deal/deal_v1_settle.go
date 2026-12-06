@@ -153,9 +153,8 @@ type settleIn struct {
 	// proof of a Lightning payment received and the node id it was received
 	// to; preimage is what the file held, read once the flags are checked.
 	preimageFile, receivedTo, preimage string
-	// approval is the check-plugin contract's flag
-	// (check_plugin.go): a person's answer to an ask_human, and a frozen action
-	// record to seal.
+	// approval is the check-plugin contract's flag (check_plugin.go): a
+	// person's answer to an ask_human.
 	approval string
 }
 
