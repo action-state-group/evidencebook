@@ -3263,6 +3263,20 @@
     "omitempty": true
    },
    {
+    "name": "placement",
+    "type": {
+     "ptr": {
+      "struct": "github.com/action-state-group/evidencebook.Placement"
+     }
+    },
+    "omitempty": true
+   },
+   {
+    "name": "placed_records",
+    "type": "int64",
+    "omitempty": true
+   },
+   {
     "name": "statement",
     "type": "raw",
     "omitempty": true
@@ -3275,6 +3289,20 @@
    },
    {
     "name": "target",
+    "type": "string"
+   }
+  ],
+  "github.com/action-state-group/evidencebook.Placement": [
+   {
+    "name": "clock",
+    "type": "string"
+   },
+   {
+    "name": "time_rung",
+    "type": "string"
+   },
+   {
+    "name": "actual_commit_at",
     "type": "string"
    }
   ],
