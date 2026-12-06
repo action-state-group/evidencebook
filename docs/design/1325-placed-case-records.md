@@ -109,8 +109,8 @@ for a book opened with `AllowPlacement` or `Reproduction`); or caller-sealed
 (`AppendCapsule`), whose rule is unchanged, so a plain book's caller-sealed
 record still has no member. Stored records never change, and the bytes of a new
 plain-live-book record differ from what the same entry sealed before #1336
-(the Capsule gains the member, so its id, signature and every record after it
-in a checkpointed chain change).
+(the Capsule gains the member, so its id and signature change, and with them
+every record that cites it and every checkpoint root that covers it).
 
 **Only the sealer sets it.** An entry's `Members`, `SealSent`'s members and a
 caller-sealed Capsule (`AppendCapsule`, which must add `Book.TimeMarkerFor(header)`
@@ -127,7 +127,9 @@ inline header, and private `Statement` content belongs behind
 content-free: its disclosure statement lists every carried caller-sealed record
 whose header travels inline in `inline_headers` (also `Bundle.InlineHeaders`),
 and `BundleRequest.RefuseInlineHeaders` is an opt-in strict mode that refuses
-such a bundle, naming the records, and writes nothing.
+such a bundle, naming the records, before any disclosure record is appended
+(a checkpoint taken for the anchor may already exist, as with any refusal made
+once the carried interval is known).
 
 Withheld bundles of each case, from Go, are in `testdata/time-marker` for the
 capsule-cli refusal (`index.json` names each case's record and expected

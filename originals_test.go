@@ -721,7 +721,35 @@ func TestSuppressedHeaderListsInlineHeaders(t *testing.T) {
 	assert.Contains(t, err.Error(), own.RecordID)
 	after, err := book.Query(ctx, Filter{RecordType: RecordTypeDisclosure})
 	require.NoError(t, err)
-	assert.Len(t, after, len(before), "a refused bundle writes no disclosure record")
+	assert.Len(t, after, len(before), "a refused bundle appends no disclosure record")
 	_, err = book.Bundle(ctx, BundleRequest{Root: own.RecordID, RefuseInlineHeaders: true})
 	require.NoError(t, err)
+}
+
+// The list covers a caller-sealed record the bundle only carries in its
+// interval (not selected), and a disclosure recorded elsewhere returns it on the
+// Bundle and in the entry it hands back (evidencebook#1334).
+func TestInlineHeadersListACarriedRecordAndTheElsewhereEntry(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "book-a", 1).open(t)
+	payload := `{"order":17}`
+	// other comes first, so a bundle rooted on it carries own in its interval
+	// without selecting it.
+	other := mustAppend(t, book, observation("s", "x"))
+	own, err := book.AppendCapsule(ctx, publishedEntry(), boundPayload(payload), ownSealer(t, 1, payload, nil))
+	require.NoError(t, err)
+
+	bundle, err := book.Bundle(ctx, BundleRequest{Root: other.RecordID, Suppress: []string{HeaderMember}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{own.RecordID}, bundle.InlineHeaders)
+
+	anchor, err := book.Checkpoint(ctx)
+	require.NoError(t, err)
+	elsewhere, err := book.Bundle(ctx, BundleRequest{Root: other.RecordID, At: &anchor, DisclosureRecordedElsewhere: true, Suppress: []string{HeaderMember}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{own.RecordID}, elsewhere.InlineHeaders)
+	require.NotNil(t, elsewhere.DisclosureEntry)
+	var stated DisclosureStatement
+	require.NoError(t, json.Unmarshal(elsewhere.DisclosureEntry.Statement, &stated))
+	assert.Equal(t, []string{own.RecordID}, stated.InlineHeaders)
 }
