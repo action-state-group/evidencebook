@@ -716,7 +716,9 @@ var shCardDerivations = []string{standardhistory.Derivation, standardhistory.Der
 // shCardLong is the card verb's help.
 const shCardLong = `Write the History card as a bundle ` + "`verify --bundle`" + ` checks and the History page draws, as of the newest checkpoint of the profile's cadence.
 
-Both copies carry the checkpoint the card is as of. When a witness recorded that checkpoint, they also carry that witness's one receipt for it, and nothing about any other checkpoint: a scrapi+https:// witness's receipt in the card's as_of.receipts, or a cll witness's (such as the default hosted witness) in the x-standard-history-anchor-witness/v0 extension. ` + "`capsulectl deal verify --bundle FILE --witness-directory DIR`" + ` checks the second against the card's signed anchor and reports it as reader_witnesses (pass, withheld when the directory does not name the witness, or fail). The witnesses row beside it stays about the card's own log, which no witness sees.`
+Both copies carry the checkpoint the card is as of. When a witness recorded that checkpoint, they also carry that witness's one receipt for it, and nothing about any other checkpoint: a scrapi+https:// witness's receipt in the card's as_of.receipts, or a cll witness's (such as the default hosted witness) in the x-standard-history-anchor-witness/v0 extension. ` + "`capsulectl deal verify --bundle FILE --witness-directory DIR`" + ` checks the second against the card's signed anchor and reports it as reader_witnesses (pass, withheld when the directory does not name the witness, or fail). The witnesses row beside it stays about the card's own log, which no witness sees.
+
+The History page does not draw a standard_history/5 card yet; ` + "`verify --bundle`" + ` checks it.`
 
 // shAnchorWitness is the x-standard-history-anchor-witness/v0 block: the one
 // receipt a cll witness (one with no scrapi+ binding, such as the hosted

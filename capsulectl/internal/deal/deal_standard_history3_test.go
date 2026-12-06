@@ -378,7 +378,10 @@ func TestTheV5CardCountsAShopPreauthDealWithARaisedDispute(t *testing.T) {
 		v.CounterpartyKind = &class
 	}
 	t.Cleanup(func() { statusOpeningForCard = nil })
-	h := agreedBoth(t, oneForum)
+	priced := func(key string) string {
+		return strings.Replace(oneForum(key), `"currency": "USD"}`, `"currency": "USD", "price_minor": 6000}`, 1)
+	}
+	h := agreedBoth(t, priced)
 	h.buyer.act(t)
 	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", filepath.Join(t.TempDir(), "dispute.json"))
 	h.buyer.act(t)
@@ -395,8 +398,9 @@ func TestTheV5CardCountsAShopPreauthDealWithARaisedDispute(t *testing.T) {
 	raised := disputes["raised"].(map[string]any)
 	assert.EqualValues(t, 1, raised["of"], "the dispute the holder raised is counted: %v", disputes)
 	assert.EqualValues(t, 1, raised["by_outcome"].(map[string]any)["open"])
-	assert.NotEmpty(t, card["roles"])
-	assert.Contains(t, card, "bands")
+	assert.Equal(t, map[string]any{"no_record": float64(0), "of": float64(1), "receipt_only": float64(0), "stamped_by_both": float64(1)}, card["happened"])
+	assert.Equal(t, map[string]any{"bought": float64(1), "of": float64(1), "provided": float64(0)}, card["roles"])
+	assert.Equal(t, []any{map[string]any{"currency": "USD", "decade": float64(1), "did_not_hold": float64(0), "held": float64(0), "of": float64(1), "undecided": float64(1)}}, card["bands"])
 
 	withSession(t, func(s *dealSession) {
 		got4, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation4)
