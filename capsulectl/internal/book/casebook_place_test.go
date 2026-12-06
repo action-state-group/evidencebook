@@ -112,6 +112,17 @@ func TestPlacedCaseRecordsSayTheyAreBackdated(t *testing.T) {
 		assert.True(t, actual.After(stated), "the commit time is recoverable and later than the stated one")
 		assert.WithinDuration(t, time.Now(), actual, time.Hour, "it is the book's own clock")
 	}
+	// The marking is also on each record's Capsule, which a withheld bundle
+	// always shows (evidencebook#1330), exactly as the book states it.
+	withCaseBook(t, p, a.LogID, func(book *evidencebook.Book) {
+		for _, r := range records {
+			sealed, err := book.Sealed(t.Context(), r.RecordID)
+			require.NoError(t, err)
+			marker, err := evidencebook.ReadTimeMarker(sealed.Capsule)
+			require.NoError(t, err)
+			assert.Equal(t, evidencebook.TimeMarker{Known: true, Placed: true}, marker, "%s: the Capsule says it is placed", r.Header.RecordType)
+		}
+	})
 	var imported backfillImport
 	for _, r := range records {
 		if r.Header.RecordType == recordTypeBackfillImport {

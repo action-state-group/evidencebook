@@ -173,9 +173,18 @@ func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.Arti
 	if err != nil {
 		return cli.Publication{}, err
 	}
-	seal := func(_ evidencebook.Header, header []byte) (emit.Result, error) {
+	seal := func(h evidencebook.Header, header []byte) (emit.Result, error) {
 		input := emit.SealInput{Capsule: r.Capsule, Model: r.Model, Runtime: r.Runtime, Identity: identity}
 		input.Capsule.Extensions = append(append([]emit.Extension(nil), r.Capsule.Extensions...), emit.Extension{Name: evidencebook.RecordHeaderMember, Value: header})
+		// The book's time marker (evidencebook#1330): a placed or reproduced
+		// record's capsule states it for a withheld bundle.
+		marker, err := book.TimeMarkerFor(h)
+		if err != nil {
+			return emit.Result{}, err
+		}
+		if marker != nil {
+			input.Capsule.Extensions = append(input.Capsule.Extensions, emit.Extension{Name: evidencebook.TimeMarkerMember, Value: marker})
+		}
 		if r.Payload != nil {
 			input.Payload = r.Payload
 		}

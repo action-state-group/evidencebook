@@ -68,3 +68,57 @@ The Go, Rust and Python header readers take `placement` and `placed_records`
 and refuse the invalid forms the same way (`testdata/placement/headers.json`).
 A verifier that countersigns must refuse a placed record the way it refuses a
 reproduced one (capsule-cli `refuseReproducedBundle`): a separate change there.
+
+## The Capsule member (evidencebook#1330)
+
+The header is the capsule's `agent_input`, which a withheld bundle never shows
+and which holds the record's statement, so a countersigner cannot read a
+header marker without being shown the statement. The sealer therefore copies
+each marker onto the Capsule, in the top-level member `evidence_time_marker`.
+AAC draft-06 Extensibility keeps all Capsule extension points in the Capsule
+JSON (only the Producer Envelope protected map is closed), the member is an
+ordinary top-level Capsule member of the kind `Entry.Members` already seals
+(`evidence_record_header` is the precedent), and `capsule_id`, so the Producer
+Envelope signature, covers it. A withheld bundle carries each record's whole
+Capsule, so it always shows the member.
+
+```json
+"evidence_time_marker": {"rule": 1, "placement": "stated"}
+"evidence_time_marker": {"rule": 1, "placed_records": 2}
+"evidence_time_marker": {"rule": 1, "reproduction": "caller"}
+"evidence_time_marker": {"rule": 1}
+```
+
+`rule` is always 1; `placement` (`"stated"`), `placed_records` (n >= 1) and
+`reproduction` (`"caller"`) appear exactly when the header carries the marker
+(`actual_commit_at` and every statement stay in the header; `placement` and
+`reproduction`, and `placement` and `placed_records`, never appear together).
+The member is a function of the record's final header (`TimeMarkerFor`), so a
+Close of a reopened book still states `placed_records`.
+
+**Old records.** Records sealed before this change carry their markers only in
+the header, so a Capsule without the member says nothing: `ReadTimeMarker` and
+`PeerRecord.TimeMarker` report it as not `Known`, never as unmarked. `rule: 1`
+is the signature-covered evidence that the member is authoritative. Every
+record sealed by a book opened with `AllowPlacement` or `Reproduction` carries
+it, marked or not, so a new unmarked record there is provably unmarked (`{"rule":
+1}`); a plain live book's records stay byte-identical and carry no evidence. A
+refuser treats a Capsule without the member as unknown. Stored records never
+change.
+
+**Only the sealer sets it.** An entry's `Members`, `SealSent`'s members and a
+caller-sealed Capsule (`AppendCapsule`, which must add `Book.TimeMarkerFor(header)`
+exactly) cannot carry another value; verification refuses a malformed member,
+one that disagrees with a shown header, and a shown header that does not parse
+beside a member. An altered or removed member breaks `capsule_id`.
+
+One limit stays: a record sealed by the caller (`AppendCapsule`) carries its
+whole header inside its Capsule, so a bundle shows that header (and its
+statement) whatever `Suppress` says; the marker member is visible either way,
+and committing such a header by digest instead is evidencebook#1334.
+
+Withheld bundles of each case, from Go, are in `testdata/time-marker` for the
+capsule-cli refusal (`index.json` names each case's record and expected
+reading). Rust and Python seal the member for headers that carry the markers
+and read and check it the same way; adding marker generation to their plain
+write paths is not part of this change.
