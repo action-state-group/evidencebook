@@ -31,6 +31,12 @@
 # Each step reports its time; the script exits nonzero if any failed.
 set -uo pipefail
 
+# The deal v1 holder suites (Python and Rust) keep about 400 descriptors open, so
+# macOS's default soft limit of 256 fails them with "unable to open database file"
+# and "Too many open files" (evidencebook#1337, open for the real fix). Raise the
+# soft limit for this run when it is lower and the hard limit allows it.
+if [ "$(ulimit -n)" != unlimited ] && [ "$(ulimit -n)" -lt 1024 ]; then ulimit -n 1024 2>/dev/null || true; fi
+
 root=$(git rev-parse --show-toplevel)
 cd "$root" || exit 2
 plan=0

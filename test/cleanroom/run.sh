@@ -71,28 +71,28 @@ step "§3 the test responder"
 info=$(go run ./test/interop/answer -info)
 for v in e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117 \
   c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af \
-  aaf396605ae8f26c66ed3befc0ed5e51716193d36c14b44021cbf7151d02d598 \
-  d07b0057edd6d7f534a16eb3c49aa6de20d88856ce6241602e13b155a1636d01 \
-  78c2628bf823fc958b96c66e47cbaec799194b4da38b5f3ad30eda1404b4a9b0 \
-  5053828d77686751cdefd690ff1c8112a3e0f11c038060e69029d300adc412b4 \
-  b1c7ffe655132799ca75ec97ecdc47375f77e394eb0ebe07e1d0fab39dad855d \
-  b74c29ca59de0592d4cda8fc8d437412017f3faffc8fac3530c14f70f2188773 \
-  4312eabdde48711b4f5645a0f2007934c74ea7a7587695c7e5a796119595e0f2 \
-  d70427536a4ac642d4afd56afda4554a7ad402288a57c8a9aee9e5bf809182f7 \
-  5347d0817c005f092d346fb23e2aa9ed7fd385331cdf9e817c19b72ad918e91b; do
+  8f0142d2cbfb25f74c02f65166270bba22e095dab41837c92830849a6570b7d1 \
+  ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff \
+  b459173e70b59a4b95104eb06b06d3232cca39999d57734faa557f7cf4c07127 \
+  3156de7f35902ca69609747419b5ed08f28b48310f8b5b20303a9158c5d3b792 \
+  3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a \
+  23f8f1bffc3b15eab6edd7fe7962b694a4aa9791607a7c8c498f95c4dbbbafa3 \
+  a4c86e6af745ce2ae325311fd24429b0ccef49cb925e0a98cd40b46aab63cb04 \
+  7e6fb908d2d7703a50a5c5a33fe36c7d3359eef38221a499c0067f2dee6e9bc7 \
+  82dcc9fc98c0b848aba5a7722e1e40a620261be3670f5f4719e5d7439e7a6f61; do
   grep -q "\"$v\"" <<<"$info" || fail "-info does not print $v"
 done
 
 step "§4 requests"
 mkdir -p run
-PIN=d07b0057edd6d7f534a16eb3c49aa6de20d88856ce6241602e13b155a1636d01
-REC=b1c7ffe655132799ca75ec97ecdc47375f77e394eb0ebe07e1d0fab39dad855d
+PIN=ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff
+REC=3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a
 printf '%s' '{"coverage":{"expected_pin":"'$PIN'"},"nonce":"alice-1","profile":"evidence-interop/0","subject":{"record":"'$REC'"}}' > run/positive.req.json
 go run ./test/interop/answer -media-type application/json -requester alice -in run/positive.req.json -out run/positive.reply.json
 printf '%b' '\xa4\x65nonce\x65bob-1\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance-bob.req.cbor
 n=$(wc -c < run/invariance-bob.req.cbor | tr -d ' ')
 [ "$n" = 211 ] || fail "the CBOR request is $n bytes, the page says 211"
-want_sha run/invariance-bob.req.cbor dedb4ea810029cfc5781be5694e939dc8268df85b8fa494c84c0f51e5c393169
+want_sha run/invariance-bob.req.cbor 31c09e435cca141afb5bdb65cb8fd81f63dce284086920f00da46404a107df02
 go run ./test/interop/answer -media-type application/cbor -requester bob -in run/invariance-bob.req.cbor -out run/invariance-bob.reply.cbor
 go run ./test/interop/answer -media-type application/json -requester alice -decline -in run/positive.req.json -out run/declined.reply.json
 printf '%s' '{"coverage":{"expected_pin":"'$PIN'"},"nonce":"alice-2","profile":"evidence-interop/0","subject":{"record":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}' > run/missing.req.json
@@ -110,7 +110,7 @@ done
 
 step "§6.1 the personal-evidence inputs"
 cd "$WORK"
-AAC_PH=f143a18edb42f499a8837beeef1588fd70f71835 # the regenerated History corpus (§6); §1 to §5 stay on the earlier pin
+AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0 # the regenerated History corpus (§6); §1 to §5 stay on the earlier pin
 for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
   vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
@@ -118,7 +118,7 @@ for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   fetch action-state-group/agent-action-capsule "$AAC_PH" "$f" "aac/$f"
 done
 checksums aac/vectors/personal-history-basic-v0 || fail "§6.1 checksums"
-want_sha aac/vectors/personal-history-basic-v0/vectors.json 884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad
+want_sha aac/vectors/personal-history-basic-v0/vectors.json abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050
 
 step "§6.2 reproduce the responder run"
 cd "$EB"
@@ -127,7 +127,7 @@ cmp "$PH/producer/main.go" test/interop/personal-history/main.go ||
   fail "main.go differs from the corpus producer"
 go run ./test/interop/personal-history > run/responder-run.json
 cmp "$PH/responder-run.json" run/responder-run.json || fail "the responder run differs from the corpus"
-want_sha run/responder-run.json 8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684
+want_sha run/responder-run.json c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7
 
 step "§7 a node's bundle (evidence-network/loop $LOOP)"
 cd "$WORK"

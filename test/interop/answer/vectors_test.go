@@ -21,7 +21,7 @@ const (
 	// historyCommit is the AAC commit of the regenerated personal-history
 	// corpus, which §6 of the guide reads (test/interop/personal-history pins
 	// the same commit).
-	historyCommit     = "f143a18edb42f499a8837beeef1588fd70f71835"
+	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
 	regeneratedCommit = "e706487d37561a7e7aae5c169d7c45e76305973b"
 	// The guide's §7: checkpointed-local-log at tag
 	// crates/checkpointed-local-log-v0.3.1, and the evidence-network/loop
@@ -165,7 +165,7 @@ func TestGuideQuotesTheVectors(t *testing.T) {
 	}
 	for _, sha := range regexp.MustCompile("`([0-9a-f]{40})`").FindAllStringSubmatch(guide, -1) {
 		switch sha[1] {
-		case aacCommit, historyCommit, regeneratedCommit, cllCommit, loopCommit, dealCommit, "b2605f7f243c295d21a6ef1376f09bf4fbe5b87e":
+		case aacCommit, historyCommit, regeneratedCommit, cllCommit, loopCommit, dealCommit, "14049a70ddb19d7010624e740d97b5e62ddad17b":
 		default:
 			t.Errorf("the guide names another commit: %s", sha[1])
 		}

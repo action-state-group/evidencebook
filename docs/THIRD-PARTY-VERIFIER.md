@@ -121,15 +121,15 @@ are the same on every run and on every machine:
 |---|---|
 | `responder_key` | `e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117` |
 | log key `kid` | `c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af` |
-| checkpoint 1 `expected_pin` | `aaf396605ae8f26c66ed3befc0ed5e51716193d36c14b44021cbf7151d02d598` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
-| checkpoint 2 `expected_pin` | `d07b0057edd6d7f534a16eb3c49aa6de20d88856ce6241602e13b155a1636d01` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
-| record 1 | `78c2628bf823fc958b96c66e47cbaec799194b4da38b5f3ad30eda1404b4a9b0` |
-| record 2 | `5053828d77686751cdefd690ff1c8112a3e0f11c038060e69029d300adc412b4` |
-| record 3 | `b1c7ffe655132799ca75ec97ecdc47375f77e394eb0ebe07e1d0fab39dad855d` |
-| record 4 | `b74c29ca59de0592d4cda8fc8d437412017f3faffc8fac3530c14f70f2188773` |
-| record 5 | `4312eabdde48711b4f5645a0f2007934c74ea7a7587695c7e5a796119595e0f2` |
-| record 6 | `d70427536a4ac642d4afd56afda4554a7ad402288a57c8a9aee9e5bf809182f7` |
-| record 7 | `5347d0817c005f092d346fb23e2aa9ed7fd385331cdf9e817c19b72ad918e91b` |
+| checkpoint 1 `expected_pin` | `8f0142d2cbfb25f74c02f65166270bba22e095dab41837c92830849a6570b7d1` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
+| checkpoint 2 `expected_pin` | `ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
+| record 1 | `b459173e70b59a4b95104eb06b06d3232cca39999d57734faa557f7cf4c07127` |
+| record 2 | `3156de7f35902ca69609747419b5ed08f28b48310f8b5b20303a9158c5d3b792` |
+| record 3 | `3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a` |
+| record 4 | `23f8f1bffc3b15eab6edd7fe7962b694a4aa9791607a7c8c498f95c4dbbbafa3` |
+| record 5 | `a4c86e6af745ce2ae325311fd24429b0ccef49cb925e0a98cd40b46aab63cb04` |
+| record 6 | `7e6fb908d2d7703a50a5c5a33fe36c7d3359eef38221a499c0067f2dee6e9bc7` |
+| record 7 | `82dcc9fc98c0b848aba5a7722e1e40a620261be3670f5f4719e5d7439e7a6f61` |
 
 The responder key and the log key are the vectors' `responder` and `log` test
 keys (`test_keys` in `vectors.json`). You can derive both yourself from their
@@ -167,8 +167,8 @@ that you can compare your own encoder's output with it, and then gets the reply.
 
 ```bash
 mkdir -p run
-PIN=d07b0057edd6d7f534a16eb3c49aa6de20d88856ce6241602e13b155a1636d01
-REC=b1c7ffe655132799ca75ec97ecdc47375f77e394eb0ebe07e1d0fab39dad855d
+PIN=ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff
+REC=3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a
 ```
 
 **Positive.** Record 3 under checkpoint 2, as `alice`:
@@ -180,7 +180,7 @@ go run ./test/interop/answer -media-type application/json -requester alice -in r
 
 **Invariance.** The same question, as `bob` with another nonce, in
 deterministic CBOR. Your encoder's output must be these 211 bytes, with SHA-256
-`dedb4ea810029cfc5781be5694e939dc8268df85b8fa494c84c0f51e5c393169`:
+`31c09e435cca141afb5bdb65cb8fd81f63dce284086920f00da46404a107df02`:
 
 ```bash
 printf '%b' '\xa4\x65nonce\x65bob-1\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance-bob.req.cbor
@@ -284,7 +284,7 @@ selection. The request's `derivation` is the SHA-256 of that document.
 ### 6.1 The inputs
 
 They come from the same public repository as §1, at the later commit
-`f143a18edb42f499a8837beeef1588fd70f71835`, which regenerated the vectors for the CLL -02 checkpoint `sub`.
+`2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0`, which regenerated the vectors for the sealer's time marker (evidencebook#1336).
 
 | Input | Path at this commit |
 |---|---|
@@ -297,7 +297,7 @@ Download them next to the §1 inputs:
 
 ```bash
 cd ~/eb-verifier-test
-AAC=f143a18edb42f499a8837beeef1588fd70f71835
+AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0
 for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
   vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
@@ -310,7 +310,7 @@ done
 
 On macOS, use `shasum -a 256 -c SHA256SUMS`. All five files should report
 `OK`. `vectors.json` has SHA-256
-`884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad`.
+`abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050`.
 `spec/evidence-result-v0.md` is the Evidence Result document the profile takes
 its claim, sufficiency and verdict from.
 
@@ -318,7 +318,7 @@ its claim, sufficiency and verdict from.
 
 The vectors' positive run is not hand-made. It is the octets that
 evidencebook's `Respond`, unmodified, sent at evidencebook commit
-`b2605f7f243c295d21a6ef1376f09bf4fbe5b87e`. The program that drove it is in
+`14049a70ddb19d7010624e740d97b5e62ddad17b`. The program that drove it is in
 this repository as `test/interop/personal-history`. It seeds a holder stream of
 four deals, with a checkpoint after the sixth record and another after the
 eighth, and registers the Basic level definition for one recipient. Then it
@@ -341,10 +341,10 @@ cmp "$PH/responder-run.json" run/responder-run.json
 ```
 
 Both `cmp` commands print nothing, and the last line prints
-`8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684`. That is
+`c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7`. That is
 `run_sha256` in the corpus `manifest.json`. evidencebook's continuous
 integration reproduces the run on every change, so a later commit than
-`b2605f7f…` gives the same bytes. If yours does not, report it as a finding.
+`14049a70…` gives the same bytes. If yours does not, report it as a finding.
 
 The run holds every request and reply as the octets carried, the definitions,
 the holder stream (four deals, three selected, eight records) and its two

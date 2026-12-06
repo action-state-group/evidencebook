@@ -96,15 +96,21 @@ Capsule, so it always shows the member.
 The member is a function of the record's final header (`TimeMarkerFor`), so a
 Close of a reopened book still states `placed_records`.
 
-**Old records.** Records sealed before this change carry their markers only in
-the header, so a Capsule without the member says nothing: `ReadTimeMarker` and
+**Old records.** Records sealed before the rule keep their markers only in the
+header, so a Capsule without the member says nothing: `ReadTimeMarker` and
 `PeerRecord.TimeMarker` report it as not `Known`, never as unmarked. `rule: 1`
-is the signature-covered evidence that the member is authoritative. Every
-record sealed by a book opened with `AllowPlacement` or `Reproduction` carries
-it, marked or not, so a new unmarked record there is provably unmarked (`{"rule":
-1}`); a plain live book's records stay byte-identical and carry no evidence. A
-refuser treats a Capsule without the member as unknown. Stored records never
-change.
+is the signature-covered evidence that the member is authoritative. The cutover
+is evidencebook#1336, not #1330: from it, every record the book's sealer seals
+carries the member, marked or not, so a new unmarked record is provably
+unmarked (`{"rule":1}`), a plain live book's included. Absent means one of
+three things, and a refuser treats all three as unknown: sealed before #1330;
+sealed by a plain live book between #1330 and #1336 (which wrote the member only
+for a book opened with `AllowPlacement` or `Reproduction`); or caller-sealed
+(`AppendCapsule`), whose rule is unchanged, so a plain book's caller-sealed
+record still has no member. Stored records never change, and the bytes of a new
+plain-live-book record differ from what the same entry sealed before #1336
+(the Capsule gains the member, so its id and signature change, and with them
+every record that cites it and every checkpoint root that covers it).
 
 **Only the sealer sets it.** An entry's `Members`, `SealSent`'s members and a
 caller-sealed Capsule (`AppendCapsule`, which must add `Book.TimeMarkerFor(header)`
@@ -112,13 +118,20 @@ exactly) cannot carry another value; verification refuses a malformed member,
 one that disagrees with a shown header, and a shown header that does not parse
 beside a member. An altered or removed member breaks `capsule_id`.
 
-One limit stays: a record sealed by the caller (`AppendCapsule`) carries its
-whole header inside its Capsule, so a bundle shows that header (and its
-statement) whatever `Suppress` says; the marker member is visible either way,
-and committing such a header by digest instead is evidencebook#1334.
+One limit stays, ruled by Steven on evidencebook#1334 (option A): a record
+sealed by the caller (`AppendCapsule`) carries its whole header inside its
+Capsule, so a bundle shows that header (and its statement) whatever `Suppress`
+says; the marker member is visible either way. Suppression does not apply to an
+inline header, and private `Statement` content belongs behind
+`field_commitments`. So a bundle that suppresses `HeaderMember` never reads as
+content-free: its disclosure statement lists every carried caller-sealed record
+whose header travels inline in `inline_headers` (also `Bundle.InlineHeaders`),
+and `BundleRequest.RefuseInlineHeaders` is an opt-in strict mode that refuses
+such a bundle, naming the records, before any disclosure record is appended
+(a checkpoint taken for the anchor may already exist, as with any refusal made
+once the carried interval is known).
 
 Withheld bundles of each case, from Go, are in `testdata/time-marker` for the
 capsule-cli refusal (`index.json` names each case's record and expected
-reading). Rust and Python seal the member for headers that carry the markers
-and read and check it the same way; adding marker generation to their plain
-write paths is not part of this change.
+reading). Rust and Python seal the member on every record their write paths seal, as
+Go does since #1336, and read and check it the same way.
