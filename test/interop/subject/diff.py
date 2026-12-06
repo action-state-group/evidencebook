@@ -289,7 +289,7 @@ def main():
         sides["rust"] = a.rust
     if a.python:
         sides["python"] = [a.python, str(Path(__file__).with_name("python_side.py"))]
-    answers = parallel.run_all(sides, lines, a.jobs)
+    answers = parallel.run_all(sides, lines, a.jobs, context=f"seed {a.seed}, ")
     go = answers["go"]
     if len(go) != len(lines):
         sys.exit(f"answer counts differ: {len(lines)} asked, Go {len(go)}")
