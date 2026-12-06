@@ -23,8 +23,8 @@ import (
 // main.go is that commit's producer/main.go, unchanged (CI compares it with the
 // corpus's copy).
 const (
-	aacCommit      = "f143a18edb42f499a8837beeef1588fd70f71835"
-	vectorsSHA256  = "884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad"
+	aacCommit      = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
+	vectorsSHA256  = "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050"
 	producerSHA256 = "451cdd37b70884581d95e9e0e0d2a4106d96899a2c79c20a46c34614243634fd"
 )
 

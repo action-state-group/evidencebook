@@ -284,7 +284,7 @@ selection. The request's `derivation` is the SHA-256 of that document.
 ### 6.1 The inputs
 
 They come from the same public repository as §1, at the later commit
-`f143a18edb42f499a8837beeef1588fd70f71835`, which regenerated the vectors for the CLL -02 checkpoint `sub`.
+`2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0`, which regenerated the vectors for the sealer's time marker (evidencebook#1336).
 
 | Input | Path at this commit |
 |---|---|
@@ -297,7 +297,7 @@ Download them next to the §1 inputs:
 
 ```bash
 cd ~/eb-verifier-test
-AAC=f143a18edb42f499a8837beeef1588fd70f71835
+AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0
 for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
   vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
@@ -310,7 +310,7 @@ done
 
 On macOS, use `shasum -a 256 -c SHA256SUMS`. All five files should report
 `OK`. `vectors.json` has SHA-256
-`884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad`.
+`abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050`.
 `spec/evidence-result-v0.md` is the Evidence Result document the profile takes
 its claim, sufficiency and verdict from.
 
@@ -318,7 +318,7 @@ its claim, sufficiency and verdict from.
 
 The vectors' positive run is not hand-made. It is the octets that
 evidencebook's `Respond`, unmodified, sent at evidencebook commit
-`b2605f7f243c295d21a6ef1376f09bf4fbe5b87e`. The program that drove it is in
+`14049a70ddb19d7010624e740d97b5e62ddad17b`. The program that drove it is in
 this repository as `test/interop/personal-history`. It seeds a holder stream of
 four deals, with a checkpoint after the sixth record and another after the
 eighth, and registers the Basic level definition for one recipient. Then it
@@ -341,10 +341,10 @@ cmp "$PH/responder-run.json" run/responder-run.json
 ```
 
 Both `cmp` commands print nothing, and the last line prints
-`8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684`. That is
+`c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7`. That is
 `run_sha256` in the corpus `manifest.json`. evidencebook's continuous
 integration reproduces the run on every change, so a later commit than
-`b2605f7f…` gives the same bytes. If yours does not, report it as a finding.
+`14049a70…` gives the same bytes. If yours does not, report it as a finding.
 
 The run holds every request and reply as the octets carried, the definitions,
 the holder stream (four deals, three selected, eight records) and its two

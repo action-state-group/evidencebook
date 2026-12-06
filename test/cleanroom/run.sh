@@ -110,7 +110,7 @@ done
 
 step "§6.1 the personal-evidence inputs"
 cd "$WORK"
-AAC_PH=f143a18edb42f499a8837beeef1588fd70f71835 # the regenerated History corpus (§6); §1 to §5 stay on the earlier pin
+AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0 # the regenerated History corpus (§6); §1 to §5 stay on the earlier pin
 for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
   vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
@@ -118,7 +118,7 @@ for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
   fetch action-state-group/agent-action-capsule "$AAC_PH" "$f" "aac/$f"
 done
 checksums aac/vectors/personal-history-basic-v0 || fail "§6.1 checksums"
-want_sha aac/vectors/personal-history-basic-v0/vectors.json 884ca5aaf0751a4beec7c9c2215212f81edbe9c7d3f18c0a4592fdb5896859ad
+want_sha aac/vectors/personal-history-basic-v0/vectors.json abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050
 
 step "§6.2 reproduce the responder run"
 cd "$EB"
@@ -127,7 +127,7 @@ cmp "$PH/producer/main.go" test/interop/personal-history/main.go ||
   fail "main.go differs from the corpus producer"
 go run ./test/interop/personal-history > run/responder-run.json
 cmp "$PH/responder-run.json" run/responder-run.json || fail "the responder run differs from the corpus"
-want_sha run/responder-run.json 8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684
+want_sha run/responder-run.json c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7
 
 step "§7 a node's bundle (evidence-network/loop $LOOP)"
 cd "$WORK"
