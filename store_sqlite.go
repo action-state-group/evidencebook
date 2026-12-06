@@ -63,6 +63,18 @@ CREATE TABLE IF NOT EXISTS book_checkpoints (
 -- cadence log (evidencebook#254 §2.2): a book's row is written with its first
 -- record, a host log's when it is opened as one.
 CREATE TABLE IF NOT EXISTS shelf_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
+-- The cadence store's pruning (evidencebook#1356, cadence_prune.go): the rule
+-- version this shelf prunes by, the newest tree tick the file held when the
+-- row was made or a build that does not prune wrote ticks (the backlog), how
+-- far the backlog pass has gone, and the newest tick this build knew of after
+-- its last write.
+CREATE TABLE IF NOT EXISTS shelf_prune (
+	id              INTEGER PRIMARY KEY CHECK (id = 1),
+	version         INTEGER NOT NULL,
+	backlog_through INTEGER NOT NULL,
+	cursor          INTEGER NOT NULL,
+	written_through INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS shelf_logs (log_id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('book', 'host', 'journal')));
 -- A shelf log of book facts (evidencebook#461, shelf_stamp.go): every entry
 -- document after the format switch, by its position in the cadence log, and
@@ -238,6 +250,9 @@ func initSQLiteStore(ctx context.Context, db *sql.DB, window *WindowPolicy) erro
 		return err
 	}
 	if err := migrateShelfReceipts(ctx, tx); err != nil {
+		return err
+	}
+	if err := initPrune(ctx, tx); err != nil {
 		return err
 	}
 	if err := initWindow(ctx, tx, window, version, fresh); err != nil {

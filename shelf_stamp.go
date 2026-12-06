@@ -793,6 +793,7 @@ func (c *Cadence) finishStampLocked(ctx context.Context, tick CadenceTick) (Tick
 		tick.EntrySeq, tick.CheckpointSize, tick.Checkpoint, tick.N); err != nil {
 		return TickResult{}, err
 	}
+	s.pruneBacklogLocked(ctx)
 	return TickResult{Ticked: true, Tick: tick, DueNext: tick.DueNext}, nil
 }
 
