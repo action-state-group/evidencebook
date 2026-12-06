@@ -557,7 +557,7 @@ jobs:
         # the shelf_prune marker true); each other language then cuts and
         # witnesses a tick and imports a legacy cadence into it. After each
         # write the marker is still true and no tree tick holds a statement copy
-        # that cadence_witnessed gives to another tick (prune-state); every
+        # of a checkpoint cadence_witnessed names for a newer tick (prune-state); every
         # language dumps the shelf, proofs and all, to the same bytes; and Go
         # reopens the file with the marker unchanged.
         run: |
