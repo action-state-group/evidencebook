@@ -51,6 +51,11 @@ const pruneVersion = 1
 // pruneBatch is how many backlog ticks one pass visits.
 const pruneBatch = 64
 
+// pruneWalk (a variable only so a test can lower it) is how many ticks the walk of one receipt visits before it leaves
+// the rest to the pass, so a receipt after a long witness outage holds the
+// shelf's lock and one transaction for a bounded time.
+var pruneWalk = 256
+
 // initPrune writes the marker row the first time a file meets this build: the
 // backlog is every finished tick already stored. On a later open, finished
 // ticks newer than the newest one this build knew of after its last write
@@ -71,10 +76,12 @@ func initPrune(ctx context.Context, tx *sql.Tx) error {
 }
 
 // adoptForeignTicks puts the finished ticks above written_through, up to
-// through, in the backlog: the pass rescans them from where it stood.
+// through, in the backlog (the pass rescans them from where it stood) and
+// counts them as seen: from then on the backlog, not written_through, says
+// whether they are drained.
 func adoptForeignTicks(ctx context.Context, tx *sql.Tx, through uint64) error {
 	_, err := tx.ExecContext(ctx,
-		`UPDATE shelf_prune SET cursor = MIN(cursor, written_through), backlog_through = MAX(backlog_through, ?) WHERE id = 1 AND ? > written_through`, through, through)
+		`UPDATE shelf_prune SET cursor = MIN(cursor, written_through), backlog_through = MAX(backlog_through, ?), written_through = ? WHERE id = 1 AND ? > written_through`, through, through, through)
 	return err
 }
 
@@ -87,8 +94,9 @@ func adoptForeignTicks(ctx context.Context, tx *sql.Tx, through uint64) error {
 // newest finished tick, so its cost does not grow with the store.
 //
 // A receipt an older build, or the Python or Rust implementation, adds for a
-// tick that already exists can leave one more statement copy than the rule
-// keeps; that is bounded by one copy per such receipt and is not detected.
+// tick that already exists can leave statement copies the rule would remove,
+// one per checkpoint the receipt names; that loses no evidence and is not
+// detected.
 func (s *Shelf) PruningInEffect(ctx context.Context) (bool, error) {
 	if err := s.live(); err != nil {
 		return false, err
@@ -135,18 +143,25 @@ func tickLeavesOf(ctx context.Context, tx *sql.Tx, n uint64) (text string, leave
 // now names (named is the tick that held the name before the receipt, 0 for
 // none; the name never moves backward). A leaf whose name is newer than n
 // loses n's own copy. A tick between the old name and n that no receipt has
-// named is older than the new name, so it is cleared too. On failure it
-// returns the tick it could not process.
-func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string]uint64, leaves map[string]TickLeaf) (failed uint64, err error) {
+// named is older than the new name, so it is cleared too.
+//
+// The walk goes down from n-1 through the contiguous ticks that carry the
+// leaf's checkpoint, to the old name, and at most pruneWalk ticks. It returns
+// the tick the pass must resume from when it did not finish: the tick it could
+// not process (err set), or the floor of a walk that hit the cap (err nil), so
+// a gap in the run, a cap or a failure leave the rest to the pass, which
+// checks every tick against the name. A log that ended and came back with the
+// same checkpoint can leave a copy below the gap when no older name marks the
+// floor: a bounded leak, no evidence lost.
+func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string]uint64, leaves map[string]TickLeaf) (resume uint64, err error) {
 	// Leaves whose copy in tick n itself is superseded.
 	var own []string
-	// The contiguous run of older ticks that carry the leaf's checkpoint,
-	// down to the old name (inclusive).
 	type run struct {
 		sha   string
 		floor uint64
 	}
 	active := map[string]run{}
+	lowest := n
 	for id, leaf := range leaves {
 		switch old := named[id]; {
 		case old > n:
@@ -157,6 +172,9 @@ func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string
 				floor = 1
 			}
 			active[id] = run{leaf.CheckpointSHA256, floor}
+			if floor < lowest {
+				lowest = floor
+			}
 		}
 	}
 	apply := func(m uint64, ids []string) error {
@@ -184,13 +202,16 @@ func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string
 	}
 	if len(own) > 0 {
 		if err := apply(n, own); err != nil {
-			return n, err
+			return lowest, err
 		}
 	}
-	for m := n - 1; m >= 1 && len(active) > 0; m-- {
+	for steps, m := 0, n-1; m >= 1 && len(active) > 0; steps, m = steps+1, m-1 {
+		if steps == pruneWalk {
+			return lowest, nil
+		}
 		_, row, stamp, err := tickLeavesOf(ctx, tx, m)
 		if err != nil {
-			return m, err
+			return lowest, err
 		}
 		var ids []string
 		for id, r := range active {
@@ -206,16 +227,16 @@ func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string
 		}
 		if len(ids) > 0 {
 			if err := apply(m, ids); err != nil {
-				return m, err
+				return lowest, err
 			}
 		}
 	}
 	return 0, nil
 }
 
-// rewindPrune puts the pass back below a tick a strip could not process and
-// the backlog up to at least through, so the marker says "not pruned" and the
-// pass tries the tick again.
+// rewindPrune puts the pass back below a tick and the backlog up to at least
+// through, so the marker says "not pruned" and the pass goes through the ticks
+// again.
 func rewindPrune(ctx context.Context, tx *sql.Tx, tick, through uint64) error {
 	_, err := tx.ExecContext(ctx,
 		`UPDATE shelf_prune SET cursor = MIN(cursor, ?), backlog_through = MAX(backlog_through, ?) WHERE id = 1`, tick-1, through)
@@ -240,6 +261,17 @@ func (s *Shelf) pruneBacklogLocked(ctx context.Context, written uint64) {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, `UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1`, written); err != nil {
+				return err
+			}
+		} else {
+			// A receipt wrote no tick: every finished tick above
+			// written_through is another writer's (the shelf's lock is held,
+			// so none of this build's is unfinished).
+			var newest uint64
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&newest); err != nil {
+				return err
+			}
+			if err := adoptForeignTicks(ctx, tx, newest); err != nil {
 				return err
 			}
 		}

@@ -176,20 +176,28 @@ func TestAnExistingShelfIsPrunedThroughItsWritePath(t *testing.T) {
 	now := tickTime
 	const ticks = pruneBatch*2 + 10
 	var last CadenceTick
+	registered := time.Date(2026, 10, 19, 13, 0, 0, 0, time.UTC)
 	for i := 0; i < ticks; i++ {
 		last = mustTick(t, c, now)
 		now = last.DueNext
-		mustWitness(t, c, last.N)
+		witnessAt(t, c, last, testWitnessURL, registered.Add(time.Duration(i)*time.Minute))
 	}
 	mustAppend(t, a, observation("s", "2"))
 	later, err := a.Checkpoint(ctx)
 	require.NoError(t, err)
 	grown := mustTick(t, c, now)
 	now = grown.DueNext
-	mustWitness(t, c, grown.N)
+	witnessAt(t, c, grown, testWitnessURL, registered.Add(time.Hour))
 	early := mustDecode(t, last.Leaves.Deals["deal/a"].Statement)
+	// A checkpoint no tick carries yet: its chain is a "part" proof from the
+	// earlier witnessed one, which reads that tick's statement copy.
+	mustAppend(t, a, observation("s", "3"))
+	newer, err := a.Checkpoint(ctx)
+	require.NoError(t, err)
 
 	restoreUnpruned(t, shelf)
+	_, err = shelf.db.Exec(`DROP TABLE shelf_prune`) // a file from before the table existed
+	require.NoError(t, err)
 	require.NoError(t, shelf.Release())
 	shelf = f.open(t)
 	c, _ = newCadence(t, shelf)
@@ -198,11 +206,14 @@ func TestAnExistingShelfIsPrunedThroughItsWritePath(t *testing.T) {
 
 	proofs := func() string {
 		out := map[string]any{}
-		for name, statement := range map[string][]byte{"early": early, "later": later.Statement} {
+		for name, statement := range map[string][]byte{"early": early, "later": later.Statement, "newer": newer.Statement} {
 			chain, err := c.Chain(ctx, statement)
 			require.NoError(t, err)
 			out[name] = chain
 		}
+		stamp, ok, err := shelf.StampTime(ctx, 1, []string{testWitnessURL})
+		require.NoError(t, err)
+		out["stamp1"] = []any{stamp, ok}
 		for _, p := range []uint64{1, 2} {
 			at, ok, err := shelf.RecordTime(ctx, "deal/a", p, []string{testWitnessURL})
 			require.NoError(t, err)
@@ -283,12 +294,13 @@ func TestAMigratedShelfIsPrunedAndItsHandoverIsUnchanged(t *testing.T) {
 	require.NoError(t, c.Migrate(ctx, now.Add(time.Minute)))
 	now = now.Add(7 * time.Minute)
 	values.set("deal/a", `{"s":1}`)
+	registered := time.Date(2026, 10, 19, 13, 0, 0, 0, time.UTC)
 	for i := 0; i < 3; i++ {
 		res, err := c.Tick(ctx, now)
 		require.NoError(t, err)
 		require.True(t, res.Ticked)
 		now = res.DueNext
-		mustWitness(t, c, res.Tick.N)
+		witnessAt(t, c, res.Tick, testWitnessURL, registered.Add(time.Duration(i)*time.Minute))
 	}
 	last, _, err := c.Last(ctx)
 	require.NoError(t, err)
@@ -313,6 +325,17 @@ func TestAMigratedShelfIsPrunedAndItsHandoverIsUnchanged(t *testing.T) {
 		require.NoError(t, err)
 		return string(encoded)
 	}
+	times := func() []any {
+		var out []any
+		for n := uint64(1); n <= last.N; n++ {
+			at, ok, err := shelf.StampTime(ctx, n, []string{testWitnessURL})
+			require.NoError(t, err)
+			out = append(out, []any{n, at, ok})
+		}
+		return out
+	}
+	wantTimes := times()
+	require.True(t, wantTimes[len(wantTimes)-1].([]any)[2].(bool), "the last stamp has a witnessed time")
 	restoreUnpruned(t, shelf)
 	require.NoError(t, shelf.Release())
 	shelf = f.open(t)
@@ -327,6 +350,7 @@ func TestAMigratedShelfIsPrunedAndItsHandoverIsUnchanged(t *testing.T) {
 	assert.True(t, inEffect(t, shelf))
 	assert.Equal(t, wantHandover, handover())
 	assert.Equal(t, wantCard, card())
+	assert.Equal(t, wantTimes, times(), "the earliest witnessed time of every stamp")
 }
 
 func mustDecode(t *testing.T, statement string) []byte {
@@ -495,5 +519,74 @@ func TestAStampReceiptDrainsTheBacklog(t *testing.T) {
 	c, _ = newStampCadence(t, shelf)
 	require.False(t, inEffect(t, shelf))
 	mustWitness(t, c, res.Tick.N) // a stamp's receipt, no tick written
+	assert.True(t, inEffect(t, shelf))
+}
+
+// A strip that fails part way leaves the rest to the pass: once the tick is
+// readable again the pass goes through every tick of the run and the marker
+// comes back.
+func TestAFailedStripIsRetriedFromTheFloorOfItsRun(t *testing.T) {
+	ctx := context.Background()
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	now := tickTime
+	var ticks []CadenceTick
+	for i := 0; i < 4; i++ {
+		tick := mustTick(t, c, now)
+		ticks = append(ticks, tick)
+		now = tick.DueNext
+	}
+	var good string
+	require.NoError(t, shelf.db.QueryRow(`SELECT leaves FROM cadence_ticks WHERE tick = 2`).Scan(&good))
+	_, err := shelf.db.Exec(`UPDATE cadence_ticks SET leaves = 'not json' WHERE tick = 2`)
+	require.NoError(t, err)
+	// Tick 4's receipt strips tick 3, fails at tick 2 and leaves tick 1.
+	check, err := c.Witnessed(ctx, ticks[3].N, receiptFor(t, ticks[3].Checkpoint, testWitnessURL))
+	require.NoError(t, err)
+	assert.Equal(t, WitnessVerified, check.State)
+	assert.False(t, inEffect(t, shelf))
+	_, err = shelf.db.Exec(`UPDATE cadence_ticks SET leaves = ? WHERE tick = 2`, good)
+	require.NoError(t, err)
+	next := mustTick(t, c, now)
+	assert.True(t, inEffect(t, shelf))
+	assert.Equal(t, []uint64{4, next.N}, leafCopies(t, c, "deal/a"), "tick 1, which a retry from the failed tick would have skipped, is clean too")
+}
+
+// A walk that reaches the cap leaves the rest of the run to the pass, which
+// checks every tick against the name.
+func TestAReceiptAfterALongRunLeavesTheRestToThePass(t *testing.T) {
+	defer func(old int) { pruneWalk = old }(pruneWalk)
+	pruneWalk = 2
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	now := tickTime
+	var tick CadenceTick
+	for i := 0; i < 6; i++ {
+		tick = mustTick(t, c, now)
+		now = tick.DueNext
+	}
+	mustWitness(t, c, tick.N)
+	assert.True(t, inEffect(t, shelf), "the receipt's own pass went through the rewound ticks")
+	assert.Equal(t, []uint64{6}, leafCopies(t, c, "deal/a"))
+}
+
+// A receipt is a write too: it adopts a tick another writer put in the file,
+// and drains it, with no tick written.
+func TestAReceiptDrainsAForeignTick(t *testing.T) {
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	first := mustTick(t, c, tickTime)
+	mustWitness(t, c, first.N)
+	_, err := shelf.db.Exec(`INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt)
+		SELECT 2, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, 0, NULL FROM cadence_ticks WHERE tick = 1`)
+	require.NoError(t, err)
+	require.False(t, inEffect(t, shelf))
+	mustWitness(t, c, first.N) // a receipt again: no tick is written
 	assert.True(t, inEffect(t, shelf))
 }

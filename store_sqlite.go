@@ -64,10 +64,11 @@ CREATE TABLE IF NOT EXISTS book_checkpoints (
 -- record, a host log's when it is opened as one.
 CREATE TABLE IF NOT EXISTS shelf_meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
 -- The cadence store's pruning (evidencebook#1356, cadence_prune.go): the rule
--- version this shelf prunes by, the newest tree tick the file held when the
--- row was made or a build that does not prune wrote ticks (the backlog), how
--- far the backlog pass has gone, and the newest tick this build knew of after
--- its last write.
+-- version this shelf prunes by; backlog_through, the newest finished tick the
+-- backlog pass has to go through (raised when ticks another writer wrote are
+-- found, or when a pass is sent back); cursor, how far that pass has gone; and
+-- written_through, the newest finished tick this build wrote or counted as
+-- backlog, so a finished tick above it is another writer's.
 CREATE TABLE IF NOT EXISTS shelf_prune (
 	id              INTEGER PRIMARY KEY CHECK (id = 1),
 	version         INTEGER NOT NULL,

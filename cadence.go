@@ -925,8 +925,8 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		}
 		// A strip that fails does not undo the receipt: the pass goes back to
 		// retry the tick, and the marker says "not pruned" meanwhile.
-		if failed, err := stripSuperseded(ctx, tx, n, named, tick.Leaves.Deals); err != nil {
-			return rewindPrune(ctx, tx, failed, n)
+		if resume, err := stripSuperseded(ctx, tx, n, named, tick.Leaves.Deals); err != nil || resume > 0 {
+			return rewindPrune(ctx, tx, resume, n)
 		}
 		return nil
 	})
