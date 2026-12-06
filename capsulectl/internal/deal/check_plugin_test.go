@@ -726,28 +726,6 @@ func copyFile(t *testing.T, from, to string) {
 	require.NoError(t, os.WriteFile(to, raw, 0o700))
 }
 
-// A frozen action record, left when its seal failed after the send, is sealed
-// once by --finish-check-record and never twice.
-func TestContractFinishCheckRecordIsIdempotent(t *testing.T) {
-	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
-	out, err := invoke(t, "", sentArgs(h, check)...)
-	require.NoError(t, err, out)
-	caps := checkLogCapsules(t)
-	require.Equal(t, []string{"check-answer/v0", "check-action-record/v0"}, kinds(caps))
-
-	// The frozen request of the record that is already there.
-	body, _ := json.Marshal(caps[1].Payload)
-	req := cli.Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{ActionID: "check-action-record:x", ActionType: emit.ActionTypeFYI, Operator: "capsulectl", Developer: "capsulectl", Timestamp: time.Now().UTC()}, Payload: body}
-	raw, err := json.Marshal(req)
-	require.NoError(t, err)
-	file := filepath.Join(t.TempDir(), "frozen.json")
-	require.NoError(t, os.WriteFile(file, raw, 0o600))
-	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-	require.NoError(t, err, out)
-	assert.Contains(t, out, `"already_sealed":true`)
-	assert.Len(t, checkLogCapsules(t), 2, "nothing sealed twice")
-}
-
 // failPublish makes the next publish of the named kind fail, once.
 func failPublish(t *testing.T, kind string) {
 	t.Helper()
@@ -772,10 +750,10 @@ func TestContractAnswerNotSealedMeansNothingSent(t *testing.T) {
 	assert.Empty(t, checkLogCapsules(t))
 }
 
-// After the send, a record that cannot be sealed is pending with its frozen
-// request printed; --finish-check-record seals exactly it, once, with no
-// second send.
-func TestContractRecordNotSealedAfterTheSendIsFinishedOnce(t *testing.T) {
+// After the send, a record that cannot be sealed is pending (exit 4) with its
+// frozen request printed, and the payment is not sent again on a retry
+// (recovering the record is evidencebook#1365).
+func TestContractRecordNotSealedAfterTheSendIsPending(t *testing.T) {
 	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
 	failPublish(t, "check-action-record/v0")
 	out, err := invoke(t, "", sentArgs(h, check)...)
@@ -783,22 +761,10 @@ func TestContractRecordNotSealedAfterTheSendIsFinishedOnce(t *testing.T) {
 	require.NotNil(t, sendRow(t, h.dealID, check), "the payment was recorded as sent")
 	require.Len(t, v1ActEvents(t, h.dealID), 1)
 	assert.Equal(t, []string{"check-answer/v0"}, kinds(checkLogCapsules(t)))
-	frozen := ""
-	for _, line := range strings.Split(out, "\n") {
-		if l := strings.TrimSpace(line); strings.HasPrefix(l, `{"spec_version"`) {
-			frozen = l
-		}
-	}
-	require.NotEmpty(t, frozen, out)
-	for i := 0; i < 2; i++ {
-		file := filepath.Join(t.TempDir(), "frozen.json")
-		require.NoError(t, os.WriteFile(file, []byte(frozen), 0o600))
-		out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-		require.NoError(t, err, out)
-	}
-	caps := checkLogCapsules(t)
-	require.Equal(t, []string{"check-answer/v0", "check-action-record/v0"}, kinds(caps), "sealed once")
-	assert.Equal(t, true, caps[1].Payload["ran"])
+	assert.Contains(t, out, `"spec_version"`, "the frozen request is printed")
+	checkPublishHook = nil
+	_, err = invoke(t, "", sentArgs(h, check)...)
+	require.Error(t, err, "a retry does not send again")
 	assert.Len(t, v1ActEvents(t, h.dealID), 1, "no second send")
 }
 
@@ -825,66 +791,12 @@ func TestContractSealedReasonsCarryNoCheckerWords(t *testing.T) {
 	}
 }
 
-// A frozen request is finished only for a send this deal holds and an answer
-// this log holds for the same action.
-func TestContractFinishCheckRecordIsBound(t *testing.T) {
-	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
-	body, _ := json.Marshal(map[string]any{"kind": "check-action-record/v0", "answer_capsule_id": strings.Repeat("ab", 32), "action_digest": strings.Repeat("cd", 32), "ran": true})
-	req := cli.Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{ActionID: "check-action-record:x", ActionType: emit.ActionTypeFYI, Operator: "capsulectl", Developer: "capsulectl", Timestamp: time.Now().UTC()}, Payload: body}
-	raw, _ := json.Marshal(req)
-	file := filepath.Join(t.TempDir(), "forged.json")
-	require.NoError(t, os.WriteFile(file, raw, 0o600))
-	// No send yet on this check.
-	out, err := invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-	require.Error(t, err, out)
-	require.NoError(t, func() error { _, e := invoke(t, "", sentArgs(h, check)...); return e }())
-	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-	require.Error(t, err, out)
-	assert.Len(t, checkLogCapsules(t), 2, "the forged request was never sealed")
-}
-
 // A finding id that is not a plain token is sealed as "finding", never as words.
 func TestSafeFindingID(t *testing.T) {
 	assert.Equal(t, "weekly_cap.v1", safeFindingID("weekly_cap.v1"))
 	assert.Equal(t, "finding", safeFindingID("lamp-secret-text over the limit"))
 	assert.Equal(t, "finding", safeFindingID(""))
 	assert.Equal(t, "finding", safeFindingID(strings.Repeat("a", 65)))
-}
-
-// A frozen request made for another deal's send, or for a held answer, is
-// never signed for this one.
-func TestContractFinishCheckRecordNamesThisSend(t *testing.T) {
-	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
-	failPublish(t, "check-action-record/v0")
-	out, err := invoke(t, "", sentArgs(h, check)...)
-	require.ErrorIs(t, err, cli.ErrPending, out)
-	frozen := ""
-	for _, line := range strings.Split(out, "\n") {
-		if l := strings.TrimSpace(line); strings.HasPrefix(l, `{"spec_version"`) {
-			frozen = l
-		}
-	}
-	require.NotEmpty(t, frozen, out)
-	for name, edit := range map[string]func(map[string]any){
-		"another deal":  func(p map[string]any) { p["deal_id"] = "deal-" + strings.Repeat("0", 16) },
-		"another check": func(p map[string]any) { p["check_id"] = strings.Repeat("0", 64) },
-		"a held answer": func(p map[string]any) { p["decision"] = "ask_human" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			var req cli.Request
-			require.NoError(t, json.Unmarshal([]byte(frozen), &req))
-			var p map[string]any
-			require.NoError(t, json.Unmarshal(req.Payload, &p))
-			edit(p)
-			req.Payload, _ = json.Marshal(p)
-			raw, _ := json.Marshal(req)
-			file := filepath.Join(t.TempDir(), "edited.json")
-			require.NoError(t, os.WriteFile(file, raw, 0o600))
-			o, err := invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-			require.Error(t, err, o)
-			assert.Equal(t, []string{"check-answer/v0"}, kinds(checkLogCapsules(t)), "nothing sealed")
-		})
-	}
 }
 
 // An approval written for another action is not spent by a replay on this
@@ -900,32 +812,6 @@ func TestContractReplayDoesNotSpendAnotherActionsApproval(t *testing.T) {
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, cli.ErrApprovalSpent)
 	assert.Len(t, kinds(checkLogCapsules(t)), before, "no claim and no record for another action's approval")
-}
-
-// A person-approved send whose record could not be sealed is finished from the
-// printed request: the approval stays in the approver's file, the claim in the
-// log shows it was accepted.
-func TestContractFinishRecordOfAHumanApprovedSend(t *testing.T) {
-	h, check, keys, answer := askHuman(t)
-	approval := humanAnswer(t, keys.person, answer.Payload, answer.ID, "allow")
-	failPublish(t, "check-action-record/v0")
-	out, err := invoke(t, "", sentArgs(h, check, "--approval", approval)...)
-	require.ErrorIs(t, err, cli.ErrPending, out)
-	frozen := ""
-	for _, line := range strings.Split(out, "\n") {
-		if l := strings.TrimSpace(line); strings.HasPrefix(l, `{"spec_version"`) {
-			frozen = l
-		}
-	}
-	require.NotEmpty(t, frozen, out)
-	file := filepath.Join(t.TempDir(), "frozen.json")
-	require.NoError(t, os.WriteFile(file, []byte(frozen), 0o600))
-	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
-	require.NoError(t, err, out)
-	caps := checkLogCapsules(t)
-	last := caps[len(caps)-1]
-	assert.Equal(t, "check-action-record/v0", last.Kind)
-	assert.Equal(t, true, last.Payload["ran"])
 }
 
 // A second hold of the same action has its own answer: after the send went out

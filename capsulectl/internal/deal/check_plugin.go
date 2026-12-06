@@ -463,7 +463,7 @@ type sendGate struct {
 func sendArgv(c *cobra.Command) []string {
 	argv := []string{c.CommandPath()}
 	c.Flags().Visit(func(f *pflag.Flag) {
-		if f.Name == "approval" || f.Name == "finish-check-record" {
+		if f.Name == "approval" {
 			return
 		}
 		if slice, ok := f.Value.(pflag.SliceValue); ok {
@@ -624,9 +624,9 @@ func (s *dealSession) contractGate(ctx context.Context, c *cobra.Command, dealID
 
 // finishGate seals the action record of a send the gate allowed, once
 // SendPayment has answered. A send the store committed before it failed is
-// recorded as run; the record that cannot be sealed after a send is pending,
-// with its frozen request printed so --finish-check-record seals exactly it
-// later and nothing is sent twice.
+// recorded as run; the record that cannot be sealed after a send is pending
+// (exit 4) with its frozen request printed. Nothing is sent twice; recovering
+// the record is evidencebook#1365.
 func (s *dealSession) finishGate(ctx context.Context, c *cobra.Command, st *dealapi.Store, g *sendGate, in settleIn, sendErr error) error {
 	if g == nil || g.done {
 		return sendErr
@@ -646,92 +646,8 @@ func (s *dealSession) finishGate(ctx context.Context, c *cobra.Command, st *deal
 		return errors.Join(sendErr, err)
 	}
 	frozen, _ := json.Marshal(req)
-	fmt.Fprintf(c.ErrOrStderr(), "the payment was recorded as sent but its check record is not sealed; finish it with `deal settle --deal %s --check %s --sent --finish-check-record FILE` on this request:\n%s\n", in.dealID, in.check, frozen)
+	fmt.Fprintf(c.ErrOrStderr(), "the payment was recorded as sent but its check record is not sealed (exit 4; nothing is sent again). The frozen request, kept for the recovery tracked in evidencebook#1365:\n%s\n", frozen)
 	return errors.Join(sendErr, cli.ErrPending, err)
-}
-
-// finishCheckRecord seals a frozen action-record request a failed run left,
-// once: it first looks for the record the request would make.
-func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, st *dealapi.Store, in settleIn) error {
-	path := in.finishRecord
-	// Only a send this deal's store holds can have a record to finish.
-	if prev, err := st.SendOf(ctx, in.dealID, in.check); err != nil {
-		return err
-	} else if prev == nil {
-		return cli.InputError("--finish-check-record finishes the record of a payment sent on this check, and none was sent")
-	}
-	checker, err := s.checker(ctx)
-	if err != nil {
-		return err
-	}
-	raw, err := cli.ReadInput(path)
-	if err != nil {
-		return err
-	}
-	var req cli.Request
-	if err = cli.DecodeJSONAs("--finish-check-record", raw, &req); err != nil {
-		return err
-	}
-	var payload map[string]any
-	if err = json.Unmarshal(req.Payload, &payload); err != nil || payload["kind"] != "check-action-record/v0" {
-		return cli.InputError("--finish-check-record needs the frozen request a send printed")
-	}
-	// The frozen request names the deal and check it was made for; one made for
-	// another send is never signed here.
-	if payload["deal_id"] != in.dealID || payload["check_id"] != in.check || payload["ran"] != true {
-		return cli.InputError("--finish-check-record's request is not for the payment sent on this check")
-	}
-	answer, _ := payload["answer_capsule_id"].(string)
-	human, _ := payload["human_answer_capsule_id"].(string)
-	// The request must belong to a sealed answer of this log, for the same
-	// action digest: a request made elsewhere is never signed here.
-	arec, gerr := checker.Log.Get(ctx, answer)
-	if gerr != nil {
-		return cli.InputError("--finish-check-record names an answer this profile's check log does not hold")
-	}
-	var apayload map[string]any
-	for _, a := range arec.Artifacts {
-		if a.Name == "payload" && a.State == emitartifact.Present {
-			_ = json.Unmarshal(a.Content, &apayload)
-		}
-	}
-	if apayload["kind"] != "check-answer/v0" || apayload["action_digest"] == nil || apayload["action_digest"] != payload["action_digest"] {
-		return cli.InputError("--finish-check-record's request is not for the action that answer was given for")
-	}
-	// A send resting on an answer must rest on one that let it go: allow, or a
-	// person's allow of this answer.
-	switch decision, _ := payload["decision"].(string); {
-	case decision == cli.DecisionAllow && human == "" && apayload["effective_decision"] == cli.DecisionAllow:
-	case decision == "allow_by_human" && human != "":
-		// The approval itself stays in the approver's file; its use is the
-		// claim this log holds for the answer, written when Approve accepted it.
-		claimed := false
-		_ = checker.Log.Entries(ctx, func(_ string, rec emitartifact.Record) bool {
-			var p map[string]any
-			for _, a := range rec.Artifacts {
-				if a.Name == "payload" && a.State == emitartifact.Present {
-					_ = json.Unmarshal(a.Content, &p)
-				}
-			}
-			claimed = claimed || (p["kind"] == "check-claim/v0" && p["answer_capsule_id"] == answer)
-			return false
-		})
-		if !claimed || apayload["effective_decision"] != cli.DecisionAskHuman {
-			return cli.InputError("--finish-check-record names a person's answer this log never accepted for this action")
-		}
-	default:
-		return cli.InputError("--finish-check-record's request does not rest on an answer that allowed the send")
-	}
-	if id, found, ferr := checker.FindActionRecord(ctx, answer, human); ferr != nil {
-		return ferr
-	} else if found {
-		return cli.Output(c, map[string]any{"record_capsule_id": id, "already_sealed": true})
-	}
-	pub, err := checker.PublishFrozen(ctx, req)
-	if err != nil {
-		return err
-	}
-	return cli.Output(c, map[string]any{"record_capsule_id": pub.CapsuleID, "already_sealed": false})
 }
 
 // replayedApproval answers a --approval run that SendPayment refused before
