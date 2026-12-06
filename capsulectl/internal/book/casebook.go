@@ -149,7 +149,7 @@ func caseShelfConfig(p cli.Profile, signer evidencebook.Signer, checkpointKey ed
 	if operator == "" {
 		operator = "unset" // as windowedConfig: a reading verb writes nothing
 	}
-	return evidencebook.ShelfConfig{Path: casesFile(p), Operator: operator, Signer: signer, CheckpointKey: checkpointKey, Originals: artifacts, Now: clock.now}
+	return evidencebook.ShelfConfig{Path: casesFile(p), Operator: operator, Signer: signer, CheckpointKey: checkpointKey, Originals: artifacts, Now: clock.now, AllowPlacement: true}
 }
 
 // openCaseShelfBook opens the case shelf (creating its file when create is

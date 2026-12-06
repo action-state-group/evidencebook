@@ -399,7 +399,7 @@ func periodProfile(t *testing.T) cli.Profile {
 		caseLine(caseA, "mia_li_3668"),
 		caseLine(caseB, ""),
 		caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", false),
-		caseRow(caseA, "call-a2", 1, "2026-09-29T10:00:00Z", false),
+		caseRow(caseA, "call-a2", 1, "2026-09-27T23:30:00Z", false),
 		caseRow(caseB, "call-b1", 2, "2026-09-28T00:00:00Z", false),
 		caseHorizon(0, "2026-09-27T17:00:00Z"),
 	)
@@ -427,7 +427,8 @@ func caseSetCount(t *testing.T, p cli.Profile) (n int) {
 }
 
 // TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt: a case is in the UTC
-// day its first source row is on, wherever its later rows fall, so two
+// day its first source row is on (a case's rows share one UTC day, as its
+// placed records need, evidencebook#1325), so two
 // periods side by side never both take a case; the period is in the sealed
 // set and a repeat of it reuses the set.
 func TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt(t *testing.T) {
@@ -436,11 +437,11 @@ func TestACaseSetOfAPeriodKeepsTheCasesWhoseFirstRowIsInIt(t *testing.T) {
 		from, to string
 		want     []string
 	}{
-		"the day of A, whose later row is two days on": {"2026-09-27", "2026-09-27", []string{caseA}},
-		"B's first instant is inside its own day":      {"2026-09-28", "2026-09-28", []string{caseB}},
-		"both days":                         {"2026-09-27", "2026-09-28", []string{caseA, caseB}},
-		"a wider period":                    {"2026-09-01", "2026-09-30", []string{caseA, caseB}},
-		"A's later row's day takes no case": {"2026-09-29", "2026-09-29", nil},
+		"the day of A, whose later row is on the same day": {"2026-09-27", "2026-09-27", []string{caseA}},
+		"B's first instant is inside its own day":          {"2026-09-28", "2026-09-28", []string{caseB}},
+		"both days":      {"2026-09-27", "2026-09-28", []string{caseA, caseB}},
+		"a wider period": {"2026-09-01", "2026-09-30", []string{caseA, caseB}},
+		"a day with no case's first row takes no case": {"2026-09-29", "2026-09-29", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sealed, err := sealSet(t, p, "--from", tc.from, "--to", tc.to)

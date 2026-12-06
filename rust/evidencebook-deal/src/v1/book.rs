@@ -326,6 +326,10 @@ fn go_header(header: &Value) -> Result<GoHeader, String> {
             go_strings_object(v, None)?;
         } else if is("reproduction") {
             go_strings_object(v, Some(&["clock"]))?;
+        } else if is("placement") {
+            go_strings_object(v, Some(&["clock", "time_rung", "actual_commit_at"]))?;
+        } else if is("placed_records") {
+            go_int(v, false)?;
         }
         // `statement` is raw JSON in Go: any value.
     }
@@ -336,6 +340,24 @@ fn go_header(header: &Value) -> Result<GoHeader, String> {
 mod tests {
     use super::go_header;
     use serde_json::json;
+
+    // The placement members are typed as in Go: placement an object of strings,
+    // placed_records an integer.
+    #[test]
+    fn placement_members_are_typed_as_go_types_them() {
+        let base = |extra: serde_json::Value| {
+            let mut h = json!({"book_id": "b", "seq": 2});
+            h.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            h
+        };
+        assert!(go_header(&base(json!({"placed_records": 1}))).is_ok());
+        assert!(go_header(&base(json!({"placed_records": "1"}))).is_err());
+        assert!(go_header(&base(json!({"placement": "x"}))).is_err());
+        assert!(go_header(&base(json!({"placement": {"clock": 1}}))).is_err());
+        assert!(go_header(&base(json!({"placement": {"clock": "stated", "time_rung": "self_attested", "actual_commit_at": "2026-09-26T12:00:01Z"}}))).is_ok());
+    }
 
     // A list given twice under two spellings, both non-empty, is refused:
     // Go would decode the second into the first's slice. One empty or

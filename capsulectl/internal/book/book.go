@@ -732,9 +732,13 @@ type closeResult struct {
 	HeldBundle     string                       `json:"held_bundle,omitempty"`
 	Reconciliation *evidencebook.Reconciliation `json:"reconciliation,omitempty"`
 	Close          json.RawMessage              `json:"close"`
-	Capsule        string                       `json:"capsule,omitempty"`
-	Bundle         string                       `json:"bundle,omitempty"`
-	BundleDigest   string                       `json:"bundle_digest,omitempty"`
+	// PlacedRecords is how many records of the Close's window are placed at a
+	// stated time (a backfill's), as the Close's own header says
+	// (evidencebook#1325). Absent when none.
+	PlacedRecords int    `json:"placed_records,omitempty"`
+	Capsule       string `json:"capsule,omitempty"`
+	Bundle        string `json:"bundle,omitempty"`
+	BundleDigest  string `json:"bundle_digest,omitempty"`
 }
 
 // sealedClose is one Close read by its record_version: exactly one of v1
@@ -943,7 +947,9 @@ func refuseExchangelessWindowWithPinnedTail(ctx context.Context, book *evidenceb
 			if at.Sub(p.end) > cli.MaxClockTolerance {
 				break
 			}
-			if at.Equal(previous) {
+			// A placed record carries its case's stated time, shared by the
+			// records placed with it: equal times there are not a pin.
+			if at.Equal(previous) && r.Header.Placement == nil {
 				pinned++
 			}
 		}
@@ -1201,7 +1207,7 @@ func closeCommand() *cobra.Command {
 				result.PeerBundle = a.peer.Digest
 			}
 		}
-		result.RecordID, result.Seq, result.Close = sealed.RecordID, sealed.Seq, sealed.Header.Statement
+		result.RecordID, result.Seq, result.Close, result.PlacedRecords = sealed.RecordID, sealed.Seq, sealed.Header.Statement, sealed.Header.PlacedRecords
 		if result.HeldBundle, e = heldBundleOf(c.Context(), book, sealed); e != nil {
 			return e
 		}

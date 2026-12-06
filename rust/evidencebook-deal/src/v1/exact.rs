@@ -135,6 +135,15 @@ pub(crate) const HEADER: Spec = Spec::Obj(&[
     ("counterparty_ref", Spec::Leaf),
     ("correlation", Spec::Names(&CORRELATION_NAMES)),
     ("reproduction", Spec::Obj(&[("clock", Spec::Leaf)])),
+    (
+        "placement",
+        Spec::Obj(&[
+            ("clock", Spec::Leaf),
+            ("time_rung", Spec::Leaf),
+            ("actual_commit_at", Spec::Leaf),
+        ]),
+    ),
+    ("placed_records", Spec::Leaf),
     ("statement", Spec::Leaf),
 ]);
 

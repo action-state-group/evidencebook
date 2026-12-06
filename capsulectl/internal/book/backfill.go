@@ -585,6 +585,20 @@ type backfillImport struct {
 	Scope           map[string]string          `json:"scope"`
 	Limits          string                     `json:"limits"`
 	CannotSee       []string                   `json:"cannot_see"`
+	// TimePlacement is present on a case book's import record placed at the
+	// case's stated time (evidencebook#1325): the record's committed_at is
+	// StatedAt, which is the host's own claim, and the header's placement
+	// member carries the real commit time.
+	TimePlacement *backfillPlacement `json:"time_placement,omitempty"`
+}
+
+// backfillPlacement says in an import record that its case's records are
+// committed at the case's stated time, not the time the book committed them.
+type backfillPlacement struct {
+	Mode     string `json:"mode"`
+	TimeRung string `json:"time_rung"`
+	StatedAt string `json:"stated_at"`
+	Note     string `json:"note"`
 }
 
 type backfillResult struct {
@@ -673,6 +687,9 @@ type backfillOptions struct {
 	expectEvery   time.Duration
 	promoteAround time.Duration
 	now           time.Time
+	// placeAtStated commits each case's records at the case's stated time
+	// (`--place-at-stated-time`, evidencebook#1325); only with --case-books.
+	placeAtStated bool
 }
 
 func backfillKey(source, id string) string { return source + "\x00" + id }
@@ -727,10 +744,10 @@ func runBackfill(ctx context.Context, t *cli.Target, rows, declared, horizons []
 	if err != nil {
 		return backfillResult{}, err
 	}
-	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports)); err != nil {
+	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports), nil); err != nil {
 		return backfillResult{}, err
 	}
-	return appendBackfillImport(ctx, book, st)
+	return appendBackfillImport(ctx, book, st, time.Time{})
 }
 
 // planBackfill works out one pass over a book whose earlier passes are
@@ -849,7 +866,7 @@ func listedRetained(imports []backfillImport) map[string]bool {
 // within promote_around of a signaled candidate, and lists them in st. A
 // Capsule an earlier pass sealed but no import record lists (that pass was
 // interrupted before its record) is listed now, not sealed again.
-func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time, listed map[string]bool) error {
+func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time, listed map[string]bool, place placer) error {
 	var signalAt []time.Time
 	for _, c := range candidates {
 		if len(c.row.Signals) > 0 {
@@ -903,7 +920,7 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 		if err != nil {
 			return err
 		}
-		published, err := publishOwn(ctx, book, bookOf(t).opened.originals, t.Profile, request, private)
+		published, err := publishOwn(ctx, book, bookOf(t).opened.originals, t.Profile, request, private, place)
 		if err != nil {
 			return err
 		}
@@ -913,15 +930,16 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 	return nil
 }
 
-// appendBackfillImport commits st to book as the pass's import record.
-func appendBackfillImport(ctx context.Context, book *evidencebook.Book, st backfillImport) (backfillResult, error) {
+// appendBackfillImport commits st to book as the pass's import record, at
+// placedAt when it is set (a case book's record, evidencebook#1325).
+func appendBackfillImport(ctx context.Context, book *evidencebook.Book, st backfillImport, placedAt time.Time) (backfillResult, error) {
 	body, err := json.Marshal(st)
 	if err != nil {
 		return backfillResult{}, err
 	}
-	record, err := book.Append(ctx, evidencebook.Entry{RecordType: recordTypeBackfillImport, EpistemicType: evidencebook.ProducerClaim, Statement: body})
+	record, err := book.Append(ctx, evidencebook.Entry{RecordType: recordTypeBackfillImport, EpistemicType: evidencebook.ProducerClaim, Statement: body, PlacedAt: placedAt})
 	if err != nil {
-		return backfillResult{}, err
+		return backfillResult{}, bookError(err)
 	}
 	return backfillResult{Summary: backfillSummary(st), ImportRecordID: record.RecordID, backfillImport: st}, nil
 }
@@ -992,6 +1010,10 @@ func backfillCommands() *cobra.Command {
 			}
 			return cli.InputError("this source places its rows in case books (it has case lines or rows naming a case): run with --case-books")
 		}
+		opt.placeAtStated, _ = c.Flags().GetBool("place-at-stated-time")
+		if opt.placeAtStated && !caseBooks {
+			return cli.InputError("--place-at-stated-time needs --case-books")
+		}
 		if caseBooks {
 			return runCaseBackfillCommand(c, src, opt)
 		}
@@ -1017,6 +1039,7 @@ func backfillCommands() *cobra.Command {
 	run.Flags().String("source", "-", "backfill-source-record/v0 JSONL file, or - for stdin")
 	run.Flags().Duration("expect-every", 0, "How often the scheduler should run this; a pass more than twice as late says so")
 	run.Flags().Duration("promote-around", 30*time.Minute, "Retain (Tier B) every row within this long of a row carrying a consequential signal")
+	run.Flags().Bool("place-at-stated-time", false, "Commit each case's records at the case's stated time (its latest source row's `at`) instead of now, so that day's Close covers them. Each placed record is marked, so its time is never read as an observed time. The stated time is the host's own claim. Demo and tau2 case books only, until the marker is visible on the Capsule (evidencebook#1330). Needs --case-books. Refusals: see BACKFILL.md")
 	run.Flags().Bool("case-books", false, "Place each source case (a case line) in its own book on the profile's case shelf, with its own import record; the pass's source-wide record goes to the shelf's pass book")
 	status := &cobra.Command{Use: "status", Short: "List the import records and where the next pass starts (--case: one case book's; --case-books: the case shelf's source-wide passes)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		var t *cli.Target

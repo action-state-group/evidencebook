@@ -227,6 +227,7 @@ package	kind	symbol	feature	rust	python
 .	type	PairResult	reconcile-halves	ported	frozen #643
 .	type	PayloadsMode	evidence-bundle	ported	frozen #635
 .	type	PeerRecord	evidence-bundle	ported	frozen #635
+.	type	Placement	originals-and-stores	ported	ported
 .	type	PolicyChange	disclosure-policy	frozen #633	frozen #632
 .	type	PolicyStep	disclosure-policy	frozen #633	frozen #632
 .	type	ProofOutcome	shelf	ported	ported

@@ -230,16 +230,31 @@ func runCaseBackfill(ctx context.Context, t *cli.Target, base cli.Profile, src b
 	}
 	pass.Refused = append(pass.Refused, moved...)
 
-	result := caseBackfillResult{PassLogID: passLogID(base), Cases: []caseImport{}}
+	// Every case is planned, and its stated time and its book checked, before
+	// any case is written: one refused case writes nothing of the pass.
+	var plans []*casePlan
 	for _, caseID := range src.caseOrder {
-		part, err := importCase(ctx, t, base, src, caseID, kept, opt, importedAt)
+		plan, err := planCase(ctx, t, base, src, caseID, kept, opt, importedAt)
 		if err != nil {
 			return caseBackfillResult{}, fmt.Errorf("case %s: %w", caseID, err)
 		}
-		pass.Notes = append(pass.Notes, fmt.Sprintf("case %s: book %s, import record %s", caseID, part.LogID, part.ImportRecordID))
+		plans = append(plans, plan)
+	}
+	result := caseBackfillResult{PassLogID: passLogID(base), Cases: []caseImport{}}
+	for _, plan := range plans {
+		part, err := plan.commit(ctx, t, opt, importedAt)
+		if err != nil {
+			return caseBackfillResult{}, fmt.Errorf("case %s: %w", plan.caseID, err)
+		}
+		if part.LogID == "" {
+			// No row of the case was taken: it has no book yet.
+			pass.Notes = append(pass.Notes, fmt.Sprintf("case %s: no row taken, so its book is not created", plan.caseID))
+		} else {
+			pass.Notes = append(pass.Notes, fmt.Sprintf("case %s: book %s, import record %s", plan.caseID, part.LogID, part.ImportRecordID))
+		}
 		result.Cases = append(result.Cases, part)
 	}
-	committed, err := appendBackfillImport(ctx, opened.book, pass)
+	committed, err := appendBackfillImport(ctx, opened.book, pass, time.Time{})
 	if err != nil {
 		return caseBackfillResult{}, err
 	}
@@ -254,21 +269,41 @@ func runCaseBackfill(ctx context.Context, t *cli.Target, base cli.Profile, src b
 	return result, nil
 }
 
-// importCase places one case's book (its root, the first time), seals its
-// Tier B Capsules and its import record.
-func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfillSource, caseID string, rows []backfillSourceRecord, opt backfillOptions, importedAt time.Time) (caseImport, error) {
+// casePlan is one case's pass, read from its book and not yet written.
+type casePlan struct {
+	caseID     string
+	logID      string
+	book       *evidencebook.Book
+	declared   backfillSourceRecord
+	imports    []backfillImport
+	st         backfillImport
+	candidates []backfillCandidate
+	// placedAt is the time the pass's records for the case are committed at;
+	// zero commits them at the book's clock.
+	placedAt time.Time
+	// placing is --place-at-stated-time; without it nothing is placed and no
+	// placement rule applies.
+	placing bool
+}
+
+// planCase reads case caseID's book and plans its pass, writing nothing. The
+// stated time of a placed case is the latest `at` of the rows the pass takes
+// for it (never a row it refuses), and the book must accept it.
+func planCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfillSource, caseID string, rows []backfillSourceRecord, opt backfillOptions, importedAt time.Time) (*casePlan, error) {
 	opened := bookOf(t).opened
 	logID, err := caseLogID(base, caseID)
 	if err != nil {
-		return caseImport{}, err
+		return nil, err
 	}
 	book, err := opened.caseBook(ctx, logID)
 	if err != nil {
-		return caseImport{}, err
+		return nil, err
 	}
 	declared := src.cases[caseID]
-	if err = placeCase(ctx, book, caseID, declared); err != nil {
-		return caseImport{}, err
+	if book.Size() > 0 {
+		if err = checkCaseRoot(ctx, book, caseID, declared); err != nil {
+			return nil, err
+		}
 	}
 	var caseRows []backfillSourceRecord
 	sources := map[string]bool{}
@@ -286,21 +321,66 @@ func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfi
 	}
 	imports, err := backfillImports(ctx, book)
 	if err != nil {
-		return caseImport{}, err
+		return nil, err
 	}
 	st, candidates, err := planBackfill(loadBackfillState(imports), len(imports), caseRows, gaps, nil, opt, importedAt)
 	if err != nil {
-		return caseImport{}, err
+		return nil, err
 	}
 	if declared.Person != "" {
 		st.Notes = append(st.Notes, "the source names the person this case is about: the case book's first record commits the id (field "+caseCounterpartyField+"), whose opening only the holder keeps")
 	} else {
 		st.Notes = append(st.Notes, "the source names no person for this case: "+declared.NoPerson)
 	}
-	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports)); err != nil {
+	plan := &casePlan{caseID: caseID, logID: logID, book: book, declared: declared, imports: imports, st: st, candidates: candidates, placing: opt.placeAtStated}
+	if !opt.placeAtStated {
+		return plan, nil // as before #1325: everything at the book's clock, unmarked
+	}
+	if plan.placedAt, err = casePlacement(ctx, book, caseID, st.SourceTimeSpan, importedAt); err != nil {
+		return nil, err
+	}
+	if book.Size() > 0 && plan.placedAt.IsZero() {
+		// No row to place and no placed tail to follow: a pass that would still
+		// write (a retrospective promotion, a gap, a refusal) would write live
+		// into a placed book, which its day's Close then misses.
+		if _, placed, err := rootPlacement(ctx, book); err != nil {
+			return nil, err
+		} else if placed && (len(st.Refused) > 0 || len(st.Anomalies) > 0 || len(st.Gaps) > 0) {
+			_, err := refuseLiveInPlaced(caseID)(ctx, book)
+			return nil, err
+		}
+	}
+	return plan, nil
+}
+
+// commit writes the planned pass for the case: its root (the first time), its
+// Tier B Capsules and its import record.
+func (p *casePlan) commit(ctx context.Context, t *cli.Target, opt backfillOptions, importedAt time.Time) (caseImport, error) {
+	book, st, imports := p.book, p.st, p.imports
+	if book.Size() == 0 && st.SourceTimeSpan == nil && len(st.Retained) == 0 && len(p.candidates) == 0 {
+		// No row of this case was taken: a book begun now would begin live
+		// and could never take a placed record. It is created by the first
+		// pass that brings a row.
+		return caseImport{Case: p.caseID, PersonNamed: p.declared.Person != "", Summary: "no row of this case was taken: its book is created by the first pass that brings one, so it can be placed at its stated time"}, nil
+	}
+	if err := placeCase(ctx, book, p.caseID, p.declared, p.placedAt); err != nil {
 		return caseImport{}, err
 	}
-	part := caseImport{Case: caseID, LogID: logID, PersonNamed: declared.Person != ""}
+	// A pass that still writes into a placed book whose last record is
+	// committed at the book's clock (casePlacement gives the zero time) is
+	// refused: it would be a live record its day's Close misses.
+	at, place := p.placedAt, placer(nil)
+	if !at.IsZero() {
+		place = placeAt(at)
+	} else if _, placed, err := rootPlacement(ctx, book); err != nil {
+		return caseImport{}, err
+	} else if placed && p.placing {
+		place = refuseLiveInPlaced(p.caseID)
+	}
+	if err := retainBackfill(ctx, t, book, p.candidates, &st, opt, importedAt, listedRetained(imports), place); err != nil {
+		return caseImport{}, err
+	}
+	part := caseImport{Case: p.caseID, LogID: p.logID, PersonNamed: p.declared.Person != ""}
 	if len(imports) > 0 && len(st.TierA) == 0 && len(st.Retained) == 0 && len(st.Refused) == 0 && len(st.Anomalies) == 0 && len(st.Gaps) == 0 {
 		// Nothing new for this case (a pass read again after an
 		// interruption, or one that found no row of it): its latest import
@@ -316,7 +396,11 @@ func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfi
 		part.Summary = "nothing new for this case: its latest import record stands"
 		return part, nil
 	}
-	committed, err := appendBackfillImport(ctx, book, st)
+	if !at.IsZero() {
+		st.TimePlacement = &backfillPlacement{Mode: "backfilled", TimeRung: "self_attested", StatedAt: at.Format(time.RFC3339Nano),
+			Note: "this case's records are committed at the case's stated time, the latest `at` of the source rows the case's pass took (a later pass without a row of its own follows the book's last placed time), which is the host's own claim: committed_at in each is that time, and each record's header member `placement` carries the time the book really committed it"}
+	}
+	committed, err := appendBackfillImport(ctx, book, st, at)
 	if err != nil {
 		return caseImport{}, err
 	}
@@ -324,17 +408,23 @@ func importCase(ctx context.Context, t *cli.Target, base cli.Profile, src backfi
 	return part, nil
 }
 
-// placeCase seals a new case book's root, or checks an existing one against
-// the case line: the same case, and the same person, or none.
-func placeCase(ctx context.Context, book *evidencebook.Book, caseID string, declared backfillSourceRecord) error {
-	if book.Size() == 0 {
-		entry := evidencebook.Entry{}
-		if declared.Person != "" {
-			entry.Fields = map[string]string{caseCounterpartyField: declared.Person}
-		}
-		_, err := book.SealSubjectRoot(ctx, evidencebook.SubjectRootStatement{SubjectKind: caseSubjectKind, SubjectID: caseID, Membership: evidencebook.MembershipLog}, entry)
-		return bookError(err)
+// placeCase seals a new case book's root (placed at placedAt when set) and
+// leaves an existing one alone.
+func placeCase(ctx context.Context, book *evidencebook.Book, caseID string, declared backfillSourceRecord, placedAt time.Time) error {
+	if book.Size() > 0 {
+		return nil // checked by planCase (checkCaseRoot)
 	}
+	entry := evidencebook.Entry{PlacedAt: placedAt}
+	if declared.Person != "" {
+		entry.Fields = map[string]string{caseCounterpartyField: declared.Person}
+	}
+	_, err := book.SealSubjectRoot(ctx, evidencebook.SubjectRootStatement{SubjectKind: caseSubjectKind, SubjectID: caseID, Membership: evidencebook.MembershipLog}, entry)
+	return bookError(err)
+}
+
+// checkCaseRoot checks an existing case book against the case line: the same
+// case, and the same person, or none.
+func checkCaseRoot(ctx context.Context, book *evidencebook.Book, caseID string, declared backfillSourceRecord) error {
 	first, err := book.Query(ctx, evidencebook.Filter{FromSeq: 1, ToSeq: 1})
 	if err != nil {
 		return err

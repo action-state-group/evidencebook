@@ -18,8 +18,8 @@ github.com/action-state-group/capsule-viewer/go v0.31.0 h1:40f+M2q8DU18yr8SwmE6i
 github.com/action-state-group/capsule-viewer/go v0.31.0/go.mod h1:D6U6Q9b4cEFb8McPyqInxANbVPCaoDFCM0KJk3CTwG4=
 github.com/action-state-group/checkpointed-local-log/go v0.4.0 h1:AcIdYJq6vkhzBMQGsXm/AmfAqGLNAVLaNHXfambPVf0=
 github.com/action-state-group/checkpointed-local-log/go v0.4.0/go.mod h1:zyHyXVNqA4pMTJ14xtcRoDHZF0n4QyjS5KMDD3KwQ2Q=
-github.com/action-state-group/evidencebook v0.26.1-0.20261205105133-50bb9636ce97 h1:30g5ymSHBBW8Qij9CY/ZC2QYZl1yDHr5pBfDl1M1IwU=
-github.com/action-state-group/evidencebook v0.26.1-0.20261205105133-50bb9636ce97/go.mod h1:9enboR4RiM9cjYBf2/D9JXgdZRtVhapELoObFDUDZUM=
+github.com/action-state-group/evidencebook v0.26.1-0.20261206081228-347936742b8e h1:c7xmNfjVRH3HyEA8uSzn4WWxDxMaAv5zRbSXOh0+yEo=
+github.com/action-state-group/evidencebook v0.26.1-0.20261206081228-347936742b8e/go.mod h1:9enboR4RiM9cjYBf2/D9JXgdZRtVhapELoObFDUDZUM=
 github.com/action-state-group/evidencebook/report v0.9.1-0.20261205105133-50bb9636ce97 h1:HKILRwCVKR1TnE7qZmtrUaz3gZSJQKBlEn5hdAaTY84=
 github.com/action-state-group/evidencebook/report v0.9.1-0.20261205105133-50bb9636ce97/go.mod h1:6avrvWdyOftJNKh6yEoJ9yuHimUXSMSVMcb8lm8S/aE=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=
