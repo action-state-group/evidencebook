@@ -390,17 +390,17 @@ func TestWrappedObjectStatingTheDealsTotalStillShares(t *testing.T) {
 	}
 
 	dealID := closedDeal(`{"totals":[{"type":"total","amount":5400}],"buyer_phone":"5550104477"}`)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		_, raw := sharedCopy(t, dealID, audience, "x")
 		assert.NotContains(t, raw, "5550104477", audience)
 	}
-	err := dealShareGate([]byte("<p>call 5550104477</p>"), chainSteps(t, dealID), cli.DealAudienceAdjudicator)
+	err := dealShareGate([]byte("<p>call 5550104477</p>"), chainSteps(t, dealID), dealprofile.AudienceAdjudicator)
 	require.Error(t, err, "a number only the held object states stays private")
 
 	dealID = closedDeal(`{"totals":[{"type":"total","amount":5400}],"reference":"ref-5400-abc"}`)
-	err = dealShareGate([]byte("<p>reference ref-5/4/0/0-abc</p>"), chainSteps(t, dealID), cli.DealAudienceAdjudicator)
+	err = dealShareGate([]byte("<p>reference ref-5/4/0/0-abc</p>"), chainSteps(t, dealID), dealprofile.AudienceAdjudicator)
 	require.Error(t, err, "digits inside a string are never exempt")
-	_, err = invoke(t, "", "--profile", "deal", "disclose", "--deal", dealID, "--share", cli.DealAudienceCounterparty, "--to", "x", "--out", filepath.Join(t.TempDir(), "c.json"))
+	_, err = invoke(t, "", "--profile", "deal", "disclose", "--deal", dealID, "--share", dealprofile.AudienceCounterparty, "--to", "x", "--out", filepath.Join(t.TempDir(), "c.json"))
 	require.Error(t, err, "the copy showing 5400 is refused rather than let the id through")
 }
 
@@ -423,7 +423,7 @@ func TestWrappedObjectWithheldStepCarriesNoType(t *testing.T) {
 	object := writeFile(t, "o.json", []byte(`{"order": "ZQ7341-PL"}`))
 	note := dealRun(t, "note", "--deal", dealID, "--kind", "evidence", "--object", object, "--object-type", "x-zq7341-pl")
 	path := filepath.Join(t.TempDir(), "shared.json")
-	_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", dealID, "--share", cli.DealAudienceCounterparty, "--to", "x", "--out", path)
+	_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", dealID, "--share", dealprofile.AudienceCounterparty, "--to", "x", "--out", path)
 	require.NoError(t, err)
 	raw := string(mustRead(t, path))
 	assert.NotContains(t, strings.ToLower(raw), "zq7341")
@@ -506,7 +506,7 @@ func TestWrappedObjectInCopies(t *testing.T) {
 	dealFixture(t)
 	dealID := retailDeal(t)
 	dealRun(t, "note", "--deal", dealID, "--kind", "evidence", "--object", object, "--headers", headers, "--object-type", "x-example.order")
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		_, raw := sharedCopy(t, dealID, audience, "x")
 		assert.NotContains(t, raw, "ZQ7341", audience)
 		assert.NotContains(t, raw, "req-88412", audience)
@@ -523,7 +523,7 @@ func TestWrappedObjectInCopies(t *testing.T) {
 	dealFixture(t)
 	other := retailDeal(t)
 	for _, leak := range leaks {
-		assert.NoError(t, dealShareGate([]byte("<p>"+leak+"</p>"), chainSteps(t, other), cli.DealAudienceAdjudicator), "without the held object: "+leak)
+		assert.NoError(t, dealShareGate([]byte("<p>"+leak+"</p>"), chainSteps(t, other), dealprofile.AudienceAdjudicator), "without the held object: "+leak)
 	}
 }
 
@@ -536,11 +536,11 @@ func TestWrappedObjectKeepsTheLimitFromTheCounterparty(t *testing.T) {
 	dealID := dealRun(t, "open", "--input", writeJSON(t, open))["deal_id"].(string)
 	object := writeFile(t, "o.json", []byte(`{"total": "1900.00", "amount_minor": 190000}`))
 	dealRun(t, "note", "--deal", dealID, "--kind", "evidence", "--object", object, "--object-type", "x-example.order")
-	_, raw := sharedCopy(t, dealID, cli.DealAudienceCounterparty, "x")
+	_, raw := sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "x")
 	assert.NotContains(t, raw, "max_total_minor")
 	assert.NotContains(t, raw, "1900.00")
 	assert.NotContains(t, raw, `"total"`)
-	err := dealCeilingGate([]byte("<p>at most 1900.00</p>"), chainSteps(t, dealID), cli.DealAudienceCounterparty)
+	err := dealCeilingGate([]byte("<p>at most 1900.00</p>"), chainSteps(t, dealID), dealprofile.AudienceCounterparty)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "spending limit")
 }

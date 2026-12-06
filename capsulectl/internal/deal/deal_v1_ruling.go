@@ -85,7 +85,7 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 	if f.bindings, err = readJSONFiles("--binding", bindingPaths); err != nil {
 		return f, err
 	}
-	if !cli.DealIDPattern.MatchString(f.dealID) {
+	if !dealIDPattern.MatchString(f.dealID) {
 		return f, cli.InputError("--deal must be a deal id: deal- followed by 16 hex characters")
 	}
 	if f.row == "" {
@@ -306,7 +306,7 @@ func (s *dealSession) rule(ctx context.Context, c *cobra.Command, f rulingFlags)
 			return err
 		}
 	}
-	sealed, err := xdealv1.SealRuling(ctx, s.shelf, cs, body, cli.DealClock())
+	sealed, err := xdealv1.SealRuling(ctx, s.shelf, cs, body, cli.Clock())
 	switch {
 	case errors.Is(err, xdealv1.ErrRulingConflict):
 		return cli.InputError("row " + f.row + " of deal " + f.dealID + " already has your final ruling, which differs from this one: the first final ruling is the one that applies")
@@ -381,7 +381,7 @@ func (s *dealSession) caseProof(ctx context.Context, cad *evidencebook.Cadence, 
 	if err == nil && covers(proof) {
 		return proof, nil
 	}
-	if _, err := cad.Stamp(ctx, cli.DealClock()); err != nil {
+	if _, err := cad.Stamp(ctx, cli.Clock()); err != nil {
 		return evidencebook.StampProof{}, err
 	}
 	proof, err = cad.StampProof(ctx, sealed.BookID, 0, evidencebook.AudienceCounterparty)

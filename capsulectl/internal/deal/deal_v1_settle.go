@@ -267,7 +267,7 @@ func dealSettleCommand() *cobra.Command {
 			if in.rail != "" && !xdealv1.ValidRail(in.rail) {
 				return cli.InputError("--rail is a lowercase token: simulated, or the id of the rail the payment ran on (such as lightning)")
 			}
-			if !cli.DealIDPattern.MatchString(in.dealID) {
+			if !dealIDPattern.MatchString(in.dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
 			for name, v := range map[string]string{"--check": in.check, "--reverses": in.reverses, "--supersedes": in.supersedes} {

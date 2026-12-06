@@ -1,11 +1,11 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -153,7 +153,7 @@ func TestSharedCopiesCarryNoCounterpartyOpenings(t *testing.T) {
 	require.NotEmpty(t, key)
 	require.NotEmpty(t, nonce)
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		html := filepath.Join(dir, audience+".html")
 		dealRun(t, "report", "--deal", id, "--share", audience, "--to", "them", "--html", html)
 		raw := string(mustRead(t, html))

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -63,7 +62,7 @@ func TestASaleBundleSealsTheReportsThenTheCutThenTheCheckpoint(t *testing.T) {
 	assert.Equal(t, []string{"sale", dealprofile.TypeTaskAuthority, "thread", "thread_opened", "thread", "thread_opened", "sale_cut"},
 		saleRecordTypes(exportedSale(t, saleID)), "the cut is the sale log's last record")
 	cert := bundle["completeness_certificate"].(map[string]any)
-	assert.Equal(t, cli.DealLogID(saleID), cert["log_id"])
+	assert.Equal(t, dealLogID(saleID), cert["log_id"])
 	lastID := recs[len(recs)-1].(map[string]any)["capsule_id"].(string)
 	lastIn := bundle["disclosures"].(map[string]any)[lastID].(map[string]any)["agent_input"].(map[string]any)
 	assert.Equal(t, "sale_cut", lastIn[dealprofile.Profile].(map[string]any)["record_type"], "the bundle's last certified record is the cut")

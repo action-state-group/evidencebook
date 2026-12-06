@@ -62,7 +62,7 @@ func (s *dealSession) dealReportBundle(ctx context.Context, events []sealedEvent
 // adjudicator it is handed to (--to), which dealprofile normalizes; no other
 // audience names one.
 func dealRefereeOf(audience, recipient string) string {
-	if audience == cli.DealAudienceAdjudicator {
+	if audience == dealprofile.AudienceAdjudicator {
 		return recipient
 	}
 	return ""
@@ -77,7 +77,7 @@ func (s *dealSession) dealReportBundleAt(ctx context.Context, events []sealedEve
 	if s.dp.Checkpoint.Signing == (cli.Secret{}) {
 		return nil, cli.InputError("a deal report needs the profile's checkpoint key (see `deal init`)")
 	}
-	shared := audience != cli.DealAudienceKeep
+	shared := audience != dealprofile.AudienceKeep
 	var private dealPrivate
 	withhold := map[string]bool{}
 	if shared {
@@ -256,7 +256,7 @@ func (s *dealSession) dealAssembleAtCheckpoint(ctx context.Context, events []sea
 // dealReportExtension is a copy's deal section: for a shared copy, the one
 // rewritten for its audience; for the user's own copy, the full report.
 func (s *dealSession) dealReportExtension(events []sealedEvent, report dealReport, audience, verifyCommand string, private dealPrivate, withhold map[string]bool) (map[string]interface{}, error) {
-	if audience != cli.DealAudienceKeep {
+	if audience != dealprofile.AudienceKeep {
 		ext := dealShareExtension(events, report, audience, private, withhold, s.shareUnchecked)
 		if !s.reportAt.IsZero() {
 			ext["lifecycle"] = shareLifecycle(buildDealLifecycle(events, s.reportAt))
@@ -338,7 +338,7 @@ func (s *dealSession) dealReportExtension(events []sealedEvent, report dealRepor
 		// The page's build as structured data, so the page compares names
 		// without parsing page_built_by (capsule-cli#326).
 		"page_producer": map[string]interface{}{"name": builtBy.Name, "version": builtBy.Version, "commit": builtBy.Commit},
-		"scope":         dealScopeLine, "audience": cli.DealAudienceKeep, "verify_command": verifyCommand,
+		"scope":         dealScopeLine, "audience": dealprofile.AudienceKeep, "verify_command": verifyCommand,
 		// The errand's moves (capsule-cli#370), worded on the page from the
 		// pack the page carries: a shared copy has none, its labels name the
 		// merchant, the item and what was told.
@@ -385,7 +385,7 @@ func (s *dealSession) dealReportExtension(events []sealedEvent, report dealRepor
 		}
 		ext["authority"], ext["authority_order"] = authority, dealAuthorityOrder
 	}
-	now := cli.DealClock()
+	now := cli.Clock()
 	if !s.reportAt.IsZero() {
 		now = s.reportAt
 	}
@@ -600,7 +600,7 @@ func dealPageBoot(b map[string]interface{}, countersign dealCountersignView, w c
 		return nil, nil, err
 	}
 	words := dealPageWords(w)
-	if audience, _ := dealPageReport(b)["audience"].(string); audience == cli.DealAudienceKeep {
+	if audience, _ := dealPageReport(b)["audience"].(string); audience == dealprofile.AudienceKeep {
 		maps.Copy(words, journeyPageWords(w))
 	}
 	return map[string]interface{}{"countersign": dealCountersignForPage(b, countersign), "openings": openings, "words": words}, openings, nil
@@ -620,9 +620,9 @@ const dealPageTitleWords = 120
 func dealPageTitle(b map[string]interface{}, openings map[string]interface{}) string {
 	report := dealPageReport(b)
 	switch audience, _ := report["audience"].(string); audience {
-	case cli.DealAudienceCounterparty:
+	case dealprofile.AudienceCounterparty:
 		return "Receipt report: a shared copy for the other party"
-	case cli.DealAudienceAdjudicator:
+	case dealprofile.AudienceAdjudicator:
 		return "Receipt report: a shared copy for an adjudicator"
 	}
 	opening, _ := report["asked_opening"].(map[string]interface{})

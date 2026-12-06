@@ -706,7 +706,7 @@ func cardGoodToKnow(w cli.Wording, r dealCheckResult) string {
 // isDefaultPick is a pick nobody would call a choice: one of the item, or a
 // free shipping or delivery option. Only those fields: "free shipping" in
 // any other value (a size, an item) is still a pick.
-func isDefaultPick(a cli.DealAttribute) bool {
+func isDefaultPick(a cli.MaterialityAttribute) bool {
 	v := strings.ToLower(strings.TrimSpace(a.Value))
 	switch a.Field {
 	case "quantity":

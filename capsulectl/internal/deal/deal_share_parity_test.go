@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,7 +55,7 @@ func memberPaths(v any, prefix string, out *[]string) {
 func shareParitySummary(t *testing.T, id string) map[string]any {
 	t.Helper()
 	out := map[string]any{}
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, _ := sharedCopy(t, id, audience, "the merchant")
 		var disclosed []string
 		for _, r := range disclosedRecords(b) {

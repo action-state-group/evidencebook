@@ -130,9 +130,9 @@ func TestDealTickOverlappingRunsPublishOnce(t *testing.T) {
 
 	var mu sync.Mutex
 	now := time.Date(2026, 10, 4, 4, 0, 0, 0, time.UTC)
-	oldClock, oldSleep := cli.DealClock, dealSleep
-	t.Cleanup(func() { cli.DealClock, dealSleep = oldClock, oldSleep })
-	cli.DealClock = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	oldClock, oldSleep := cli.Clock, dealSleep
+	t.Cleanup(func() { cli.Clock, dealSleep = oldClock, oldSleep })
+	cli.Clock = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
 	dealRun(t, "tick") // the first tick; the next is due at 05:00
 	require.Len(t, publishedTicks(t), 1)
 

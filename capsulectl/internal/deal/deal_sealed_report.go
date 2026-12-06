@@ -23,7 +23,7 @@ import (
 // Its index row is written before the log append, as a step's is; a row
 // whose capsule never reached the log is ignored.
 func (s *dealSession) dealSealReport(ctx context.Context, dealID, audience, referee string, ext map[string]interface{}) (string, error) {
-	at := cli.DealClock().UTC().Truncate(time.Second)
+	at := cli.Clock().UTC().Truncate(time.Second)
 	request, err := s.reportRequest(dealprofile.Report{DealID: dealID, Audience: audience, Body: ext, Referee: referee}, at)
 	if err != nil {
 		return "", err
@@ -133,7 +133,7 @@ func (s *dealSession) dealStandaloneReport(dealID, audience, referee string, ext
 	case last != hex.EncodeToString(s.key.Public().(ed25519.PublicKey)):
 		return "", nil, errDealKeyChanged
 	}
-	request, err := s.reportRequest(dealprofile.Report{DealID: dealID, Audience: audience, Body: ext, Checkpoint: bound, Referee: referee}, cli.DealClock())
+	request, err := s.reportRequest(dealprofile.Report{DealID: dealID, Audience: audience, Body: ext, Checkpoint: bound, Referee: referee}, cli.Clock())
 	if err != nil {
 		return "", nil, err
 	}

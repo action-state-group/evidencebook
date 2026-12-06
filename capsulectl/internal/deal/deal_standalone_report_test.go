@@ -35,7 +35,7 @@ func deckCheckpoints(t *testing.T, dealID string) int {
 	t.Helper()
 	n := 0
 	withSession(t, func(s *dealSession) {
-		book, err := s.shelf.Open(t.Context(), cli.DealLogID(dealID))
+		book, err := s.shelf.Open(t.Context(), dealLogID(dealID))
 		require.NoError(t, err)
 		cps, err := book.Checkpoints(t.Context())
 		require.NoError(t, err)
@@ -65,8 +65,8 @@ func TestACopyCarriesItsOwnReportOnly(t *testing.T) {
 	dealFixture(t)
 	id := retailDeal(t)
 	records, checkpoints := len(bookRecords(t, id)), deckCheckpoints(t, id)
-	first, firstRaw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
-	second, secondRaw := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the platform")
+	first, firstRaw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
+	second, secondRaw := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the platform")
 	assert.Len(t, bookRecords(t, id), records, "no copy adds a record to the deal's log")
 	assert.Equal(t, checkpoints, deckCheckpoints(t, id), "no copy cuts a checkpoint")
 	firstID := standaloneOf(t, first)["record"].(map[string]any)["capsule_id"].(string)
@@ -118,7 +118,7 @@ func resealed(t *testing.T, b map[string]any, key ed25519.PrivateKey, mutate fun
 func TestAStandaloneReportIsCheckedWhole(t *testing.T) {
 	dealFixture(t)
 	id := retailDeal(t)
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	var key ed25519.PrivateKey
 	withSession(t, func(s *dealSession) { key = s.key })
 	same := resealed(t, b, key, func(map[string]any) {})
@@ -181,14 +181,14 @@ func TestAStandaloneReportIsAsOfItsCheckpoint(t *testing.T) {
 	setDealClock(t, "2026-09-27T18:00:00Z")
 	id := retailDeal(t)
 	setDealClock(t, "2026-09-28T09:30:00Z")
-	early, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	early, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	asOf := standaloneOf(t, early)["agent_input"].(map[string]any)["report"].(map[string]any)["lifecycle"].(map[string]any)["as_of"]
 	assert.Equal(t, "2026-09-27T18:00:00Z", asOf, "the last step's time, not the copy's")
 	assert.Contains(t, early["checkpoint"].(map[string]any)["timestamp"], "2026-09-27T18:00:00", "the checkpoint is the step's")
 
 	setDealClock(t, "2026-09-29T12:00:00Z")
 	dealRun(t, "note", "--deal", id, "--kind", "claim", "--input", writeJSON(t, `{"text": "Ships today", "source_kind": "merchant", "source": "listing_page"}`))
-	later, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	later, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.Equal(t, "2026-09-29T12:00:00Z", standaloneOf(t, later)["agent_input"].(map[string]any)["report"].(map[string]any)["lifecycle"].(map[string]any)["as_of"])
 	verdict, findings := verdictOf(t, early)
 	assert.Equal(t, "VALID", verdict, "an earlier copy still verifies: %v", findings)
@@ -217,7 +217,7 @@ func TestACrashBeforeAStepsCutIsRecoveredAtTheStepsTime(t *testing.T) {
 
 	setDealClock(t, "2026-10-19T09:31:00Z")
 	dealRun(t, "tick")
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the hotel")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the hotel")
 	assert.Contains(t, b["checkpoint"].(map[string]any)["timestamp"], "2026-10-19T09:29:07", "recovered at the step's time, not the tick's minute")
 	after := deckCheckpoints(t, id)
 	dealRun(t, "report", "--deal", id)
@@ -234,7 +234,7 @@ func TestAKeyChangeAfterTheLastStepRefusesACopy(t *testing.T) {
 	dealRun(t, "close", "--deal", id, "--input", writeJSON(t, `{"status":"received"}`))
 	rotateSigningKey(t)
 	path := filepath.Join(t.TempDir(), "shared.json")
-	_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "the shop", "--out", path)
+	_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "the shop", "--out", path)
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, err.Error(), "signed with an earlier key")
 	_, statErr := os.Stat(path)
@@ -251,7 +251,7 @@ func TestAKeyChangeAfterTheLastStepRefusesACopy(t *testing.T) {
 func TestTheShareRecordListsTheStandaloneReport(t *testing.T) {
 	dealFixture(t)
 	id := retailDeal(t)
-	_, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	_, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	b, err := cli.DecodeBundleJSON([]byte(raw))
 	require.NoError(t, err)
 	reportID := standaloneOf(t, b)["record"].(map[string]any)["capsule_id"].(string)
@@ -315,7 +315,7 @@ func TestAWriterRecoversACutBeforeItUsesTheDeal(t *testing.T) {
 		setDealClock(t, "2026-10-19T09:29:07Z")
 		crashBeforeTheCut(t, id)
 		setDealClock(t, "2026-10-19T10:00:00Z")
-		b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+		b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 		assert.Contains(t, b["checkpoint"].(map[string]any)["timestamp"], "2026-10-19T09:29:07")
 		verdict, findings := verdictOf(t, b)
 		assert.Equal(t, "VALID", verdict, "%v", findings)
@@ -339,7 +339,7 @@ func TestAWriterRecoversACutBeforeItUsesTheDeal(t *testing.T) {
 		dealCoverStops = func() error { return errors.New("recovery failed") }
 		defer func() { dealCoverStops = saved }()
 		path := filepath.Join(t.TempDir(), "shared.json")
-		_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "the shop", "--out", path)
+		_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "the shop", "--out", path)
 		require.Error(t, err)
 		_, statErr := os.Stat(path)
 		assert.True(t, os.IsNotExist(statErr), "no copy over an uncovered step")
@@ -406,7 +406,7 @@ func TestVerifySaysWhenAStandaloneReportIsAsOf(t *testing.T) {
 	dealFixture(t)
 	setDealClock(t, "2026-09-27T18:00:00Z")
 	id := retailDeal(t)
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	result, _ := verifyBundleOutput(t, writeBundle(t, b))
 	for _, raw := range result["extensions"].([]any) {
 		if e := raw.(map[string]any); e["kind"] == dealprofile.Profile {
@@ -468,7 +468,7 @@ func TestTheProducerWritesNoCopyItsReaderRefuses(t *testing.T) {
 	id := retailDeal(t)
 	crashBeforeTheCut(t, id)
 	withSession(t, func(s *dealSession) {
-		book, err := s.shelf.Open(t.Context(), cli.DealLogID(id))
+		book, err := s.shelf.Open(t.Context(), dealLogID(id))
 		require.NoError(t, err)
 		_, err = book.CheckpointAt(t.Context(), time.Date(2026, 9, 27, 18, 0, 0, 500_000_000, time.UTC))
 		require.NoError(t, err)

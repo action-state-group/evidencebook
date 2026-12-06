@@ -51,7 +51,7 @@ func keepCopyOf(path, dealID string, composition map[string]interface{}) (map[st
 		return nil, cli.InputError("--keep: the keep bundle verifies " + verdict + ", not VALID; the page is not written")
 	}
 	report, _, _ := DealSealedReport(keep)
-	if audience, _ := report["audience"].(string); audience != cli.DealAudienceKeep {
+	if audience, _ := report["audience"].(string); audience != dealprofile.AudienceKeep {
 		return nil, cli.InputError("--keep must be your own copy (`deal report --bundle`, audience keep); a shared copy is not your private half")
 	}
 	if id, _ := report[dealprofile.DealIDMember].(string); id != dealID {

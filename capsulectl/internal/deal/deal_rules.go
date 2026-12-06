@@ -411,8 +411,8 @@ type dealCheckResult struct {
 	// Asked are the attributes of what is about to happen that the user
 	// specified (in their own words, or by choosing, sealed as an intent);
 	// Picked are the ones the agent chose and the user never said.
-	Asked  []cli.DealAttribute `json:"asked_attributes"`
-	Picked []cli.DealAttribute `json:"picked_by_agent"`
+	Asked  []cli.MaterialityAttribute `json:"asked_attributes"`
+	Picked []cli.MaterialityAttribute `json:"picked_by_agent"`
 	// Recipient is what the counterparty memory says about them: absent on
 	// checks made before there was one.
 	Recipient *dealRecipient `json:"recipient,omitempty"`
@@ -428,13 +428,13 @@ type dealCheckResult struct {
 // differs is not theirs, and is a "Not what you asked" difference instead.
 // An attribute the intent does not name is the agent's. Money is not listed:
 // the amount, the limit and the price are on the card already.
-func attributeProvenance(asked, proposed dealTerms) (yours, agents []cli.DealAttribute) {
-	yours, agents = []cli.DealAttribute{}, []cli.DealAttribute{}
+func attributeProvenance(asked, proposed dealTerms) (yours, agents []cli.MaterialityAttribute) {
+	yours, agents = []cli.MaterialityAttribute{}, []cli.MaterialityAttribute{}
 	sort := func(field, label, mine, value string) {
 		if strings.TrimSpace(value) == "" {
 			return
 		}
-		a := cli.DealAttribute{Field: field, Label: label, Value: value}
+		a := cli.MaterialityAttribute{Field: field, Label: label, Value: value}
 		switch {
 		case strings.TrimSpace(mine) == "" && isDefaultPick(a):
 			// A default (isDefaultPick) is nobody's choice:
@@ -492,7 +492,7 @@ func namedInWords(value, words string) bool {
 }
 
 // attributeText is a list of attributes as "label value" pairs.
-func attributeText(list []cli.DealAttribute) string {
+func attributeText(list []cli.MaterialityAttribute) string {
 	parts := make([]string, len(list))
 	for i, a := range list {
 		parts[i] = a.Label + " " + a.Value
@@ -2620,7 +2620,7 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 			// attribute those words name (dates, a place, a fare in the
 			// opening sentence) is shown as the user's. The verdict, and any
 			// pause for a material pick, stay as the check sealed them.
-			yours, picked := slices.Clone(e.Check.Asked), []cli.DealAttribute{}
+			yours, picked := slices.Clone(e.Check.Asked), []cli.MaterialityAttribute{}
 			for _, a := range e.Check.Picked {
 				if namedInWords(a.Value, userWords) {
 					yours = append(yours, a)

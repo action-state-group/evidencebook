@@ -24,7 +24,7 @@ func dealDisclosuresCommand() *cobra.Command {
 		if dealID == "" {
 			return cli.InputError("--deal is required: " + dealIDHint)
 		}
-		if !cli.DealIDPattern.MatchString(dealID) {
+		if !dealIDPattern.MatchString(dealID) {
 			return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 		}
 		digest, _ := c.Flags().GetString("record")

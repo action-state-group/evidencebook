@@ -43,7 +43,7 @@ func hostWitness(t *testing.T) (ed25519.PublicKey, *atomic.Int64) {
 		entry, err := record.EntryHash()
 		require.NoError(t, err)
 		return evidencebook.WitnessReceipt{TSURL: hs.Endpoint, EntryHash: hex.EncodeToString(entry),
-			Receipt: mintReceiptAt(t, entry, key, cli.DealClock()), TreeSize: 1}, nil
+			Receipt: mintReceiptAt(t, entry, key, cli.Clock()), TreeSize: 1}, nil
 	}
 	t.Cleanup(func() { dealSendToHostWitness = old })
 	return key.Public().(ed25519.PublicKey), &n

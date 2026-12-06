@@ -53,7 +53,7 @@ import (
 const dealSubjectKind = evidencebook.SubjectCorrelation
 
 // dealCopyAudience is the audience a served copy is cut for: the other party.
-const dealCopyAudience = cli.DealAudienceCounterparty
+const dealCopyAudience = dealprofile.AudienceCounterparty
 
 // Record types on a deal's requests log.
 const (
@@ -75,12 +75,12 @@ const (
 
 // dealRequestsLogID names the log a deal's request records go on. An answer
 // to a request that names no deal this profile holds goes on dealUnroutedLog.
-func dealRequestsLogID(dealID string) string { return cli.DealLogID(dealID) + "/requests" }
+func dealRequestsLogID(dealID string) string { return dealLogID(dealID) + "/requests" }
 
 const dealUnroutedLog = "deal/requests"
 
 // dealCompositionsLogID names the log a composer's composition records go on.
-func dealCompositionsLogID(dealID string) string { return cli.DealLogID(dealID) + "/compositions" }
+func dealCompositionsLogID(dealID string) string { return dealLogID(dealID) + "/compositions" }
 
 // dealCompositionActionID is the action_id of the capsule `compose` seals as
 // the composed bundle's root: the composer's own record of the set.
@@ -100,7 +100,7 @@ const dealRequestsSchema = `CREATE TABLE IF NOT EXISTS deal_requests (
 // dealSubject reports whether a subject names a deal: dealSubjectKind with
 // a deal id as its value, and nothing else.
 func dealSubject(s dealSubjectRef) bool {
-	return s.Kind == dealSubjectKind && cli.DealIDPattern.MatchString(s.Value) && s.Digest == "" && s.First == 0 && s.Last == 0
+	return s.Kind == dealSubjectKind && dealIDPattern.MatchString(s.Value) && s.Digest == "" && s.First == 0 && s.Last == 0
 }
 
 // parseDealRequest reads request bytes as evidencebook does: unknown,
@@ -145,7 +145,7 @@ type dealExchangeRow struct {
 func (s *dealSession) recordExchange(ctx context.Context, dealID, kind, cites string, record map[string]interface{}) (string, error) {
 	record["type"] = kind
 	record["deal_id"] = dealID
-	record["at"] = cli.DealClock().UTC().Format(time.RFC3339Nano)
+	record["at"] = cli.Clock().UTC().Format(time.RFC3339Nano)
 	// The record as the store reads it back: plain JSON values.
 	record, err := genericJSON(record)
 	if err != nil {
@@ -519,7 +519,7 @@ func verifyDealCopy(req dealEvidenceRequest, a dealArtifactResponse, checkpointK
 	if signed["key_id"] != checkpointKey {
 		return "the copy's checkpoint is not signed by --responder-checkpoint-key"
 	}
-	if signed["log_id"] != cli.DealLogID(req.Subject.Value) {
+	if signed["log_id"] != dealLogID(req.Subject.Value) {
 		return "the copy is not of the requested deal's log"
 	}
 	root, _ := signed["root"].(string)
@@ -564,7 +564,7 @@ func dealRecordAbsence(c *cobra.Command, p cli.Profile, forID string, windowEnd 
 	if e != nil {
 		return e
 	}
-	if windowEnd.After(cli.DealClock()) {
+	if windowEnd.After(cli.Clock()) {
 		return cli.InputError("the waiting window has not closed; the request is pending")
 	}
 	asked, e := time.Parse(time.RFC3339Nano, fmt.Sprint(sent.row.record["at"]))
@@ -630,7 +630,7 @@ func dealRespond(c *cobra.Command, p cli.Profile, raw []byte, requester, path st
 	answered := map[string]interface{}{"request_digest": digest, "requester": requester}
 	dealID := ""
 	refuse := func(reason string) error {
-		refusal := evidencebook.Refusal{RequestDigest: digest, Reason: reason, IssuedAt: cli.DealClock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer)}
+		refusal := evidencebook.Refusal{RequestDigest: digest, Reason: reason, IssuedAt: cli.Clock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer)}
 		body, e := refusal.SigningBody()
 		if e != nil {
 			return e
@@ -728,7 +728,7 @@ func dealRespond(c *cobra.Command, p cli.Profile, raw []byte, requester, path st
 	if (req.Coverage.ExpectedPin == nil) == (req.Coverage.MinFreshness == nil) {
 		return refuse(evidencebook.ReasonCoverageUnsatisfiable)
 	}
-	if !notBefore.IsZero() && notBefore.After(cli.DealClock()) {
+	if !notBefore.IsZero() && notBefore.After(cli.Clock()) {
 		return refuse(evidencebook.ReasonCoverageUnsatisfiable)
 	}
 	events := noted
@@ -817,7 +817,7 @@ func dealRespond(c *cobra.Command, p cli.Profile, raw []byte, requester, path st
 	anchor := fmt.Sprintf("%s:%d", root, size)
 	response := dealArtifactResponse{
 		RequestDigest: digest, Anchor: anchor, ArtifactKind: dealArtifactBundle, Artifact: artifact,
-		ArtifactDigest: cli.BytesDigest(artifact), IssuedAt: cli.DealClock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer),
+		ArtifactDigest: cli.BytesDigest(artifact), IssuedAt: cli.Clock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer),
 	}
 	body, e := response.SigningBody()
 	if e != nil {
@@ -1325,7 +1325,7 @@ func (s *dealSession) sealComposition(ctx context.Context, dealID, digest string
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
 			ActionID: dealCompositionActionID, ActionType: emit.ActionTypeFYI, Operator: s.p.Name, Developer: "capsulectl-deal",
-			Timestamp: cli.DealClock().UTC().Truncate(time.Second),
+			Timestamp: cli.Clock().UTC().Truncate(time.Second),
 		},
 		Payload: payload,
 	}

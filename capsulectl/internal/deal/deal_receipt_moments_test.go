@@ -184,9 +184,9 @@ func TestAListingSaysWhatWasBoughtAndHowItEnded(t *testing.T) {
 // A listing's date has the year only when it is not this year's.
 func TestAListingDateHasTheYearOnlyWhenItIsAnother(t *testing.T) {
 	now := time.Date(2026, 10, 21, 12, 0, 0, 0, time.Local)
-	clock := cli.DealClock
-	cli.DealClock = func() time.Time { return now }
-	t.Cleanup(func() { cli.DealClock = clock })
+	clock := cli.Clock
+	cli.Clock = func() time.Time { return now }
+	t.Cleanup(func() { cli.Clock = clock })
 	assert.Equal(t, "Oct 20", listingDate(now.AddDate(0, 0, -1).Format(time.RFC3339)))
 	assert.Equal(t, "Oct 20, 2025", listingDate(now.AddDate(-1, 0, -1).Format(time.RFC3339)))
 }

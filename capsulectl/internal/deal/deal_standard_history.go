@@ -295,7 +295,7 @@ func shDeclareCommand() *cobra.Command {
 		// Only the first declaration changes what a card says (its holder kind);
 		// whether `deal respond` answers is not in the card.
 		if s.ChangedAt == "" {
-			s.ChangedAt = cli.DealClock().UTC().Format(time.RFC3339Nano)
+			s.ChangedAt = cli.Clock().UTC().Format(time.RFC3339Nano)
 		}
 		switch {
 		case answer:
@@ -350,7 +350,7 @@ func shPolicyCommand() *cobra.Command {
 			if old, declared, err := readSHSettings(p); err != nil {
 				return err
 			} else if declared {
-				old.PolicyChangedAt = cli.DealClock().UTC().Format(time.RFC3339Nano)
+				old.PolicyChangedAt = cli.Clock().UTC().Format(time.RFC3339Nano)
 				if err = writeSHSettings(p, old); err != nil {
 					return err
 				}
@@ -522,7 +522,7 @@ func (s *dealSession) standardHistory(ctx context.Context, tick uint64) (standar
 	var deals []standardhistory.Deal
 	for logID, extent := range anchor.Extents {
 		dealID, ok := dealOfBook(logID)
-		if !ok || !cli.DealIDPattern.MatchString(dealID) {
+		if !ok || !dealIDPattern.MatchString(dealID) {
 			continue
 		}
 		in, err := x.historyInput(ctx, s.keys, dealID, extent, anchor.Extents[dealResultsLogID(dealID)])
@@ -657,7 +657,7 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
 			ActionID: shActionID, ActionType: emit.ActionTypeFYI, Operator: s.p.Name, Developer: "capsulectl-deal",
-			Timestamp: cli.DealClock().UTC().Truncate(time.Second),
+			Timestamp: cli.Clock().UTC().Truncate(time.Second),
 		},
 		Payload: h.Card,
 	}
@@ -887,7 +887,7 @@ func (s *dealSession) v0CardNote(ctx context.Context, derivation string) (string
 // and when the next checkpoint can be cut, which a tick due only then makes:
 // a store's first tick (deal init, a move) sets the next one an interval on.
 func staleAnchorMessage(ctx context.Context, cadence *evidencebook.Cadence) string {
-	if last, ok, err := cadence.Last(ctx); err == nil && ok && last.DueNext.After(cli.DealClock()) {
+	if last, ok, err := cadence.Last(ctx); err == nil && ok && last.DueNext.After(cli.Clock()) {
 		return "the declaration or policy changed after the last checkpoint. The next checkpoint can be cut at " + last.DueNext.UTC().Format(time.RFC3339) + "; run `deal tick` then and ask again"
 	}
 	return "the declaration or policy changed after the last checkpoint: run `deal tick`, then ask again"

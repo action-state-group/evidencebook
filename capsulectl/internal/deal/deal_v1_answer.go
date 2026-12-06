@@ -77,7 +77,7 @@ func (s *dealSession) respondAdjudicatorCopy(c *cobra.Command, p cli.Profile, ra
 	answered := map[string]interface{}{"request_digest": requestDigest, "requester": requester, "derivation": xdealv1.DerivationAdjudicatorCopy}
 	dealID := ""
 	refuse := func(reason string) error {
-		refusal := evidencebook.Refusal{RequestDigest: requestDigest, Reason: reason, IssuedAt: cli.DealClock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer)}
+		refusal := evidencebook.Refusal{RequestDigest: requestDigest, Reason: reason, IssuedAt: cli.Clock().UTC().Format(time.RFC3339Nano), KeyID: evidencebook.KeyID(signer)}
 		body, err := refusal.SigningBody()
 		if err != nil {
 			return err
@@ -119,7 +119,7 @@ func (s *dealSession) respondAdjudicatorCopy(c *cobra.Command, p cli.Profile, ra
 	}
 	answered["subject_kind"] = string(evidencerequest.SubjectCorrelation)
 	id := check.Request.Subject.Correlation
-	if !cli.DealIDPattern.MatchString(id) {
+	if !dealIDPattern.MatchString(id) {
 		return refuse(evidencebook.ReasonNoSuchSubject)
 	}
 	v1, err := s.isV1Deal(ctx, id)
@@ -212,7 +212,7 @@ func (s *dealSession) fullAnswer(ctx context.Context, p cli.Profile, d *v1Deal, 
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, nil, err
 	}
-	at := cli.DealClock().UTC().Truncate(time.Second)
+	at := cli.Clock().UTC().Truncate(time.Second)
 	prov := &xdealv1.StatusProvider{Shelf: s.shelf, OfferPair: s.sentOfferPair}
 	rc := xdealv1.ReportCopy{Audience: dealprofile.AudienceAdjudicator, Referee: adjKey, Nonce: hex.EncodeToString(nonce), AsOf: at.Format("2006-01-02T15:04:05Z"), Full: true}
 	snap, err := prov.ReportSnapshot(ctx, d.OwnLogID, rc)

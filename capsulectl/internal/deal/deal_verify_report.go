@@ -18,7 +18,6 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 )
 
@@ -234,7 +233,7 @@ func dealReportAsOf(value map[string]interface{}, witnesses aacbundle.ClaimResul
 }
 
 // dealCopyAudiences are the audiences a copy's report is made for.
-var dealCopyAudiences = map[string]bool{cli.DealAudienceCounterparty: true, cli.DealAudienceAdjudicator: true, cli.DealAudienceKeep: true}
+var dealCopyAudiences = map[string]bool{dealprofile.AudienceCounterparty: true, dealprofile.AudienceAdjudicator: true, dealprofile.AudienceKeep: true}
 
 // verifiedProducerKey is a record's producer key, hex, when its signature
 // verifies under its own key_id.

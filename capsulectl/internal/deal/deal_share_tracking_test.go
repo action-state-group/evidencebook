@@ -8,12 +8,12 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/emersion/go-msgauth/dkim"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,9 +113,9 @@ func TestDealShareGateTrackingNumberOnlyWhenRecorded(t *testing.T) {
 		gatePage(t, "Your parcel: "+tracking),
 		gatePage(t, "Your parcel: "+strings.ReplaceAll(tracking, " ", "")),
 	} {
-		assert.ErrorContains(t, dealShareGate(page, []sealedEvent{open}, cli.DealAudienceCounterparty), "card number", "not recorded")
-		assert.Error(t, dealShareGate(page, recorded(altered), cli.DealAudienceCounterparty), "recorded from an email that does not check out")
-		assert.Error(t, dealShareGate(page, recorded(m), cli.DealAudienceAdjudicator), "the adjudicator's copy")
+		assert.ErrorContains(t, dealShareGate(page, []sealedEvent{open}, dealprofile.AudienceCounterparty), "card number", "not recorded")
+		assert.Error(t, dealShareGate(page, recorded(altered), dealprofile.AudienceCounterparty), "recorded from an email that does not check out")
+		assert.Error(t, dealShareGate(page, recorded(m), dealprofile.AudienceAdjudicator), "the adjudicator's copy")
 	}
-	assert.NoError(t, dealShareGate(gatePage(t, "Your parcel: "+tracking), recorded(m), cli.DealAudienceCounterparty), "recorded, as written")
+	assert.NoError(t, dealShareGate(gatePage(t, "Your parcel: "+tracking), recorded(m), dealprofile.AudienceCounterparty), "recorded, as written")
 }

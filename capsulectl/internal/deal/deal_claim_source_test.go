@@ -2,12 +2,12 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -119,7 +119,7 @@ func TestASellersAgentClaimsAreNotTheCounterpartysUnverifiedClaims(t *testing.T)
 	}, items)
 
 	// The default adjudicator's copy withholds the agent's claim as before.
-	b, _ = sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+	b, _ = sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 	for _, s := range sharedSteps(t, b) {
 		assert.NotContains(t, s["line"], "one small scratch")
 	}

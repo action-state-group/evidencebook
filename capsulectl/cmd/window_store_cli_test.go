@@ -23,7 +23,7 @@ import (
 // binaries only, as the tau2 demo runs it: `deal window chain`, one `deal
 // window respond` per window and per placed deal, `book report derive
 // --chain` and `book report coverage`. The store is written in process under
-// cli.DealClock (internal/deal's TestWriteWindowStoreFixture), since a
+// cli.Clock (internal/deal's TestWriteWindowStoreFixture), since a
 // released capsulectl has no clock flag; these commands run at the real clock,
 // when both of its months have ended.
 

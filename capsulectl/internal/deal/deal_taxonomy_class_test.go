@@ -238,7 +238,7 @@ func TestDealShareNeverDisclosesMoreForTheClass(t *testing.T) {
 			require.NoError(t, err)
 			var record map[string]any
 			require.NoError(t, json.Unmarshal(raw, &record))
-			shareable[version] = dealRecordShareable(record, "", cli.DealAudienceCounterparty, private)
+			shareable[version] = dealRecordShareable(record, "", dealprofile.AudienceCounterparty, private)
 		}
 		if shareable[dealTaxonomyVersion] {
 			assert.True(t, shareable[""], "step %d (%s): the class discloses nothing withheld without it", se.Event.N, se.Event.Kind)

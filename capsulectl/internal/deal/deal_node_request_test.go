@@ -106,9 +106,9 @@ func TestDealNodeRecordAbsence(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	// A window must end at least a minute after the request was recorded, and the
 	// book records an absence only once the window has closed: two hours on.
-	earlier := cli.DealClock
-	cli.DealClock = func() time.Time { return earlier().Add(2 * time.Hour) }
-	t.Cleanup(func() { cli.DealClock = earlier })
+	earlier := cli.Clock
+	cli.Clock = func() time.Time { return earlier().Add(2 * time.Hour) }
+	t.Cleanup(func() { cli.Clock = earlier })
 	got, err := nodeVerb(t, "request", "--for", asked["record_id"].(string), "--absent-until", earlier().Add(time.Hour).Format(time.RFC3339))
 	require.NoError(t, err)
 	assert.Equal(t, "recorded_absence", got["outcome"])

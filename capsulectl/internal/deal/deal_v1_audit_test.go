@@ -93,7 +93,7 @@ func auditDealWith(t *testing.T, offer func(string) string, opening string) *han
 	noteDisclosure(t, h.dealID, auditNoted)
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
 	// A report rests on a checkpoint: the next tick covers the statement.
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	return h
 }
@@ -284,7 +284,7 @@ func paidDeal(t *testing.T, offer func(string) string) *handshakeV1 {
 	// chance in the random digits of a signed record and refuse a copy that
 	// has nothing to refuse, which a paid deal's extra records make likelier.
 	noteDisclosure(t, h.dealID, paidNoted)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	return h
 }

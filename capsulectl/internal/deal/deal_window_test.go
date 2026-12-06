@@ -41,9 +41,9 @@ func newWindowedV1Side(t *testing.T) (v1Side, string) {
 
 func setWindowClock(t *testing.T, at time.Time) {
 	t.Helper()
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return at }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return at }
+	t.Cleanup(func() { cli.Clock = old })
 }
 
 func TestADealOnAWindowedStoreIsPlacedInItsAgreementsWindow(t *testing.T) {

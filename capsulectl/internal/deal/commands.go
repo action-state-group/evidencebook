@@ -2,6 +2,7 @@ package deal
 
 import (
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -101,7 +102,7 @@ func shareUncheckedFlag(c *cobra.Command, audience string) (bool, error) {
 	a, _ := c.Flags().GetBool(includeAgentClaimsFlag)
 	b, _ := c.Flags().GetBool(includeUnauthorizedFlag)
 	on := a || b
-	if on && audience != cli.DealAudienceAdjudicator {
+	if on && audience != dealprofile.AudienceAdjudicator {
 		return false, cli.InputError("--" + includeAgentClaimsFlag + " is a choice for an adjudicator's copy: use it with --share adjudicator; a counterparty's copy never carries these claims")
 	}
 	return on, nil
@@ -123,7 +124,7 @@ func dealBundleFlags(f *pflag.FlagSet, use string) {
 		f.String("deal", "", "A deal on a deal profile: the whole deal from its own log, built as `deal report` builds it (disclose also needs --share and --to; a deal is not shared as a link)")
 	}
 	if f.Lookup("share") == nil {
-		f.String("share", cli.DealAudienceKeep, "With --deal: who the copy is for: keep (bundle only: your own copy), counterparty or adjudicator (disclose only: a shared copy, put on record first)")
+		f.String("share", dealprofile.AudienceKeep, "With --deal: who the copy is for: keep (bundle only: your own copy), counterparty or adjudicator (disclose only: a shared copy, put on record first)")
 	}
 	if f.Lookup(includeAgentClaimsFlag) == nil {
 		addIncludeAgentClaimsFlag(f)

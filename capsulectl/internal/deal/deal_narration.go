@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"regexp"
 	"strings"
 	"time"
@@ -403,7 +404,7 @@ func listingDate(at string) string {
 		return localDate(at)
 	}
 	t = t.In(time.Local)
-	if t.Year() != cli.DealClock().In(time.Local).Year() {
+	if t.Year() != cli.Clock().In(time.Local).Year() {
 		return t.Format("Jan 2, 2006")
 	}
 	return t.Format("Jan 2")
@@ -440,7 +441,7 @@ func (s *dealSession) writeReceiptPage(ctx context.Context, events []sealedEvent
 	if err != nil {
 		return err
 	}
-	b, err := s.dealReportBundle(ctx, events, rep, cli.DealAudienceKeep, dealVerifyCommand(htmlPath), true, "")
+	b, err := s.dealReportBundle(ctx, events, rep, dealprofile.AudienceKeep, dealVerifyCommand(htmlPath), true, "")
 	if err != nil {
 		return err
 	}

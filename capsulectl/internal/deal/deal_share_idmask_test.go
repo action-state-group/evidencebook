@@ -2,12 +2,12 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"math/rand"
 	"path/filepath"
 	"regexp"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,7 +107,7 @@ func TestTheGateMasksOnlyACoseValueInRealJSON(t *testing.T) {
 		{800, `{"cose":"\u0038krSiljccsfh-Gc4lpkxi8m4j8wl"}`, true, "an escaped id is read as money"},
 	}
 	for _, r := range rows {
-		err := dealCeilingGate([]byte(r.copy), ceilingEvents(r.limit), cli.DealAudienceCounterparty)
+		err := dealCeilingGate([]byte(r.copy), ceilingEvents(r.limit), dealprofile.AudienceCounterparty)
 		if r.refused {
 			assert.Error(t, err, "%s (%s)", r.copy, r.why)
 		} else {
@@ -117,7 +117,7 @@ func TestTheGateMasksOnlyACoseValueInRealJSON(t *testing.T) {
 	floor := int64(170000)
 	fe := []sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{
 		Intent: dealIntent{PartyRole: dealRoleSeller, MinTotalMinor: &floor}, Terms: dealTerms{Currency: "USD"}}}}}
-	assert.Error(t, dealCeilingGate([]byte(`{"x_min_total_minor_`+id+`":1}`), fe, cli.DealAudienceCounterparty), "a long key does not hide the floor's name")
+	assert.Error(t, dealCeilingGate([]byte(`{"x_min_total_minor_`+id+`":1}`), fe, dealprofile.AudienceCounterparty), "a long key does not hide the floor's name")
 }
 
 // A seller's agent claim that is shaped like an id, sealed before the user
@@ -133,7 +133,7 @@ func TestASellersIDShapedClaimDoesNotHideTheFloor(t *testing.T) {
  "recourse": {"rail": "card", "refundable": false}}`)
 		noteClaim(t, id, `{"text":"`+claim+`","source_kind":"agent","source":"listing_message","class":"condition"}`)
 		dealRun(t, "note", "--deal", id, "--kind", "intent", "--input", writeJSON(t, `{"verbatim": "Not under 8", "min_total_minor": 800, "allowed": ["commit"]}`))
-		out, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "x", "--out", filepath.Join(t.TempDir(), "shared.json"))
+		out, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "x", "--out", filepath.Join(t.TempDir(), "shared.json"))
 		if refused {
 			assert.ErrorContains(t, err, "the lowest price you will take", "%q: %s", claim, out)
 		} else {
@@ -151,9 +151,9 @@ func TestARandomCoseInARealCopyIsNeverTheLimit(t *testing.T) {
 	dealFixture(t)
 	stubDNS(t, map[string]string{merchantSelector + "._domainkey.shop.example": merchantKeyTXT(t), dmarcName: merchantDMARC(t)})
 	id := openShortMerchantDeal(t)
-	_, bundle := sharedCopy(t, id, cli.DealAudienceCounterparty, "x")
+	_, bundle := sharedCopy(t, id, dealprofile.AudienceCounterparty, "x")
 	dir := t.TempDir()
-	dealRun(t, "report", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "x", "--html", filepath.Join(dir, "page.html"))
+	dealRun(t, "report", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "x", "--html", filepath.Join(dir, "page.html"))
 	pageCopy := string(mustRead(t, filepath.Join(dir, "page.html")))
 
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -176,7 +176,7 @@ func TestARandomCoseInARealCopyIsNeverTheLimit(t *testing.T) {
 				tok[1], tok[2] = 'k', 'r'
 			}
 			in := cose.ReplaceAllString(c.raw, `"cose":"`+string(tok)+`"`)
-			require.NoError(t, dealCeilingGate([]byte(in), events, cli.DealAudienceCounterparty), "%s %s", name, tok)
+			require.NoError(t, dealCeilingGate([]byte(in), events, dealprofile.AudienceCounterparty), "%s %s", name, tok)
 		}
 	}
 }
@@ -210,7 +210,7 @@ func TestNoOtherFieldHoldsAnID(t *testing.T) {
 			}
 		}
 	}
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, _ := sharedCopy(t, id, audience, "x")
 		var found []string
 		walk("", b, &found)
@@ -218,7 +218,7 @@ func TestNoOtherFieldHoldsAnID(t *testing.T) {
 	}
 	// The counterparty page: every data script's JSON value.
 	pagePath := filepath.Join(t.TempDir(), "page.html")
-	dealRun(t, "report", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "x", "--html", pagePath)
+	dealRun(t, "report", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "x", "--html", pagePath)
 	var regions int
 	dealGateText(mustRead(t, pagePath), func(raw []byte) []byte {
 		var v any

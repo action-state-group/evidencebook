@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,7 +132,7 @@ func renderJourney(t *testing.T, id string, share bool, edit ...string) map[stri
 	page := filepath.Join(dir, "page.html")
 	args := []string{"report", "--deal", id, "--html", page}
 	if share {
-		args = append(args, "--share", cli.DealAudienceCounterparty, "--to", "the shop")
+		args = append(args, "--share", dealprofile.AudienceCounterparty, "--to", "the shop")
 	}
 	dealRun(t, args...)
 	return renderPageUnderNode(t, node, page, edit...)

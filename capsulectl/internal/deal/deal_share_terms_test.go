@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"testing"
@@ -190,20 +191,20 @@ func TestACounterpartyCopysItemAndItsNumbers(t *testing.T) {
 func TestTheSharedItemIsCheckedWithNoException(t *testing.T) {
 	events := plantedEvents()
 	events[0].Event.Open.Terms.Item = "otter sticker"
-	assert.Equal(t, "otter sticker", dealShareableItem(events, cli.DealAudienceCounterparty))
-	assert.Equal(t, "", dealShareableItem(events, cli.DealAudienceAdjudicator))
+	assert.Equal(t, "otter sticker", dealShareableItem(events, dealprofile.AudienceCounterparty))
+	assert.Equal(t, "", dealShareableItem(events, dealprofile.AudienceAdjudicator))
 
 	pin := plantedEvents()
 	pin[0].Event.Open.Terms.Item = "4090"
 	pin = append(pin, sealedEvent{Event: dealEvent{Kind: "message", Message: &dealMessage{Text: "PIN 4090"}}})
-	assert.Equal(t, "", dealShareableItem(pin, cli.DealAudienceCounterparty), "an item equal to a PIN elsewhere")
+	assert.Equal(t, "", dealShareableItem(pin, dealprofile.AudienceCounterparty), "an item equal to a PIN elsewhere")
 
 	beta := plantedEvents()
 	beta[0].Event.Open.Terms.Item = "Beta"
 	beta = append(beta, sealedEvent{Event: dealEvent{Kind: "act", Act: &dealAct{Action: "pay", Payee: "Alpha Beta"}}})
-	assert.Equal(t, "Beta", dealShareableItem(beta, cli.DealAudienceCounterparty))
-	assert.NoError(t, dealShareGate(gatePage(t, "Item Beta"), beta, cli.DealAudienceCounterparty))
-	assert.Error(t, dealShareGate(gatePage(t, "Item Beta, paid to Alpha Beta"), beta, cli.DealAudienceCounterparty))
+	assert.Equal(t, "Beta", dealShareableItem(beta, dealprofile.AudienceCounterparty))
+	assert.NoError(t, dealShareGate(gatePage(t, "Item Beta"), beta, dealprofile.AudienceCounterparty))
+	assert.Error(t, dealShareGate(gatePage(t, "Item Beta, paid to Alpha Beta"), beta, dealprofile.AudienceCounterparty))
 }
 
 // A later leg the fold does not start afresh names no item (an unapproved

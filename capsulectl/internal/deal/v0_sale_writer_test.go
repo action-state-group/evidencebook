@@ -116,7 +116,7 @@ func dealSaleExportCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "export", Short: "Write the sale's sealed records as one JSON array, in order", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		saleID, _ := c.Flags().GetString("sale")
 		path, _ := c.Flags().GetString("output")
-		if !cli.SaleIDPattern.MatchString(saleID) || path == "" {
+		if !saleIDPattern.MatchString(saleID) || path == "" {
 			return cli.InputError("--sale (a sale id as printed by `deal sale new`) and --output are required")
 		}
 		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
@@ -314,7 +314,7 @@ func dealSaleBundleCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "bundle", Short: "Write your own copy of a sale: its log, every registered thread, and proof the list of threads is whole", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		saleID, _ := c.Flags().GetString("sale")
 		out, _ := c.Flags().GetString("out")
-		if !cli.SaleIDPattern.MatchString(saleID) || out == "" {
+		if !saleIDPattern.MatchString(saleID) || out == "" {
 			return cli.InputError("--sale (a sale id as printed by `deal sale new`) and --out are required")
 		}
 		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {
@@ -387,7 +387,7 @@ func (s *dealSession) dealSaleBundle(ctx context.Context, saleID, verify string)
 			if err != nil {
 				return nil, nil, err
 			}
-			tb, err := s.dealReportBundle(ctx, tevents, report, cli.DealAudienceKeep, verify, true, "")
+			tb, err := s.dealReportBundle(ctx, tevents, report, dealprofile.AudienceKeep, verify, true, "")
 			if err != nil {
 				return nil, nil, err
 			}
@@ -584,7 +584,7 @@ func (s *dealSession) threadSold(ctx context.Context, threadID string) (bool, er
 func dealSaleCloseCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "close", Short: "End a sale: no buyer's thread opens on it after this; a thread already open goes on", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		saleID, _ := c.Flags().GetString("sale")
-		if !cli.SaleIDPattern.MatchString(saleID) {
+		if !saleIDPattern.MatchString(saleID) {
 			return cli.InputError("--sale (a sale id as printed by `deal sale new`) is required")
 		}
 		return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {

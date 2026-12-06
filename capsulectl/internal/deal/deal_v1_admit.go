@@ -40,7 +40,7 @@ func dealAdmitCommand() *cobra.Command {
 		Args:  cli.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			dealID, _ := c.Flags().GetString("deal")
-			if !cli.DealIDPattern.MatchString(dealID) {
+			if !dealIDPattern.MatchString(dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer` or `deal receive`: deal- followed by 16 hex characters")
 			}
 			path, _ := c.Flags().GetString("input")
@@ -53,7 +53,7 @@ func dealAdmitCommand() *cobra.Command {
 			}
 			// The decision is read before the store is opened, at the deal
 			// clock's time: a refusal of the input comes first.
-			admission, err := dealapi.ParseAdmission(raw, cli.DealClock())
+			admission, err := dealapi.ParseAdmission(raw, cli.Clock())
 			if err != nil {
 				return libErr(err)
 			}

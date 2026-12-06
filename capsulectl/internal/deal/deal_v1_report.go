@@ -100,7 +100,7 @@ func v1ReportFlagRefusal(c *cobra.Command) error {
 // holds, read without writing anything.
 func v1DealOfFlag(c *cobra.Command) (bool, error) {
 	dealID, _ := c.Flags().GetString("deal")
-	if !cli.DealIDPattern.MatchString(dealID) {
+	if !dealIDPattern.MatchString(dealID) {
 		return false, nil
 	}
 	p, err := cli.Selected(c)
@@ -206,7 +206,7 @@ func runV1Report(c *cobra.Command) (err error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return err
 	}
-	at := cli.DealClock().UTC().Truncate(time.Second)
+	at := cli.Clock().UTC().Truncate(time.Second)
 	prov := &xdealv1.StatusProvider{Shelf: s.shelf, OfferPair: s.sentOfferPair}
 	rc := xdealv1.ReportCopy{Audience: share, Nonce: hex.EncodeToString(nonce), AsOf: at.Format("2006-01-02T15:04:05Z")}
 	if share == dealprofile.AudienceAdjudicator {
@@ -503,7 +503,7 @@ func (s *dealSession) recordV1Share(ctx context.Context, p cli.Profile, dealID, 
 	record := map[string]interface{}{
 		"profile": xdealv1.Profile, "kind": kind, "deal_id": dealID, "audience": audience, "recipient": recipient,
 		"receipt_sha256": hex.EncodeToString(sum[:]),
-		"at":             cli.DealClock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z"),
+		"at":             cli.Clock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z"),
 		"nonce":          hex.EncodeToString(nonce),
 	}
 	if adjudicatorKey != "" {
@@ -534,7 +534,7 @@ func (s *dealSession) recordV1Share(ctx context.Context, p cli.Profile, dealID, 
 		}
 	}
 	s.dp = p
-	s.dp.LogID = cli.DealLogID(dealID)
+	s.dp.LogID = dealLogID(dealID)
 	return s.persistShare(ctx, dealID, record, audience, recipient)
 }
 

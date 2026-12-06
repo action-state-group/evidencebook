@@ -112,7 +112,7 @@ func TestTheAdjudicatorShareCarriesItsPartysOpenings(t *testing.T) {
 			require.NoError(t, rows.Scan(&raw))
 			var record map[string]any
 			require.NoError(t, json.Unmarshal([]byte(raw), &record))
-			if record["audience"] == cli.DealAudienceAdjudicator && record["receipt_sha256"] == digestOfFile(t, path) {
+			if record["audience"] == dealprofile.AudienceAdjudicator && record["receipt_sha256"] == digestOfFile(t, path) {
 				found = record["recipient"] == "the platform"
 			}
 		}
@@ -438,9 +438,9 @@ func TestTheCheckSaysWhetherBothSidesChoseTheReferee(t *testing.T) {
 
 // Only an adjudicator's copy names a referee: a counterparty's copy seals none.
 func TestOnlyAnAdjudicatorsCopyNamesAReferee(t *testing.T) {
-	assert.Equal(t, "x", dealRefereeOf(cli.DealAudienceAdjudicator, "x"))
-	assert.Empty(t, dealRefereeOf(cli.DealAudienceCounterparty, "x"))
-	assert.Empty(t, dealRefereeOf(cli.DealAudienceKeep, ""))
+	assert.Equal(t, "x", dealRefereeOf(dealprofile.AudienceAdjudicator, "x"))
+	assert.Empty(t, dealRefereeOf(dealprofile.AudienceCounterparty, "x"))
+	assert.Empty(t, dealRefereeOf(dealprofile.AudienceKeep, ""))
 }
 
 // A copy cut for another audience is named as such, not as a raw error.

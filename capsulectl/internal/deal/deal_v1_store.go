@@ -68,7 +68,7 @@ func (s *dealSession) dealStore(ctx context.Context) (*dealapi.Store, error) {
 		CheckpointKey: checkpoint.Public().(ed25519.PublicKey),
 		ShelfLogID:    logID,
 		// The deal clock, read each time, as every v1 record's time was.
-		Now: func() time.Time { return cli.DealClock() },
+		Now: func() time.Time { return cli.Clock() },
 		// The first-act gate's profile: set when the shelf was opened for
 		// x-deal-v1 records (v1ReceiveContext), which every act verb does.
 		ReceiveProfile: s.v1Profile,

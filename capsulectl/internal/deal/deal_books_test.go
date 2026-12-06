@@ -67,7 +67,7 @@ func bookRecords(t *testing.T, dealID string) []evidencebook.ShelfRecord {
 	require.NoError(t, err)
 	defer func() { _ = s.close() }()
 	defer func() { require.NoError(t, s.close()) }()
-	read, err := s.shelf.Records(t.Context(), cli.DealLogID(dealID))
+	read, err := s.shelf.Records(t.Context(), dealLogID(dealID))
 	require.NoError(t, err)
 	return read.Records
 }
@@ -105,7 +105,7 @@ func TestANewDealsStepsAreRecordsOnItsBook(t *testing.T) {
 		assert.Equal(t, uint64(i+1), r.Seq)
 		assert.Equal(t, dealprofile.StepRecordType, h.RecordType)
 		assert.Equal(t, evidencebook.ProducerClaim, h.EpistemicType)
-		assert.Equal(t, cli.DealLogID(dealID), h.BookID)
+		assert.Equal(t, dealLogID(dealID), h.BookID)
 		assert.Equal(t, evidencebook.Available, h.RetentionState)
 		assert.Equal(t, evidencebook.CommitAlgNonce256, h.CommitAlg)
 		assert.Len(t, h.PayloadCommitments, 1, "the x-deal-v0 record, and nothing else")
@@ -138,7 +138,7 @@ func TestANewDealsStepsAreRecordsOnItsBook(t *testing.T) {
 		}
 	}
 	// No authenticated index: the log holds the records and nothing else.
-	assert.Equal(t, len(records), storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cll_entries WHERE log_id = ?`, cli.DealLogID(dealID)))
+	assert.Equal(t, len(records), storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cll_entries WHERE log_id = ?`, dealLogID(dealID)))
 	assert.Equal(t, len(records), len(dealLogEntries(t, dealID)))
 }
 
@@ -150,7 +150,7 @@ func TestASealedReportIsARecordOnTheDealsBook(t *testing.T) {
 	dealID := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 	steps := len(bookRecords(t, dealID))
 	for range 2 {
-		sharedCopy(t, dealID, cli.DealAudienceCounterparty, "the shop")
+		sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "the shop")
 	}
 	records := bookRecords(t, dealID)
 	require.Len(t, records, steps+2)
@@ -182,8 +182,8 @@ func TestCommittedAtIsTheStepsTimeWhenTheClockMovesOn(t *testing.T) {
 	dealFixture(t)
 	start := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 	calls := 0
-	cli.DealClock = func() time.Time { calls++; return start.Add(time.Duration(calls) * 1500 * time.Millisecond) }
-	t.Cleanup(func() { cli.DealClock = func() time.Time { return time.Now().UTC() } })
+	cli.Clock = func() time.Time { calls++; return start.Add(time.Duration(calls) * 1500 * time.Millisecond) }
+	t.Cleanup(func() { cli.Clock = func() time.Time { return time.Now().UTC() } })
 	dealID := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 	dealRun(t, "note", "--deal", dealID, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":38000}`))
 	for _, r := range bookRecords(t, dealID) {
@@ -198,8 +198,8 @@ func TestCommittedAtIsTheStepsTimeWhenTheClockMovesOn(t *testing.T) {
 func TestABooksFirstAppendEntersTheCadence(t *testing.T) {
 	dealFixture(t)
 	dealID := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
-	assert.Equal(t, 1, storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cadence_logs WHERE log_id = ?`, cli.DealLogID(dealID)))
-	assert.Equal(t, 1, storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cadence_live WHERE log_id = ?`, cli.DealLogID(dealID)))
+	assert.Equal(t, 1, storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cadence_logs WHERE log_id = ?`, dealLogID(dealID)))
+	assert.Equal(t, 1, storeCount(t, dealProfile(t), `SELECT COUNT(*) FROM cadence_live WHERE log_id = ?`, dealLogID(dealID)))
 }
 
 // A shared copy carries every step's capsule, withheld ones included, and
@@ -212,7 +212,7 @@ func TestWithheldStepsHeadersHaveOneShape(t *testing.T) {
 	dealID := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 	dealRun(t, "note", "--deal", dealID, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":38000}`))
 	dealRun(t, "close", "--deal", dealID, "--input", writeJSON(t, `{"status":"received"}`))
-	b, _ := sharedCopy(t, dealID, cli.DealAudienceCounterparty, "the shop")
+	b, _ := sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "the shop")
 	records, _ := b["records"].([]any)
 	require.NotEmpty(t, records)
 	digests := map[string]bool{}
@@ -285,7 +285,7 @@ func TestReadersSpanLegacyAndBookDealsTogether(t *testing.T) {
 	assert.Len(t, open, 2)
 	for _, id := range []string{legacyID, bookID} {
 		dealRun(t, "export", "--deal", id, "--output", filepath.Join(t.TempDir(), "export.json"))
-		_, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+		_, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 		path := filepath.Join(t.TempDir(), "copy.json")
 		require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
 		verified, err := invoke(t, "", "verify", "--bundle", path)
@@ -405,13 +405,13 @@ func TestAStoredHeaderThatIsNotTheCapsulesIsAConflict(t *testing.T) {
 	db, _, err := cli.SqliteConnection(p)
 	require.NoError(t, err)
 	var raw []byte
-	require.NoError(t, db.QueryRow(`SELECT header FROM book_records WHERE book_id = ? AND seq = 1`, cli.DealLogID(dealID)).Scan(&raw))
+	require.NoError(t, db.QueryRow(`SELECT header FROM book_records WHERE book_id = ? AND seq = 1`, dealLogID(dealID)).Scan(&raw))
 	var header map[string]any
 	require.NoError(t, json.Unmarshal(raw, &header))
 	header["committed_at"] = "2020-01-01T00:00:00Z"
 	changed, err := json.Marshal(header)
 	require.NoError(t, err)
-	_, err = db.Exec(`UPDATE book_records SET header = ? WHERE book_id = ? AND seq = 1`, changed, cli.DealLogID(dealID))
+	_, err = db.Exec(`UPDATE book_records SET header = ? WHERE book_id = ? AND seq = 1`, changed, dealLogID(dealID))
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 
@@ -433,13 +433,13 @@ func TestAStepStoredButNotLoggedIsCommittedOnTheNextOpen(t *testing.T) {
 	db, _, err := cli.SqliteConnection(p)
 	require.NoError(t, err)
 	defer db.Close()
-	_, err = db.Exec(`CREATE TRIGGER deal_book_crash BEFORE INSERT ON cll_entries WHEN NEW.log_id = '` + cli.DealLogID(dealID) + `' BEGIN SELECT RAISE(ABORT, 'crash before the log append'); END`)
+	_, err = db.Exec(`CREATE TRIGGER deal_book_crash BEFORE INSERT ON cll_entries WHEN NEW.log_id = '` + dealLogID(dealID) + `' BEGIN SELECT RAISE(ABORT, 'crash before the log append'); END`)
 	require.NoError(t, err)
 	_, err = invoke(t, "", "--profile", "deal", "deal", "note", "--deal", dealID, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":38000}`))
 	require.Error(t, err)
 	_, err = db.Exec(`DROP TRIGGER deal_book_crash`)
 	require.NoError(t, err)
-	assert.Equal(t, 1, storeCount(t, p, `SELECT COUNT(*) FROM book_records WHERE book_id = ? AND seq = ?`, cli.DealLogID(dealID), len(before)+1), "the record is stored")
+	assert.Equal(t, 1, storeCount(t, p, `SELECT COUNT(*) FROM book_records WHERE book_id = ? AND seq = ?`, dealLogID(dealID), len(before)+1), "the record is stored")
 	assert.Len(t, bookRecords(t, dealID), len(before), "and not yet committed: the step source lists committed records only")
 	// The next deal command opens the book, which commits it.
 	report := dealRun(t, "report", "--deal", dealID)
@@ -473,7 +473,7 @@ func TestABookDealMissingItsLastRecordIsRefused(t *testing.T) {
 	p := dealProfile(t)
 	db, _, err := cli.SqliteConnection(p)
 	require.NoError(t, err)
-	_, err = db.Exec(`DELETE FROM book_records WHERE book_id = ? AND seq = 2`, cli.DealLogID(dealID))
+	_, err = db.Exec(`DELETE FROM book_records WHERE book_id = ? AND seq = 2`, dealLogID(dealID))
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	_, err = invoke(t, "", "--profile", "deal", "deal", "report", "--deal", dealID)
@@ -504,12 +504,12 @@ func TestNoCommandReachesTheHalvesEngine(t *testing.T) {
 // ended deal leaves the live set, with no deadlock.
 func TestABookDealsReceiptIsReportedAndItLeavesTheTick(t *testing.T) {
 	p, _, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	dealRun(t, "tick")
 	bookID := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 	dealRun(t, "close", "--deal", bookID, "--input", writeJSON(t, `{"status":"received"}`))
-	require.Contains(t, liveLogs(t, p), cli.DealLogID(bookID))
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 0, 0, time.UTC) }
+	require.Contains(t, liveLogs(t, p), dealLogID(bookID))
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 0, 0, time.UTC) }
 	tick := dealRun(t, "tick")
 	require.Equal(t, "ticked", tick["state"])
 	// The receipt is reported in a session past its migration, holding the
@@ -530,7 +530,7 @@ func TestABookDealsReceiptIsReportedAndItLeavesTheTick(t *testing.T) {
 		t.Fatal("reporting a receipt for a tick holding a book deal did not return")
 	}
 	require.NoError(t, s.close())
-	assert.NotContains(t, liveLogs(t, p), cli.DealLogID(bookID), "the ended, witnessed book deal leaves the tick")
+	assert.NotContains(t, liveLogs(t, p), dealLogID(bookID), "the ended, witnessed book deal leaves the tick")
 }
 
 // The cross-deal act history keeps the file's append order however the
@@ -570,13 +570,13 @@ func TestAStoredRecordTypeChangedIsAConflict(t *testing.T) {
 	require.NoError(t, err)
 	var raw []byte
 	var seq int
-	require.NoError(t, db.QueryRow(`SELECT header, seq FROM book_records WHERE book_id = ? ORDER BY seq DESC LIMIT 1`, cli.DealLogID(dealID)).Scan(&raw, &seq))
+	require.NoError(t, db.QueryRow(`SELECT header, seq FROM book_records WHERE book_id = ? ORDER BY seq DESC LIMIT 1`, dealLogID(dealID)).Scan(&raw, &seq))
 	var header map[string]any
 	require.NoError(t, json.Unmarshal(raw, &header))
 	header["record_type"] = "something_else"
 	changed, err := json.Marshal(header)
 	require.NoError(t, err)
-	_, err = db.Exec(`UPDATE book_records SET header = ? WHERE book_id = ? AND seq = ?`, changed, cli.DealLogID(dealID), seq)
+	_, err = db.Exec(`UPDATE book_records SET header = ? WHERE book_id = ? AND seq = ?`, changed, dealLogID(dealID), seq)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	s, err := openDealStoreRead(t.Context(), p)
@@ -592,15 +592,15 @@ func TestAStoredRecordTypeChangedIsAConflict(t *testing.T) {
 // gone from the store change nothing for them.
 func TestARetiredBookIsNotReadByCadenceWork(t *testing.T) {
 	p, _, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	dealRun(t, "tick")
 	retired := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 	dealRun(t, "close", "--deal", retired, "--input", writeJSON(t, `{"status":"received"}`))
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 0, 0, time.UTC) }
 	tick := dealRun(t, "tick")
 	require.Equal(t, "ticked", tick["state"])
 	deliver(t, p, uint64(tick["checkpoint"].(float64)), witnessKey)
-	require.NotContains(t, liveLogs(t, p), cli.DealLogID(retired))
+	require.NotContains(t, liveLogs(t, p), dealLogID(retired))
 	active := dealRun(t, "open", "--input", filepath.Join(bookingFixture, "open.json"))["deal_id"].(string)
 
 	// The retired book's originals are gone.
@@ -614,7 +614,7 @@ func TestARetiredBookIsNotReadByCadenceWork(t *testing.T) {
 	}
 	require.NoError(t, db.Close())
 
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 30, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 30, 30, 0, time.UTC) }
 	assert.Equal(t, "not_due", dealRun(t, "tick")["state"])
 	out, err := invoke(t, "", "--profile", "deal", "deal", "checkpoint", "status", "--deal", active)
 	require.NoError(t, err, out)

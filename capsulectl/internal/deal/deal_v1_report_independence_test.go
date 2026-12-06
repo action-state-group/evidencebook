@@ -63,7 +63,7 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 	ruling := filepath.Join(t.TempDir(), "ruling.json")
 	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling)
-	iat := cli.DealClock().Add(time.Minute).UTC().Truncate(time.Second)
+	iat := cli.Clock().Add(time.Minute).UTC().Truncate(time.Second)
 	witnessLastStamp(t, endpoint, wkey, iat)
 	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling)
@@ -72,7 +72,7 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 
 	h.buyer.act(t)
 	dealRun(t, "receive", ruling)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	binding, record := bindingFile(t, adjKey, buyerKey)
 	otherPub, other, err := ed25519.GenerateKey(rand.Reader)
@@ -162,7 +162,7 @@ func TestReportWritesTheFindingForAPartysOwnKeyAsAdjudicator(t *testing.T) {
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling)
 	h.buyer.act(t)
 	dealRun(t, "receive", ruling)
-	clockAt(t, cli.DealClock().Add(96*time.Hour))
+	clockAt(t, cli.Clock().Add(96*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	got := dealRun(t, "report", "--deal", h.dealID, "--ruling", ruling)
 	assert.Equal(t, xdealv1.IndependenceSharedOperator, rulingRow(t, got)["independence"])

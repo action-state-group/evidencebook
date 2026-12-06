@@ -137,7 +137,7 @@ func TestAFullAnswerAndAGatheredRuling(t *testing.T) {
 func TestAnAdjudicatorRequestRefusals(t *testing.T) {
 	h, adj := adjudicatedDeal(t)
 	h.buyer.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 
 	out := filepath.Join(t.TempDir(), "unknown.json")
@@ -173,7 +173,7 @@ func writeRequest(t *testing.T, r evidencerequest.Request) string {
 func TestAnAdjudicatorRequestForms(t *testing.T) {
 	h, adj := adjudicatedDeal(t)
 	h.buyer.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	base := evidencerequest.Request{
 		Subject:    evidencerequest.Subject{Kind: evidencerequest.SubjectCorrelation, Correlation: h.dealID},
@@ -196,7 +196,7 @@ func TestAnAdjudicatorRequestForms(t *testing.T) {
 
 	plain := agreedBoth(t, offerTo)
 	plain.buyer.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	got = dealRun(t, "respond", "--request", adjudicatorRequest(t, plain.dealID), "--requester", adj.party.signer, "--output", filepath.Join(t.TempDir(), "c.json"))
 	assert.Equal(t, evidencebook.ReasonNotAuthorized, got["reason"], "%v", got)
@@ -214,7 +214,7 @@ func TestARulingFromTwoAnswersOnly(t *testing.T) {
 	var answers []string
 	for _, side := range []v1Side{h.buyer, h.seller} {
 		side.act(t)
-		clockAt(t, cli.DealClock().Add(72*time.Hour))
+		clockAt(t, cli.Clock().Add(72*time.Hour))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		file := filepath.Join(t.TempDir(), "answer.json")
 		dealRun(t, "respond", "--request", request, "--requester", adj.party.signer, "--output", file)
@@ -253,13 +253,13 @@ func TestV1OwnIDsReadsAFullCopy(t *testing.T) {
 	h, adj := adjudicatedDeal(t)
 	_ = adj
 	h.buyer.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	withSession(t, func(s *dealSession) {
 		d, err := s.v1DealOf(t.Context(), h.dealID)
 		require.NoError(t, err)
 		prov := &xdealv1.StatusProvider{Shelf: s.shelf, OfferPair: s.sentOfferPair}
-		snap, err := prov.ReportSnapshot(t.Context(), d.OwnLogID, xdealv1.ReportCopy{Audience: "adjudicator", Referee: "r", Nonce: strings.Repeat("0", 64), AsOf: cli.DealClock().UTC().Format("2006-01-02T15:04:05Z"), Full: true})
+		snap, err := prov.ReportSnapshot(t.Context(), d.OwnLogID, xdealv1.ReportCopy{Audience: "adjudicator", Referee: "r", Nonce: strings.Repeat("0", 64), AsOf: cli.Clock().UTC().Format("2006-01-02T15:04:05Z"), Full: true})
 		require.NoError(t, err)
 		require.NotNil(t, snap.Book.Received)
 		ids := v1OwnIDs(h.dealID, xdealv1.ReportBook{Received: snap.Book.Received})
@@ -276,7 +276,7 @@ func TestAnAnswerEdges(t *testing.T) {
 	h.buyer.act(t)
 	dispute := filepath.Join(t.TempDir(), "dispute.json")
 	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", dispute)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	request := adjudicatorRequest(t, h.dealID)
 	raw, err := os.ReadFile(request)

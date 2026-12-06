@@ -104,7 +104,7 @@ the completion. --developer names who built the agent and is required.`,
 				return err
 			}
 			actionID := "model-call-" + hex.EncodeToString(idBytes)
-			at := cli.DealClock().UTC().Truncate(time.Second)
+			at := cli.Clock().UTC().Truncate(time.Second)
 			identity, err := emit.NewEd25519SigningIdentity(s.key)
 			if err != nil {
 				return err

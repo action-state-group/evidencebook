@@ -69,7 +69,7 @@ time; with no witnessed time, a copy without the entry is "not shown entered".
 			copies, _ := c.Flags().GetStringArray("copy")
 			proofs, _ := c.Flags().GetStringArray("proof")
 			switch {
-			case !cli.DealIDPattern.MatchString(dealID):
+			case !dealIDPattern.MatchString(dealID):
 				return cli.InputError("--deal must be a deal id: deal- followed by 16 hex characters")
 			case len(ruling) != 64 || !cli.IsLowerHex(ruling):
 				return cli.InputError("--ruling must be the ruling's digest, as deal ruling printed it (64 lowercase hex)")

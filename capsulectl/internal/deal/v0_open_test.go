@@ -45,7 +45,7 @@ func testV0OpenCommand() *cobra.Command {
 		// The deal id the other party opened this deal under, when this side
 		// joins it: the same opaque id on both copies, never a description.
 		carried, _ := c.Flags().GetString("deal-id")
-		if carried != "" && !cli.DealIDPattern.MatchString(carried) {
+		if carried != "" && !dealIDPattern.MatchString(carried) {
 			return cli.InputError("--deal-id must be a deal id as `deal open` prints it: deal- followed by 16 lowercase hex characters")
 		}
 		// Set from the sale (deal open --sale), never from the input file.
@@ -109,7 +109,7 @@ func testV0OpenCommand() *cobra.Command {
 		}
 		switch {
 		case o.ExpectCloseBy == "":
-			o.ExpectCloseBy = defaultExpectClose(o.Type, cli.DealClock())
+			o.ExpectCloseBy = defaultExpectClose(o.Type, cli.Clock())
 		case !validDate(o.ExpectCloseBy):
 			return cli.InputError("expect_close_by must be a date, YYYY-MM-DD")
 		}

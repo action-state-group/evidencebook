@@ -80,9 +80,9 @@ func TestDealDeclineInteropShapeAndErrors(t *testing.T) {
 	assert.Contains(t, string(raw), digest)
 	// The refusal conforms to the profile and verifies for the request, even
 	// when the clock has a fraction of a second.
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return time.Date(2026, 9, 27, 18, 0, 0, 123456789, time.UTC) }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return time.Date(2026, 9, 27, 18, 0, 0, 123456789, time.UTC) }
+	t.Cleanup(func() { cli.Clock = old })
 	frac := filepath.Join(scratch, "frac.json")
 	other := writeFile(t, "other.json", []byte(`{"subject":{"full_history":null},"coverage":{"min_freshness":1},"derivation":"outcome/2","profile":"evidence-interop/0"}`))
 	d2 := runJSON(t, "deal", "respond", "--request", other, "--requester", "x", "--output", filepath.Join(scratch, "r2.json"))["request_digest"].(string)

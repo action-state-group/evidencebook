@@ -101,7 +101,7 @@ func (s *dealSession) tick(ctx context.Context, stampNow, asked bool, budget tim
 	if err := s.coverLiveSteps(ctx, c); err != nil {
 		return nil, err
 	}
-	now := cli.DealClock()
+	now := cli.Clock()
 	tick, onDemand := c.Tick, false
 	if stampNow {
 		migrated, err := c.Migrated(ctx)
@@ -229,7 +229,7 @@ func (s *dealSession) deliverCadence(ctx context.Context, c *evidencebook.Cadenc
 		return nil, nil, nil, err
 	}
 	// A row's due time is the wall clock's, as capsule-cli's delivery stores
-	// it (and the time of a timeout's last try), not cli.DealClock, which
+	// it (and the time of a timeout's last try), not cli.Clock, which
 	// tests pin: a re-armed row is due at the wall clock's now and must be
 	// listed this run.
 	wall := dealDeliverNow().UTC()
@@ -352,7 +352,7 @@ var dealDeliverWitness = cli.DeliverWitnessBy
 const deliverFloor = 2 * time.Second
 
 // dealDeliverNow is the clock the delivery budget is measured on: the wall
-// clock, not cli.DealClock, which tests and demos may pin. A test hook.
+// clock, not cli.Clock, which tests and demos may pin. A test hook.
 var dealDeliverNow = time.Now
 
 // dealDeliverBudget is how long a deal tick run without --wait-up-to (a
@@ -537,7 +537,7 @@ func (s *dealSession) notYetWitnessed(ctx context.Context, c *evidencebook.Caden
 		return rest, err
 	}
 	rest["due"] = last.DueNext.Format(time.RFC3339)
-	leaf, in := last.Leaves.Deals[cli.DealLogID(dealID)]
+	leaf, in := last.Leaves.Deals[dealLogID(dealID)]
 	if !in || leaf.Size > current.MMRSize {
 		return rest, nil
 	}
@@ -624,7 +624,7 @@ func dealTickCommand() *cobra.Command {
 		if budget < 0 {
 			return cli.InputError("--deliver-for must not be negative")
 		}
-		until := cli.DealClock().Add(wait)
+		until := cli.Clock().Add(wait)
 		published := 0
 		// Merchant emails deferred for want of DNS are sealed first, so
 		// their key records are in the checkpoint this tick publishes.
@@ -649,7 +649,7 @@ func dealTickCommand() *cobra.Command {
 				published++
 			}
 			due, err := time.Parse(time.RFC3339, fmt.Sprint(out["due"]))
-			now := cli.DealClock()
+			now := cli.Clock()
 			if wait == 0 || err != nil || due.After(until) {
 				out["published_this_run"] = published
 				if emails != nil {
@@ -752,7 +752,7 @@ func (s *dealSession) stalenessLine(ctx context.Context) string {
 	if err != nil {
 		return ""
 	}
-	return tickStalenessLine(last.At, cfg.Interval, cli.DealClock(), service != "")
+	return tickStalenessLine(last.At, cfg.Interval, cli.Clock(), service != "")
 }
 
 // withStaleness adds the stopped-schedule line to a report's assurance, as

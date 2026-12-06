@@ -363,7 +363,7 @@ func TestTheMaterialityLabelIsTheUsersOwnCopyOnly(t *testing.T) {
 	require.NoError(t, err)
 	id := openCeilingDeal(t, false)
 
-	shared, sharedRaw := sharedCopy(t, id, cli.DealAudienceCounterparty, "x")
+	shared, sharedRaw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "x")
 	sharedExt := dealReportOf(shared)
 	for _, s := range sharedExt["steps"].([]any) {
 		step := s.(map[string]any)
@@ -445,7 +445,7 @@ func TestARepinMidDealIsNamedOnlyInTheUsersOwnCopy(t *testing.T) {
 	check := dealRun(t, "check", "--deal", id, "--input", filepath.Join(otterFixture, "check-pay.json"))
 	require.Contains(t, differenceTexts(check), "nothing at all 2.7")
 
-	for _, audience := range []string{cli.DealAudienceAdjudicator, cli.DealAudienceCounterparty} {
+	for _, audience := range []string{dealprofile.AudienceAdjudicator, dealprofile.AudienceCounterparty} {
 		b, sharedRaw := sharedCopy(t, id, audience, "x")
 		for _, leak := range []string{example.Name, "nothing at all"} {
 			assert.NotContains(t, sharedRaw, leak, "%s copy", audience)

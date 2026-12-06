@@ -2,13 +2,13 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,7 +68,7 @@ func TestTheSellersReceiptShowsAClaimMadeWithoutAuthority(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "Your agent said this without your authority")
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, _ := sharedCopy(t, id, audience, "the buyer")
 		for _, a := range dealReportOf(b)["anomalies"].([]any) {
 			item := a.(map[string]any)
@@ -99,7 +99,7 @@ func TestTheSellerMayShowAnAdjudicatorTheClaimsMadeWithoutAuthority(t *testing.T
 	}
 
 	// Default: no claim, and the copy says they are not shared.
-	b, _ := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 	var texts []string
 	for _, a := range anomalies(b) {
 		assert.NotEqual(t, "unapproved_representation", a["kind"])

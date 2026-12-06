@@ -266,15 +266,15 @@ func TestDealSkillOffersOnlyTheCounterpartyShare(t *testing.T) {
 	assert.Contains(t, strings.Join(strings.Fields(section(t, readSkillText(t, "SKILL.md"), "What you say: `voice` and `say`")), " "),
 		"It is the only copy to make for someone else: other audiences are for disputes, run by a person, not the agent.")
 	text := strings.Join(strings.Fields(dealSkillProcedureText(t)), " ")
-	assert.NotContains(t, strings.ToLower(text), cli.DealAudienceAdjudicator)
+	assert.NotContains(t, strings.ToLower(text), dealprofile.AudienceAdjudicator)
 	for _, m := range regexp.MustCompile(`--share[ =]+(\S+)`).FindAllStringSubmatch(text, -1) {
-		assert.Equal(t, cli.DealAudienceCounterparty, strings.Trim(m[1], "`\"'"), m[0])
+		assert.Equal(t, dealprofile.AudienceCounterparty, strings.Trim(m[1], "`\"'"), m[0])
 	}
 
 	for _, verb := range [][]string{{"deal", "report"}, {"disclose"}} {
 		help, err := invoke(t, "", append([]string{"--profile", "deal"}, append(verb, "--help")...)...)
 		require.NoError(t, err)
-		assert.Contains(t, help, cli.DealAudienceAdjudicator, verb)
+		assert.Contains(t, help, dealprofile.AudienceAdjudicator, verb)
 	}
 }
 
@@ -284,10 +284,10 @@ func TestDealReadmeDocumentsOnlyTheCounterpartyShare(t *testing.T) {
 	raw, err := os.ReadFile("../../skills/deal/README.md")
 	require.NoError(t, err)
 	text := strings.Join(strings.Fields(string(raw)), " ")
-	assert.NotContains(t, strings.ToLower(text), cli.DealAudienceAdjudicator)
+	assert.NotContains(t, strings.ToLower(text), dealprofile.AudienceAdjudicator)
 	shares := regexp.MustCompile(`--share[ =]+(\S+)`).FindAllStringSubmatch(text, -1)
 	require.NotEmpty(t, shares)
 	for _, m := range shares {
-		assert.Equal(t, cli.DealAudienceCounterparty, strings.Trim(m[1], "`\"'"), m[0])
+		assert.Equal(t, dealprofile.AudienceCounterparty, strings.Trim(m[1], "`\"'"), m[0])
 	}
 }

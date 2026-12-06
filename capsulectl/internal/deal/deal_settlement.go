@@ -56,8 +56,8 @@ func settlementNoteEvent(c *cobra.Command, kind string) (dealEvent, error) {
 	}
 	observedAt := flag("observed-at")
 	if observedAt == "" {
-		observedAt = cli.DealClock().UTC().Format(time.RFC3339)
-	} else if at, err := time.Parse(time.RFC3339, observedAt); err != nil || at.UTC().Format(time.RFC3339) != observedAt || at.After(cli.DealClock()) {
+		observedAt = cli.Clock().UTC().Format(time.RFC3339)
+	} else if at, err := time.Parse(time.RFC3339, observedAt); err != nil || at.UTC().Format(time.RFC3339) != observedAt || at.After(cli.Clock()) {
 		return dealEvent{}, cli.InputError("--observed-at is when your system reported it, in UTC (2026-10-06T09:14:00Z), not in the future")
 	}
 	read := func(name string, required bool) ([]byte, error) {

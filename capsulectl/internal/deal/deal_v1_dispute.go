@@ -121,7 +121,7 @@ or withdrawal. Needs your agreement (deal agree) and an x-deal-v1 deal.`,
 			withdraw, _ := c.Flags().GetBool("withdraw")
 			challenge, _ := c.Flags().GetString("challenge")
 			grounds, _ := c.Flags().GetString("grounds")
-			if !cli.DealIDPattern.MatchString(dealID) {
+			if !dealIDPattern.MatchString(dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
 			if challenge != "" || grounds != "" {

@@ -7,7 +7,6 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +21,7 @@ func dealCopies(t *testing.T, id string) map[string][]byte {
 	out, err := invoke(t, "", "--profile", "deal", "bundle", "--deal", id, "--out", own)
 	require.NoError(t, err, out)
 	copies := map[string][]byte{"own (deal report)": []byte(dealOwnBundle(t, id)), "own (bundle --deal)": mustRead(t, own)}
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		_, raw := sharedCopy(t, id, audience, "the other party")
 		copies[audience] = []byte(raw)
 	}
@@ -76,7 +75,7 @@ func TestNoCopyOfABuyersDealEngagesTheSellerKind(t *testing.T) {
 // as an extension it does not interpret, and no claim depends on it.
 func TestVerifyDoesNotTreatTheSellerKindAsAuthority(t *testing.T) {
 	id := stickerDeal(t, "card", true)
-	_, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the merchant")
+	_, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the merchant")
 	plain := filepath.Join(t.TempDir(), "plain.json")
 	require.NoError(t, os.WriteFile(plain, []byte(raw), 0o600))
 	var b map[string]any

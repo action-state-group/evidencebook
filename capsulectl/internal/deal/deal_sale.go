@@ -13,7 +13,7 @@ import (
 // reference) and the digest of its one task authority, read from this
 // device's store.
 func (s *dealSession) saleOf(ctx context.Context, saleID string) (dealOpen, string, error) {
-	if !cli.SaleIDPattern.MatchString(saleID) {
+	if !saleIDPattern.MatchString(saleID) {
 		return dealOpen{}, "", cli.InputError("a sale id is sale- followed by 16 hex characters, as `deal list` lists it")
 	}
 	root, err := s.index.steps(ctx, stepFilter{DealID: saleID, N: 1, Kinds: []string{"sale"}})

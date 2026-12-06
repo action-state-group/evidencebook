@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,9 +66,9 @@ func dealTestEnv(t *testing.T, configHome string) {
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 	t.Setenv(dealCheckURLEnv, "")
 	fixed := time.Date(2026, 9, 27, 18, 0, 0, 0, time.UTC)
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return fixed }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return fixed }
+	t.Cleanup(func() { cli.Clock = old })
 }
 
 func dealRun(t *testing.T, args ...string) map[string]any {
@@ -463,7 +464,7 @@ func TestDealRecoversAStepThatNeverReachedTheLog(t *testing.T) {
 	events, err := s.load(t.Context(), dealID)
 	require.NoError(t, err)
 	act := &dealAct{Action: "pay", AmountMinor: ptr(int64(38000))}
-	act.AuthorizedBy, act.Reason, act.Rule = authorizeAct(events, *act, cli.DealClock().UTC())
+	act.AuthorizedBy, act.Reason, act.Rule = authorizeAct(events, *act, cli.Clock().UTC())
 	act.Unchecked = true
 	_, _, err = s.prepareStep(t.Context(), dealID, events, dealEvent{Kind: "act", Act: act})
 	require.NoError(t, err)
@@ -681,7 +682,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		// A counterparty's copy keeps the check, not the choices: the items
 		// go only to an adjudicator.
 		shared := filepath.Join(t.TempDir(), "shared.html")
-		shareRun(t, dealID, cli.DealAudienceCounterparty, shared)
+		shareRun(t, dealID, dealprofile.AudienceCounterparty, shared)
 		// The modules' own source holds words like "you asked for it": only
 		// what the page carries as data is checked, as the share gate reads it.
 		copyPage := string(dealWithoutVendored(mustRead(t, shared)))
@@ -692,7 +693,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		// An adjudicator's copy keeps who chose what: it is what a dispute
 		// over the pick turns on.
 		adjudicator := filepath.Join(t.TempDir(), "adjudicator.html")
-		shareRun(t, dealID, cli.DealAudienceAdjudicator, adjudicator)
+		shareRun(t, dealID, dealprofile.AudienceAdjudicator, adjudicator)
 		assert.Contains(t, string(mustRead(t, adjudicator)), "the agent picked, not you: size small 3.8in x 2.4in")
 	})
 	t.Run("when the user picked the size too it passes", func(t *testing.T) {

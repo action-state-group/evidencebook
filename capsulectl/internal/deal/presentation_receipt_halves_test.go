@@ -245,10 +245,10 @@ func recordedAbsence(t *testing.T, asker dealParty, dealID string) askedCopy {
 	sent := runJSON(t, "deal", "request", "--request", writeJSONFile(t, "ask.json", map[string]any{
 		"subject": map[string]any{"kind": "correlation", "value": dealID}, "coverage": map[string]any{"min_freshness": map[string]any{"size": 1}},
 	}), "--responder", "the other party", "--output", path)
-	asked := cli.DealClock()
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return asked.Add(time.Hour) }
-	defer func() { cli.DealClock = old }()
+	asked := cli.Clock()
+	old := cli.Clock
+	cli.Clock = func() time.Time { return asked.Add(time.Hour) }
+	defer func() { cli.Clock = old }()
 	runJSON(t, "deal", "request", "--absent-until", asked.Add(2*time.Minute).Format(time.RFC3339), "--for", sent["record_id"].(string))
 	return askedCopy{recordID: sent["record_id"].(string), requestPath: path, outcome: "recorded_absence"}
 }

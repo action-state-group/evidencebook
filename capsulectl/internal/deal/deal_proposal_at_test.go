@@ -16,10 +16,10 @@ const sellerCommit = `{"action":"commit","amount_minor":190000,"terms":{"item":"
 // from an earlier one's.
 func laterClock(t *testing.T, by time.Duration) {
 	t.Helper()
-	now := cli.DealClock().Add(by)
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return now }
-	t.Cleanup(func() { cli.DealClock = old })
+	now := cli.Clock().Add(by)
+	old := cli.Clock
+	cli.Clock = func() time.Time { return now }
+	t.Cleanup(func() { cli.Clock = old })
 }
 
 // offerRecordAt is the sealed at of the deal's latest offer record.
@@ -50,7 +50,7 @@ func TestASellersCommitCheckCarriesTheAcceptedOffersAt(t *testing.T) {
 	_, _, input := ruleInputs(t, id, sellerCommit)
 	record := input["record"].(map[string]any)
 	assert.Equal(t, offered, record["proposal_at"])
-	assert.NotEqual(t, cli.DealClock().UTC().Format(time.RFC3339), record["proposal_at"], "the offer's time, not the commit's")
+	assert.NotEqual(t, cli.Clock().UTC().Format(time.RFC3339), record["proposal_at"], "the offer's time, not the commit's")
 	assert.NotContains(t, input, "proposal_at", "on the checked record, not the top level")
 }
 

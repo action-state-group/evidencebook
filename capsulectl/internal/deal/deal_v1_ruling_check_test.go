@@ -16,7 +16,7 @@ import (
 func answerFor(t *testing.T, side v1Side, adj v1Side, request string) string {
 	t.Helper()
 	side.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	file := filepath.Join(t.TempDir(), "answer.json")
 	dealRun(t, "respond", "--request", request, "--requester", adj.party.signer, "--output", file)

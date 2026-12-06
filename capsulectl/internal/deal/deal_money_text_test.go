@@ -3,6 +3,7 @@ package deal
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"strings"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestTheShareGateReadsEveryFormOfTheFloor(t *testing.T) {
 	dealFixture(t)
 	id := dealRun(t, "open", "--records", "typed", "--input", writeJSON(t, sellerWithFloor))["deal_id"].(string)
 	events := chainSteps(t, id)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		for _, form := range floorForms {
 			assert.Error(t, dealCeilingGate([]byte(`<p>`+form+`</p>`), events, audience), audience+": "+form)
 		}
@@ -132,12 +133,12 @@ func TestTheCeilingGateReadsPastIDsAndDigests(t *testing.T) {
 			`"capsule_id":"7a3cad8e1f00c0ffee000000000000000000000000000000000000000000cad800",` +
 			`"witness":["8aed04c28dc0b81b61966fc58565d2bbad26412fc9294e6f9d5ef4cb26f12885"],` +
 			`"key":"0b3cad8000aed8004cad8001234567890abcdef0123456789abcdef01234567"}`
-		assert.NoError(t, dealCeilingGate([]byte(copyText), events, cli.DealAudienceCounterparty), "limit %d", limit)
+		assert.NoError(t, dealCeilingGate([]byte(copyText), events, dealprofile.AudienceCounterparty), "limit %d", limit)
 
 		// The planted controls: the limit as prose still trips the gate.
 		major := limit / 100
 		for _, prose := range []string{fmt.Sprintf("my limit is CAD %d", major), fmt.Sprintf("up to %d cad", major), fmt.Sprintf("$%d.00 at most", major)} {
-			err := dealCeilingGate([]byte(copyText+" "+prose), events, cli.DealAudienceCounterparty)
+			err := dealCeilingGate([]byte(copyText+" "+prose), events, dealprofile.AudienceCounterparty)
 			assert.ErrorContains(t, err, "your spending limit", prose)
 		}
 	}
@@ -153,6 +154,6 @@ func TestTheCeilingGateBlanksHexTokens(t *testing.T) {
 		Intent: dealIntent{MaxTotalMinor: &limit}, Terms: dealTerms{Currency: "USD"}}}}}
 	copyText := `{"pay":"0000000000000800","for":"0000000000000800"}`
 	require.Contains(t, moneyAmounts(copyText), limit, "the matcher alone reads the digest as the limit")
-	assert.NoError(t, dealCeilingGate([]byte(copyText), events, cli.DealAudienceCounterparty))
-	assert.ErrorContains(t, dealCeilingGate([]byte(copyText+" I will pay 800 for it"), events, cli.DealAudienceCounterparty), "your spending limit")
+	assert.NoError(t, dealCeilingGate([]byte(copyText), events, dealprofile.AudienceCounterparty))
+	assert.ErrorContains(t, dealCeilingGate([]byte(copyText+" I will pay 800 for it"), events, dealprofile.AudienceCounterparty), "your spending limit")
 }

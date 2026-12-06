@@ -35,8 +35,8 @@ func stickerStore(t *testing.T) (closed, open, sale, thread string) {
 	t.Helper()
 	dealFixture(t)
 	// A minute per step, so a deal's first and last step times differ.
-	start, steps := cli.DealClock(), 0
-	cli.DealClock = func() time.Time { steps++; return start.Add(time.Duration(steps) * time.Minute) }
+	start, steps := cli.Clock(), 0
+	cli.Clock = func() time.Time { steps++; return start.Add(time.Duration(steps) * time.Minute) }
 	closed = retailDeal(t)
 	dealRun(t, "close", "--deal", closed, "--input", writeJSON(t, `{"status":"received","delivered":{"item":"cat sticker"}}`))
 	open = dealRun(t, "open", "--input", filepath.Join(retailDemo, "open.json"))["deal_id"].(string)

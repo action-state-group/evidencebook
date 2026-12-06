@@ -3,6 +3,7 @@ package deal
 import (
 	"database/sql"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +41,7 @@ func TestNoSharedCopyIsMadeOfADealThatHoldsAnOutcomeNote(t *testing.T) {
 	id := closedUnderPack(t, packID, "")
 	sealOutcomeNote(t, id, "dispute_lost")
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		out := filepath.Join(t.TempDir(), "shared.json")
 		_, err := invoke(t, "", "--profile", "deal", "disclose", "--deal", id, "--share", audience, "--to", "x", "--out", out)
 		require.Error(t, err, audience)
@@ -73,7 +74,7 @@ func TestNoSharedCopyIsMadeOfADealThatHoldsAnOutcomeNote(t *testing.T) {
 // A deal with no note shares as before.
 func TestADealWithNoOutcomeNoteStillSharesItsCopy(t *testing.T) {
 	id := closedUnderPack(t, packID, "")
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the other side")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the other side")
 	assert.NotEmpty(t, b["records"])
 }
 

@@ -1,13 +1,13 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,12 +38,12 @@ func TestDealSpendingLimitIsPrivateFromTheCounterparty(t *testing.T) {
 	dealFixture(t)
 	// Without a limit, the counterparty's copy discloses the opening record.
 	twin := openCeilingDeal(t, false)
-	b, _ := sharedCopy(t, twin, cli.DealAudienceCounterparty, "x")
+	b, _ := sharedCopy(t, twin, dealprofile.AudienceCounterparty, "x")
 	ext := dealReportOf(b)
 	require.Equal(t, false, ext["steps"].([]any)[0].(map[string]any)["withheld"])
 
 	dealID := openCeilingDeal(t, true)
-	b, raw := sharedCopy(t, dealID, cli.DealAudienceCounterparty, "x")
+	b, raw := sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "x")
 	assert.NotContains(t, raw, "max_total_minor")
 	assert.NotContains(t, raw, "$50.00")
 	assert.NotContains(t, raw, "50.00")
@@ -51,7 +51,7 @@ func TestDealSpendingLimitIsPrivateFromTheCounterparty(t *testing.T) {
 	assert.Equal(t, true, ext["steps"].([]any)[0].(map[string]any)["withheld"], "the opening record carries the limit: withheld")
 	assert.Contains(t, ext["withheld"], "your spending limit")
 
-	_, raw = sharedCopy(t, dealID, cli.DealAudienceAdjudicator, "x")
+	_, raw = sharedCopy(t, dealID, dealprofile.AudienceAdjudicator, "x")
 	assert.Contains(t, raw, `"max_total_minor":5000`, "the adjudicator's copy carries the limit")
 
 	// The counterparty's page too.
@@ -73,14 +73,14 @@ func TestDealCeilingGate(t *testing.T) {
 		Terms:  dealTerms{PriceMinor: ptrInt64(4800), Currency: "USD"},
 	}}}}
 	for _, page := range []string{`{"intent":{"max_total_minor":5000}}`, "approved $50.00 (your limit)", "approved 50.00 USD"} {
-		assert.Error(t, dealCeilingGate([]byte(page), events, cli.DealAudienceCounterparty), page)
-		assert.NoError(t, dealCeilingGate([]byte(page), events, cli.DealAudienceAdjudicator), page)
+		assert.Error(t, dealCeilingGate([]byte(page), events, dealprofile.AudienceCounterparty), page)
+		assert.NoError(t, dealCeilingGate([]byte(page), events, dealprofile.AudienceAdjudicator), page)
 	}
 	for _, page := range []string{"pay $48.00 on the card rail", "charged $150.00", "$500.00", "at 05:00:00 on 2026-10-03"} {
-		assert.NoError(t, dealCeilingGate([]byte(page), events, cli.DealAudienceCounterparty), page)
+		assert.NoError(t, dealCeilingGate([]byte(page), events, dealprofile.AudienceCounterparty), page)
 	}
 	events[0].Event.Open.Terms.PriceMinor = ptrInt64(5000)
-	assert.NoError(t, dealCeilingGate([]byte("pay $50.00 on the card rail"), events, cli.DealAudienceCounterparty), "the limit equals the asked price: the seller knows that amount")
+	assert.NoError(t, dealCeilingGate([]byte("pay $50.00 on the card rail"), events, dealprofile.AudienceCounterparty), "the limit equals the asked price: the seller knows that amount")
 	assert.True(t, strings.HasPrefix(dealBasisYourLimit, "your"))
 }
 
@@ -112,7 +112,7 @@ func dealSharedMerchantEmailIsDigestAndVerdict(t *testing.T, inLog bool) {
 	dealFixture(t)
 	stubDNS(t, map[string]string{merchantSelector + "._domainkey.shop.example": merchantKeyTXT(t), dmarcName: merchantDMARC(t)})
 	dealID := openShortMerchantDeal(t)
-	for i, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for i, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, raw := sharedCopy(t, dealID, audience, "x")
 		if inLog {
 			require.Len(t, b["records"], 6+i+1, "the 6 steps (the check's counterparty_profile among them, withheld) and every copy's sealed report so far")
@@ -146,7 +146,7 @@ func TestAChargeAtTheLimitIsShared(t *testing.T) {
 		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
 	dealRun(t, "check", "--deal", dealID, "--input", writeJSON(t, `{"action":"pay","amount_minor":4800,"authorized_max_minor":4800}`))
 	dealRun(t, "note", "--deal", dealID, "--kind", "evidence", "--email", filepath.Join(merchantFixture, "confirmation.eml"))
-	_, raw := sharedCopy(t, dealID, cli.DealAudienceCounterparty, "x")
+	_, raw := sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "x")
 	assert.Contains(t, raw, `"charged":"$64.00"`, "the merchant's total at the limit travels")
 	assert.NotContains(t, raw, "max_total_minor")
 }
@@ -162,7 +162,7 @@ func TestAChargeInAnotherCurrencyExemptsNothing(t *testing.T) {
 	assert.True(t, dealShownAmounts([]sealedEvent{open, charge("USD")})[6400])
 	assert.True(t, dealShownAmounts([]sealedEvent{open, charge("")})[6400], "an email that names no currency is read in the deal's")
 	assert.False(t, dealShownAmounts([]sealedEvent{open, charge("JPY")})[6400])
-	assert.ErrorContains(t, dealCeilingGate([]byte("my max is $64.00"), []sealedEvent{open, charge("JPY")}, cli.DealAudienceCounterparty), "your spending limit")
+	assert.ErrorContains(t, dealCeilingGate([]byte("my max is $64.00"), []sealedEvent{open, charge("JPY")}, dealprofile.AudienceCounterparty), "your spending limit")
 }
 
 func ceilingEvents(limit int64) []sealedEvent {
@@ -187,6 +187,6 @@ func TestRandomBase64urlIdsNeverStateTheLimit(t *testing.T) {
 			tok[i] = alphabet[r.Intn(len(alphabet))]
 		}
 		tok[0] = '8'
-		require.NoError(t, dealCeilingGate([]byte(`{"cose":"`+string(tok)+`"}`), events, cli.DealAudienceCounterparty), string(tok))
+		require.NoError(t, dealCeilingGate([]byte(`{"cose":"`+string(tok)+`"}`), events, dealprofile.AudienceCounterparty), string(tok))
 	}
 }

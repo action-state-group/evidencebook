@@ -2,10 +2,10 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +27,7 @@ func TestTheAdjudicatorCopyHidesTheAgentsClaimsUnlessTheSellerChooses(t *testing
 	agentWords := []string{"no scratches at all", "cover the gears"}
 
 	// Default: the records are withheld, and no section says the words.
-	b, raw := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+	b, raw := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 	for _, w := range agentWords {
 		assert.NotContains(t, raw, w)
 	}
@@ -132,7 +132,7 @@ func TestTheAdjudicatorCopyHidesAnAuthorizedClaimAndItsTrail(t *testing.T) {
 		`{"text": "I will cover the gears for 90 days", "source_kind": "agent", "class": "warranty"}`))
 	words := []string{"one small scratch", "cover the gears"}
 
-	b, raw := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+	b, raw := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 	for _, w := range words {
 		assert.NotContains(t, raw, w)
 	}
@@ -176,7 +176,7 @@ func TestTheUnverifiedLineFollowsTheClaimNotItsWords(t *testing.T) {
 			}
 			dealRun(t, "note", "--deal", id, "--kind", "claim", "--input", writeJSON(t, body))
 		}
-		b, _ := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+		b, _ := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 		var lines []string
 		for _, a := range dealReportOf(b)["anomalies"].([]any) {
 			if item := a.(map[string]any); item["kind"] == "unverified_claim" {
@@ -194,7 +194,7 @@ func TestAUserAttributedClaimsCheckStaysOutOfTheDefaultCopy(t *testing.T) {
 	id := sellerRepOpen(t, `["authenticity"]`)
 	ck := represent(t, id, writeJSON(t, attributedCheck(attributedText)))
 	claimWith(t, id, ck["check_id"].(string), writeJSON(t, attributedClaim(attributedText)))
-	b, raw := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the referee")
+	b, raw := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the referee")
 	assert.NotContains(t, raw, "says it's authentic")
 	for _, a := range dealReportOf(b)["anomalies"].([]any) {
 		assert.NotContains(t, a.(map[string]any)["text"], "authentic")

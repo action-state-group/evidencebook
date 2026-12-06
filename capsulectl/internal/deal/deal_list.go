@@ -319,9 +319,9 @@ func dealListingOf(dealID string, events []sealedEvent) dealListing {
 	l := dealListing{
 		DealID: dealID, Kind: "deal", State: "open",
 		OpenedAt: events[0].Event.At, LastRecordAt: events[len(events)-1].Event.At,
-		LogID: cli.DealLogID(dealID), Summary: dealSummaryOf(events), events: events,
+		LogID: dealLogID(dealID), Summary: dealSummaryOf(events), events: events,
 	}
-	if cli.SaleIDPattern.MatchString(dealID) {
+	if saleIDPattern.MatchString(dealID) {
 		l.Kind = "sale"
 	} else {
 		l.Result = dealResult(events)

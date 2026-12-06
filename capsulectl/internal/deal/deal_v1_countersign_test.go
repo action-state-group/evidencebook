@@ -188,7 +188,7 @@ func TestAV1WithheldCapsulesCarryOnlyTheListedMembers(t *testing.T) {
 	}
 	h.buyer.act(t)
 	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", filepath.Join(t.TempDir(), "d.json"))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	seen := map[string]bool{}
 	for _, side := range []v1Side{h.buyer, h.seller} {
 		side.act(t)
@@ -272,7 +272,7 @@ func TestAV1WithheldBundleOfADealWithPayments(t *testing.T) {
 		h.buyer.act(t)
 		assert.Equal(t, "kept, and counted", dealRun(t, "receive", f)["record"])
 	}
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 
 	files := map[string]string{}
 	for name, side := range map[string]v1Side{"buyer": h.buyer, "seller": h.seller} {

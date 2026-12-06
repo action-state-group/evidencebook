@@ -226,7 +226,7 @@ func (s *dealSession) storeCountersigned(ctx context.Context, dealID string, b m
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO deal_countersignatures (deal_id, bundle_digest, bundle, stored_at) VALUES (?,?,?,?)
 ON CONFLICT(deal_id, bundle_digest) DO UPDATE SET bundle=excluded.bundle`,
-		dealID, digest, raw, cli.DealClock().UTC().Format(time.RFC3339))
+		dealID, digest, raw, cli.Clock().UTC().Format(time.RFC3339))
 	return err
 }
 

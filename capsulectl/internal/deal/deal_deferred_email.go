@@ -111,7 +111,7 @@ func (s *dealSession) deferEmail(ctx context.Context, c *cobra.Command, dealID s
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO deal_deferred_emails (deal_id, queued_at, evidence, raw) VALUES (?,?,?,?)`,
-		dealID, cli.DealClock().UTC().Format("2006-01-02T15:04:05Z"), string(note), raw); err != nil {
+		dealID, cli.Clock().UTC().Format("2006-01-02T15:04:05Z"), string(note), raw); err != nil {
 		return err
 	}
 	out := map[string]any{

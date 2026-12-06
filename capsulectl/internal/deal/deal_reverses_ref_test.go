@@ -173,7 +173,7 @@ func TestTheRefundReferenceSharesLikeTheActsReverses(t *testing.T) {
 	defer func() { require.NoError(t, s.close()) }()
 	require.NoError(t, s.useDeal(t.Context(), id, false))
 	private := dealPrivateValues(events)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		for i, se := range events {
 			shareable := map[string]bool{}
 			for _, version := range []string{dealReversesRefVersion, ""} {

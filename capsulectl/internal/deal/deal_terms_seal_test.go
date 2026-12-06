@@ -420,7 +420,7 @@ func TestAResultsBookLeavesAndReturnsWithItsDeal(t *testing.T) {
 	results := dealResultsLogID(id)
 	witnessTick := func() {
 		t.Helper()
-		setDealClock(t, cli.DealClock().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z"))
+		setDealClock(t, cli.Clock().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z"))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		deliver(t, p, cadenceSize(t, p), key)
 	}
@@ -430,7 +430,7 @@ func TestAResultsBookLeavesAndReturnsWithItsDeal(t *testing.T) {
 	assert.Contains(t, liveLogs(t, p), results)
 	witnessTick()
 	live := liveLogs(t, p)
-	assert.NotContains(t, live, cli.DealLogID(id), "the closed deal has left")
+	assert.NotContains(t, live, dealLogID(id), "the closed deal has left")
 	assert.NotContains(t, live, results, "its results book left with it")
 
 	missing := editOpenings(t, sellerFile, func(m map[string]map[string]evidencebook.Opening) {
@@ -442,7 +442,7 @@ func TestAResultsBookLeavesAndReturnsWithItsDeal(t *testing.T) {
 	require.NoError(t, err)
 	live = liveLogs(t, p)
 	assert.Contains(t, live, results, "a new issuance makes the results book live again")
-	assert.NotContains(t, live, cli.DealLogID(id), "the deal itself stays out")
+	assert.NotContains(t, live, dealLogID(id), "the deal itself stays out")
 	witnessTick()
 	assert.NotContains(t, liveLogs(t, p), results, "settled through its deal, it leaves again")
 }
@@ -468,7 +468,7 @@ func TestASecondResultIsPartlyWitnessed(t *testing.T) {
 
 	_, _, _, err = runTermsResult(t, id, response, "--openings", sellerFile)
 	require.NoError(t, err)
-	setDealClock(t, cli.DealClock().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z"))
+	setDealClock(t, cli.Clock().UTC().Add(time.Hour).Format("2006-01-02T15:04:05Z"))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	deliver(t, p, cadenceSize(t, p), key)
 

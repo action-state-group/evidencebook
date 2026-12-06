@@ -3,11 +3,11 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/require"
 )
 
@@ -96,7 +96,7 @@ func reportV0Page(t *testing.T, chrome *headlessChrome, id, audience string, ext
 	args := []string{"report", "--deal", id, "--html", page}
 	switch audience {
 	case "":
-	case cli.DealAudienceAdjudicator:
+	case dealprofile.AudienceAdjudicator:
 		args = append(args, "--share", audience, "--to", "Lamp Court")
 	default:
 		args = append(args, "--share", audience, "--to", "the shop")

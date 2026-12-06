@@ -150,7 +150,7 @@ func newMeshPayer(t *testing.T) meshPayer {
 	payer.report = keep["disclosures"].(map[string]any)[sealed].(map[string]any)["agent_input"].(map[string]any)
 	withSession(t, func(s *dealSession) {
 		lp := s.p
-		lp.LogID = cli.DealLogID(id)
+		lp.LogID = dealLogID(id)
 		target, err := openOwnedTarget(t.Context(), lp, cli.UseRead, s)
 		require.NoError(t, err)
 		defer func() { _ = target.Close() }()

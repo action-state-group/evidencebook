@@ -159,7 +159,7 @@ func TestABuyersCopyShowsTheOfferAndDoesNotLinkTheSalesThreads(t *testing.T) {
 	for _, id := range threads {
 		_, err := acceptOffer(t, id, makeOffer(t, id, "190000"))
 		require.NoError(t, err)
-		b, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+		b, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 		copies = append(copies, shared)
 		recs := recordsByType(disclosedRecords(b))
 		var offer map[string]any
@@ -195,7 +195,7 @@ func TestABuyersCopyShowsTheOfferAndDoesNotLinkTheSalesThreads(t *testing.T) {
 	other := openTyped(t, sellerTyped)
 	_, err := acceptOffer(t, other, makeOffer(t, other, "190000"))
 	require.NoError(t, err)
-	_, unrelated := sharedCopy(t, other, cli.DealAudienceCounterparty, "the buyer")
+	_, unrelated := sharedCopy(t, other, dealprofile.AudienceCounterparty, "the buyer")
 	profileWide := hexValues(unrelated)
 	a, b := hexValues(copies[0]), hexValues(copies[1])
 	for v := range a {
@@ -205,7 +205,7 @@ func TestABuyersCopyShowsTheOfferAndDoesNotLinkTheSalesThreads(t *testing.T) {
 	}
 
 	// The adjudicator holds the opening that ties the thread to the sale.
-	adjudicator, _ := sharedCopy(t, threads[0], cli.DealAudienceAdjudicator, "an adjudicator")
+	adjudicator, _ := sharedCopy(t, threads[0], dealprofile.AudienceAdjudicator, "an adjudicator")
 	opening := dealReportOf(adjudicator)["sale_authority_opening"].(map[string]any)
 	assert.Equal(t, authority, opening["text"])
 }

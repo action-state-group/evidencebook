@@ -76,7 +76,7 @@ func TestDealReportTextIsSealed(t *testing.T) {
 	assert.Contains(t, string(raw), `"data-sealed": "x-deal-v0"`, "capsule-viewer's x-deal-v0 module reads the sealed report (#869)")
 	report := dealReportOf(b)
 	require.NotNil(t, report)
-	assert.Equal(t, cli.DealAudienceKeep, report["audience"])
+	assert.Equal(t, dealprofile.AudienceKeep, report["audience"])
 	assert.NotEmpty(t, report["steps"])
 
 	fresh := func() map[string]interface{} {
@@ -160,7 +160,7 @@ func TestDealCopiesSealTheirOwnReport(t *testing.T) {
 	assert.Equal(t, "VALID", result["verdict"])
 	assert.Equal(t, "pass", dealExtensionEntry(t, result)["status"])
 	text := dealReportOf(shared)
-	assert.Equal(t, cli.DealAudienceCounterparty, text["audience"])
+	assert.Equal(t, dealprofile.AudienceCounterparty, text["audience"])
 	assert.NotContains(t, text, "asked_opening", "the shared copy's sealed section is the rewritten one")
 	assertWithheld := func(b map[string]interface{}, id, why string) {
 		t.Helper()
@@ -193,7 +193,7 @@ func TestDealReportRowWithoutAnEntryIsIgnored(t *testing.T) {
 	require.NoError(t, err)
 	db, _, err := cli.SqliteConnection(p)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO deal_reports (deal_id, capsule_id, audience, cll_sequence) VALUES (?,?,?,0)`, id, strings.Repeat("ab", 32), cli.DealAudienceKeep)
+	_, err = db.Exec(`INSERT INTO deal_reports (deal_id, capsule_id, audience, cll_sequence) VALUES (?,?,?,0)`, id, strings.Repeat("ab", 32), dealprofile.AudienceKeep)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	page, _ := dealReceipt(t, id)

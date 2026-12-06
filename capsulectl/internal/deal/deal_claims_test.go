@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -157,7 +158,7 @@ func TestClaimOpeningsRoundTripToThePythonChecker(t *testing.T) {
 // its words or an opening; an adjudicator's copy opens them.
 func TestSharedCopiesAndClaims(t *testing.T) {
 	id := claimDeal(t)
-	counterparty, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	counterparty, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	// The claim step's record is disclosed (the baseline is withheld from a
 	// counterparty whole: it carries the user's spending limit).
 	assert.Contains(t, raw, `"source_kind":"merchant"`, "the claim record is disclosed")
@@ -165,7 +166,7 @@ func TestSharedCopiesAndClaims(t *testing.T) {
 	assert.NotContains(t, raw, saleClaim)
 	assert.NotContains(t, dealReportOf(counterparty), "claim_openings")
 
-	adjudicator, _ := sharedCopy(t, id, cli.DealAudienceAdjudicator, "a dispute desk")
+	adjudicator, _ := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "a dispute desk")
 	openings := dealReportOf(adjudicator)["claim_openings"].([]any)
 	require.Len(t, openings, 2)
 	words := []string{}

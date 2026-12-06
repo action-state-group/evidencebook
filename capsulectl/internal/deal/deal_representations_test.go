@@ -1,9 +1,9 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,10 +29,10 @@ func TestASellersRepresentationsAreOpenedForTheBuyer(t *testing.T) {
 	own, _ := ownReportAndChain(t, id)
 	assert.Len(t, own["representations"], 3, "the user's own copy opens every one")
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, shared := sharedCopy(t, id, audience, "the buyer")
 		ext := dealReportOf(b)
-		if audience == cli.DealAudienceAdjudicator {
+		if audience == dealprofile.AudienceAdjudicator {
 			// By default an adjudicator's copy leaves the agent's claims to the
 			// seller's choice (evidencebook-deal#231).
 			assert.Nil(t, ext["representations"])
@@ -47,7 +47,7 @@ func TestASellersRepresentationsAreOpenedForTheBuyer(t *testing.T) {
 		assert.Equal(t, "refund_terms", reps[1].(map[string]any)["class"])
 		assert.NotContains(t, shared, "415-555-0123")
 		assert.NotContains(t, shared, "I paid 2400", "the user's own claims are not representations")
-		if audience == cli.DealAudienceCounterparty {
+		if audience == dealprofile.AudienceCounterparty {
 			for _, closed := range []string{"collect on Saturday", "popular item", "Blue book"} {
 				assert.NotContains(t, shared, closed, "merchant, platform and external claims stay closed for the buyer")
 			}
@@ -57,7 +57,7 @@ func TestASellersRepresentationsAreOpenedForTheBuyer(t *testing.T) {
 		assert.Contains(t, shared, `"class":"condition"`)
 		assert.Contains(t, shared, `"source_kind":"agent"`)
 	}
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	for _, o := range dealReportOf(b)["claim_openings"].([]any) {
 		assert.NotContains(t, o.(map[string]any)["text"].(map[string]any)["text"], "I paid", "the buyer's copy opens only the agent's claims")
 	}
@@ -72,7 +72,7 @@ func TestABuyersAgentClaimsStayClosedForTheMerchant(t *testing.T) {
 	dealRun(t, "note", "--deal", id, "--kind", "claim", "--input", writeJSON(t, `{"text": "The user needs it by Friday", "source_kind": "agent", "class": "other"}`))
 	own, _ := ownReportAndChain(t, id)
 	assert.Empty(t, own["representations"])
-	b, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the merchant")
+	b, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the merchant")
 	assert.Nil(t, dealReportOf(b)["representations"])
 	assert.NotContains(t, shared, "needs it by Friday")
 }

@@ -988,7 +988,7 @@ func (s *dealSession) rulesHistory(ctx context.Context) ([]interface{}, *dealRul
 		v1       bool
 	}
 	var acts []act
-	since := cli.DealClock().Add(-cli.RulesHistoryDays * 24 * time.Hour)
+	since := cli.Clock().Add(-cli.RulesHistoryDays * 24 * time.Hour)
 	for _, st := range indexed {
 		deal, id := st.DealID, st.CapsuleID
 		var ev dealEvent

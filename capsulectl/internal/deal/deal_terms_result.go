@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"sort"
 	"strings"
@@ -97,7 +98,7 @@ func dealTermsResultCommand() *cobra.Command {
 		}
 		if share != "" || recipient != "" || record != "" {
 			// Sharing a sealed Result reads only the deal's results book.
-			if share != cli.DealAudienceCounterparty || recipient == "" || out == "" {
+			if share != dealprofile.AudienceCounterparty || recipient == "" || out == "" {
 				return cli.InputError("sharing a sealed terms Result needs --share counterparty, --recipient WHO and --out FILE")
 			}
 			if response != "" || openingsPath != "" || from != "" || to != "" || check != "" || sent != "" {
@@ -264,7 +265,7 @@ func (s *dealSession) writeTermsResult(c *cobra.Command, dealID, response string
 	if err != nil {
 		return err
 	}
-	got, err := recompute(a, peer, period, cli.DealClock().UTC().Format(resultTimeLayout))
+	got, err := recompute(a, peer, period, cli.Clock().UTC().Format(resultTimeLayout))
 	if err != nil {
 		return cli.Hint(cli.ErrConflict, "the reconcile could not be recomputed: "+err.Error())
 	}
@@ -444,7 +445,7 @@ func (s *dealSession) recordedCounterpartyShare(ctx context.Context, dealID, dig
 			return false, cli.ErrConflict
 		}
 		_, answered := record["request_digest"]
-		if record["audience"] == cli.DealAudienceCounterparty && record["receipt_sha256"] == digest && !answered {
+		if record["audience"] == dealprofile.AudienceCounterparty && record["receipt_sha256"] == digest && !answered {
 			found = true
 		}
 	}

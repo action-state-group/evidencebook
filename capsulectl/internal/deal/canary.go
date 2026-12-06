@@ -504,7 +504,7 @@ func canaryWatchCommand() *cobra.Command {
 			}
 			statePath = filepath.Join(filepath.Dir(dir), "canary", canaryStateName(logID)+".json")
 		}
-		now := cli.DealClock().UTC()
+		now := cli.Clock().UTC()
 		// The read is signed with the real clock: the witness checks it
 		// against its own, not against this command's deal clock.
 		cp, found, err := readWitnessCheckpoint(c.Context(), witness, logID, key, time.Now())
