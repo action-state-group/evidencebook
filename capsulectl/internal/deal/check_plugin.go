@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -259,6 +260,17 @@ func adapterAnswer(ctx context.Context, inner cli.ProfileRulesChecker, raw []byt
 		rules = runRulesChecker(ctx, p, pay.Role, pay.Input, pay.History)
 	}
 	return mapRulesAnswer(pay.Approved, rules), nil
+}
+
+// findingIDPattern is the shape of a rule's id; the schema takes any string, so
+// an id that is not a plain token is sealed as "finding" and never as words.
+var findingIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+
+func safeFindingID(id string) string {
+	if findingIDPattern.MatchString(id) {
+		return id
+	}
+	return "finding"
 }
 
 // mapRulesAnswer is the verdict map (Sherlock2's rulings on capsule-emit#536,
@@ -523,7 +535,7 @@ func (s *dealSession) contractGate(ctx context.Context, c *cobra.Command, dealID
 		return nil, err
 	}
 	g := &sendGate{checker: checker, actionDigest: actionDigest, record: map[string]any{
-		"action_name": name, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": "sha256:" + gateSHA256Hex(argvJSON)}}
+		"action_name": name, "deal_id": dealID, "check_id": in.check, "payload_digest": payloadDigest, "action_digest": actionDigest, "argv_digest": "sha256:" + gateSHA256Hex(argvJSON)}}
 
 	// seal writes the not-run record, and prints what the person or agent
 	// needs: the answer's id and, for a hold, the answer's own record.
@@ -658,6 +670,11 @@ func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, s
 	if err = json.Unmarshal(req.Payload, &payload); err != nil || payload["kind"] != "check-action-record/v0" {
 		return cli.InputError("--finish-check-record needs the frozen request a send printed")
 	}
+	// The frozen request names the deal and check it was made for; one made for
+	// another send is never signed here.
+	if payload["deal_id"] != in.dealID || payload["check_id"] != in.check || payload["ran"] != true {
+		return cli.InputError("--finish-check-record's request is not for the payment sent on this check")
+	}
 	answer, _ := payload["answer_capsule_id"].(string)
 	human, _ := payload["human_answer_capsule_id"].(string)
 	// The request must belong to a sealed answer of this log, for the same
@@ -674,6 +691,26 @@ func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, s
 	}
 	if apayload["kind"] != "check-answer/v0" || apayload["action_digest"] == nil || apayload["action_digest"] != payload["action_digest"] {
 		return cli.InputError("--finish-check-record's request is not for the action that answer was given for")
+	}
+	// A send resting on an answer must rest on one that let it go: allow, or a
+	// person's allow of this answer.
+	switch decision, _ := payload["decision"].(string); {
+	case decision == cli.DecisionAllow && human == "" && apayload["effective_decision"] == cli.DecisionAllow:
+	case decision == "allow_by_human" && human != "":
+		hrec, herr := checker.Log.Get(ctx, human)
+		var hp map[string]any
+		if herr == nil {
+			for _, a := range hrec.Artifacts {
+				if a.Name == "payload" && a.State == emitartifact.Present {
+					_ = json.Unmarshal(a.Content, &hp)
+				}
+			}
+		}
+		if herr != nil || hp["check_answer_capsule_id"] != answer || hp["decision"] != cli.DecisionAllow || hp["action_digest"] != payload["action_digest"] {
+			return cli.InputError("--finish-check-record names a person's answer that did not allow this action")
+		}
+	default:
+		return cli.InputError("--finish-check-record's request does not rest on an answer that allowed the send")
 	}
 	if id, found, ferr := checker.FindActionRecord(ctx, answer, human); ferr != nil {
 		return ferr
@@ -710,14 +747,23 @@ func (s *dealSession) replayedApproval(ctx context.Context, c *cobra.Command, st
 	if cli.DecodeJSONAs("--approval", raw, &approval) != nil {
 		return sendErr
 	}
+	// The digest is the one of this deal's own sealed send record, never the
+	// approval's own: an approval written for another action is not claimed.
 	var body struct {
-		ActionDigest string `json:"action_digest"`
+		ActionDigest string
 	}
-	for _, a := range approval.Artifacts {
-		if a.Name == "payload" && a.State == emitartifact.Present {
-			_ = json.Unmarshal(a.Content, &body)
+	_ = checker.Log.Entries(ctx, func(_ string, rec emitartifact.Record) bool {
+		var p map[string]any
+		for _, a := range rec.Artifacts {
+			if a.Name == "payload" && a.State == emitartifact.Present {
+				_ = json.Unmarshal(a.Content, &p)
+			}
 		}
-	}
+		if p["kind"] == "check-action-record/v0" && p["deal_id"] == in.dealID && p["check_id"] == in.check && p["ran"] == true {
+			body.ActionDigest, _ = p["action_digest"].(string)
+		}
+		return false // keep scanning: true stops the scan
+	})
 	if body.ActionDigest == "" {
 		return sendErr
 	}

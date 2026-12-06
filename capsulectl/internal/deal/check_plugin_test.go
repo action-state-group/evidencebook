@@ -218,19 +218,33 @@ func TestContractAllowSendsAndLinksTheRecords(t *testing.T) {
 // Only the payload digest reaches the log: never the record or history bytes
 // the adapter was given (Sherlock2's condition on capsule-emit#536).
 func TestContractLogHoldsOnlyThePayloadDigest(t *testing.T) {
-	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
-	out, err := invoke(t, "", sentArgs(h, check)...)
-	require.NoError(t, err, out)
-	for _, c := range checkLogCapsules(t) {
-		raw, err := json.Marshal(c.Record)
-		require.NoError(t, err)
-		text := string(raw) + string(recArtifact(c.Record, "payload"))
-		for _, secret := range []string{`"lamp"`, "counterparty_profile", "received_history", `"input"`, "approved_rules", "external-check-input"} {
-			assert.NotContains(t, text, secret, c.Kind)
-		}
-		if c.Kind == "check-action-record/v0" {
-			assert.Contains(t, text, "payload_digest")
-		}
+	for name, later := range map[string]string{
+		"allow":     checkerPrints("allow", passFinding),
+		"refuse":    checkerPrints("deny", denyFinding),
+		"ask_human": checkerPrints("escalate", newFinding),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), later, nil)
+			_, err := invoke(t, "", sentArgs(h, check)...)
+			if name == "allow" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+			caps := checkLogCapsules(t)
+			require.NotEmpty(t, caps)
+			for _, c := range caps {
+				raw, err := json.Marshal(c.Record)
+				require.NoError(t, err)
+				text := string(raw) + string(recArtifact(c.Record, "payload"))
+				for _, secret := range []string{`"lamp"`, "counterparty_profile", "received_history", `"input"`, "approved_rules", "external-check-input"} {
+					assert.NotContains(t, text, secret, c.Kind)
+				}
+				if c.Kind == "check-action-record/v0" {
+					assert.Contains(t, text, "payload_digest")
+				}
+			}
+		})
 	}
 }
 
@@ -826,4 +840,63 @@ func TestContractFinishCheckRecordIsBound(t *testing.T) {
 	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
 	require.Error(t, err, out)
 	assert.Len(t, checkLogCapsules(t), 2, "the forged request was never sealed")
+}
+
+// A finding id that is not a plain token is sealed as "finding", never as words.
+func TestSafeFindingID(t *testing.T) {
+	assert.Equal(t, "weekly_cap.v1", safeFindingID("weekly_cap.v1"))
+	assert.Equal(t, "finding", safeFindingID("lamp-secret-text over the limit"))
+	assert.Equal(t, "finding", safeFindingID(""))
+	assert.Equal(t, "finding", safeFindingID(strings.Repeat("a", 65)))
+}
+
+// A frozen request made for another deal's send, or for a held answer, is
+// never signed for this one.
+func TestContractFinishCheckRecordNamesThisSend(t *testing.T) {
+	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
+	failPublish(t, "check-action-record/v0")
+	out, err := invoke(t, "", sentArgs(h, check)...)
+	require.ErrorIs(t, err, cli.ErrPending, out)
+	frozen := ""
+	for _, line := range strings.Split(out, "\n") {
+		if l := strings.TrimSpace(line); strings.HasPrefix(l, `{"spec_version"`) {
+			frozen = l
+		}
+	}
+	require.NotEmpty(t, frozen, out)
+	for name, edit := range map[string]func(map[string]any){
+		"another deal":  func(p map[string]any) { p["deal_id"] = "deal-" + strings.Repeat("0", 16) },
+		"another check": func(p map[string]any) { p["check_id"] = strings.Repeat("0", 64) },
+		"a held answer": func(p map[string]any) { p["decision"] = "ask_human" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var req cli.Request
+			require.NoError(t, json.Unmarshal([]byte(frozen), &req))
+			var p map[string]any
+			require.NoError(t, json.Unmarshal(req.Payload, &p))
+			edit(p)
+			req.Payload, _ = json.Marshal(p)
+			raw, _ := json.Marshal(req)
+			file := filepath.Join(t.TempDir(), "edited.json")
+			require.NoError(t, os.WriteFile(file, raw, 0o600))
+			o, err := invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
+			require.Error(t, err, o)
+			assert.Equal(t, []string{"check-answer/v0"}, kinds(checkLogCapsules(t)), "nothing sealed")
+		})
+	}
+}
+
+// An approval written for another action is not spent by a replay on this
+// one: the replay looks up this send's own digest, and a mismatch claims nothing.
+func TestContractReplayDoesNotSpendAnotherActionsApproval(t *testing.T) {
+	h, check, keys, answer := askHuman(t)
+	good := humanAnswer(t, keys.person, answer.Payload, answer.ID, "allow")
+	_, err := invoke(t, "", sentArgs(h, check, "--approval", good)...)
+	require.NoError(t, err)
+	before := len(kinds(checkLogCapsules(t)))
+	other := humanAnswer(t, keys.person, map[string]any{"action_digest": strings.Repeat("ab", 32)}, answer.ID, "allow")
+	_, err = invoke(t, "", sentArgs(h, check, "--approval", other)...)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, cli.ErrApprovalSpent)
+	assert.Len(t, kinds(checkLogCapsules(t)), before, "no claim and no record for another action's approval")
 }
