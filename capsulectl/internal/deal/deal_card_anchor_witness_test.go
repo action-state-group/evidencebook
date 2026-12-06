@@ -104,9 +104,9 @@ func TestACllWitnessedCardsAnchorReceiptVerifies(t *testing.T) {
 	}
 }
 
-// /3 and /4 cards of x-deal-v1 deals carry and pass it too.
+// /3, /4 and /5 cards of x-deal-v1 deals carry and pass it too.
 func TestACllWitnessedV1CardsAnchorReceiptVerifies(t *testing.T) {
-	for _, derivation := range []string{"standard_history/3", "standard_history/4"} {
+	for _, derivation := range []string{"standard_history/3", "standard_history/4", "standard_history/5"} {
 		t.Run(derivation, func(t *testing.T) {
 			h := bothAgreed(t)
 			h.seller.act(t)

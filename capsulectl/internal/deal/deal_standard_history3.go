@@ -32,7 +32,7 @@ import (
 
 // errNotMigratedForCard is a /3 card asked of a store still in the old
 // layout, which has no shelf log of book facts to count.
-var errNotMigratedForCard = errors.New("a standard_history/3 or /4 card needs a deal store in the new layout")
+var errNotMigratedForCard = errors.New("a standard_history/3, /4 or /5 card needs a deal store in the new layout")
 
 // standardHistory3 derives the /3 card as of tick n, or the newest finished
 // tick when n is 0. The tick must be a stamp's: Handover refuses another.
@@ -41,9 +41,10 @@ func (s *dealSession) standardHistory3(ctx context.Context, tick uint64) (standa
 }
 
 // standardHistoryV1 derives the card of x-deal-v1 deals under derivation:
-// /3, or /4 (SH §12), which is /3 except that it leaves no deal out for want
+// /3, /4 (SH §12), which is /3 except that it leaves no deal out for want
 // of a witness time and discloses such a deal with no_witness_time
-// (evidencebook-deal#230; Steven u616).
+// (evidencebook-deal#230; Steven u616), or /5 (SH §14), which is /4 and also
+// counts shop_preauth deals and tallies them (Steven u627).
 func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, derivation string) (standardHistoryCard, error) {
 	settings, ok, err := readSHSettings(s.p)
 	if err != nil {
@@ -59,7 +60,7 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	cadence, err := s.requireMigrated(ctx)
 	if err != nil {
 		if errors.Is(err, errNotMigratedSentinel) {
-			return standardHistoryCard{}, shRefusal("a standard_history/3 or /4 card needs a deal store in the new layout: see `deal set-version --help`", errors.Join(errNotMigratedForCard, err))
+			return standardHistoryCard{}, shRefusal("a standard_history/3, /4 or /5 card needs a deal store in the new layout: see `deal set-version --help`", errors.Join(errNotMigratedForCard, err))
 		}
 		return standardHistoryCard{}, err
 	}
@@ -79,7 +80,7 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	if newest, err := cadence.StandardHistoryAnchor(ctx, 0); err != nil {
 		return standardHistoryCard{}, err
 	} else if newest.Tick.N != anchor.Tick.N {
-		return standardHistoryCard{}, cli.InputError("a standard_history/3 or /4 card is as of the newest checkpoint only")
+		return standardHistoryCard{}, cli.InputError("a standard_history/3, /4 or /5 card is as of the newest checkpoint only")
 	}
 	handover, err := cadence.Handover(ctx, anchor.Tick.N)
 	if err != nil {
@@ -172,6 +173,12 @@ func (s *dealSession) coverageStartTime(ctx context.Context, c *evidencebook.Cad
 	return "", fmt.Errorf("%w: no finished checkpoint ends the format switch's stamp (shelf log entry %d)", evidencebook.ErrCorrupt, coverageEntries)
 }
 
+// statusOpeningForCard, when set (tests only), edits each v1 book's decoded
+// status value before its entry is made. No v1 record carries SH §7's class
+// yet, so counterparty_kind is null in every real status value (DP §8.1); a
+// test sets it here to drive a shop_preauth deal through the real card verb.
+var statusOpeningForCard func(*xdealv1.StatusValue)
+
 // dealEntries3 makes the /3 deal entry of each v1 deal book among the latest
 // facts, as of the anchor's time at (SH §11.1, §11.2). A journal fact, a book
 // of another profile, and a deal that has not started give no entry.
@@ -184,6 +191,9 @@ func (s *dealSession) dealEntries3(ctx context.Context, latest []evidencebook.Ha
 		var status xdealv1.StatusValue
 		if err := cli.DecodeJSON(l.StatusOpening.Value, &status); err != nil {
 			return nil, fmt.Errorf("%w: the status opening of book %s: %v", evidencebook.ErrCorrupt, l.Fact.BookID, err)
+		}
+		if statusOpeningForCard != nil {
+			statusOpeningForCard(&status)
 		}
 		deal, started, err := s.dealEntry3(ctx, l.Fact.BookID, status, at, derivation)
 		if err != nil {
@@ -279,11 +289,11 @@ func (s *dealSession) dealEntry3(ctx context.Context, bookID string, v xdealv1.S
 	}
 	switch {
 	case timed:
-	case derivation == standardhistory.Derivation4:
+	case derivation == standardhistory.Derivation4 || derivation == standardhistory.Derivation5:
 		deal.NoWitnessTime = true
 	case len(keys) > 0:
 		// /3 leaves out a deal whose agreement names a witness that timed none
-		// of its records (SH §11.2 left_out); /4 counts it.
+		// of its records (SH §11.2 left_out); /4 and /5 count it.
 		none := "no_witness_time"
 		deal.LeftOut = &none
 	}
