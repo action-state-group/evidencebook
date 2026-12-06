@@ -254,6 +254,10 @@ impl Cadence {
         tx.commit()?;
         // The witnessed ticks imported keep their receipts in shelf_receipts
         // too (Go `ImportLegacy`).
-        backfill_receipts(&mut db, self.cfg.witnesses.as_ref())
+        backfill_receipts(&mut db, self.cfg.witnesses.as_ref())?;
+        // The ticks imported carry their statement copies: they join the prune
+        // backlog now, so the marker is true after this write.
+        super::prune::prune_backlog(&mut db, true);
+        Ok(())
     }
 }

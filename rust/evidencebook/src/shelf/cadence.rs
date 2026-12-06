@@ -592,6 +592,7 @@ impl Cadence {
             "UPDATE cadence_ticks SET entry_seq = ?, checkpoint_size = ?, checkpoint = ? WHERE tick = ?",
             params![tick.entry_seq as i64, tick.checkpoint_size as i64, tick.checkpoint, tick.n as i64],
         )?;
+        super::prune::prune_backlog(&mut self.shelf.shared().db(), false);
         Ok(TickResult {
             ticked: true,
             due_next: tick.due_next,
@@ -659,6 +660,8 @@ impl Cadence {
             )?;
             keep_receipt(&tx, &tick.checkpoint, &receipt, &encoded, &verified)?;
             tx.commit()?;
+            drop(db);
+            super::prune::prune_backlog(&mut self.shelf.shared().db(), false);
             return Ok(check);
         }
         let mut ended = BTreeMap::new();
@@ -677,10 +680,26 @@ impl Cadence {
         )?;
         keep_receipt(&tx, &tick.checkpoint, &receipt, &encoded, &verified)?;
         for (id, leaf) in &tick.leaves.deals {
+            // The tick that held the name before this receipt, if any: the
+            // copy that stops being the named one is pruned in this same
+            // transaction (evidencebook#1356, Go `Witnessed`).
+            let named: i64 = tx
+                .query_row(
+                    "SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?",
+                    params![id, leaf.checkpoint_sha256],
+                    |r| r.get(0),
+                )
+                .optional()?
+                .unwrap_or(0);
             tx.execute(
                 INDEX_WITNESSED,
                 params![id, leaf.checkpoint_sha256, leaf.size as i64, n as i64],
             )?;
+            if named > n as i64 {
+                super::prune::strip_leaf_statement(&tx, n, id)?;
+            } else if named > 0 && named < n as i64 {
+                super::prune::strip_leaf_statement(&tx, named as u64, id)?;
+            }
             let witnessed: i64 = tx.query_row(
                 "SELECT COALESCE(MAX(mmr_size), 0) FROM cadence_witnessed WHERE log_id = ?",
                 [id],
@@ -693,6 +712,8 @@ impl Cadence {
             }
         }
         tx.commit()?;
+        drop(db);
+        super::prune::prune_backlog(&mut self.shelf.shared().db(), false);
         Ok(check)
     }
 
