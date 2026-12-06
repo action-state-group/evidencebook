@@ -21,13 +21,17 @@ pub(crate) const PRUNE_VERSION: i64 = 1;
 /// How many backlog ticks one pass visits.
 pub(crate) const PRUNE_BATCH: i64 = 64;
 
+/// How many ticks the walk of one receipt visits before it leaves the rest to
+/// the pass (Go `pruneWalk`).
+const PRUNE_WALK: i64 = 256;
+
 /// Put the finished ticks above `written_through`, up to `through`, in the
 /// backlog: the pass rescans them from where it stood (Go
 /// `adoptForeignTicks`).
 pub(crate) fn adopt_foreign_ticks(conn: &Connection, through: i64) -> Result<(), ShelfError> {
     conn.execute(
-        "UPDATE shelf_prune SET cursor = MIN(cursor, written_through), \
-         backlog_through = MAX(backlog_through, ?1) WHERE id = 1 AND ?1 > written_through",
+        "UPDATE shelf_prune SET cursor = 0, backlog_through = MAX(backlog_through, ?1), \
+         written_through = ?1 WHERE id = 1 AND ?1 > written_through",
         [through],
     )?;
     Ok(())
@@ -122,33 +126,45 @@ pub(crate) fn strip_superseded(
     leaves: &BTreeMap<String, TickLeaf>,
 ) -> i64 {
     let mut own: Vec<String> = Vec::new();
-    // Leaf id -> (checkpoint digest, the lowest tick of the run).
-    let mut active: BTreeMap<String, (String, i64)> = BTreeMap::new();
+    // Leaf id -> (checkpoint digest, the lowest tick of the walk, whether an
+    // older name marks that floor so a gap does not end the walk).
+    let mut active: BTreeMap<String, (String, i64, bool)> = BTreeMap::new();
+    let mut lowest = n;
     for (id, leaf) in leaves {
         let old = named.get(id).copied().unwrap_or(0);
         if old > n {
             own.push(id.clone());
         } else if old < n {
-            active.insert(id.clone(), (leaf.checkpoint_sha256.clone(), old.max(1)));
+            let floor = old.max(1);
+            active.insert(id.clone(), (leaf.checkpoint_sha256.clone(), floor, old > 0));
+            lowest = lowest.min(floor);
         }
     }
     if !own.is_empty() && strip(conn, n, &own).is_err() {
-        return n;
+        return lowest;
     }
-    let mut m = n - 1;
+    let (mut steps, mut m) = (0, n - 1);
     while m >= 1 && !active.is_empty() {
-        let step = || -> Result<(), ShelfError> {
+        if steps == PRUNE_WALK {
+            return lowest;
+        }
+        let mut step = || -> Result<(), ShelfError> {
             let Some((_, row, stamp)) = tick_leaves_of(conn, m)? else {
                 return Err(ShelfError::Corrupt(format!("prune tick {m}: no such tick")));
             };
             let mut ids = Vec::new();
-            for (id, (sha, floor)) in active.clone() {
-                let carried = row.deals.get(&id);
-                if stamp || carried.is_none_or(|l| l.checkpoint_sha256 != sha) || m < floor {
+            for (id, (sha, floor, crosses)) in active.clone() {
+                let carries = row
+                    .deals
+                    .get(&id)
+                    .is_some_and(|l| l.checkpoint_sha256 == sha);
+                if stamp || m < floor || (!carries && !crosses) {
                     active.remove(&id);
                     continue;
                 }
-                ids.push(id.clone());
+                if carries {
+                    ids.push(id.clone());
+                }
                 if m == floor {
                     active.remove(&id);
                 }
@@ -159,10 +175,10 @@ pub(crate) fn strip_superseded(
                 strip(conn, m, &ids)
             }
         };
-        let mut step = step;
         if step().is_err() {
-            return m;
+            return lowest;
         }
+        steps += 1;
         m -= 1;
     }
     0
@@ -193,12 +209,14 @@ fn prune_pass(db: &mut Connection, written: i64) -> Result<(), ShelfError> {
     let tx = store::write_tx(db)?;
     if written > 0 {
         adopt_foreign_ticks(&tx, written - 1)?;
-    }
-    if written > 0 {
         tx.execute(
             "UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1",
             [written],
         )?;
+    } else {
+        // A receipt wrote no tick: every finished tick above written_through
+        // is another writer's.
+        adopt_foreign_ticks(&tx, newest_finished(&tx)?)?;
     }
     let row: Option<(i64, i64)> = tx
         .query_row(

@@ -415,3 +415,26 @@ fn an_import_into_a_long_pruned_shelf_leaves_the_marker_true() {
     assert!(shelf.pruning_in_effect().unwrap());
     assert_eq!(copies_of(&c, "legacy/x"), [c.last().unwrap().unwrap().n]);
 }
+
+#[test]
+fn a_receipt_only_write_counts_foreign_ticks_as_backlog() {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let c = shelf.cadence(config(directory())).unwrap();
+    append(&shelf, "deal/a", "1");
+    let mut at = tick_time();
+    let ticks: Vec<_> = (0..3).map(|_| cut(&c, &mut at)).collect();
+    // A build that does not prune wrote the file's last tick: the marker has not seen it.
+    shelf
+        .shared()
+        .db()
+        .execute(
+            "UPDATE shelf_prune SET written_through = written_through - 1, cursor = backlog_through WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    assert!(!shelf.pruning_in_effect().unwrap());
+    witness(&c, ticks.last().unwrap()); // a receipt wrote no tick
+    assert_eq!(copies_of(&c, "deal/a"), [3]);
+    assert!(shelf.pruning_in_effect().unwrap());
+}

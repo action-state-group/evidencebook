@@ -254,3 +254,38 @@ def test_an_import_into_a_long_pruned_shelf_leaves_the_marker_true(fx):
         c.import_legacy(LegacyCadence(["legacy/x"], later))
         assert shelf.pruning_in_effect()
         assert copies(c, "legacy/x") == [c.last().n]
+
+
+def test_a_receipt_after_a_long_run_leaves_the_rest_to_the_pass(fx, monkeypatch):
+    from evidencebook import cadence as cadence_module
+
+    monkeypatch.setattr(cadence_module, "PRUNE_WALK", 2)
+    with fx.open() as shelf:
+        c = cadence(shelf)
+        shelf.open("deal/a").append(obs())
+        now = START
+        for _ in range(6):
+            tick = c.tick(now).tick
+            now = tick.due_next
+        assert copies(c) == [1, 2, 3, 4, 5, 6]  # no receipt names the checkpoint yet
+        witness(c, tick)  # the walk stops after two ticks; the backlog pass finishes it
+        assert copies(c) == [6]
+        assert shelf.pruning_in_effect()
+
+
+def test_a_receipt_only_write_counts_foreign_ticks_as_backlog(fx):
+    with fx.open() as shelf:
+        c = cadence(shelf)
+        shelf.open("deal/a").append(obs())
+        now = START
+        for _ in range(3):
+            tick = c.tick(now).tick
+            now = tick.due_next
+        # A build that does not prune wrote the file's last tick: the marker has not seen it.
+        with shelf._tx() as db:
+            db.execute("UPDATE shelf_prune SET written_through = written_through - 1, "
+                       "cursor = backlog_through WHERE id = 1")
+        assert not shelf.pruning_in_effect()
+        witness(c, tick)  # a receipt wrote no tick: the unseen tick joins the backlog and the pass drains it
+        assert copies(c) == [3]
+        assert shelf.pruning_in_effect()

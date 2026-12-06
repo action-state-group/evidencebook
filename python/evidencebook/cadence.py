@@ -586,9 +586,12 @@ PRUNE_BATCH = 64
 
 def _adopt_foreign_ticks(db, through: int) -> None:
     """Put the finished ticks above ``written_through``, up to ``through``, in
-    the backlog: the pass rescans them from where it stood (Go ``adoptForeignTicks``)."""
-    db.execute("UPDATE shelf_prune SET cursor = MIN(cursor, written_through), "
-               "backlog_through = MAX(backlog_through, ?) WHERE id = 1 AND ? > written_through", (through, through))
+    the backlog and send the pass back to the first tick: a foreign tick can
+    carry, and a receipt it holds can name, a checkpoint whose older copies the
+    pass has gone by while nothing named them. It counts the ticks as seen
+    (Go ``adoptForeignTicks``)."""
+    db.execute("UPDATE shelf_prune SET cursor = 0, backlog_through = MAX(backlog_through, ?), written_through = ? "
+               "WHERE id = 1 AND ? > written_through", (through, through, through))
 
 
 def init_prune(db) -> None:
@@ -637,47 +640,61 @@ def _strip(db, m: int, ids: list[str]) -> None:
         db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (text, m))
 
 
+PRUNE_WALK = 256
+
+
 def strip_superseded(db, n: int, named: dict[str, int], leaves: dict[str, TickLeaf]) -> int:
     """Remove, in the caller's transaction, the statement copies a receipt for
     tick ``n`` made redundant (Go ``stripSuperseded``): for each of the tick's
     leaves, the copies in the older ticks that carry the same checkpoint, down
     to the tick that held the name before (``named``, 0 for none). A leaf whose
-    name is newer than ``n`` loses ``n``'s own copy. Returns the tick it could
-    not process, 0 when all went."""
+    name is newer than ``n`` loses ``n``'s own copy. With an old name the walk
+    crosses a gap (a log that left the live set and came back with the same
+    checkpoint) down to that name; with none it stops at the gap. It visits at
+    most ``PRUNE_WALK`` ticks. Returns the tick the pass must resume from when
+    it did not finish (a failure, or a walk that hit the cap), 0 when all
+    went."""
     own: list[str] = []
-    active: dict[str, tuple[str, int]] = {}
+    active: dict[str, tuple[str, int, bool]] = {}
+    lowest = n
     for log_id, leaf in leaves.items():
         old = named.get(log_id, 0)
         if old > n:
             own.append(log_id)
         elif old < n:
-            active[log_id] = (leaf.checkpoint_sha256, old or 1)
+            floor = old or 1
+            active[log_id] = (leaf.checkpoint_sha256, floor, old > 0)
+            lowest = min(lowest, floor)
     if own:
         try:
             _strip(db, n, own)
         except Exception:  # noqa: BLE001
-            return n
-    m = n - 1
+            return lowest
+    steps, m = 0, n - 1
     while m >= 1 and active:
+        if steps == PRUNE_WALK:
+            return lowest
         try:
             held = _tick_leaves_of(db, m)
             if held is None:
-                return m
+                return lowest
             _, row, stamp = held
             ids = []
-            for log_id, (sha, floor) in list(active.items()):
+            for log_id, (sha, floor, crosses) in list(active.items()):
                 leaf = row.deals.get(log_id)
-                if stamp or leaf is None or leaf.checkpoint_sha256 != sha or m < floor:
+                carries = leaf is not None and leaf.checkpoint_sha256 == sha
+                if stamp or m < floor or (not carries and not crosses):
                     del active[log_id]
                     continue
-                ids.append(log_id)
+                if carries:
+                    ids.append(log_id)
                 if m == floor:
                     del active[log_id]
             if ids:
                 _strip(db, m, ids)
         except Exception:  # noqa: BLE001
-            return m
-        m -= 1
+            return lowest
+        steps, m = steps + 1, m - 1
     return 0
 
 
@@ -700,8 +717,12 @@ def prune_backlog_locked(shelf, written: int = 0) -> None:
         with shelf._tx() as db:
             if written > 0:
                 _adopt_foreign_ticks(db, written - 1)
-            if written > 0:
                 db.execute("UPDATE shelf_prune SET written_through = MAX(written_through, ?) WHERE id = 1", (written,))
+            else:
+                # A receipt wrote no tick: every finished tick above written_through is another writer's.
+                (newest,) = db.execute("SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks "
+                                       "WHERE checkpoint_size > 0").fetchone()
+                _adopt_foreign_ticks(db, newest)
             row = db.execute("SELECT backlog_through, cursor FROM shelf_prune WHERE id = 1").fetchone()
             if row is None:
                 return
