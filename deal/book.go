@@ -76,21 +76,11 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 	}
 	if in.CounterpartyClass != "" {
 		// The class is the buyer's own statement, and a deal's records carry
-		// it once (SH §7): checked here, on the one path every sealed
-		// record takes, so no caller seals a second.
+		// it once (SH §7): both are held here, on the one path every sealed
+		// record takes (the second on each build of the append, below), so no
+		// caller seals a second.
 		if d.Role != xdealv1.RoleBuyer {
 			return Sealed{}, fieldError("counterparty_class", " is the buyer's statement of how it paid: you are the "+d.Role)
-		}
-		if d.OwnLogID != "" {
-			held, err := s.OwnBook(ctx, d)
-			if err != nil {
-				return Sealed{}, err
-			}
-			for _, r := range held {
-				if r.CounterpartyClass != "" {
-					return Sealed{}, inputError("your deal book already states a counterparty class on one record, and a deal's records carry it once")
-				}
-			}
 		}
 	}
 	logID := d.OwnLogID
@@ -125,6 +115,19 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 	var out Sealed
 	err = placeappend.Append(ctx, book, func(size uint64) (placeappend.Try, error) {
 		opening := size == 0
+		if in.CounterpartyClass != "" && !opening {
+			// Read on each build, after the size the append is conditional
+			// on: a book that grew is appended to only after another build.
+			held, err := s.OwnBook(ctx, d)
+			if err != nil {
+				return placeappend.Try{}, err
+			}
+			for _, r := range held {
+				if r.CounterpartyClass != "" {
+					return placeappend.Try{}, inputError("your deal book already states a counterparty class on one record, and a deal's records carry it once")
+				}
+			}
+		}
 		if opening && !isAgreement(in.Body) {
 			return placeappend.Try{}, coded(CodeAgreeFirst, "", "deal "+dealID+" has no deal book yet: it opens at your agreement (Store.Agree)", dealID)
 		}

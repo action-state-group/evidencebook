@@ -133,6 +133,9 @@ func TestStatusVectors(t *testing.T) {
 	add("class-stated-twice", twice, "2026-11-26T12:00:00Z", nil)
 	// A record the seller signs states it: not read, from either side.
 	bySeller := withClass(base, false, 6, ClassShopPreauth)
+	// A payer leg of a payment signed by the seller, which passes the record
+	// check on its own: only the signer's role keeps it from being read.
+	bySeller.Counterpart[6].Record.Body = &SettleBody{Leg: LegPayer, Statements: []StatementItem{}, Check: ref('1')}
 	add("class-stated-by-the-seller", bySeller, "2026-11-26T12:00:00Z", nil)
 	add("class-stated-by-the-seller-held-by-the-seller", swapped(bySeller), "2026-11-26T12:00:00Z", nil)
 	byName := func(name string) *string {
