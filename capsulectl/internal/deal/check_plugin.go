@@ -298,7 +298,7 @@ func mapRulesAnswer(orig *dealRules, now dealRules) cli.CheckAnswer {
 	var ids []string
 	for _, f := range now.Findings {
 		if f.Verdict != "pass" && f.Verdict != "" {
-			ids = append(ids, f.ID)
+			ids = append(ids, safeFindingID(f.ID))
 		}
 	}
 	reasons := func(code string) []cli.CheckReason {
@@ -593,7 +593,13 @@ func (s *dealSession) contractGate(ctx context.Context, c *cobra.Command, dealID
 		return nil, err
 	}
 	// Nothing is sent unless the answer is sealed and appended first.
-	answerID, err := checker.SealAnswer(ctx, actionDigest, outcome)
+	// A plugin's stderr may carry the payload it was given: the sealed answer
+	// keeps the failure class and the output digest, and the words stay local.
+	sealed := outcome
+	if sealed.Detail != "" {
+		sealed.Detail = "the check plugin's own message is not recorded"
+	}
+	answerID, err := checker.SealAnswer(ctx, actionDigest, sealed)
 	if err != nil {
 		return nil, err
 	}
@@ -697,17 +703,21 @@ func (s *dealSession) finishCheckRecord(ctx context.Context, c *cobra.Command, s
 	switch decision, _ := payload["decision"].(string); {
 	case decision == cli.DecisionAllow && human == "" && apayload["effective_decision"] == cli.DecisionAllow:
 	case decision == "allow_by_human" && human != "":
-		hrec, herr := checker.Log.Get(ctx, human)
-		var hp map[string]any
-		if herr == nil {
-			for _, a := range hrec.Artifacts {
+		// The approval itself stays in the approver's file; its use is the
+		// claim this log holds for the answer, written when Approve accepted it.
+		claimed := false
+		_ = checker.Log.Entries(ctx, func(_ string, rec emitartifact.Record) bool {
+			var p map[string]any
+			for _, a := range rec.Artifacts {
 				if a.Name == "payload" && a.State == emitartifact.Present {
-					_ = json.Unmarshal(a.Content, &hp)
+					_ = json.Unmarshal(a.Content, &p)
 				}
 			}
-		}
-		if herr != nil || hp["check_answer_capsule_id"] != answer || hp["decision"] != cli.DecisionAllow || hp["action_digest"] != payload["action_digest"] {
-			return cli.InputError("--finish-check-record names a person's answer that did not allow this action")
+			claimed = claimed || (p["kind"] == "check-claim/v0" && p["answer_capsule_id"] == answer)
+			return false
+		})
+		if !claimed || apayload["effective_decision"] != cli.DecisionAskHuman {
+			return cli.InputError("--finish-check-record names a person's answer this log never accepted for this action")
 		}
 	default:
 		return cli.InputError("--finish-check-record's request does not rest on an answer that allowed the send")
@@ -751,6 +761,7 @@ func (s *dealSession) replayedApproval(ctx context.Context, c *cobra.Command, st
 	// approval's own: an approval written for another action is not claimed.
 	var body struct {
 		ActionDigest string
+		Answer       string
 	}
 	_ = checker.Log.Entries(ctx, func(_ string, rec emitartifact.Record) bool {
 		var p map[string]any
@@ -761,10 +772,21 @@ func (s *dealSession) replayedApproval(ctx context.Context, c *cobra.Command, st
 		}
 		if p["kind"] == "check-action-record/v0" && p["deal_id"] == in.dealID && p["check_id"] == in.check && p["ran"] == true {
 			body.ActionDigest, _ = p["action_digest"].(string)
+			body.Answer, _ = p["answer_capsule_id"].(string)
 		}
 		return false // keep scanning: true stops the scan
 	})
-	if body.ActionDigest == "" {
+	// Only the answer this send ran on: a later hold of the same action has its
+	// own answer, and Approve would claim it.
+	var named struct {
+		Answer string `json:"check_answer_capsule_id"`
+	}
+	for _, a := range approval.Artifacts {
+		if a.Name == "payload" && a.State == emitartifact.Present {
+			_ = json.Unmarshal(a.Content, &named)
+		}
+	}
+	if body.ActionDigest == "" || named.Answer == "" || named.Answer != body.Answer {
 		return sendErr
 	}
 	appr, aerr := checker.Approve(ctx, approval, body.ActionDigest)

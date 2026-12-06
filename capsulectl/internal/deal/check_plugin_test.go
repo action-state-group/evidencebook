@@ -808,6 +808,7 @@ func TestContractSealedReasonsCarryNoCheckerWords(t *testing.T) {
 	for name, later := range map[string]string{
 		"stderr echo":    `echo "bad record: lamp-secret-text" >&2; exit 3`,
 		"finding reason": checkerPrints("deny", `{"id":"weekly","check":"caps/1","verdict":"fail","reason":"lamp-secret-text over the limit"}`),
+		"finding id":     checkerPrints("deny", `{"id":"lamp-secret-text over the limit","check":"caps/1","verdict":"fail","reason":"x"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), later, nil)
@@ -899,4 +900,53 @@ func TestContractReplayDoesNotSpendAnotherActionsApproval(t *testing.T) {
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, cli.ErrApprovalSpent)
 	assert.Len(t, kinds(checkLogCapsules(t)), before, "no claim and no record for another action's approval")
+}
+
+// A person-approved send whose record could not be sealed is finished from the
+// printed request: the approval stays in the approver's file, the claim in the
+// log shows it was accepted.
+func TestContractFinishRecordOfAHumanApprovedSend(t *testing.T) {
+	h, check, keys, answer := askHuman(t)
+	approval := humanAnswer(t, keys.person, answer.Payload, answer.ID, "allow")
+	failPublish(t, "check-action-record/v0")
+	out, err := invoke(t, "", sentArgs(h, check, "--approval", approval)...)
+	require.ErrorIs(t, err, cli.ErrPending, out)
+	frozen := ""
+	for _, line := range strings.Split(out, "\n") {
+		if l := strings.TrimSpace(line); strings.HasPrefix(l, `{"spec_version"`) {
+			frozen = l
+		}
+	}
+	require.NotEmpty(t, frozen, out)
+	file := filepath.Join(t.TempDir(), "frozen.json")
+	require.NoError(t, os.WriteFile(file, []byte(frozen), 0o600))
+	out, err = invoke(t, "", sentArgs(h, check, "--finish-check-record", file)...)
+	require.NoError(t, err, out)
+	caps := checkLogCapsules(t)
+	last := caps[len(caps)-1]
+	assert.Equal(t, "check-action-record/v0", last.Kind)
+	assert.Equal(t, true, last.Payload["ran"])
+}
+
+// A second hold of the same action has its own answer: after the send went out
+// on the first approval, the second approval is not claimed by a replay.
+func TestContractReplayLeavesALaterHoldsApprovalUnclaimed(t *testing.T) {
+	h, check, keys, first := askHuman(t)
+	// Hold the same action again, before the first is approved.
+	_, err := invoke(t, "", sentArgs(h, check)...)
+	require.ErrorIs(t, err, cli.ErrPaused)
+	var second loggedCapsule
+	for _, c := range checkLogCapsules(t) {
+		if c.Kind == "check-answer/v0" && c.ID != first.ID {
+			second = c
+		}
+	}
+	require.NotEmpty(t, second.ID)
+	_, err = invoke(t, "", sentArgs(h, check, "--approval", humanAnswer(t, keys.person, first.Payload, first.ID, "allow"))...)
+	require.NoError(t, err)
+	before := kinds(checkLogCapsules(t))
+	_, err = invoke(t, "", sentArgs(h, check, "--approval", humanAnswer(t, keys.person, second.Payload, second.ID, "allow"))...)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, cli.ErrApprovalSpent)
+	assert.Equal(t, before, kinds(checkLogCapsules(t)), "the second answer was not claimed")
 }
