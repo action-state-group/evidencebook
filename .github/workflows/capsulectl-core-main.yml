@@ -59,9 +59,35 @@ jobs:
           commit=$(git -C .core/capsule-cli rev-parse HEAD)
           echo "capsule-cli main at $commit" >> "$GITHUB_STEP_SUMMARY"
           (cd .core/capsule-cli && go build -o "$RUNNER_TEMP/core/capsulectl" ./cmd/capsulectl)
+      # capsule-cli#719 moves `presentation build|list` out of the core into
+      # the capsulectl-presentation plugin, which the host finds only in a
+      # trusted plugin root. When the checkout has that plugin, stage it from
+      # the same checkout with the deal plugin in one private root for the
+      # page step (the deal-receipt-rebuilt check runs `presentation build`).
+      # Before the move the step stages nothing and the page step builds its
+      # own deal plugin. check-portability.sh gets none of this: it sets its own
+      # plugin roots, and its offline verification runs with an empty one on purpose.
+      - name: Stage the plugins from capsule-cli main
+        id: plugins
+        run: |
+          if [[ ! -d .core/capsule-cli/cmd/capsulectl-presentation ]]; then
+            echo "capsulectl-presentation is not in this capsule-cli checkout: no plugins staged" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          build="$RUNNER_TEMP/core/plugins.build"
+          roots="$RUNNER_TEMP/core/plugins"
+          mkdir -p "$build"
+          mkdir -m 0700 "$roots"
+          (cd .core/capsule-cli && go build -o "$build/presentation" ./cmd/capsulectl-presentation)
+          (cd capsulectl && go build -o "$build/deal" ./cmd/capsulectl-deal)
+          install -m 0755 "$build/presentation" "$roots/capsulectl-presentation"
+          install -m 0755 "$build/deal" "$roots/capsulectl-deal"
+          echo "roots=$roots" >> "$GITHUB_OUTPUT"
+          echo "plugins staged in $roots: capsulectl-presentation (capsule-cli), capsulectl-deal (this repository)" >> "$GITHUB_STEP_SUMMARY"
       - name: A deal receipt's page
         env:
           CAPSULECTL: ${{ runner.temp }}/core/capsulectl
+          CAPSULECTL_PLUGIN_ROOTS: ${{ steps.plugins.outputs.roots }}
           CHROME: google-chrome
         working-directory: capsulectl
         run: bash scripts/check-deal-pages.sh
