@@ -11,11 +11,12 @@ valid and not: the same result, or all three refuse.
 import argparse
 import json
 import random
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import parallel  # noqa: E402
 from evidencebook import row_status  # noqa: E402
 
 PARTIES = ["buyer", "seller"]
@@ -103,9 +104,17 @@ def python_line(text):
         return {"error": True}
 
 
-def run(binary, inputs):
-    p = subprocess.run([binary], input="\n".join(inputs) + "\n", capture_output=True, text=True, check=True)
-    return [json.loads(x) for x in p.stdout.splitlines()]
+def run(binary, inputs, seed, timeout=120):
+    """One side's answers; the child is bounded and its pipes are drained
+    concurrently (parallel.run_child, evidencebook#1363). A normal run takes
+    well under a second."""
+    try:
+        code, stdout, stderr = parallel.run_child([binary], "\n".join(inputs) + "\n", timeout)
+    except parallel.ChildFailed as e:
+        sys.exit(f"{binary}, seed {seed}, {len(inputs)} inputs: {e}")
+    if code != 0:
+        sys.exit(f"{binary}, seed {seed}: exit status {code}\n{stderr[-2000:]}")
+    return [json.loads(x) for x in stdout.splitlines()]
 
 
 def main():
@@ -117,7 +126,7 @@ def main():
     a = ap.parse_args()
     r = random.Random(a.seed)
     inputs = [gen(r) for _ in range(a.n)]
-    go, rs = run(a.go, inputs), run(a.rust, inputs)
+    go, rs = run(a.go, inputs, a.seed), run(a.rust, inputs, a.seed)
     if len(go) != a.n or len(rs) != a.n:
         sys.exit(f"expected {a.n} lines, got Go {len(go)}, Rust {len(rs)}")
     bad = 0
