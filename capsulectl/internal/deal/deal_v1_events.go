@@ -517,6 +517,64 @@ func (s *dealSession) v1MemorySteps(ctx context.Context, kinds []string) ([]inde
 	return out, rows.Err()
 }
 
+// markOfferUnsent records the writer's declaration that a deal's offer never
+// left the device (`deal offer cancel --unsent`), in deal_unsent, a table of
+// capsulectl's own beside the deal store's (created here, so an older store
+// gains it with no migration). It is the caller's statement and nothing
+// checks it. A deal past its offer (an agreement exists) is refused. The
+// marker is written before the cancellation under the same request key, so a
+// run that stopped is finished by its re-run; it counts only on a deal whose
+// state is cancelled (v1UnsentDeals).
+func (s *dealSession) markOfferUnsent(ctx context.Context, offerDigest string) error {
+	var dealID, state string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT s.deal_id, v.state FROM deal_sent s JOIN deal_versions v ON v.deal_id=s.deal_id WHERE s.record_digest=? AND s.kind=?`,
+		offerDigest, xdealv1.TypePropose).Scan(&dealID, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // the cancellation reports the unknown offer
+	}
+	if err != nil {
+		return err
+	}
+	if state != "offered" && state != "cancelled" {
+		return cli.InputError("this deal is past its offer (" + state + "), so the offer was sent: cancel it without --unsent")
+	}
+	if _, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_unsent (deal_id TEXT PRIMARY KEY)`); err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO deal_unsent (deal_id) VALUES (?) ON CONFLICT(deal_id) DO NOTHING`, dealID)
+	return err
+}
+
+// v1UnsentDeals is the set of cancelled v1 deals whose offer its writer
+// declared never sent (`deal offer cancel --unsent`, deal_unsent). A marker
+// counts only on a deal whose state is cancelled. A store without the table,
+// or an older one, gives none: its deals keep counting as dealings.
+func (s *dealSession) v1UnsentDeals(ctx context.Context) (map[string]bool, error) {
+	var name string
+	err := s.db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='deal_unsent'`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT u.deal_id FROM deal_unsent u JOIN deal_versions v ON v.deal_id=u.deal_id WHERE v.state='cancelled'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // digestBytesHex is the SHA-256 of b, hex.
 func digestBytesHex(b []byte) string {
 	sum := sha256.Sum256(b)

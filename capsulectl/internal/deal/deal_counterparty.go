@@ -167,6 +167,14 @@ func (s *dealSession) counterpartyMemory(ctx context.Context, dealID string) (_ 
 		return nil, err
 	}
 	steps = append(steps, v1...)
+	// A v1 offer its writer cancelled and declared never sent is not a
+	// dealing: nothing was sent and nothing paid (evidencebook#1331). Only
+	// its opening and leg steps are dropped from the dealings; a telling made
+	// in it still counts. A cancel without the declaration counts as before.
+	unsent, err := s.v1UnsentDeals(ctx)
+	if err != nil {
+		return nil, err
+	}
 	m := &dealCounterpartyMemory{}
 	opened := map[string]*dealOpen{}
 	// Each deal's leg in force as its steps are read: a telling to the
@@ -175,7 +183,7 @@ func (s *dealSession) counterpartyMemory(ctx context.Context, dealID string) (_ 
 	leg := map[string]dealWho{}
 	dealtWith := func(id string, w dealWho) {
 		leg[id] = w
-		if id != dealID && w != (dealWho{}) {
+		if id != dealID && w != (dealWho{}) && !unsent[id] {
 			m.dealt = append(m.dealt, dealPartyDeal{keys: counterpartyKeys(w, opened[id].Channel), deal: id})
 		}
 	}
