@@ -484,3 +484,27 @@ func TestACounterpartyClassIsRefusedOnOtherLegsAndASecondTime(t *testing.T) {
 	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check2, Status: LegSettled, PaymentRef: lnRef})
 	require.NoError(t, err, "a leg that states none is still sealed")
 }
+
+// SealInBook, the one path every sealed record takes, holds the class to the
+// buyer and to one statement per deal book, whoever calls it.
+func TestSealInBookRefusesAClassFromTheSellerAndASecondOne(t *testing.T) {
+	ctx := t.Context()
+	buyer, seller, dealID := agreedBuyerFirst(t)
+	leg := func() BookRecord {
+		return BookRecord{Body: &xdealv1.SettleBody{Leg: xdealv1.LegPayer, Statements: []xdealv1.StatementItem{}, Check: &xdealv1.Ref{Type: xdealv1.RecordRef, DigestAlg: xdealv1.DigestAlg, Digest: strings.Repeat("1", 64)}},
+			CounterpartyClass: xdealv1.ClassShopPreauth}
+	}
+	seller.tick()
+	_, err := seller.store.SealInBook(ctx, dealID, leg())
+	assert.Equal(t, "counterparty_class is the buyer's statement of how it paid: you are the seller", inputReason(t, err))
+
+	check := paidCheck(t, buyer, dealID, "pay")
+	_, err = buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef})
+	require.NoError(t, err)
+	buyer.tick()
+	_, err = buyer.store.Settle(ctx, dealID, SettleIn{Check: check, Status: LegSettled, PaymentRef: lnRef, CounterpartyClass: xdealv1.ClassShopPreauth})
+	require.NoError(t, err)
+	buyer.tick()
+	_, err = buyer.store.SealInBook(ctx, dealID, leg())
+	assert.Equal(t, "your deal book already states a counterparty class on one record, and a deal's records carry it once", inputReason(t, err))
+}
