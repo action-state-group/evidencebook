@@ -516,3 +516,31 @@ func TestPlacedBackfillAfterTheDaysClose(t *testing.T) {
 	require.Error(t, err, out)
 	assert.Len(t, caseRecords(t, p, a.LogID), size)
 }
+
+// A case book begun live (before placement existed) keeps taking its records
+// at the book's clock, unmarked, and does not block the rest of the pass.
+func TestALiveRootedCaseBookKeepsItsClock(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-30T19:05:00Z")
+	logID, err := caseLogID(p, caseA)
+	require.NoError(t, err)
+	// Seed a live root the way a build without placement wrote it.
+	opened, err := openBook(t.Context(), caseProfile(p, passLogID(p)), true)
+	require.NoError(t, err)
+	book, err := opened.caseBook(t.Context(), logID)
+	require.NoError(t, err)
+	require.NoError(t, placeCase(t.Context(), book, caseA, backfillSourceRecord{Person: "mia_li_3668"}, time.Time{}))
+	require.NoError(t, opened.release())
+
+	result, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.NoError(t, err)
+	records := caseRecords(t, p, logID)
+	require.Greater(t, len(records), 1)
+	for _, r := range records {
+		assert.Nil(t, r.Header.Placement, "%s: unmarked, at the clock", r.Header.RecordType)
+	}
+	// Case B, begun in the same pass, is placed.
+	for _, r := range caseRecords(t, p, caseOf(t, result, caseB).LogID) {
+		assert.NotNil(t, r.Header.Placement)
+	}
+}

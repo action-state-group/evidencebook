@@ -30,7 +30,7 @@ The reader of a book sees which is which per record.
 - only a book opened with `AllowPlacement` takes a placed entry; the case shelf
   sets it, a windowed shelf cannot;
 - a Close and a `book_close` are never placed;
-- the stated time is before the book's clock and not before the book's last
+- the stated time is not after the book's clock and not before the book's last
   record; equal times are allowed (one case's records share one time);
 - a placed record never follows a live one, even at an equal time, and a book
   that began live takes none, so placed records are a prefix of the book.
@@ -52,6 +52,9 @@ with `placed_records > 0` but not the placed records still says so.
 - `book case publish --backfilled` places the record at the book's last placed
   time, only for a `backfilled`, `self_attested` request naming an import batch
   the case book holds; the request's own times place nothing;
+- a case book begun before placement existed (a live root) keeps taking its
+  records at the book's clock, unmarked, as before; only a book that began
+  placed takes placed records;
 - the clock-skew pin check does not count equal-time placed records as pinned.
 
 ## Cross-language

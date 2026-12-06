@@ -36,7 +36,8 @@ func utcDay(t time.Time) string { return t.UTC().Format("2006-01-02") }
 // two days would leave one day's Close without its records), before now, on
 // the day the case was placed on when its book exists, and not before the
 // book's last record. A pass that takes no row but still writes into a placed
-// book (a retrospective promotion) goes at the book's last placed time.
+// book (a retrospective promotion, a gap) goes at the book's last placed time.
+// A book that began live is not placed: the zero time.
 func casePlacement(ctx context.Context, book *evidencebook.Book, caseID string, span *backfillSpan, now time.Time) (time.Time, error) {
 	if span == nil {
 		at, _, err := tailPlacement(ctx, book)
@@ -62,7 +63,10 @@ func casePlacement(ctx context.Context, book *evidencebook.Book, caseID string, 
 		return time.Time{}, err
 	}
 	if !placed {
-		return time.Time{}, cli.Hint(cli.ErrInput, fmt.Sprintf("case %s: its book began at the book's clock, so it takes no record placed at a stated time", caseID))
+		// A case book begun before placement existed (or live) keeps taking its
+		// records at the book's clock, as it always did: nothing is placed after
+		// a live record.
+		return time.Time{}, nil
 	}
 	if rootDay != utcDay(at) {
 		return time.Time{}, cli.Hint(cli.ErrInput, fmt.Sprintf("case %s: this pass's latest row is on %s, but the case was placed on %s: a case stays on one UTC day", caseID, utcDay(at), rootDay))

@@ -360,23 +360,16 @@ func (p *casePlan) commit(ctx context.Context, t *cli.Target, opt backfillOption
 	if err := placeCase(ctx, book, p.caseID, p.declared, p.placedAt); err != nil {
 		return caseImport{}, err
 	}
-	// A pass with no row to place that still writes into a placed book goes at
-	// the book's last placed time, or is refused when the book's last record is
-	// committed at its clock: it would otherwise be a live record its day's
-	// Close misses.
+	// A pass that still writes into a placed book whose last record is
+	// committed at the book's clock (casePlacement gives the zero time) is
+	// refused: it would be a live record its day's Close misses.
 	at, place := p.placedAt, placer(nil)
 	if !at.IsZero() {
 		place = placeAt(at)
 	} else if _, placed, err := rootPlacement(ctx, book); err != nil {
 		return caseImport{}, err
 	} else if placed {
-		if tail, ok, err := tailPlacement(ctx, book); err != nil {
-			return caseImport{}, err
-		} else if ok {
-			at, place = tail, placeAt(tail)
-		} else {
-			place = refuseLiveInPlaced(p.caseID)
-		}
+		place = refuseLiveInPlaced(p.caseID)
 	}
 	if err := retainBackfill(ctx, t, book, p.candidates, &st, opt, importedAt, listedRetained(imports), place); err != nil {
 		return caseImport{}, err
@@ -399,7 +392,7 @@ func (p *casePlan) commit(ctx context.Context, t *cli.Target, opt backfillOption
 	}
 	if !at.IsZero() {
 		st.TimePlacement = &backfillPlacement{Mode: "backfilled", TimeRung: "self_attested", StatedAt: at.Format(time.RFC3339Nano),
-			Note: "this case's records are committed at the case's stated time, the latest `at` of the source rows this pass took for it, which is the host's own claim: committed_at in each is that time, and each record's header member `placement` carries the time the book really committed it"}
+			Note: "this case's records are committed at the case's stated time, the latest `at` of the source rows the case's pass took (a later pass without a row of its own follows the book's last placed time), which is the host's own claim: committed_at in each is that time, and each record's header member `placement` carries the time the book really committed it"}
 	}
 	committed, err := appendBackfillImport(ctx, book, st, at)
 	if err != nil {
