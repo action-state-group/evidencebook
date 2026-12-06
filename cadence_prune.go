@@ -147,20 +147,22 @@ func tickLeavesOf(ctx context.Context, tx *sql.Tx, n uint64) (text string, leave
 // loses n's own copy. A tick between the old name and n that no receipt has
 // named is older than the new name, so it is cleared too.
 //
-// The walk goes down from n-1 through the contiguous ticks that carry the
-// leaf's checkpoint, to the old name, and at most pruneWalk ticks. It returns
+// The walk goes down from n-1 through the ticks that carry the leaf's
+// checkpoint to the old name, and at most pruneWalk ticks. It returns
 // the tick the pass must resume from when it did not finish: the tick it could
 // not process (err set), or the floor of a walk that hit the cap (err nil), so
-// a gap in the run, a cap or a failure leave the rest to the pass, which
-// checks every tick against the name. A log that ended and came back with the
-// same checkpoint can leave a copy below the gap when no older name marks the
-// floor: a bounded leak, no evidence lost.
+// a cap or a failure leave the rest to the pass, which checks every tick
+// against the name. With an old name the walk crosses a gap (a log that left
+// the live set and came back with the same checkpoint) down to that name; with
+// none it stops at the gap, and a log that ended and came back with the same
+// checkpoint can leave the copies below it: a bounded leak, no evidence lost.
 func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string]uint64, leaves map[string]TickLeaf) (resume uint64, err error) {
 	// Leaves whose copy in tick n itself is superseded.
 	var own []string
 	type run struct {
-		sha   string
-		floor uint64
+		sha     string
+		floor   uint64
+		crosses bool // an older name marks the floor: a gap in the run does not end the walk
 	}
 	active := map[string]run{}
 	lowest := n
@@ -173,7 +175,7 @@ func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string
 			if floor == 0 {
 				floor = 1
 			}
-			active[id] = run{leaf.CheckpointSHA256, floor}
+			active[id] = run{leaf.CheckpointSHA256, floor, old > 0}
 			if floor < lowest {
 				lowest = floor
 			}
@@ -218,11 +220,14 @@ func stripSuperseded(ctx context.Context, tx *sql.Tx, n uint64, named map[string
 		var ids []string
 		for id, r := range active {
 			leaf, ok := row.Deals[id]
-			if stamp || !ok || leaf.CheckpointSHA256 != r.sha || m < r.floor {
+			carries := ok && leaf.CheckpointSHA256 == r.sha
+			if stamp || m < r.floor || (!carries && !r.crosses) {
 				delete(active, id)
 				continue
 			}
-			ids = append(ids, id)
+			if carries {
+				ids = append(ids, id)
+			}
 			if m == r.floor {
 				delete(active, id)
 			}

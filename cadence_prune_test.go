@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -633,4 +634,33 @@ func TestAForeignWitnessedTickSendsThePassBackOverOlderCopies(t *testing.T) {
 	assert.NotContains(t, copies, uint64(1))
 	assert.NotContains(t, copies, uint64(2))
 	assert.NotContains(t, copies, uint64(3))
+}
+
+// A log that left the live set and came back with the same checkpoint does
+// not stop the walk of a receipt that moves an older name: the copies below
+// the gap go too.
+func TestAReceiptWalkCrossesAGapDownToTheOldName(t *testing.T) {
+	shelf := newShelfFixture(t).open(t)
+	c, _ := newCadence(t, shelf)
+	a := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, a, observation("s", "1"))
+	now := tickTime
+	first := mustTick(t, c, now)
+	now = first.DueNext
+	mustWitness(t, c, first.N) // names tick 1
+	for i := 0; i < 3; i++ {
+		tick := mustTick(t, c, now)
+		now = tick.DueNext
+	}
+	// Tick 3 had no leaf for the log: it left the live set and came back.
+	var text string
+	require.NoError(t, shelf.db.QueryRow(`SELECT leaves FROM cadence_ticks WHERE tick = 3`).Scan(&text))
+	leaf := first.Leaves.Deals["deal/a"]
+	gone, ok := removeStatement(text, leaf.Statement)
+	require.True(t, ok)
+	_, err := shelf.db.Exec(`UPDATE cadence_ticks SET leaves = ? WHERE tick = 3`, strings.Replace(gone, leaf.LogID, "deal/other", 1))
+	require.NoError(t, err)
+	last := mustTick(t, c, now)
+	mustWitness(t, c, last.N)
+	assert.Equal(t, []uint64{last.N}, leafCopies(t, c, "deal/a"), "ticks 1 and 2, below the gap, are clean: the new name supersedes the old one")
 }
