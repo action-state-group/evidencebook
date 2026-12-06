@@ -1,0 +1,5 @@
+<!-- changelog: capsulectl/CHANGELOG-deal.md -->
+### Added: `deal standard-history card --derivation standard_history/5` (evidencebook#866)
+
+- `capsulectl-deal` builds a `standard_history/5` card for x-deal-v1 deals: it is `/4` and also counts every deal in the window, including a `shop_preauth` purchase, in `outcomes`, `happened`, `disputes`, `roles` and `bands`, and the card says in `shop_preauth` how many counted deals were one (Steven's 2026-11-24 ruling, agent-action-capsule#682). A deal with no witnessed time is counted as `/4` counts it, never left out. The card is derived and checked by agent-action-capsule's `DeriveAs` and `CheckAs`, and `deal verify` checks its anchor witness receipt like a `/3` or `/4` card's.
+- The default stays `standard_history/3`; `/1`, `/3` and `/4` cards build and verify as before. No v1 record carries a deal's `counterparty_kind` yet, so a deal built today is counted in `class_missing`, not `shop_preauth`, until the counterparty's profile record feeds it.

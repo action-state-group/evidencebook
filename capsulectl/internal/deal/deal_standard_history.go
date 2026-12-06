@@ -379,7 +379,7 @@ func shCardCommand() *cobra.Command {
 			return cli.InputError("--out is required")
 		}
 		if !slices.Contains(shCardDerivations, derivation) {
-			return cli.InputError("--derivation is " + standardhistory.Derivation3 + " (the default) or " + standardhistory.Derivation4 + " for x-deal-v1 deals (/4 counts a deal with no witnessed time), or " + standardhistory.Derivation + " for x-deal-v0 deals")
+			return cli.InputError("--derivation is " + standardhistory.Derivation3 + " (the default), " + standardhistory.Derivation4 + " (counts a deal with no witnessed time) or " + standardhistory.Derivation5 + " (also counts shop purchases paid up front) for x-deal-v1 deals, or " + standardhistory.Derivation + " for x-deal-v0 deals")
 		}
 		p, err := cli.Selected(c)
 		if err != nil {
@@ -428,7 +428,7 @@ func shCardCommand() *cobra.Command {
 		return cli.Output(c, result)
 	}}
 	cmd.Flags().String("out", "", "New file for the bundle")
-	cmd.Flags().String("derivation", standardhistory.Derivation3, "standard_history/3 (the default) and /4 count x-deal-v1 deals from the shelf's book facts (/4 also counts a deal with no witnessed time); standard_history/1 counts x-deal-v0 deals")
+	cmd.Flags().String("derivation", standardhistory.Derivation3, "standard_history/3 (the default), /4 and /5 count x-deal-v1 deals from the shelf's book facts (/4 also counts a deal with no witnessed time; /5 also counts shop purchases paid up front and says how many); standard_history/1 counts x-deal-v0 deals")
 	cmd.Flags().Bool("shared", false, "The copy to send: the card, its policy and its anchor, without the deal entries it counts (your own copy has them)")
 	return cmd
 }
@@ -444,7 +444,7 @@ type standardHistoryCard struct {
 	// Tick is the cadence tick the card is as of: its checkpoint statement
 	// is the anchor's octets, and its receipt the witness's.
 	Tick evidencebook.CadenceTick
-	// Derivation is the card's token: standard_history/3 or /4 for a card counted
+	// Derivation is the card's token: standard_history/3, /4 or /5 for a card counted
 	// from v1 deal books, empty for /1.
 	Derivation string
 }
@@ -635,7 +635,7 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 		return nil, cli.InputError("a History card needs the profile's checkpoint key (see `deal init`)")
 	}
 	var h standardHistoryCard
-	if derivation == standardhistory.Derivation3 || derivation == standardhistory.Derivation4 {
+	if derivation == standardhistory.Derivation3 || derivation == standardhistory.Derivation4 || derivation == standardhistory.Derivation5 {
 		h, err = s.standardHistoryV1(ctx, 0, derivation)
 	} else {
 		h, err = s.standardHistory(ctx, 0)
@@ -711,7 +711,7 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 // shCardDerivations are the card derivations `deal standard-history card`
 // writes; verify's anchor witness check takes exactly these
 // (cardAnchorWitnessClaim), so a derivation added here is checked there too.
-var shCardDerivations = []string{standardhistory.Derivation, standardhistory.Derivation3, standardhistory.Derivation4}
+var shCardDerivations = []string{standardhistory.Derivation, standardhistory.Derivation3, standardhistory.Derivation4, standardhistory.Derivation5}
 
 // shCardLong is the card verb's help.
 const shCardLong = `Write the History card as a bundle ` + "`verify --bundle`" + ` checks and the History page draws, as of the newest checkpoint of the profile's cadence.

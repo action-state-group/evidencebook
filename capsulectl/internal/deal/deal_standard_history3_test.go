@@ -320,3 +320,89 @@ func TestTheV3CardIsAsOfTheNewestTickOnly(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+// cardFile writes the card bundle for derivation through the real
+// `standard-history card --derivation` verb and returns the card in it.
+func cardFile(t *testing.T, derivation string, at time.Time) map[string]any {
+	t.Helper()
+	clockAt(t, at)
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	clockAt(t, at.Add(time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	out := filepath.Join(t.TempDir(), "card.json")
+	dealRun(t, "standard-history", "card", "--derivation", derivation, "--out", out)
+	raw, err := os.ReadFile(out)
+	require.NoError(t, err)
+	var bundle struct {
+		Disclosures map[string]struct {
+			AgentInput map[string]any `json:"agent_input"`
+		} `json:"disclosures"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &bundle))
+	for _, d := range bundle.Disclosures {
+		if d.AgentInput["derivation"] == derivation {
+			return d.AgentInput
+		}
+	}
+	t.Fatalf("no card under %s in the bundle", derivation)
+	return nil
+}
+
+// /5 through the command line, for a deal with no witnessed time (one whose
+// agreement names a witness that timed none of its records): counted as /4
+// counts it, with no left_out and no not_counted tally, never left out as /3
+// does (SH §14, §12).
+func TestTheV5CardCountsADealWithNoWitnessedTimeAsV4Does(t *testing.T) {
+	h := namingAWitness(t)
+	h.seller.act(t)
+	card := cardFile(t, "standard_history/5", time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
+	assert.Equal(t, map[string]any{"counted": float64(1), "not_counted": float64(0), "of": float64(1)}, card["in_window"])
+	assert.Equal(t, map[string]any{"count": float64(1), "of": float64(1)}, card["local_times"])
+	assert.Equal(t, map[string]any{"count": float64(0), "of": float64(1)}, card["shop_preauth"])
+	assert.NotContains(t, card, "not_counted")
+	withSession(t, func(s *dealSession) {
+		got, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation5)
+		require.NoError(t, err)
+		require.Len(t, got.Deals, 1)
+		assert.True(t, got.Deals[0].NoWitnessTime)
+		assert.Nil(t, got.Deals[0].LeftOut)
+	})
+}
+
+// A shop_preauth deal with a raised dispute is counted under /5 in outcomes,
+// happened, disputes, roles and bands, and the card says how many counted
+// deals were shop_preauth; /4 still leaves it out (Steven u627, SH §14).
+func TestTheV5CardCountsAShopPreauthDealWithARaisedDispute(t *testing.T) {
+	statusOpeningForCard = func(v *xdealv1.StatusValue) {
+		class := "shop_preauth"
+		v.CounterpartyKind = &class
+	}
+	t.Cleanup(func() { statusOpeningForCard = nil })
+	h := agreedBoth(t, oneForum)
+	h.buyer.act(t)
+	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", filepath.Join(t.TempDir(), "dispute.json"))
+	h.buyer.act(t)
+	at := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+
+	card := cardFile(t, "standard_history/5", at)
+	assert.Equal(t, map[string]any{"counted": float64(1), "not_counted": float64(0), "of": float64(1)}, card["in_window"])
+	assert.Equal(t, map[string]any{"count": float64(1), "of": float64(1)}, card["shop_preauth"])
+	assert.Equal(t, map[string]any{"count": float64(0), "of": float64(1)}, card["class_missing"])
+	assert.NotContains(t, card, "not_counted")
+	outcomes := card["outcomes"].(map[string]any)
+	assert.EqualValues(t, 1, outcomes["undecided"], "the open dispute leaves the deal undecided: %v", outcomes)
+	disputes := card["disputes"].(map[string]any)
+	raised := disputes["raised"].(map[string]any)
+	assert.EqualValues(t, 1, raised["of"], "the dispute the holder raised is counted: %v", disputes)
+	assert.EqualValues(t, 1, raised["by_outcome"].(map[string]any)["open"])
+	assert.NotEmpty(t, card["roles"])
+	assert.Contains(t, card, "bands")
+
+	withSession(t, func(s *dealSession) {
+		got4, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation4)
+		require.NoError(t, err)
+		var card4 map[string]any
+		require.NoError(t, json.Unmarshal(got4.Card, &card4))
+		assert.EqualValues(t, 1, card4["in_window"].(map[string]any)["not_counted"], "/4 still leaves a shop_preauth deal out")
+	})
+}
