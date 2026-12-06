@@ -53,7 +53,7 @@ func TestModuleRefusesWhatThePageWouldRefuse(t *testing.T) {
 		// The page registers the contract-report built-in under
 		// capsuleviewer.contract-report/v0, never under the id its manifest
 		// file carries, so that is the id a module cannot take.
-		"id the page gives the contract-report built-in": {mutate(t, func(m map[string]interface{}) { m["id"] = contractReportPageID }), pin,
+		"id the page gives the contract-report built-in": {mutate(t, func(m map[string]interface{}) { m["id"] = "capsuleviewer.contract-report/v0" }), pin,
 			"already registered"},
 	} {
 		t.Run(name, func(t *testing.T) {
