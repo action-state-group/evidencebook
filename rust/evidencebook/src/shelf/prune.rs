@@ -23,7 +23,7 @@ pub(crate) const PRUNE_BATCH: i64 = 64;
 
 /// How many ticks the walk of one receipt visits before it leaves the rest to
 /// the pass (Go `pruneWalk`).
-const PRUNE_WALK: i64 = 256;
+pub(crate) const PRUNE_WALK: i64 = 256;
 
 /// Put the finished ticks above `written_through`, up to `through`, in the
 /// backlog: the pass rescans them from where it stood (Go
@@ -124,6 +124,7 @@ pub(crate) fn strip_superseded(
     n: i64,
     named: &BTreeMap<String, i64>,
     leaves: &BTreeMap<String, TickLeaf>,
+    walk: i64,
 ) -> i64 {
     let mut own: Vec<String> = Vec::new();
     // Leaf id -> (checkpoint digest, the lowest tick of the walk, whether an
@@ -145,7 +146,7 @@ pub(crate) fn strip_superseded(
     }
     let (mut steps, mut m) = (0, n - 1);
     while m >= 1 && !active.is_empty() {
-        if steps == PRUNE_WALK {
+        if steps == walk {
             return lowest;
         }
         let mut step = || -> Result<(), ShelfError> {

@@ -197,7 +197,13 @@ impl Cadence {
                     params![id, leaf.checkpoint_sha256, leaf.size as i64, n],
                 )?;
             }
-            let failed = super::prune::strip_superseded(tx, n, &named, &leaves.deals);
+            let failed = super::prune::strip_superseded(
+                tx,
+                n,
+                &named,
+                &leaves.deals,
+                super::prune::PRUNE_WALK,
+            );
             if failed != 0 {
                 super::prune::rewind_prune(tx, failed, n)?;
             }

@@ -712,7 +712,13 @@ impl Cadence {
         }
         // A strip that fails does not undo the receipt: the pass goes back to
         // retry the tick, and the marker says "not pruned" meanwhile.
-        let failed = super::prune::strip_superseded(&tx, n as i64, &named, &tick.leaves.deals);
+        let failed = super::prune::strip_superseded(
+            &tx,
+            n as i64,
+            &named,
+            &tick.leaves.deals,
+            super::prune::PRUNE_WALK,
+        );
         if failed != 0 {
             super::prune::rewind_prune(&tx, failed, n as i64)?;
         }

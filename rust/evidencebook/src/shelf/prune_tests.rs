@@ -18,7 +18,12 @@ fn copies(c: &Cadence) -> Vec<u64> {
     (1..=last)
         .filter(|n| {
             let tick = c.get(*n).unwrap();
-            tick.leaves.stamp.is_none() && !tick.leaves.deals["deal/a"].statement.is_empty()
+            tick.leaves.stamp.is_none()
+                && tick
+                    .leaves
+                    .deals
+                    .get("deal/a")
+                    .is_some_and(|l| !l.statement.is_empty())
         })
         .collect()
 }
@@ -258,7 +263,13 @@ fn a_stamp_ticks_leaves_are_never_stripped() {
     let named = BTreeMap::from([("deal/a".to_string(), 0)]);
     let db = shelf.shared().db();
     assert_eq!(
-        super::prune::strip_superseded(&db, stamp.n as i64 + 1, &named, &leaves),
+        super::prune::strip_superseded(
+            &db,
+            stamp.n as i64 + 1,
+            &named,
+            &leaves,
+            super::prune::PRUNE_WALK,
+        ),
         0
     );
     drop(db);
@@ -416,25 +427,141 @@ fn an_import_into_a_long_pruned_shelf_leaves_the_marker_true() {
     assert_eq!(copies_of(&c, "legacy/x"), [c.last().unwrap().unwrap().n]);
 }
 
+/// Five unwitnessed ticks of one live deal: each holds its copy.
+fn unnamed_ticks(shelf: &Shelf, count: usize) -> (Cadence, Vec<CadenceTick>) {
+    let c = shelf.cadence(config(directory())).unwrap();
+    append(shelf, "deal/a", "1");
+    let mut at = tick_time();
+    let ticks = (0..count).map(|_| cut(&c, &mut at)).collect();
+    (c, ticks)
+}
+
+fn named_zero() -> BTreeMap<String, i64> {
+    BTreeMap::from([("deal/a".to_string(), 0)])
+}
+
 #[test]
-fn a_receipt_only_write_counts_foreign_ticks_as_backlog() {
+fn the_walk_of_a_receipt_stops_at_the_cap_and_returns_the_floor() {
     let dir = tempfile::tempdir().unwrap();
     let shelf = open(&dir.path().join("shelf.db"));
-    let c = shelf.cadence(config(directory())).unwrap();
-    append(&shelf, "deal/a", "1");
-    let mut at = tick_time();
-    let ticks: Vec<_> = (0..3).map(|_| cut(&c, &mut at)).collect();
-    // A build that does not prune wrote the file's last tick: the marker has not seen it.
+    let (c, ticks) = unnamed_ticks(&shelf, 6);
+    assert_eq!(copies(&c), [1, 2, 3, 4, 5, 6]);
+    let leaves = c.get(6).unwrap().leaves.deals;
+    let resume = {
+        let db = shelf.shared().db();
+        super::prune::strip_superseded(&db, 6, &named_zero(), &leaves, 2)
+    };
+    assert_eq!(resume, 1, "the floor: the pass goes back to the first tick");
+    assert_eq!(copies(&c), [1, 2, 3, 6], "two ticks walked (5 and 4)");
+    super::prune::rewind_prune(&shelf.shared().db(), resume, 6).unwrap();
+    assert!(!shelf.pruning_in_effect().unwrap());
+    witness(&c, ticks.last().unwrap());
+    assert_eq!(copies(&c), [6]);
+    assert!(shelf.pruning_in_effect().unwrap());
+}
+
+#[test]
+fn a_failed_walk_resumes_from_the_floor_not_the_failed_tick() {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let (c, _) = unnamed_ticks(&shelf, 5);
+    let leaves = c.get(5).unwrap().leaves.deals;
+    let good: String = shelf
+        .shared()
+        .db()
+        .query_row("SELECT leaves FROM cadence_ticks WHERE tick = 3", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    shelf
+        .shared()
+        .db()
+        .execute("UPDATE cadence_ticks SET leaves = '{' WHERE tick = 3", [])
+        .unwrap();
+    let resume = {
+        let db = shelf.shared().db();
+        super::prune::strip_superseded(&db, 5, &named_zero(), &leaves, 256)
+    };
+    assert_eq!(resume, 1, "every tick below the failed one is still owed");
     shelf
         .shared()
         .db()
         .execute(
-            "UPDATE shelf_prune SET written_through = written_through - 1, cursor = backlog_through WHERE id = 1",
+            "UPDATE cadence_ticks SET leaves = ? WHERE tick = 3",
+            [&good],
+        )
+        .unwrap();
+    assert_eq!(copies(&c), [1, 2, 3, 5], "tick 4 went, tick 3 failed");
+}
+
+fn drop_deal(shelf: &Shelf, n: i64) {
+    let db = shelf.shared().db();
+    let text: String = db
+        .query_row(
+            "SELECT leaves FROM cadence_ticks WHERE tick = ?",
+            [n],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let mut leaves: TickLeaves = serde_json::from_str(&text).unwrap();
+    leaves.deals.remove("deal/a");
+    db.execute(
+        "UPDATE cadence_ticks SET leaves = ? WHERE tick = ?",
+        rusqlite::params![leaves.to_json(), n],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_walk_with_an_older_name_crosses_a_gap_and_one_without_stops() {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let (c, _) = unnamed_ticks(&shelf, 5);
+    drop_deal(&shelf, 3);
+    let leaves = c.get(5).unwrap().leaves.deals;
+    let walk = |old: i64| {
+        let named = BTreeMap::from([("deal/a".to_string(), old)]);
+        super::prune::strip_superseded(&shelf.shared().db(), 5, &named, &leaves, 256)
+    };
+    assert_eq!(walk(0), 0, "no older name: the walk stops at the gap");
+    assert_eq!(copies(&c), [1, 2, 5]);
+    assert_eq!(walk(1), 0, "tick 1 held the name: the walk crosses the gap");
+    assert_eq!(copies(&c), [5]);
+}
+
+#[test]
+fn a_receipt_only_write_sends_the_pass_back_over_ticks_it_went_by() {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = open(&dir.path().join("shelf.db"));
+    let (c, _) = unnamed_ticks(&shelf, 3);
+    let leaf = c.get(3).unwrap().leaves.deals["deal/a"].clone();
+    {
+        let db = shelf.shared().db();
+        // The pass has been through all three ticks, finding nothing named.
+        db.execute(
+            "UPDATE shelf_prune SET backlog_through = 3, cursor = 3 WHERE id = 1",
             [],
         )
         .unwrap();
+    }
+    assert_eq!(copies(&c), [1, 2, 3]);
+    {
+        let db = shelf.shared().db();
+        // A build that does not prune indexed a receipt for tick 3 and wrote a
+        // finished tick above the marker.
+        db.execute(
+            "INSERT INTO cadence_witnessed (log_id, checkpoint_sha256, mmr_size, tick) VALUES ('deal/a', ?, ?, 3)",
+            rusqlite::params![leaf.checkpoint_sha256, leaf.size as i64],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE shelf_prune SET written_through = written_through - 1 WHERE id = 1",
+            [],
+        )
+        .unwrap();
+    }
     assert!(!shelf.pruning_in_effect().unwrap());
-    witness(&c, ticks.last().unwrap()); // a receipt wrote no tick
-    assert_eq!(copies_of(&c, "deal/a"), [3]);
+    super::prune::prune_backlog(&mut shelf.shared().db(), 0);
+    assert_eq!(copies(&c), [3]);
     assert!(shelf.pruning_in_effect().unwrap());
 }

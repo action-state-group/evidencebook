@@ -256,36 +256,90 @@ def test_an_import_into_a_long_pruned_shelf_leaves_the_marker_true(fx):
         assert copies(c, "legacy/x") == [c.last().n]
 
 
-def test_a_receipt_after_a_long_run_leaves_the_rest_to_the_pass(fx, monkeypatch):
+def _unnamed_ticks(shelf, count: int):
+    """``count`` ticks of one live deal, none witnessed: each holds its copy."""
+    c = cadence(shelf)
+    shelf.open("deal/a").append(obs())
+    now = START
+    for _ in range(count):
+        tick = c.tick(now).tick
+        now = tick.due_next
+    return c, tick
+
+
+def test_the_walk_of_a_receipt_stops_at_the_cap_and_returns_the_floor(fx, monkeypatch):
     from evidencebook import cadence as cadence_module
 
     monkeypatch.setattr(cadence_module, "PRUNE_WALK", 2)
     with fx.open() as shelf:
-        c = cadence(shelf)
-        shelf.open("deal/a").append(obs())
-        now = START
-        for _ in range(6):
-            tick = c.tick(now).tick
-            now = tick.due_next
-        assert copies(c) == [1, 2, 3, 4, 5, 6]  # no receipt names the checkpoint yet
-        witness(c, tick)  # the walk stops after two ticks; the backlog pass finishes it
+        c, last = _unnamed_ticks(shelf, 6)
+        assert copies(c) == [1, 2, 3, 4, 5, 6]
+        with shelf._tx() as db:
+            resume = strip_superseded(db, 6, {"deal/a": 0}, c.get(6).leaves.deals)
+        assert resume == 1  # the floor: the pass goes back to the first tick
+        assert copies(c) == [1, 2, 3, 6]  # two ticks walked (5 and 4)
+        with shelf._tx() as db:
+            cadence_module.rewind_prune(db, resume, 6)
+        assert not shelf.pruning_in_effect()
+        witness(c, last)  # names tick 6; the pass visits every tick again
         assert copies(c) == [6]
         assert shelf.pruning_in_effect()
 
 
-def test_a_receipt_only_write_counts_foreign_ticks_as_backlog(fx):
+def test_a_failed_walk_resumes_from_the_floor_not_the_failed_tick(fx, monkeypatch):
+    from evidencebook import cadence as cadence_module
+
     with fx.open() as shelf:
-        c = cadence(shelf)
-        shelf.open("deal/a").append(obs())
-        now = START
-        for _ in range(3):
-            tick = c.tick(now).tick
-            now = tick.due_next
-        # A build that does not prune wrote the file's last tick: the marker has not seen it.
+        c, _ = _unnamed_ticks(shelf, 5)
+        real = cadence_module._strip
+
+        def failing(db, m, ids):
+            if m == 3:
+                raise RuntimeError("injected")
+            real(db, m, ids)
+
+        monkeypatch.setattr(cadence_module, "_strip", failing)
         with shelf._tx() as db:
-            db.execute("UPDATE shelf_prune SET written_through = written_through - 1, "
-                       "cursor = backlog_through WHERE id = 1")
+            resume = strip_superseded(db, 5, {"deal/a": 0}, c.get(5).leaves.deals)
+        assert resume == 1  # every tick below the failed one is still owed
+        assert copies(c) == [1, 2, 3, 5]  # tick 4 went, tick 3 failed
+
+
+def _drop_deal(shelf, n: int) -> None:
+    """Tick ``n`` without the live log, as one where the log had left the live set."""
+    with shelf._tx() as db:
+        leaves = TickLeaves.decode(db.execute("SELECT leaves FROM cadence_ticks WHERE tick = ?", (n,)).fetchone()[0])
+        del leaves.deals["deal/a"]
+        db.execute("UPDATE cadence_ticks SET leaves = ? WHERE tick = ?", (leaves.encode(), n))
+
+
+def test_a_walk_with_an_older_name_crosses_a_gap_and_one_without_stops(fx):
+    with fx.open() as shelf:
+        c, _ = _unnamed_ticks(shelf, 5)
+        _drop_deal(shelf, 3)
+        leaves5 = c.get(5).leaves.deals
+        with shelf._tx() as db:  # no older name: the walk stops at the gap
+            assert strip_superseded(db, 5, {"deal/a": 0}, leaves5) == 0
+        assert copies(c) == [1, 2, 5]
+        with shelf._tx() as db:  # tick 1 held the name before: the walk crosses the gap down to it
+            assert strip_superseded(db, 5, {"deal/a": 1}, leaves5) == 0
+        assert copies(c) == [5]
+
+
+def test_a_receipt_only_write_sends_the_pass_back_over_ticks_it_went_by(fx):
+    from evidencebook.cadence import _WITNESS_INDEX, prune_backlog_locked
+
+    with fx.open() as shelf:
+        c, _ = _unnamed_ticks(shelf, 3)
+        with shelf._tx() as db:  # the pass has been through all three, finding nothing named
+            db.execute("UPDATE shelf_prune SET backlog_through = 3, cursor = 3 WHERE id = 1")
+        assert copies(c) == [1, 2, 3]
+        with shelf._tx() as db:
+            leaf = c.get(3).leaves.deals["deal/a"]
+            # A build that does not prune indexed a receipt for tick 3 and wrote a finished tick above the marker.
+            db.execute(_WITNESS_INDEX, ("deal/a", leaf.checkpoint_sha256, leaf.size, 3))
+            db.execute("UPDATE shelf_prune SET written_through = written_through - 1 WHERE id = 1")
         assert not shelf.pruning_in_effect()
-        witness(c, tick)  # a receipt wrote no tick: the unseen tick joins the backlog and the pass drains it
+        prune_backlog_locked(shelf)  # a receipt wrote no tick: the unseen tick resets the pass to the first tick
         assert copies(c) == [3]
         assert shelf.pruning_in_effect()
