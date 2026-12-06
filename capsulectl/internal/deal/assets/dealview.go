@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
+	"github.com/action-state-group/capsule-viewer/go/presentation"
 )
 
 var (
@@ -33,35 +33,61 @@ var (
 )
 
 // Module is the deal view as the emitter's module slot takes it, checked the
-// way the core's builder checks a presentation module: its manifest pins the
-// script's digest, the runtime accepts it, and it is ambiguous with none of
-// the built-in page modules (presentation_build.go). The manifest rides with
-// the module, so the emitter checks that it pins the script and stylesheets.
+// way the page's own registry checks a presentation module: its manifest pins
+// the script's digest, the runtime accepts it, and it is ambiguous with none
+// of the built-in page modules (presentation contract sections 3.2 and 4.5).
+// The manifest rides with the module, so the emitter checks that it pins the
+// script and stylesheets.
+//
+// The checks run on capsule-viewer's presentation package, the page runtime's
+// own registry, not on capsule-cli's helpers, which moved out of its `cli`
+// package (capsule-cli#724, #727) and so are not one API at every version.
 func Module() (emitter.Module, error) {
-	var manifest map[string]interface{}
-	if err := json.Unmarshal(ComposedManifestJSON, &manifest); err != nil {
+	return moduleOf(ComposedManifestJSON, JS, strings.TrimSpace(JSSHA256))
+}
+
+// contractReportBuiltinID is the built-in manifest the page registers under
+// capsuleviewer.contract-report/v0, never beside it (the contract-report/v1
+// spec, section 4): the id a module can collide with.
+const (
+	contractReportBuiltinID = "aac.builtin.result-contract-report/v0"
+	contractReportPageID    = "capsuleviewer.contract-report/v0"
+)
+
+// moduleOf checks one manifest against the script it pins and the page's
+// built-in manifests, and returns the module.
+func moduleOf(manifestJSON []byte, js, pin string) (emitter.Module, error) {
+	manifest, err := presentation.ParseManifest(manifestJSON)
+	if err != nil {
 		return emitter.Module{}, fmt.Errorf("the deal view's manifest: %w", err)
 	}
-	executable := cli.ManifestMap(manifest, "executable")
-	pin := strings.TrimSpace(JSSHA256)
-	if cli.ManifestString(executable, "script_sha256") != pin {
+	if manifest.Executable == nil || manifest.Executable.ScriptSHA256 != pin {
 		return emitter.Module{}, errors.New("the deal view's manifest does not pin its script")
 	}
-	if r := cli.RuntimeRefusal(manifest); r != nil {
-		return emitter.Module{}, r
+	runtime := presentation.ReferenceRuntime()
+	if refusal, refused := presentation.RefusalOf(manifest, runtime); refused {
+		return emitter.Module{}, fmt.Errorf("no page written: %s", presentation.RefusalLine(refusal))
 	}
-	builtins, err := cli.BuiltinPresentationManifests()
+	builtins, err := presentation.BuiltinManifests()
 	if err != nil {
 		return emitter.Module{}, err
 	}
-	if err := cli.StaticPresentationCheck(append(builtins, manifest)); err != nil {
-		return emitter.Module{}, err
-	}
-	var styles []string
-	for _, s := range cli.AsList(executable["style_sha256"]) {
-		if digest, ok := s.(string); ok {
-			styles = append(styles, digest)
+	registry := presentation.NewRegistry(runtime)
+	for _, builtin := range builtins {
+		if builtin.ID == contractReportBuiltinID {
+			builtin.ID = contractReportPageID
+		}
+		if _, err := registry.Register(builtin); err != nil {
+			return emitter.Module{}, err
 		}
 	}
-	return emitter.Module{Code: []byte(JS), SHA256: pin, StyleSHA256: styles, Manifest: json.RawMessage(ComposedManifestJSON)}, nil
+	if _, err := registry.Register(manifest); err != nil {
+		return emitter.Module{}, fmt.Errorf("no page written: %w", err)
+	}
+	return emitter.Module{
+		Code:        []byte(js),
+		SHA256:      pin,
+		StyleSHA256: append([]string(nil), manifest.Executable.StyleSHA256...),
+		Manifest:    json.RawMessage(manifestJSON),
+	}, nil
 }
