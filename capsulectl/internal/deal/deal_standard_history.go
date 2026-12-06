@@ -379,7 +379,7 @@ func shCardCommand() *cobra.Command {
 			return cli.InputError("--out is required")
 		}
 		if !slices.Contains(shCardDerivations, derivation) {
-			return cli.InputError("--derivation is " + standardhistory.Derivation3 + " (the default), " + standardhistory.Derivation4 + " (counts a deal with no witnessed time) or " + standardhistory.Derivation5 + " (also counts shop purchases paid up front) for x-deal-v1 deals, or " + standardhistory.Derivation + " for x-deal-v0 deals")
+			return cli.InputError("--derivation is " + standardhistory.Derivation3 + " (the default), " + standardhistory.Derivation4 + " (counts a deal with no witnessed time) or " + standardhistory.Derivation5 + " (as /4, plus shop purchases paid up front) for x-deal-v1 deals, or " + standardhistory.Derivation + " for x-deal-v0 deals")
 		}
 		p, err := cli.Selected(c)
 		if err != nil {
@@ -428,7 +428,7 @@ func shCardCommand() *cobra.Command {
 		return cli.Output(c, result)
 	}}
 	cmd.Flags().String("out", "", "New file for the bundle")
-	cmd.Flags().String("derivation", standardhistory.Derivation3, "standard_history/3 (the default), /4 and /5 count x-deal-v1 deals from the shelf's book facts (/4 also counts a deal with no witnessed time; /5 also counts shop purchases paid up front and says how many); standard_history/1 counts x-deal-v0 deals")
+	cmd.Flags().String("derivation", standardhistory.Derivation3, "standard_history/3 (the default), /4 and /5 count x-deal-v1 deals from the shelf's book facts (/4 also counts a deal with no witnessed time; /5 counts what /4 counts plus shop purchases paid up front, and says how many it can tell were shop purchases); standard_history/1 counts x-deal-v0 deals")
 	cmd.Flags().Bool("shared", false, "The copy to send: the card, its policy and its anchor, without the deal entries it counts (your own copy has them)")
 	return cmd
 }
@@ -713,7 +713,9 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 // (cardAnchorWitnessClaim), so a derivation added here is checked there too.
 var shCardDerivations = []string{standardhistory.Derivation, standardhistory.Derivation3, standardhistory.Derivation4, standardhistory.Derivation5}
 
-// shCardLong is the card verb's help.
+// shCardLong is the card verb's help. TODO(capsule-viewer#372): delete its last
+// sentence (the History page does not draw /5) when that page ships; Sherlock2
+// asked that the viewer PR remove it (Buzz 99ae356c, 2026-12-06).
 const shCardLong = `Write the History card as a bundle ` + "`verify --bundle`" + ` checks and the History page draws, as of the newest checkpoint of the profile's cadence.
 
 Both copies carry the checkpoint the card is as of. When a witness recorded that checkpoint, they also carry that witness's one receipt for it, and nothing about any other checkpoint: a scrapi+https:// witness's receipt in the card's as_of.receipts, or a cll witness's (such as the default hosted witness) in the x-standard-history-anchor-witness/v0 extension. ` + "`capsulectl deal verify --bundle FILE --witness-directory DIR`" + ` checks the second against the card's signed anchor and reports it as reader_witnesses (pass, withheld when the directory does not name the witness, or fail). The witnesses row beside it stays about the card's own log, which no witness sees.
