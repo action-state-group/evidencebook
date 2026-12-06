@@ -517,32 +517,43 @@ func (s *dealSession) v1MemorySteps(ctx context.Context, kinds []string) ([]inde
 	return out, rows.Err()
 }
 
-// markOfferUnsent records the writer's declaration that a deal's offer never
+// unsentOfferDeal is the deal of the offer a `deal offer cancel --unsent` is
+// about, or "" when this profile wrote no such offer (the cancellation then
+// reports it). The declaration is refused for a deal that is more than an
+// offer: one whose state moved on, or that holds an agreement of either side
+// (the other side has answered, so the offer was sent).
+func (s *dealSession) unsentOfferDeal(ctx context.Context, offerDigest string) (string, error) {
+	var dealID, state, own, theirs string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT s.deal_id, v.state, d.own_agreement_id, d.counterparty_agreement FROM deal_sent s
+		 JOIN deal_versions v ON v.deal_id=s.deal_id JOIN deal_v1 d ON d.deal_id=s.deal_id
+		 WHERE s.record_digest=? AND s.kind=?`, offerDigest, xdealv1.TypePropose).Scan(&dealID, &state, &own, &theirs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if (state != "offered" && state != "cancelled") || own != "" || theirs != "" {
+		return "", cli.InputError("this deal is past its offer (" + state + "), so the offer was sent: cancel it without --unsent")
+	}
+	return dealID, nil
+}
+
+// markDealUnsent records the writer's declaration that a deal's offer never
 // left the device (`deal offer cancel --unsent`), in deal_unsent, a table of
 // capsulectl's own beside the deal store's (created here, so an older store
 // gains it with no migration). It is the caller's statement and nothing
-// checks it. A deal past its offer (an agreement exists) is refused. The
-// marker is written before the cancellation under the same request key, so a
-// run that stopped is finished by its re-run; it counts only on a deal whose
-// state is cancelled (v1UnsentDeals).
-func (s *dealSession) markOfferUnsent(ctx context.Context, offerDigest string) error {
-	var dealID, state string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT s.deal_id, v.state FROM deal_sent s JOIN deal_versions v ON v.deal_id=s.deal_id WHERE s.record_digest=? AND s.kind=?`,
-		offerDigest, xdealv1.TypePropose).Scan(&dealID, &state)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil // the cancellation reports the unknown offer
-	}
-	if err != nil {
+// checks it. It is written only after the cancellation was sealed by this
+// call, so a cancellation that was already made without the declaration, or
+// one this call did not make, never carries it; a run that stopped between
+// the two is finished by its re-run, which returns the same cancellation. It
+// counts only on a deal whose state is cancelled (v1UnsentDeals).
+func (s *dealSession) markDealUnsent(ctx context.Context, dealID string) error {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_unsent (deal_id TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
-	if state != "offered" && state != "cancelled" {
-		return cli.InputError("this deal is past its offer (" + state + "), so the offer was sent: cancel it without --unsent")
-	}
-	if _, err = s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_unsent (deal_id TEXT PRIMARY KEY)`); err != nil {
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO deal_unsent (deal_id) VALUES (?) ON CONFLICT(deal_id) DO NOTHING`, dealID)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO deal_unsent (deal_id) VALUES (?) ON CONFLICT(deal_id) DO NOTHING`, dealID)
 	return err
 }
 

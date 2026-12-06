@@ -96,9 +96,9 @@ func TestUnsentIsRefusedOnADealPastItsOffer(t *testing.T) {
 // deal is not cancelled, so it counts.
 func TestAnUnsentMarkerCountsOnlyOnACancelledDeal(t *testing.T) {
 	newV1Side(t)
-	dealID, offer := draftOffer(t)
+	dealID, _ := draftOffer(t)
 	withSession(t, func(s *dealSession) {
-		require.NoError(t, s.markOfferUnsent(t.Context(), offer))
+		require.NoError(t, s.markDealUnsent(t.Context(), dealID))
 		unsent, err := s.v1UnsentDeals(t.Context())
 		require.NoError(t, err)
 		assert.Empty(t, unsent, "deal %s is offered, not cancelled", dealID)
@@ -151,4 +151,49 @@ func TestAPaidThenCancelledV0DealStillCounts(t *testing.T) {
 	next := openMerchant(t, "redbubble.com")
 	check := dealRun(t, "check", "--deal", next, "--input", writeJSON(t, `{"action":"pay","amount_minor":1200,"authorized_max_minor":1200,"terms":{"price_minor":1200}}`))
 	assert.False(t, firstDealing(t, check), "%v", check["recipient"])
+}
+
+// A cancel made without the declaration is not turned into an unsent one by
+// a later `--unsent` run: it is refused as already cancelled and leaves no
+// marker, so the sent-then-cancelled offer keeps counting.
+func TestALaterUnsentRunDoesNotRewriteAPlainCancel(t *testing.T) {
+	newV1Side(t)
+	_, offer := draftOffer(t)
+	cancelOffer(t, offer)
+	assert.Contains(t, v1Err(t, "offer", "cancel", offer, "--unsent", "--out", filepath.Join(t.TempDir(), "again.json")), "already cancelled")
+	withSession(t, func(s *dealSession) {
+		unsent, err := s.v1UnsentDeals(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, unsent)
+	})
+}
+
+// An offer the other side has answered (its agreement was received) was sent:
+// --unsent is refused, and the deal keeps counting.
+func TestUnsentIsRefusedOnAnOfferTheOtherSideAnswered(t *testing.T) {
+	h := newHandshakeV1(t)
+	h.buyer.act(t)
+	dealRun(t, "receive", h.sellerAgree)
+	assert.Contains(t, v1Err(t, "offer", "cancel", h.offer, "--unsent", "--out", filepath.Join(t.TempDir(), "c.json")), "past its offer")
+	withSession(t, func(s *dealSession) {
+		unsent, err := s.v1UnsentDeals(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, unsent)
+	})
+}
+
+// An offer drafted and never cancelled is a dealing, and the cancellation file
+// of an unsent cancel carries no mention of the declaration.
+func TestAnUncancelledDraftCountsAndTheFileNamesNoDeclaration(t *testing.T) {
+	newV1Side(t)
+	draftOffer(t)
+	next, _ := draftOffer(t)
+	assert.False(t, firstDealing(t, payPause(t, next)))
+
+	_, offer := draftOffer(t)
+	out := filepath.Join(t.TempDir(), "cancel.json")
+	dealRun(t, "offer", "cancel", offer, "--unsent", "--out", out)
+	data, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.NotContains(t, strings.ToLower(string(data)), "unsent")
 }

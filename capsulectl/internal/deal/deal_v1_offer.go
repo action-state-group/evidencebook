@@ -168,8 +168,9 @@ to --out (standard output with none). An offer is cancelled once.
 --unsent is your own statement that the offer's file never left this device (the
 other side never heard of it). capsulectl does not check it. It is still this same
 cancellation, not a third state of the offer; it changes only this profile's memory:
-the cancelled offer no longer counts as an earlier dealing with its counterparty,
-so a later check on the same party still reads as a first dealing. Without it, the
+this cancelled offer no longer counts as an earlier dealing with its counterparty
+(a later check on that party reads as a first dealing unless another dealing with
+it is remembered). Without it, the
 offer counts as before, as does any offer cancelled before this flag existed. It is
 refused for a deal that has an agreement. Nothing prints or shares the declaration.`,
 		Args: cobra.ExactArgs(1),
@@ -187,14 +188,23 @@ refused for a deal that has an agreement. Nothing prints or shares the declarati
 				if err := s.ensureV1Tables(ctx); err != nil {
 					return err
 				}
+				var unsentDeal string
 				if unsent {
-					if err := s.markOfferUnsent(ctx, offer); err != nil {
+					var err error
+					if unsentDeal, err = s.unsentOfferDeal(ctx, offer); err != nil {
 						return err
 					}
 				}
 				sent, err := s.store.CancelOffer(ctx, offer, request)
 				if err != nil {
 					return libErr(err)
+				}
+				// Only after this call made (or resumed) the cancellation: an
+				// "already cancelled" refusal above leaves no declaration.
+				if unsentDeal != "" {
+					if err = s.markDealUnsent(ctx, unsentDeal); err != nil {
+						return err
+					}
 				}
 				if err = s.writeSent(ctx, c, out, sent); err != nil {
 					return err
