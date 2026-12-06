@@ -68,6 +68,10 @@ def _err(stage: str, detail: str) -> StageError:
 # -- the record as Go's types hold it --------------------------------------------------
 
 
+#: The values of a record's counterparty_class (AAC standard-history §7).
+COUNTERPARTY_CLASSES = ("person_agent", "business_agent", "shop_preauth")
+
+
 @dataclass(frozen=True)
 class Record:
     """A v1 record read into Go's types (Go ``xdealv1.Record``): ``block``
@@ -78,6 +82,9 @@ class Record:
 
     block: dict
     body: dict
+    #: SH §7's counterparty_class, a top-level member of the record beside
+    #: the block and the body (Go ``Record.CounterpartyClass``); "" leaves it out.
+    counterparty_class: str = ""
 
     @property
     def record_type(self) -> str:
@@ -89,7 +96,10 @@ class Record:
         t = gotypes.body_type(self.block["record_type"])
         if t is None:
             raise ValueError(f"xdealv1: record type {_go_quote(self.block['record_type'])} is not an x-deal-v1 type")
-        return {PROFILE: gotypes.write(self.block, gotypes.block_type()), "body": gotypes.write(self.body, t)}
+        out = {PROFILE: gotypes.write(self.block, gotypes.block_type()), "body": gotypes.write(self.body, t)}
+        if self.counterparty_class != "":
+            out["counterparty_class"] = self.counterparty_class
+        return out
 
 
 def _record_of(doc: Any) -> Record:
@@ -98,7 +108,7 @@ def _record_of(doc: Any) -> Record:
     if not isinstance(doc, dict):
         raise GoTypeError("json: cannot read a non-object into a record")
     for k in doc:
-        if k not in (PROFILE, "body"):
+        if k not in (PROFILE, "body", "counterparty_class"):
             raise GoTypeError(f"json: unknown field {json.dumps(k)}")
     if PROFILE not in doc or "body" not in doc:
         raise GoTypeError("xdealv1: a record has an x-deal-v1 block and a body")
@@ -113,7 +123,13 @@ def _record_of(doc: Any) -> Record:
         body = gotypes.read(doc["body"], t)
     except GoTypeError as exc:
         raise GoTypeError(f"xdealv1: a {block['record_type']} body: {exc}") from None
-    r = Record(block, body)
+    klass = doc.get("counterparty_class")
+    if klass is not None:
+        if not isinstance(klass, str):
+            raise GoTypeError("json: cannot unmarshal a non-string into a record's counterparty_class")
+        if klass not in COUNTERPARTY_CLASSES:
+            raise GoTypeError("xdealv1: counterparty_class is person_agent, business_agent or shop_preauth")
+    r = Record(block, body, klass or "")
     try:
         want = jcs(doc)
     except Exception as exc:  # noqa: BLE001 - Go's sameRecord refuses what JCS refuses (a float)

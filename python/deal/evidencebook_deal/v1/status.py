@@ -15,7 +15,7 @@ from typing import Any
 
 from .. import standard_history
 from evidencebook import row_status
-from .check import Record, _record_of
+from .check import Record, _record_of, digest as _record_digest
 from . import golenient, gotypes
 from .gotypes import GoTypeError, NIL_RAW
 from .names import (
@@ -467,6 +467,23 @@ def _witnesses(ws: Any) -> list[dict]:
     return out
 
 
+def _stated_class(b: Any) -> str | None:
+    """The deal's counterparty class (AAC standard-history §7; Go
+    ``statedClass``): the value of the one record of the holder's book and
+    the counted prefix of the counterparty's that carries it, None when none
+    does and when two or more different records do. Records are told apart by
+    record digest, so the payer's record held in the payee's counterpart book
+    is one record however it reached it (evidencebook#1349)."""
+    seen: set[str] = set()
+    klass = ""
+    for book in (b.own, b.counterpart):
+        for r in book:
+            if r.record.counterparty_class != "":
+                seen.add(_record_digest(r.record))
+                klass = r.record.counterparty_class
+    return klass if len(seen) == 1 else None
+
+
 def build_status(books: Any) -> dict:
     """The status value from the books (design §8.1; Go ``BuildStatus``),
     as Go writes it. It refuses (:class:`StatusError`) books that
@@ -491,7 +508,7 @@ def build_status(books: Any) -> dict:
     adj = own["adjudicator"]
     v: dict[str, Any] = {
         "v": 1, "role": own["role"], "side": own["side"], "agreed_at": agreed_at, "counterparty_layer": layer,
-        "counterparty_kind": None, "value_band": value_band(b.offer.body["terms"]),
+        "counterparty_kind": _stated_class(b), "value_band": value_band(b.offer.body["terms"]),
         "witnesses": _witnesses(own["witnesses"]),
         "adjudicator": {"key_id": adj["key_id"], "rules_digest": adj["rules_digest"]} if isinstance(adj, dict)
         else None,

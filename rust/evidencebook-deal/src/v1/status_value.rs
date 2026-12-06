@@ -351,6 +351,27 @@ pub(crate) fn payment_checks(
         .collect()
 }
 
+/// The deal's counterparty class (AAC standard-history §7; Go `statedClass`):
+/// the value of the one record of the holder's book and the counted prefix of
+/// the counterparty's that carries it, `None` when none does and when two or
+/// more different records do. Records are told apart by record digest, so the
+/// payer's record held in the payee's counterpart book is one record however
+/// it reached it (evidencebook#1349).
+fn stated_class(b: &StatusBooks) -> Result<Option<String>, Error> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut class = String::new();
+    for book in [&b.own, &b.counterpart] {
+        for r in book {
+            if let Some(c) = &r.record.counterparty_class {
+                let raw = serde_json::to_vec(&r.record)?;
+                seen.insert(super::check::digest(&raw)?);
+                class = c.clone();
+            }
+        }
+    }
+    Ok(if seen.len() == 1 { Some(class) } else { None })
+}
+
 /// Builds the status value from the books (Go `BuildStatus`).
 pub fn build_status(b: &StatusBooks) -> Result<StatusValue, Error> {
     let Some(of) = b.offer.propose() else {
@@ -401,7 +422,7 @@ pub fn build_status(b: &StatusBooks) -> Result<StatusValue, Error> {
         side: own.side.clone(),
         agreed_at,
         counterparty_layer: own.layer(),
-        counterparty_kind: None,
+        counterparty_kind: stated_class(b)?,
         value_band: value_band(&of.terms),
         witnesses: own.witness_list().to_vec(),
         adjudicator: own.adjudicator.value().map(|a| StatusAdjud {

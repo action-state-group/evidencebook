@@ -157,6 +157,34 @@ def test_settle_rail(case):
         assert exc.value.stage == case["stage"]
 
 
+SETTLE_CLASS = json.loads((VECTORS / "records" / "settle-counterparty-class.json").read_text())["cases"]
+
+
+@pytest.mark.parametrize("case", SETTLE_CLASS, ids=[c["name"] for c in SETTLE_CLASS])
+def test_settle_counterparty_class(case):
+    # counterparty_class is a top-level member of a payer settle record of a
+    # payment and of no other record (evidencebook#1349, SH section 7).
+    raw = text(case["record"])
+    if case["valid"]:
+        check(raw)
+        record = decode(raw)
+        assert record.counterparty_class == case["record"]["counterparty_class"]
+    else:
+        with pytest.raises(StageError) as exc:
+            check(raw)
+        assert exc.value.stage == case["stage"]
+
+
+@pytest.mark.parametrize("value", ["shop", "", "Shop_Preauth", None, 1])
+def test_decode_refuses_a_counterparty_class_outside_the_three(value):
+    # Go's Decode reads only the three values; a null reads as none and the
+    # round trip refuses the text.
+    record = json.loads(text(SETTLE_CLASS[0]["record"]))
+    record["counterparty_class"] = value
+    with pytest.raises(GoTypeError):
+        decode(text(record))
+
+
 # -- Decode as Go's types read a record ------------------------------------------------
 
 
