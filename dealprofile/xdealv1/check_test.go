@@ -243,6 +243,105 @@ func TestSettleRailVectors(t *testing.T) {
 	assert.True(t, bytes.Equal(want, got), "settle-rail.json differs from this build's; regenerate only for an intended change")
 }
 
+// settle-counterparty-class (evidencebook#1349, AAC standard-history §7): a
+// top-level member of the record, beside the block and the body, on a payer
+// settle record of a payment and no other record: not a payee leg, a refund
+// (reverses), a superseding leg or a remedy payment, not another record type;
+// one of the three values. The cases are written to
+// testdata/deal-v1/records/settle-counterparty-class.json
+// (EB_WRITE_DEAL_V1_VECTORS=1), which the Rust and Python tests read.
+func TestSettleCounterpartyClassVectors(t *testing.T) {
+	type vcase struct {
+		Name   string          `json:"name"`
+		Record json.RawMessage `json:"record"`
+		Valid  bool            `json:"valid"`
+		Stage  string          `json:"stage,omitempty"`
+	}
+	records := validRecords(t)
+	withClass := func(class any, body func(b map[string]any)) func(t *testing.T, r Record) []byte {
+		return func(t *testing.T, r Record) []byte {
+			raw, err := json.Marshal(r)
+			require.NoError(t, err)
+			var doc map[string]any
+			require.NoError(t, json.Unmarshal(raw, &doc))
+			doc["counterparty_class"] = class
+			if body != nil {
+				body(doc["body"].(map[string]any))
+			}
+			out, err := json.Marshal(doc)
+			require.NoError(t, err)
+			return out
+		}
+	}
+	digestRef := map[string]any{"type": "deal-record", "digest_alg": "SHA-256", "digest": strings.Repeat("2", 64)}
+	cases := []struct {
+		name  string
+		base  string
+		make  func(t *testing.T, r Record) []byte
+		valid bool
+	}{
+		{"a payer leg with person_agent", "settle/payer", withClass("person_agent", nil), true},
+		{"a payer leg with business_agent", "settle/payer", withClass("business_agent", nil), true},
+		{"a payer leg with shop_preauth", "settle/payer", withClass("shop_preauth", nil), true},
+		{"a payer leg on a rail with the class", "settle/payer", withClass("shop_preauth", func(b map[string]any) { b["rail"] = "simulated" }), true},
+		{"a payee leg", "settle/payee", withClass("shop_preauth", nil), false},
+		{"a refund leg", "settle/payer", withClass("shop_preauth", func(b map[string]any) { b["reverses"] = digestRef }), false},
+		{"a superseding leg", "settle/payer", withClass("shop_preauth", func(b map[string]any) { b["supersedes"] = digestRef }), false},
+		{"a remedy payment", "settle/payer", withClass("shop_preauth", func(b map[string]any) { b["remedy_for"] = map[string]any{"row": "paid_as_agreed"} }), false},
+		{"a value outside the three", "settle/payer", withClass("shop", nil), false},
+		{"an empty value", "settle/payer", withClass("", nil), false},
+		{"a value in other case", "settle/payer", withClass("Shop_Preauth", nil), false},
+		{"null", "settle/payer", withClass(nil, nil), false},
+		{"not a string", "settle/payer", withClass(1, nil), false},
+		{"a perform record", "perform", withClass("shop_preauth", nil), false},
+		{"an agreement", "agree/agreement", withClass("shop_preauth", nil), false},
+		{"a statement", "statement", withClass("shop_preauth", nil), false},
+		{"a pay check", "check", withClass("shop_preauth", nil), false},
+	}
+	var out []vcase
+	for _, c := range cases {
+		raw := c.make(t, records[c.base])
+		err := Check(raw)
+		v := vcase{Name: c.name, Record: raw, Valid: c.valid}
+		if c.valid {
+			require.NoError(t, err, c.name)
+			r, err := Decode(raw)
+			require.NoError(t, err, c.name)
+			assert.NotEmpty(t, r.CounterpartyClass, c.name)
+			// The class is part of the record: the digest differs from the
+			// record's without it.
+			plain, err := Digest(records[c.base])
+			require.NoError(t, err, c.name)
+			withIt, err := Digest(raw)
+			require.NoError(t, err, c.name)
+			assert.NotEqual(t, plain, withIt, c.name)
+		} else {
+			require.Error(t, err, c.name)
+			assert.Equal(t, StageSchema, stageOf(err), "%s: %v", c.name, err)
+			v.Stage = StageSchema
+			_, derr := Decode(raw)
+			if c.name == "a value outside the three" || c.name == "an empty value" || c.name == "a value in other case" || c.name == "not a string" || c.name == "null" {
+				assert.Error(t, derr, "%s: Decode reads only the three values", c.name)
+			}
+		}
+		out = append(out, v)
+	}
+	got, err := json.MarshalIndent(map[string]any{
+		"description": "settle-counterparty-class (evidencebook#1349, AAC standard-history section 7): counterparty_class is a top-level member of a payer settle record of a payment and of no other record, one of person_agent, business_agent and shop_preauth; each record passes or is refused at the stage given (Check). Written by dealprofile/xdealv1's TestSettleCounterpartyClassVectors (EB_WRITE_DEAL_V1_VECTORS=1).",
+		"cases":       out,
+	}, "", "  ")
+	require.NoError(t, err)
+	got = append(got, '\n')
+	path := filepath.Join(vectorDir, "settle-counterparty-class.json")
+	if os.Getenv("EB_WRITE_DEAL_V1_VECTORS") == "1" {
+		require.NoError(t, os.WriteFile(path, got, 0o644))
+		return
+	}
+	want, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.True(t, bytes.Equal(want, got), "settle-counterparty-class.json differs from this build's; regenerate only for an intended change")
+}
+
 // Version gives x-deal-v0 for every positive v0 fixture, typed ones
 // included (design §11.2).
 func TestVersionOfEveryV0Fixture(t *testing.T) {

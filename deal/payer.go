@@ -490,6 +490,9 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 	// The rail is known when the rail answers: it is sealed here, not on the
 	// send, which is a local event and seals no record.
 	p.body.Rail = in.Rail
+	if in.CounterpartyClass != "" && p.a.d.Role != xdealv1.RoleBuyer {
+		return Acted{}, fieldError("counterparty_class", " is the buyer's statement of how it paid: you are the "+p.a.d.Role)
+	}
 	send, err := s.SendOf(ctx, dealID, in.Check)
 	if err != nil {
 		return Acted{}, err
@@ -540,7 +543,7 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 			if err != nil {
 				return Acted{}, err
 			}
-			same, err := sameRecordInput(r, &p.body, p.marks)
+			same, err := sameRecordInput(r, &p.body, p.marks, in.CounterpartyClass)
 			if err != nil {
 				return Acted{}, err
 			}
@@ -560,7 +563,16 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 		}
 		return Acted{}, conflictf("the payer leg %s of check %s is not in your deal book", leg, in.Check)
 	}
-	out, err := s.sealAct(ctx, p.a, BookRecord{Body: p.body, Marks: p.marks, Members: map[string]json.RawMessage{"settlement": member}}, member, in.Before)
+	if in.CounterpartyClass != "" {
+		// A deal's records carry the class once (SH §7): the book may hold a
+		// payer leg that already states it, of another check.
+		for _, r := range p.a.book {
+			if r.CounterpartyClass != "" {
+				return Acted{}, inputError("your deal book already states a counterparty class on one record, and a deal's records carry it once")
+			}
+		}
+	}
+	out, err := s.sealAct(ctx, p.a, BookRecord{Body: p.body, Marks: p.marks, Members: map[string]json.RawMessage{"settlement": member}, CounterpartyClass: in.CounterpartyClass}, member, in.Before)
 	if err != nil {
 		return Acted{}, err
 	}

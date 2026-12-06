@@ -15,9 +15,61 @@
     },
     "body": {
       "type": "object"
+    },
+    "counterparty_class": {
+      "enum": [
+        "person_agent",
+        "business_agent",
+        "shop_preauth"
+      ],
+      "description": "SH section 7's counterparty_class: the payer's own statement of what kind of party it paid, a top-level member of the record. Only a payer settle record of a payment carries it (not a payee leg, a refund, a remedy or a superseding leg); a deal's records state it on at most one record (evidencebook#1349)."
     }
   },
   "allOf": [
+    {
+      "if": {
+        "required": [
+          "counterparty_class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "x-deal-v1": {
+            "properties": {
+              "record_type": {
+                "const": "settle"
+              }
+            }
+          },
+          "body": {
+            "properties": {
+              "leg": {
+                "const": "payer"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reverses"
+                  ]
+                },
+                {
+                  "required": [
+                    "supersedes"
+                  ]
+                },
+                {
+                  "required": [
+                    "remedy_for"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

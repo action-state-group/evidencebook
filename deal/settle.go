@@ -271,8 +271,9 @@ func settlementMember(m map[string]any) (json.RawMessage, error) {
 	return raw, nil
 }
 
-// sameRecordInput says a book record has the body and marks given.
-func sameRecordInput(r xdealv1.Record, body xdealv1.Body, marks []string) (bool, error) {
+// sameRecordInput says a book record has the body, marks and counterparty
+// class given.
+func sameRecordInput(r xdealv1.Record, body xdealv1.Body, marks []string, class string) (bool, error) {
 	want, err := json.Marshal(body)
 	if err != nil {
 		return false, err
@@ -281,7 +282,7 @@ func sameRecordInput(r xdealv1.Record, body xdealv1.Body, marks []string) (bool,
 	if err != nil {
 		return false, err
 	}
-	return bytes.Equal(got, want) && slices.Equal(r.Block.Marks, marks), nil
+	return bytes.Equal(got, want) && slices.Equal(r.Block.Marks, marks) && r.CounterpartyClass == class, nil
 }
 
 // sameButObservedAt says two settlement members are equal but for their
@@ -396,6 +397,14 @@ type SettleIn struct {
 	// rail id), sealed on the leg's record; "" leaves it out, as a producer
 	// that did not know the rail does (evidencebook#1185).
 	Rail string
+	// CounterpartyClass is SH §7's counterparty_class, sealed as a top-level
+	// member of the buyer's payer leg of a payment: person_agent,
+	// business_agent or shop_preauth, the payer's own statement of what kind
+	// of party it paid. "" leaves it out, as a producer that cannot tell
+	// does, and the deal then reads as lacking it. It goes on no payee leg,
+	// refund, remedy or superseding leg, and a deal's records carry it once:
+	// a second is refused (evidencebook#1349).
+	CounterpartyClass string
 	// Before is the caller's own check of the leg (nil: none).
 	Before BeforeSeal
 	// Proof, on a payee leg of a Lightning payment received, is the
@@ -485,6 +494,14 @@ func (s *Store) sealProof(ctx context.Context, dealID string, p *PaymentProof) e
 func (s *Store) Settle(ctx context.Context, dealID string, in SettleIn) (Acted, error) {
 	if in.Rail != "" && !xdealv1.ValidRail(in.Rail) {
 		return Acted{}, fieldError("rail", " is a lowercase token: simulated, or the id of the rail the payment ran on")
+	}
+	if in.CounterpartyClass != "" {
+		if !xdealv1.ValidCounterpartyClass(in.CounterpartyClass) {
+			return Acted{}, fieldError("counterparty_class", " is person_agent, business_agent or shop_preauth")
+		}
+		if in.Check == "" || in.Reverses != "" || in.Supersedes != "" || in.RemedyRow != "" {
+			return Acted{}, fieldError("counterparty_class", " goes only on the payer leg of a payment: not on what you received, a refund, a remedy or a superseding leg")
+		}
 	}
 	if in.Check != "" {
 		if in.Proof != nil {
@@ -616,7 +633,7 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 		if r.Block.RecordType != xdealv1.TypeSettle {
 			continue
 		}
-		same, err := sameRecordInput(r, body, marks)
+		same, err := sameRecordInput(r, body, marks, "")
 		if err != nil {
 			return 0, err
 		}
