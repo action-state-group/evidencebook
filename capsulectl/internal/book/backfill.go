@@ -585,6 +585,20 @@ type backfillImport struct {
 	Scope           map[string]string          `json:"scope"`
 	Limits          string                     `json:"limits"`
 	CannotSee       []string                   `json:"cannot_see"`
+	// TimePlacement is present on a case book's import record placed at the
+	// case's stated time (evidencebook#1325): the record's committed_at is
+	// StatedAt, which is the host's own claim, and the header's placement
+	// member carries the real commit time.
+	TimePlacement *backfillPlacement `json:"time_placement,omitempty"`
+}
+
+// backfillPlacement says in an import record that its case's records are
+// committed at the case's stated time, not the time the book committed them.
+type backfillPlacement struct {
+	Mode     string `json:"mode"`
+	TimeRung string `json:"time_rung"`
+	StatedAt string `json:"stated_at"`
+	Note     string `json:"note"`
 }
 
 type backfillResult struct {
@@ -727,10 +741,10 @@ func runBackfill(ctx context.Context, t *cli.Target, rows, declared, horizons []
 	if err != nil {
 		return backfillResult{}, err
 	}
-	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports)); err != nil {
+	if err = retainBackfill(ctx, t, book, candidates, &st, opt, importedAt, listedRetained(imports), nil); err != nil {
 		return backfillResult{}, err
 	}
-	return appendBackfillImport(ctx, book, st)
+	return appendBackfillImport(ctx, book, st, time.Time{})
 }
 
 // planBackfill works out one pass over a book whose earlier passes are
@@ -849,7 +863,7 @@ func listedRetained(imports []backfillImport) map[string]bool {
 // within promote_around of a signaled candidate, and lists them in st. A
 // Capsule an earlier pass sealed but no import record lists (that pass was
 // interrupted before its record) is listed now, not sealed again.
-func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time, listed map[string]bool) error {
+func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book, candidates []backfillCandidate, st *backfillImport, opt backfillOptions, importedAt time.Time, listed map[string]bool, place placer) error {
 	var signalAt []time.Time
 	for _, c := range candidates {
 		if len(c.row.Signals) > 0 {
@@ -903,7 +917,7 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 		if err != nil {
 			return err
 		}
-		published, err := publishOwn(ctx, book, bookOf(t).opened.originals, t.Profile, request, private)
+		published, err := publishOwn(ctx, book, bookOf(t).opened.originals, t.Profile, request, private, place)
 		if err != nil {
 			return err
 		}
@@ -913,15 +927,16 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 	return nil
 }
 
-// appendBackfillImport commits st to book as the pass's import record.
-func appendBackfillImport(ctx context.Context, book *evidencebook.Book, st backfillImport) (backfillResult, error) {
+// appendBackfillImport commits st to book as the pass's import record, at
+// placedAt when it is set (a case book's record, evidencebook#1325).
+func appendBackfillImport(ctx context.Context, book *evidencebook.Book, st backfillImport, placedAt time.Time) (backfillResult, error) {
 	body, err := json.Marshal(st)
 	if err != nil {
 		return backfillResult{}, err
 	}
-	record, err := book.Append(ctx, evidencebook.Entry{RecordType: recordTypeBackfillImport, EpistemicType: evidencebook.ProducerClaim, Statement: body})
+	record, err := book.Append(ctx, evidencebook.Entry{RecordType: recordTypeBackfillImport, EpistemicType: evidencebook.ProducerClaim, Statement: body, PlacedAt: placedAt})
 	if err != nil {
-		return backfillResult{}, err
+		return backfillResult{}, bookError(err)
 	}
 	return backfillResult{Summary: backfillSummary(st), ImportRecordID: record.RecordID, backfillImport: st}, nil
 }

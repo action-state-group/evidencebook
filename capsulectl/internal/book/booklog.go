@@ -141,7 +141,7 @@ func commitOutcome(committed evidencebook.Record, err error) (seq uint64, warnin
 // the id the same request seals to elsewhere (`seal`, a plain profile).
 // That id, the request's, is the record's subject_ref: publishing the same
 // request again returns the record it already has.
-func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.ArtifactStore, p cli.Profile, r cli.Request, key ed25519.PrivateKey) (cli.Publication, error) {
+func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.ArtifactStore, p cli.Profile, r cli.Request, key ed25519.PrivateKey, placer placer) (cli.Publication, error) {
 	plain, err := cli.Seal(r, key)
 	if err != nil {
 		return cli.Publication{}, err
@@ -155,6 +155,11 @@ func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.Arti
 	} else if ok {
 		if err = sameOriginals(ctx, artifacts, existing, plain, key); err != nil {
 			return cli.Publication{}, err
+		}
+		if placer != nil && existing.Header.Placement == nil {
+			// Asked to place a request the book already holds committed at its
+			// clock: a success here would leave the day's Close without it.
+			return cli.Publication{}, cli.Hint(cli.ErrInput, "this request was already published to this case book at the book's clock, not placed at the case's stated time: --backfilled cannot place it afterwards")
 		}
 		result.CapsuleID, _ = capsuleIDOf(existing)
 		result.Sequence, result.State = existing.Seq, "appended"
@@ -179,10 +184,18 @@ func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.Arti
 		}
 		return emit.Seal(input)
 	}
-	committed, err := book.AppendCapsule(ctx, evidencebook.Entry{
+	entry := evidencebook.Entry{
 		RecordType: recordTypeOwn, EpistemicType: evidencebook.ProducerClaim, SubjectRef: plain.CapsuleID,
 		Links: citedCapsules(r),
-	}, plain.Artifacts, seal)
+	}
+	// Placed only now, after the lookup above: a retry of a request already
+	// published returns its record whatever the book's tail has become.
+	if placer != nil {
+		if entry.PlacedAt, err = placer(ctx, book); err != nil {
+			return cli.Publication{}, err
+		}
+	}
+	committed, err := book.AppendCapsule(ctx, entry, plain.Artifacts, seal)
 	seq, warning, err := commitOutcome(committed, err)
 	if err != nil {
 		return cli.Publication{}, err

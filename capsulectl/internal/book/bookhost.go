@@ -88,10 +88,13 @@ func (BookBackend) WitnessStore(p cli.Profile) cll.WitnessStateStore {
 type bookLog struct {
 	opened  openedBook
 	profile cli.Profile
+	// placer places the records Publish appends at a stated time; nil commits
+	// them at the book's clock. Only `book case publish --backfilled` sets it.
+	placer placer
 }
 
 func (b *bookLog) Publish(ctx context.Context, r cli.Request, key ed25519.PrivateKey) (cli.Publication, error) {
-	return publishOwn(ctx, b.opened.book, b.opened.originals, b.profile, r, key)
+	return publishOwn(ctx, b.opened.book, b.opened.originals, b.profile, r, key, b.placer)
 }
 
 func (b *bookLog) Append(ctx context.Context, record artifact.Record) (uint64, string, error) {

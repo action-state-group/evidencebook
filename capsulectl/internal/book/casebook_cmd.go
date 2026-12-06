@@ -75,11 +75,22 @@ func caseCommands() *cobra.Command {
 		if err = cli.RequirePublisherKey(p, private); err != nil {
 			return err
 		}
+		backfilled, _ := c.Flags().GetBool("backfilled")
 		t, err := cli.OpenTarget(c.Context(), p, cli.UsePublication)
 		if err != nil {
 			return err
 		}
 		defer func() { err = errors.Join(err, t.Close()) }()
+		if backfilled {
+			// The record goes at the case's stated time (casebook_place.go);
+			// without the flag a request's own provenance changes nothing.
+			host := bookOf(t)
+			if host == nil {
+				return cli.InputError("--backfilled needs a case book")
+			}
+			caseID, _ := c.Flags().GetString(caseFlag)
+			host.placer = publishPlacer(r, caseID)
+		}
 		result, err := t.Publish(c.Context(), r, private)
 		if result.CapsuleID != "" {
 			if outErr := cli.Output(c, result); outErr != nil {
@@ -89,6 +100,7 @@ func caseCommands() *cobra.Command {
 		return err
 	}}
 	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
+	publish.Flags().Bool("backfilled", false, "Commit the record at the case's stated time, as `backfill run --case-books` placed the case: only for a request whose provenance_mode is backfilled, self_attested, and names an import batch this case book holds (the time is the case's, never the request's)")
 
 	checkpoint := &cobra.Command{Use: "checkpoint", Short: "Cut a checkpoint of one case book, and with --publish deliver it to the profile's witness (signs; the core's `cll checkpoint` verbs serve the profile's own book)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, err := requireCase(c)

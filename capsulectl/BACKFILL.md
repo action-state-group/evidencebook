@@ -263,6 +263,41 @@ it (each case keeps its own witness state). `backfill status --case-books`
 reads the pass book. A Result over one case book is a Result over that
 ticket; one Result over many case books is evidencebook#1210.
 
+### A case's records are committed at the case's stated time
+
+A backfilled ticket is closed by the day it happened, so `--case-books`
+commits each case's records (its root, its import record, the Capsules the
+pass retains) at the case's stated time: the latest `at` of the case's rows in
+the pass (evidencebook#1325,
+[docs/design/1325-placed-case-records.md](../docs/design/1325-placed-case-records.md)).
+Then `book close --case ID --period day --date YYYY-MM-DD --counterparty ID` of that past day
+covers them; a day that has not ended is still refused.
+
+A time stated by the host is its own claim, so it never reads as the time
+anything was observed or committed:
+
+- each such record carries the header member `placement`
+  (`clock: "stated"`, `time_rung: "self_attested"`, and `actual_commit_at`,
+  the time the book really committed it), inside the record's digest. The
+  import record repeats the stated time as `time_placement`;
+- the Close is committed at the real time, like checkpoints and a live
+  `book case publish`, and its header says how many records of its window are
+  placed (`placed_records`);
+- a placed record never follows a live one, and times in a case book never
+  move backwards: a pass whose case states an earlier time than the book's last
+  record, a case whose rows span two UTC days, and a stated time that is not in
+  the past are refused before anything is written;
+- the case shelf's live commits keep the wall clock and still refuse
+  `SOURCE_DATE_EPOCH`; only this path sets a past time.
+
+`book case publish --case ID --request FILE --backfilled` appends a Capsule
+to a placed case book at the case's current time, in a separate invocation:
+only for a request that is `backfilled`, `self_attested`, and names an import
+batch the case book holds, and never at a time the request names. Without
+`--backfilled` a request's own provenance changes nothing: the record is
+committed at the real time. Once a Close or a live record is the book's last
+record, `--backfilled` refuses (publish before closing the day).
+
 ## Every backfilled Capsule
 
 An `fyi` Capsule (it disposes nothing, so it carries no approver) with
