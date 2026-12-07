@@ -444,6 +444,9 @@ type sendGate struct {
 	allowed      bool
 	decision     string
 	done         bool
+	// frozen is the action record's seal request, built once the gate allowed
+	// the send (freeze) and committed with the send as its binding.
+	frozen json.RawMessage
 }
 
 // sendArgv is the settle command as the action's argv: its subcommand path and
@@ -612,31 +615,39 @@ func (s *dealSession) contractGate(ctx context.Context, c *cobra.Command, dealID
 }
 
 // finishGate seals the action record of a send the gate allowed, once
-// SendPayment has answered. A send the store committed before it failed is
-// recorded as run; the record that cannot be sealed after a send is pending
-// (exit 4) with its frozen request printed. Nothing is sent twice; recovering
-// the record is evidencebook#1365.
+// SendPayment has answered, from the binding the store holds for the send
+// (check_recovery.go), never from this run's own gate. A send the store
+// committed before it failed is recorded as run; a send another attempt
+// committed is not this attempt's, so nothing is sealed for it; a send that
+// was never committed gets the not-run record. The record that cannot be
+// sealed after a send is pending (exit 4), and the send's record is completed
+// by running the same command again or `deal settle --finish-check-record`
+// (evidencebook#1365). Nothing is sent twice.
 func (s *dealSession) finishGate(ctx context.Context, c *cobra.Command, st *dealapi.Store, g *sendGate, in settleIn, sendErr error) error {
 	if g == nil || g.done {
 		return sendErr
 	}
-	ran := sendErr == nil
-	if sendErr != nil {
-		if prev, err := st.SendOf(ctx, in.dealID, in.check); err == nil && prev != nil {
-			ran = true
-		}
-	}
-	g.record["ran"], g.record["decision"] = ran, g.decision
-	_, req, err := g.checker.SealActionRecord(ctx, g.actionDigest, g.record)
-	if err == nil {
-		return sendErr
-	}
-	if !ran {
+	send, err := st.SendOf(ctx, in.dealID, in.check)
+	if err != nil {
 		return errors.Join(sendErr, err)
 	}
-	frozen, _ := json.Marshal(req)
-	fmt.Fprintf(c.ErrOrStderr(), "the payment was recorded as sent but its check record is not sealed (exit 4; nothing is sent again). The frozen request, kept for the recovery tracked in evidencebook#1365:\n%s\n", frozen)
-	return errors.Join(sendErr, cli.ErrPending, err)
+	if send == nil {
+		// Never committed: the not-run record, as a refusal's.
+		g.record["ran"], g.record["decision"] = false, g.decision
+		if _, _, err := g.checker.SealActionRecord(ctx, g.actionDigest, g.record); err != nil {
+			return errors.Join(sendErr, err)
+		}
+		return sendErr
+	}
+	if !g.ownsSend(send) {
+		return sendErr
+	}
+	if _, err := sealOwn(ctx, g.checker, send); err == nil {
+		return sendErr
+	} else {
+		fmt.Fprintln(c.ErrOrStderr(), "the payment is counted as in flight but its check record is not sealed (exit 4; nothing is sent again). Run the same `deal settle --sent` command again, or `deal settle --deal "+in.dealID+" --check "+in.check+" --finish-check-record`: either seals the record from the answer this send was committed with")
+		return errors.Join(sendErr, cli.ErrPending, err)
+	}
 }
 
 // replayedApproval answers a --approval run that SendPayment refused before

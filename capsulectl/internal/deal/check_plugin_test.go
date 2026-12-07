@@ -750,9 +750,9 @@ func TestContractAnswerNotSealedMeansNothingSent(t *testing.T) {
 	assert.Empty(t, checkLogCapsules(t))
 }
 
-// After the send, a record that cannot be sealed is pending (exit 4) with its
-// frozen request printed, and the payment is not sent again on a retry
-// (recovering the record is evidencebook#1365).
+// After the send, a record that cannot be sealed is pending (exit 4), says how
+// to recover it, and the payment is not sent again; the recovery itself is
+// check_recovery_test.go's (evidencebook#1365).
 func TestContractRecordNotSealedAfterTheSendIsPending(t *testing.T) {
 	h, check, _ := contractChecked(t, checkerPrints("allow", passFinding), checkerPrints("allow", passFinding), nil)
 	failPublish(t, "check-action-record/v0")
@@ -761,10 +761,9 @@ func TestContractRecordNotSealedAfterTheSendIsPending(t *testing.T) {
 	require.NotNil(t, sendRow(t, h.dealID, check), "the payment was recorded as sent")
 	require.Len(t, v1ActEvents(t, h.dealID), 1)
 	assert.Equal(t, []string{"check-answer/v0"}, kinds(checkLogCapsules(t)))
-	assert.Contains(t, out, `"spec_version"`, "the frozen request is printed")
-	checkPublishHook = nil
-	_, err = invoke(t, "", sentArgs(h, check)...)
-	require.Error(t, err, "a retry does not send again")
+	assert.Contains(t, out, "--finish-check-record", "the way to recover is printed")
+	assert.Contains(t, out, "Run the same `deal settle --sent` command again")
+	assert.NotContains(t, out, `"spec_version"`, "no request is left for the caller to keep")
 	assert.Len(t, v1ActEvents(t, h.dealID), 1, "no second send")
 }
 
