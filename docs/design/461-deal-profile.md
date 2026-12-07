@@ -1398,7 +1398,7 @@ the witness receipts it is handed (A, above).
   when it is the buyer, the counted prefix of the counterparty's when it is the seller; a record
   the seller signs is not read). The journal-only `counterparty_profile` overlay and the pay
   `check` are not among the status inputs, so neither feeds it. It is `null` when no record
-  states it, or when two or more different records do (SH §7, first bullet), and no payment
+  states it, or when two or more records (by record digest), whatever classes they state (SH §7, first bullet), and no payment
   command writes it yet.
 - **The no-layer marking.** A deal whose counterparty runs no layer has `counterparty_layer` false and
   `counterparty_proof_held` false. Counted from the holder's receipt only, that is what the
@@ -1513,7 +1513,7 @@ at `99d61f4`, `state` at line 425). v0's report stays unchanged.
 PROFILE §10). It is as proposed below, with these additions and limits:
 
 - **Card members** (Sherlock2, #526 and #528 reviews; the coordinator made them PR 5's acceptance).
-  `rests_on.counterparty_kind` (the status value's, null when no payer `settle` record states it: a page shows "not stated");
+  `rests_on.counterparty_kind` (the status value's, null when no payer `settle` record states it or two or more records (by record digest) do, whatever classes they state: a page shows "not stated");
   `rests_on.counterparty_proof`, one of `held`, `not_yet` and `no_layer`, reading the layer and the
   held proof together (the no-layer marking); `disputes`, the status value's one entry per
   dispute record; `rulings_unnamed` (#527), shown as "ruling held, unnamed" beside an `open`
