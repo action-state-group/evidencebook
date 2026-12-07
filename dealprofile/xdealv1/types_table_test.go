@@ -72,7 +72,13 @@ var (
 )
 
 func goTypeName(t reflect.Type) string {
-	return strings.TrimPrefix(t.PkgPath(), "github.com/action-state-group/evidencebook/") + "." + t.Name()
+	path := t.PkgPath()
+	// The store's types are declared in capsule-evidence; the table keys them
+	// by the evidencebook names it re-exports them under.
+	if path == "github.com/action-state-group/capsule-emit/go/store" {
+		path = "github.com/action-state-group/evidencebook"
+	}
+	return strings.TrimPrefix(path, "github.com/action-state-group/evidencebook/") + "." + t.Name()
 }
 
 // customKinds are the types with their own UnmarshalJSON a reader of the

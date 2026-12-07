@@ -340,7 +340,6 @@ package	kind	symbol	feature	rust	python
 .	type	WitnessCheck	originals-and-stores	ported	ported
 .	type	WitnessReceipt	originals-and-stores	ported	ported
 .	type	WitnessRow	substrates	frozen #650	ported
-.	var	DefaultReceiveBounds	shelf	ported	ported
 .	var	ErrBookClosed	sentinel-errors	not needed	not needed
 .	var	ErrBusy	sentinel-errors	not needed	not needed
 .	var	ErrClockBehind	sentinel-errors	not needed	not needed

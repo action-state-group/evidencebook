@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ type output struct {
 }
 
 func TestAdaptX402(t *testing.T) {
-	td := filepath.Join("..", "..", "adapter", "x402", "testdata")
+	td := adapterFixtures(t, "x402")
 	// The negative fixtures are evaluated under policy eoa, so their FAIL is
 	// a real FAIL; under the default policy they are INCONCLUSIVE (exit 0).
 	policy := filepath.Join(td, "trust-policy-eoa.json")
@@ -103,7 +104,7 @@ func TestAdaptX402(t *testing.T) {
 }
 
 func TestAdaptACP(t *testing.T) {
-	td := filepath.Join("..", "..", "adapter", "acp", "testdata")
+	td := adapterFixtures(t, "acp")
 	policy := filepath.Join(td, "trust-policy.json")
 	cases := []struct {
 		file   string
@@ -177,7 +178,7 @@ func TestAdaptACP(t *testing.T) {
 }
 
 func TestAdaptUCP(t *testing.T) {
-	td := filepath.Join("..", "..", "adapter", "ucp", "testdata")
+	td := adapterFixtures(t, "ucp")
 	policy := filepath.Join(td, "trust-policy.json")
 	cases := []struct {
 		file  string
@@ -241,4 +242,15 @@ func TestAdaptUCP(t *testing.T) {
 	if code := run([]string{"adapt", "ucp"}, nil, &out, &errOut); code != 2 {
 		t.Fatalf("no file: exit %d, want 2", code)
 	}
+}
+
+// adapterFixtures is the adapter's testdata in the pinned capsule-evidence
+// module, where the adapters and their fixtures live.
+func adapterFixtures(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/action-state-group/capsule-emit/go").Output()
+	if err != nil {
+		t.Fatalf("find the capsule-evidence module: %v", err)
+	}
+	return filepath.Join(strings.TrimSpace(string(dir)), "store", "adapter", name, "testdata")
 }

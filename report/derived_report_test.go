@@ -12,13 +12,12 @@ import (
 	"github.com/action-state-group/evidencebook/report"
 )
 
-// testdata/derived-report/bundle.json is the bundle the root package's
-// TestTermsPackReportEndToEnd builds (evidencebook#606): a requester's Result
+// testdata/derived-report/bundle.json is the bundle capsule-evidence's
+// go/store TestTermsPackReportEndToEnd builds (evidencebook#606): a requester's Result
 // over a holder's answer to a Terms Pack requested by digest, with the
-// contract-report/v1 extension, and that test holds this file to what the
-// producer builds. Regenerate it with EB_WRITE_DERIVED_REPORT_FIXTURE=1 go test
-// -run TestTermsPackReportEndToEnd . from the repository root. The same bundle
-// that verifies renders as the report page, with every claim resolved.
+// contract-report/v1 extension. The root's TestStoreFixturesAreThePinnedModules
+// holds this file to the pinned module's copy; regenerate it there. The same
+// bundle that verifies renders as the report page, with every claim resolved.
 func TestDerivedReportBundleRendersAsTheReportPage(t *testing.T) {
 	bundle, err := os.ReadFile("testdata/derived-report/bundle.json")
 	require.NoError(t, err)

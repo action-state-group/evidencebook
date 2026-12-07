@@ -64,7 +64,8 @@ WORK=$(mktemp -d) EB_DIR=$PWD test/cleanroom/run.sh
 
 # Shelf vectors (testdata/shelf) and the storage interlock (CI: shelf-interlock in ci.yml);
 # regenerate the vectors only for an intended change
-EB_WRITE_SHELF_VECTORS=1 go test -run 'TestShelfTreeVectors|TestShelfVectors|TestShelfCorrelationVectors|TestShelfFactVectors' . ./internal/shelfscript
+# The tree, correlation and facts vectors are written by capsule-evidence's go/store tests; copy them from there.
+EB_WRITE_SHELF_VECTORS=1 go test -run TestShelfVectors ./internal/shelfscript
 (cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
   && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-continue.json -
 # The migrate phase (evidencebook#461): any language migrates a shelf another wrote
@@ -93,8 +94,8 @@ EB_WRITE_TYPES_TABLE=1 go test -run TestTypesTable ./dealprofile/xdealv1
 # The subject convention v0 (subject.go, rust subject and subject_bundle; evidencebook#1012):
 # Go, Rust and Python verify the bundles of testdata/subject, unchanged and mutated, the same way
 # (CI: subject-diff in ci.yml), and the subject phase of the shelf script on a shelf
-# another language wrote (CI: shelf-interlock); regenerate the vectors only for an intended change
-EB_WRITE_SUBJECT_VECTORS=1 go test -run 'TestSubjectVectors|TestSubjectAdmissionVectors' .
+# another language wrote (CI: shelf-interlock). The vectors are written by capsule-evidence's go/store
+# tests (TestSubjectVectors, TestSubjectAdmissionVectors); copy them from there.
 go build -o /tmp/subject-go ./test/interop/subject && (cd rust && cargo build --locked -p evidencebook-interop --bin subject) \
   && python3 test/interop/subject/diff.py /tmp/subject-go --rust rust/target/debug/subject --python python/.venv/bin/python --n 4000 --seed 1
 (cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
@@ -156,7 +157,8 @@ text.
 | repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage); it imports no capsule-engine or deal package (evidencebook#1282, checked in CI) |
 | `agentact/` | Go package `agentact`: `RecordAct` and `EvaluatePack`, the book owner's agent acts and a capsule-engine rules pack over them (the front door), and the Examples that run capsule-engine |
 | `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py` |
-| `adapter/` | Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
+| `facade.go` | the root package: a re-export of capsule-evidence's store (`go/store`), where store changes are made; move the `go.mod` pin and add any new name here |
+| `adapter/` | re-exports of the Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
 | `report/` | the nested module `github.com/action-state-group/evidencebook/report`: package `report`, which renders a verified Result-rooted bundle into an offline page and seals the page's digest (what `capsulectl book report` runs); its own module so the root's graph gains no CLI (`report/v*` tags) |
 | `cmd/evidencebook/` | the `evidencebook` command, which runs the adapters |
 | `capsulectl/` | the nested module `github.com/action-state-group/evidencebook/capsulectl`: two capsulectl plugins, the launchers `capsulectl-book` (`cmd/capsulectl-book`, `internal/book`, over books) and `capsulectl-deal` (`cmd/capsulectl-deal`, `internal/deal`, over deals; moved from evidencebook-deal with its history, evidencebook#610); neither links the other's package; `skills/deal` is the one agent skill for both (evidencebook#995); its own CI workflow and one `capsulectl/v*` release for both |
