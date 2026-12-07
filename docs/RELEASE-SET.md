@@ -23,7 +23,7 @@ A set has an integer version `release_set`, its `components`, and `packs`.
 | `capsule-viewer-go`, `capsule-viewer-ts` | the capsule-viewer Go module and the TypeScript page runtime |
 | `capsule-emit-go`, `checkpointed-local-log-go` | the Go modules the products link |
 | `gate` | the agent-action-capsule Go module that holds the one Result gate (`evidenceresult`), as a commit on its `main` |
-| `packs` | this product's catalog, not a shared component: the `evidencebook-skills` commit, the sha256 of its `packs/catalog.json`, and each pack's `definition_digest` from that catalog |
+| `packs` | the products' pack catalog in `evidencebook-skills`, not a shared component: its commit, the sha256 of its `packs/catalog.json`, and each pack's `definition_digest` from that catalog |
 
 An entry is one of two things, always an exact commit and never a moving reference:
 
@@ -81,6 +81,8 @@ every later step (checkout, build, install, verify) reads that file, so the part
 - outside installs: `resolve --release`, then fetch assets and sources at the commits and digests in that file;
 - our own CI runs: `resolve --main` before any matrix job expands, with its output passed to every job.
 
+A `--main` resolution is a test run's reading, never a pin: its output is not committed, not published, and not a set.
+
 Then `artifacts` and `pins` run on the resolved file, comparing what was actually built or installed, not what was asked for.
 Committed pins (release workflows, `go.mod`) are compared with the tagged set.
 
@@ -98,7 +100,7 @@ A product keeps one JSON file for `pins`:
 - `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
   listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
   whatever it pins, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
-  `/archive/main`; and `latest` on a line that names one of our components, or a `git checkout`/`switch` of `main` anywhere in a file that names one; plus the
+  `/archive/main`; and `latest` on a line that names one of our components, or a `git checkout`/`switch` of `main`, or a `git clone -b`/`--branch main`, anywhere in a file that names one; plus the
   product's own `moving_patterns`). These patterns are a
   best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
 - `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file
