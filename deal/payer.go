@@ -37,14 +37,18 @@ type Send struct {
 	RefJSON       json.RawMessage
 	Reverses      string
 	Leg           string
+	// Binding is what the caller stored with the send (SendIn.Binding), "" when
+	// it stored none. The store does not read it: it is the caller's own record
+	// of what authorized the send, committed with it.
+	Binding json.RawMessage
 }
 
 // SendOf is the deal's send on check; nil when there is none.
 func (s *Store) SendOf(ctx context.Context, dealID, check string) (*Send, error) {
 	v := Send{DealID: dealID, Check: check}
-	var refJSON string
-	err := s.cfg.DB.QueryRowContext(ctx, `SELECT event_n, amount_minor, currency, ref_type, ref_value, ref_json, reverses, leg_digest FROM deal_v1_sends WHERE deal_id=? AND check_digest=?`, dealID, check).
-		Scan(&v.N, &v.AmountMinor, &v.Currency, &v.RefType, &v.Ref, &refJSON, &v.Reverses, &v.Leg)
+	var refJSON, binding string
+	err := s.cfg.DB.QueryRowContext(ctx, `SELECT event_n, amount_minor, currency, ref_type, ref_value, ref_json, reverses, leg_digest, binding FROM deal_v1_sends WHERE deal_id=? AND check_digest=?`, dealID, check).
+		Scan(&v.N, &v.AmountMinor, &v.Currency, &v.RefType, &v.Ref, &refJSON, &v.Reverses, &v.Leg, &binding)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -52,6 +56,9 @@ func (s *Store) SendOf(ctx context.Context, dealID, check string) (*Send, error)
 		return nil, err
 	}
 	v.RefJSON = json.RawMessage(refJSON)
+	if binding != "" {
+		v.Binding = json.RawMessage(binding)
+	}
 	return &v, nil
 }
 
@@ -237,7 +244,13 @@ type SendIn struct {
 	// Producer is the evidence record's producer block member (nil: none).
 	Producer any
 	Before   BeforeSeal
-	Step     func(f StepFacts, auth *xdealv1.ActAuthorization, amountMinor int64, currency string) (local json.RawMessage, sentNonce string, err error)
+	// Binding, when set, is called once Before has returned nil (an error stops
+	// the send before it is stored), and what it returns is stored in the send's own row, in the transaction that commits
+	// the send: so a send and what authorized it (a check's answer) are
+	// committed together or not at all. The store keeps it opaque; Send.Binding
+	// gives it back.
+	Binding func() (json.RawMessage, error)
+	Step    func(f StepFacts, auth *xdealv1.ActAuthorization, amountMinor int64, currency string) (local json.RawMessage, sentNonce string, err error)
 }
 
 // SendPayment opens a payer leg's send (the design's deal.settle, first
@@ -310,7 +323,13 @@ func (s *Store) SendPayment(ctx context.Context, dealID string, in SendIn) (Paym
 	if err != nil {
 		return PaymentSent{}, err
 	}
-	evidence, err := s.storeSend(ctx, dealID, in.Producer, Send{DealID: dealID, Check: in.Check, AmountMinor: p.amount, Currency: p.currency, RefType: refType, Ref: refValue, RefJSON: refJSON, Reverses: in.Reverses},
+	var binding json.RawMessage
+	if in.Binding != nil {
+		if binding, err = in.Binding(); err != nil {
+			return PaymentSent{}, err
+		}
+	}
+	evidence, err := s.storeSend(ctx, dealID, in.Producer, Send{DealID: dealID, Check: in.Check, AmountMinor: p.amount, Currency: p.currency, RefType: refType, Ref: refValue, RefJSON: refJSON, Reverses: in.Reverses, Binding: binding},
 		func(f StepFacts) (json.RawMessage, string, error) {
 			if in.Step == nil {
 				return nil, "", nil
@@ -398,8 +417,8 @@ func (s *Store) storeSend(ctx context.Context, dealID string, producer any, v Se
 	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, 'act', ?, ?, ?)`, dealID, n, string(local), digest, payload); err != nil {
 		return "", errors.Join(err, tx.Rollback())
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_sends (deal_id, check_digest, event_n, amount_minor, currency, ref_type, ref_value, ref_json, reverses) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		dealID, v.Check, n, v.AmountMinor, v.Currency, v.RefType, v.Ref, string(v.RefJSON), v.Reverses); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_sends (deal_id, check_digest, event_n, amount_minor, currency, ref_type, ref_value, ref_json, reverses, binding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		dealID, v.Check, n, v.AmountMinor, v.Currency, v.RefType, v.Ref, string(v.RefJSON), v.Reverses, string(v.Binding)); err != nil {
 		return "", errors.Join(err, tx.Rollback())
 	}
 	if err := tx.Commit(); err != nil {

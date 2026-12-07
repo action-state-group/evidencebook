@@ -533,3 +533,43 @@ func TestARacingSecondClassIsRefusedOnTheRebuild(t *testing.T) {
 	require.NoError(t, racer, "the racing writer sealed first")
 	assert.Equal(t, "your deal book already states a counterparty class on one record, and a deal's records carry it once", inputReason(t, err))
 }
+
+// What authorized a send is committed with it (SendIn.Binding, evidencebook#1365):
+// in the send's own row, so a process that dies after the commit leaves both,
+// a second send is refused with the first's binding intact, and a binding that
+// cannot be built stops the send before anything is stored.
+func TestASendCommitsItsBindingWithIt(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, dealID := agreedBuyerFirst(t)
+	check := paidCheck(t, buyer, dealID, "binding")
+
+	_, err := buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef,
+		Binding: func() (json.RawMessage, error) { return nil, errors.New("no binding") }})
+	require.ErrorContains(t, err, "no binding")
+	send, err := buyer.store.SendOf(ctx, dealID, check)
+	require.NoError(t, err)
+	assert.Nil(t, send, "a send whose binding cannot be built is not stored")
+
+	died := errors.New("the process died")
+	afterSendStoredHook = func() error { return died }
+	t.Cleanup(func() { afterSendStoredHook = nil })
+	first := json.RawMessage(`{"attempt":"first"}`)
+	_, err = buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef,
+		Binding: func() (json.RawMessage, error) { return first, nil }})
+	require.ErrorIs(t, err, died)
+	afterSendStoredHook = nil
+
+	send, err = buyer.store.SendOf(ctx, dealID, check)
+	require.NoError(t, err)
+	require.NotNil(t, send, "the send stays stored")
+	assert.JSONEq(t, string(first), string(send.Binding), "committed with the send")
+
+	_, err = buyer.store.SendPayment(ctx, dealID, SendIn{Check: check, PaymentRef: lnRef,
+		Binding: func() (json.RawMessage, error) { return json.RawMessage(`{"attempt":"second"}`), nil }})
+	var ie *InputError
+	require.ErrorAs(t, err, &ie)
+	assert.Equal(t, CodeSendInFlight, ie.Code)
+	send, err = buyer.store.SendOf(ctx, dealID, check)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(first), string(send.Binding), "the refused attempt did not replace it")
+}
