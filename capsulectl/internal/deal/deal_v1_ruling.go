@@ -187,7 +187,7 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 	switch {
 	case c.Flags().Changed("offer") && f.offer == "":
 		// An unset variable never turns the check off, --against none included.
-		return f, cli.InputError("--offer is empty: " + offerAdvice + ", or leave the flag out")
+		return f, cli.InputError("--offer is empty: " + offerAdvice)
 	case len(f.copies) > 2:
 		return f, cli.InputError("give at most two --copy files: each party's `deal report --share adjudicator` copy that opened the case")
 	case len(f.answers) > 2:
