@@ -254,8 +254,8 @@ capsulectl. Follow them; never make up your own narration of a step.
   act. `deal check` does the first four; `deal note --kind approval` seals the
   answer; only then do you act. A payment adds one step before it leaves:
   `deal settle --sent`, and the payment goes to the rail only once that
-  printed `sent` (a run that printed `recovered` only sealed an earlier send's
-  record).
+  succeeded. A run that prints `recovered` instead of `sent` only sealed an
+  earlier send's check record: it is never that go.
 - **Never act on an unsealed approval.** Act only when `deal check` returned
   `"proceed": true`, or `deal note --kind approval` returned `"proceed": true`.
 - **On an error, hold.** If any `capsulectl` command exits non-zero, do not
