@@ -238,8 +238,8 @@ seals nothing new; a second --sent on a check is refused.
 On a profile that pins a check plugin, a --sent that was committed (the payment
 is counted as in flight) but whose check record was not sealed exits 4; run the same --sent again, or
 --finish-check-record with --deal and --check, to seal the record from the
-answer the send was committed with. Neither checks, sends or approves again, and
-neither is the go to hand a payment to the rail.`
+answer the send was committed with. Neither asks the plugin again, sends again
+or spends an approval again, and neither is the go to hand a payment to the rail.`
 
 func dealSettleCommand() *cobra.Command {
 	cmd := &cobra.Command{

@@ -645,7 +645,7 @@ func (s *dealSession) finishGate(ctx context.Context, c *cobra.Command, st *deal
 	if _, err := sealOwn(ctx, g.checker, send); err == nil {
 		return sendErr
 	} else {
-		fmt.Fprintln(c.ErrOrStderr(), "the payment was recorded as sent but its check record is not sealed (exit 4; nothing is sent again). Run the same `deal settle --sent` command again, or `deal settle --deal "+in.dealID+" --check "+in.check+" --finish-check-record`: either seals the record from the answer this send was committed with")
+		fmt.Fprintln(c.ErrOrStderr(), "the payment is counted as in flight but its check record is not sealed (exit 4; nothing is sent again). Run the same `deal settle --sent` command again, or `deal settle --deal "+in.dealID+" --check "+in.check+" --finish-check-record`: either seals the record from the answer this send was committed with")
 		return errors.Join(sendErr, cli.ErrPending, err)
 	}
 }
