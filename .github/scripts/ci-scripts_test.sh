@@ -468,6 +468,7 @@ else printf 'ok   paths: a workflow without a one-line push paths list fails\n';
 # quoted path matches no job selector. Each case changes one path, so that path
 # alone decides the selection.
 lp=$(mktemp -d)
+trap 'rm -rf "$fake" "$lp"' EXIT
 mkdir -p "$lp/repo" "$lp/tmp"
 (cd "$here/../.." && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$lp/repo"
 (cd "$lp/repo" && git init -q && git ls-files -z --others | xargs -0 git add -- &&
@@ -476,17 +477,18 @@ step() { # workflow, step id: the step's run block
   awk -v id="$2" '$0 == "        id: " id {f=1} f && /^        run: \|$/ {r=1; next}
     r && /^          / {print substr($0, 11); next} r && /^$/ {print; next} r {exit}' "$here/../workflows/$1.yml"
 }
-listing() { # description, workflow, step id, want exit, output line (or error text), changed path ("" for none)
-  local what=$1 wf=$2 id=$3 want=$4 line=$5 change=$6 st=0
+listing() { # description, workflow, step id, want exit, text in the outputs (or in the log of a failure), changed paths...
+  local what=$1 wf=$2 id=$3 want=$4 line=$5 change st=0
+  shift 5
   (cd "$lp/repo" && git checkout -q -B t base &&
-    if [[ -n "$change" ]]; then mkdir -p "$(dirname "./$change")" && echo x >> "./$change" && git add -- "./$change"; fi &&
+    for change; do mkdir -p "$(dirname "./$change")" && echo x >> "./$change" && git add -- "./$change" || exit 1; done &&
     git -c user.name=t -c user.email=t@t commit -q --allow-empty -m change)
   step "$wf" "$id" > "$lp/step.sh"
   : > "$lp/output"
   (cd "$lp/repo" && EVENT=pull_request RUNNER_TEMP="$lp/tmp" GITHUB_OUTPUT="$lp/output" GITHUB_STEP_SUMMARY="$lp/summary" \
     bash -e "$lp/step.sh") > "$lp/log" 2>&1 || st=$?
   if [[ -s "$lp/step.sh" ]] && ((st == want)) &&
-    if ((want)); then grep -qF -- "$line" "$lp/log"; else grep -qxF -- "$line" "$lp/output"; fi; then
+    if ((want)); then grep -qF -- "$line" "$lp/log"; else grep -qF -- "$line" "$lp/output"; fi; then
     printf 'ok   %s\n' "$what"
   else
     printf 'FAIL %s: exit %d, want %d and %s\n%s\n' "$what" "$st" "$want" "$line" "$(cat "$lp/output"; tail -5 "$lp/log")"
@@ -504,7 +506,14 @@ for name in 'é.json' 'é"q.json' 'é\b.json'; do
   listing "listing: report runs for $name" report changes 0 run=true "report/testdata/$name"
   listing "listing: report skips docs/$name" report changes 0 run=false "docs/$name"
 done
-listing "listing: ci selects no root job for an empty change" ci changes 0 root=false ""
+listing "listing: ci races the package of a non-ASCII path" ci changes 0 ./rowstatus "rowstatus/testdata/é.json"
+listing "listing: capsulectl races cmd for a non-ASCII deal fixture" capsulectl plan 0 '"pass":"race","shard":"1/1","pkgs":"./cmd ' \
+  "capsulectl/internal/deal/testdata/é.json"
+# Two paths, each deciding its own output: the conversion keeps every record.
+for want in goose=true ./rowstatus; do
+  listing "listing: ci reads both of two paths ($want)" ci changes 0 "$want" "python/examples/goose/é.json" "rowstatus/testdata/é.json"
+done
+listing "listing: ci selects no root job for an empty change" ci changes 0 root=false
 for w in "ci changes" "capsulectl plan" "rust changes" "report changes"; do
   read -r wf id <<< "$w"
   listing "listing: $wf fails on a newline in a path" "$wf" "$id" 1 "holds a newline" $'docs/a\nb'
