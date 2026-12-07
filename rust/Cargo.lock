@@ -165,9 +165,9 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "checkpointed-local-log"
-version = "0.6.1"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb58a60bb91be05b86bd784e9a4dfcaa4d09b43eabcc95c7257a1c0af3813c86"
+checksum = "34accac69319e12a4362b63451244f13ccd7f196c765da60dc1716bd2e5741a2"
 dependencies = [
  "base64",
  "coset",
@@ -180,6 +180,7 @@ dependencies = [
  "sha2",
  "thiserror 1.0.69",
  "ureq",
+ "url",
 ]
 
 [[package]]
