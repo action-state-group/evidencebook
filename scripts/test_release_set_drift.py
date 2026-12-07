@@ -664,6 +664,10 @@ def test_an_allowed_copy_needs_a_full_source_commit(tmp_path):
     ("v0.26.1-0.20261203053514-aaaaaaaaaaaa", False),
     ("v0.26.1-0.2026-44756b774920", False),
     ("main", False),
+    ("v00.0.0-20261203053514-44756b774920", False),
+    ("v0.026.1-0.20261203053514-44756b774920", False),
+    ("v0.26.01-0.20261203053514-44756b774920", False),
+    ("v0.26.1-rc.01.0.20261203053514-44756b774920", False),
 ])
 def test_pseudo_version_shapes(version, ok):
     assert rsd.is_pseudo(version, "44756b774920d73dceb435e30a2cdcbe26a3cbf4") is ok
@@ -746,3 +750,17 @@ def test_a_branch_checkout_on_its_own_line_is_moving_in_a_file_that_installs_a_c
     cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ngit clone https://x/capsule-viewer\ncd capsule-viewer\ngit checkout main\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert any("install.sh:4: a moving reference" in e for e in _check(tmp_path, cfg))
+
+
+@pytest.mark.parametrize("line", ["git -C capsule-viewer checkout main", "git clone --branch=main https://x/capsule-viewer", "git clone -b main https://x/capsule-viewer", "git switch master"])
+def test_checkout_forms_with_a_directory_flag_or_an_equals_sign_are_moving(tmp_path, line):
+    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.31.0\n# capsule-viewer\n{line}\n"})
+    cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
+    assert any("install.sh:3: a moving reference" in e for e in _check(tmp_path, cfg))
+
+
+@pytest.mark.parametrize("line", ["git checkout -- docs/main", "git checkout -- main.go", "git checkout v0.31.0", "git -C capsule-viewer checkout v0.31.0"])
+def test_a_path_or_a_tag_checkout_is_not_a_branch(tmp_path, line):
+    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.31.0\n# capsule-viewer\n{line}\n"})
+    cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
+    assert _check(tmp_path, cfg) == []

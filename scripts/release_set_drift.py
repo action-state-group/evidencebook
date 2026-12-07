@@ -43,7 +43,10 @@ MOVING_PATTERNS = [r"releases/latest", r"@(main|master)\b", r"refs/heads/", r"/a
 # These two are only moving when the line is about one of our components (`docker run postgres:latest` is not ours).
 COMPONENT_MOVING = [r"\blatest\b"]
 # A branch checkout is moving in a file that installs any of our components, even with clone, cd and checkout on separate lines.
-FILE_MOVING = [r"\bgit\s+(checkout|switch)\b.*\b(main|master)\b", r"\bgit\s+clone\b.*\s(-b|--branch)\s+(main|master)\b"]
+# `git -C dir` is allowed before the verb; after `--` a word is a path, not a branch (`git checkout -- docs/main`).
+_GIT = r"\bgit(?:\s+-C\s+\S+)?"
+FILE_MOVING = [_GIT + r"\s+(?:checkout|switch)\s+(?:-(?!-\s)\S*\s+)*(?:main|master)\b",
+               _GIT + r"\s+clone\b.*\s(?:-b|--branch)(?:\s+|=)(?:main|master)\b"]
 MAX_DIGEST_BYTES = 256_000_000
 OWNER = "github.com/action-state-group"
 # What each component must carry, so a manifest cannot be made to pass by leaving a check out of an entry: a Go module path
@@ -61,8 +64,11 @@ PAGE_SCRIPT = "dist/history-view.iife.js"
 def is_pseudo(version: str, commit: str) -> bool:
     """A Go pseudo-version of the commit: vX.Y.Z-TIMESTAMP-COMMIT12 (no earlier tag), vX.Y.Z-pre.0.TIMESTAMP-COMMIT12 or
     vX.Y.Z-0.TIMESTAMP-COMMIT12 (golang.org/x/mod/module/pseudo.go)."""
-    # vX.0.0-TIMESTAMP-C (no earlier version), vX.Y.Z-PRE.0.TIMESTAMP-C (after a prerelease), vX.Y.Z-0.TIMESTAMP-C (after a release)
-    return bool(re.fullmatch(r"(?:v\d+\.0\.0-|v\d+\.\d+\.\d+-(?:[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*\.)?0\.)\d{14}-" + commit[:12], version))
+    # Numbers have no leading zero, as in Go's semver (golang.org/x/mod/semver). Forms: vX.0.0-TIMESTAMP-C (no earlier
+    # version), vX.Y.Z-PRE.0.TIMESTAMP-C (after a prerelease), vX.Y.Z-0.TIMESTAMP-C (after a release).
+    num, ident = r"(?:0|[1-9]\d*)", r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"
+    pre = rf"(?:{ident}(?:\.{ident})*\.)?"
+    return bool(re.fullmatch(rf"(?:v{num}\.0\.0-|v{num}\.{num}\.{num}-{pre}0\.)\d{{14}}-" + commit[:12], version))
 
 
 class Cannot(Exception):
