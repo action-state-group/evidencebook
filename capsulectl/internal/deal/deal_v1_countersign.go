@@ -42,11 +42,14 @@ var withheldBundleMembers = []string{"bundle_version", "bundle_kind", "root", "r
 // entry's members as extensions), so the docs' list stays the exact set.
 // settlement is a settle record's payment leg (deal/payer.go, deal/settle.go):
 // it is inside the Capsule's identity and signature, so the form cannot seal
-// it, and the countersigner sees it (evidencebook#998).
+// it, and the countersigner sees it (evidencebook#998). evidence_time_marker
+// is the sealer's stated time rule (evidencebook#1335, timemarker.go): it is
+// inside the identity and signature too, so the form cannot drop it, and it
+// shows only that a record's time was stated, never a header's content.
 var withheldCapsuleMembers = []string{
 	"action_id", "action_type", "assurance", "canonicalization_id", "capsule_id", "developer",
-	"format_version", "key_id", "model_attestation", "operator", "references", "settlement",
-	"signature", "spec_version", "timestamp",
+	"evidence_time_marker", "format_version", "key_id", "model_attestation", "operator",
+	"references", "settlement", "signature", "spec_version", "timestamp",
 }
 
 // withheldLegs are the settlement legs a deal book's settle record carries:

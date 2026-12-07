@@ -1,0 +1,2 @@
+<!-- changelog: capsulectl/CHANGELOG-deal.md -->
+- `deal report --withheld` shows each record's `evidence_time_marker` (the sealer's time rule, `{"rule":1}`) to a countersigner (evidencebook#1351). The member is inside each Capsule's identity and signature, so the form could not drop it and refused a book whose records carry it; it names no header content. capsulectl now builds against evidencebook main, which seals the marker on every record (evidencebook#1339), so the deal goldens changed.
