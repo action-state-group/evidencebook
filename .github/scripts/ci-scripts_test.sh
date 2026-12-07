@@ -892,7 +892,7 @@ set -m
 cl_pid=$!
 set +m
 # Its own process group, so a stop of this script has to reach it too.
-trap 'kill -TERM -- "-$cl_pid" 2> /dev/null; exit 143' INT TERM
+trap 'kill -TERM -- "-$cl_pid" 2> /dev/null; wait "$cl_pid" 2> /dev/null; exit 143' INT TERM
 for _ in $(seq 300); do [[ -s "$cl/act.pid" ]] && break; sleep 0.1; done
 act_bin=$(cat "$cl/act.pid" 2> /dev/null || true)
 t0=$SECONDS st=0
