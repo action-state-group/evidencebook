@@ -546,7 +546,7 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
 - **What a page must not misread** (Sherlock2, evidencebook#526 and #528):
   - `rests_on.counterparty_kind` is the status value's, the class the one payer `settle` record
     that carries `counterparty_class` states, as the buyer's own statement and not as checked by
-    anyone; it is null while no record states it, or two or more records (by record digest), whatever classes they state, and a
+    anyone; it is null while no record states it, or two or more records (by record digest) do, whatever classes they state, and a
     page shows "not stated"; a page shows a stated value as the buyer's statement.
   - `rests_on.counterparty.fork_at` is the position of a fork in the counterparty's book the holder
     holds evidence of; a page says "the other side's book forked at N". A fork at the first record

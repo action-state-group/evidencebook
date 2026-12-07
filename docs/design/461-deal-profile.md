@@ -1398,7 +1398,7 @@ the witness receipts it is handed (A, above).
   when it is the buyer, the counted prefix of the counterparty's when it is the seller; a record
   the seller signs is not read). The journal-only `counterparty_profile` overlay and the pay
   `check` are not among the status inputs, so neither feeds it. It is `null` when no record
-  states it, or when two or more records (by record digest), whatever classes they state (SH §7, first bullet), and no payment
+  states it, or when two or more records (by record digest) do, whatever classes they state (SH §7, first bullet), and no payment
   command writes it yet.
 - **The no-layer marking.** A deal whose counterparty runs no layer has `counterparty_layer` false and
   `counterparty_proof_held` false. Counted from the holder's receipt only, that is what the
