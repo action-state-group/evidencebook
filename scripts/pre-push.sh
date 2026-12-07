@@ -12,9 +12,11 @@
 #     go vet; then go test and go test -race on the packages the change touches
 #     (.github/scripts/race-packages.sh with RACE_PACKAGES_TOUCHED=1: not the
 #     packages that only import them, which the pull request runs);
-#     capsulectl/internal/deal in PRE_PUSH_DEAL_SHARDS shards (default 4,
-#     evidencebook#1079), only when the change touches that package. Its race
-#     pass has no pull_request job: push to main and the nightly run it;
+#     capsulectl/internal/deal only when the change touches that package, as one
+#     queue per pass with more, smaller batches and GOGC=400 (evidencebook#1395);
+#     PRE_PUSH_DEAL_SHARDS splits it into that many steps run one after another
+#     (default 1, evidencebook#1079). Its race pass has no pull_request job:
+#     push to main and the nightly run it;
 #   - rust/: the vocabulary gate, rustfmt, Clippy, the touched crates' tests;
 #   - python/ (not the Goose loop, which CI's goose job owns): the touched
 #     distribution's tests, in a throwaway clone of HEAD so nothing is written
@@ -69,13 +71,14 @@ if ((!plan)) && [[ -n "$(git status --porcelain)" ]]; then
   echo "the checkout has uncommitted changes; this check tests HEAD, so commit them first" >&2
   exit 2
 fi
-deal_shards=${PRE_PUSH_DEAL_SHARDS:-4}
+deal_shards=${PRE_PUSH_DEAL_SHARDS:-1}
 if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
   echo "PRE_PUSH_DEAL_SHARDS must be a positive number, not $deal_shards" >&2
   exit 2
 fi
 
-changed=$(mktemp)
+tmp=$(mktemp -d) || exit 2
+changed=$tmp/changed changed_z=$tmp/changed.z
 # Each step runs in the background in its own process group and the script waits
 # for it with `wait`, which a signal interrupts; a stopped run stops the step and
 # everything it started before the script exits (evidencebook#1198).
@@ -86,7 +89,7 @@ cleanup() {
     kill -TERM -- "-$pid" 2> /dev/null
     wait "$pid" 2> /dev/null
   fi
-  rm -f "$changed"
+  rm -rf "$tmp"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -99,11 +102,12 @@ else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
   # -z: git would otherwise quote a non-ASCII path, and no pattern here would
   # match it.
-  git diff --no-renames --name-only -z "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
-  # The selection reads one path per line.
-  if [[ $(tr -cd '\n' < "$changed" | wc -c) -ne 0 ]]; then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
-  listed=$(tr '\0' '\n' < "$changed") || exit 2
-  printf '%s\n' "$listed" > "$changed"
+  git diff --no-renames --name-only -z "$base" HEAD > "$changed_z" || { echo "git diff failed" >&2; exit 2; }
+  # The selection reads one path per line. An empty diff stays empty: no blank
+  # path for an inverted selector to match (evidencebook#1396).
+  newlines=$(set -o pipefail; LC_ALL=C tr -cd '\n' < "$changed_z" | wc -c) || { echo "could not scan the changed paths" >&2; exit 2; }
+  if ((newlines != 0)); then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
+  LC_ALL=C tr '\0' '\n' < "$changed_z" > "$changed" || exit 2
 fi
 
 # The CPU bound: the gate's, else half the CPUs.
@@ -149,6 +153,11 @@ fi
 capsulectl_test() { # packages, shard i/n
   printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=all CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= GO_TEST_QUEUE= bash scripts/test.sh"
 }
+# internal/deal's own settings (evidencebook#1395): shards run one after another
+# and each waits for its slowest batch, so one queue per pass with 12 batches per
+# process idles less; GOGC=400 spends less CPU collecting. Neither changes which
+# tests run.
+deal_env="export GOGC=400 CAPSULE_TEST_BATCHES=12; "
 others="" deal=0
 for p in $capsulectl_pkgs; do
   if [[ "$p" == ./internal/deal ]]; then deal=1; else others+="${others:+ }$p"; fi
@@ -156,7 +165,7 @@ done
 [[ -z "$others" ]] || step "capsulectl tests" "$(capsulectl_test "$others" 1/1)"
 if ((deal)); then
   for ((i = 1; i <= deal_shards; i++)); do
-    step "internal/deal $i/$deal_shards" "$(capsulectl_test ./internal/deal "$i/$deal_shards")"
+    step "internal/deal $i/$deal_shards" "$deal_env$(capsulectl_test ./internal/deal "$i/$deal_shards")"
   done
 fi
 if touches '^report/' '\.md$'; then
