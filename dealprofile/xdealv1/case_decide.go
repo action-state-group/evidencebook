@@ -34,9 +34,11 @@ type DecidingRecord struct {
 	TimedBy string `json:"timed_by"`
 }
 
-// Decision is what DecideCase reports for a case's row: the side the dispute
-// is raised against, and Decisive when that side's own latest statement
-// decides the row, else NeedsPerson says why a person must rule.
+// Decision is what DecideCase reports for a case's row: Against, the side that
+// owes the row, and Decisive when that side's own latest statement decides the
+// row, else NeedsPerson says why a person must rule. Against is set without
+// Decisive too, and is empty when the owing side given is no role or the
+// dispute is signed by neither side.
 type Decision struct {
 	Row         string          `json:"row"`
 	Against     string          `json:"against"`
@@ -45,14 +47,21 @@ type Decision struct {
 }
 
 // DecideCase reports whether a gathered case's row is decided by the own
-// records of the side the dispute is raised against: the side that did not
-// sign the dispute, which owes the row (an adjudicator's copy withholds the
-// rows, so the dispute names the side). through bounds the read: absent
-// (the zero Null), the whole book read; present with a record id (a sealed
-// ruling's read for that side), that side's book up to and including that
-// record, so checking a sealed ruling again gives the answer it was sealed on,
-// whatever that side stated after; present and null (a ruling that read
-// nothing of that side), nothing, so a person rules.
+// records of the side that owes it. owedBy is that side (RoleBuyer or
+// RoleSeller): the disputed row's owed_by in the deal's signed offer. A
+// gathered case does not carry the offer (an adjudicator's copy withholds the
+// rows), so the caller reads it, and must first verify that the offer is the
+// one the case's agreement cites (CheckAgreement), signed by the deal's offerer
+// and sent to the other party; DecideCase cannot check where owedBy came from.
+// A dispute signed by the owing side itself needs a person, as does a dispute
+// signed by neither side or an owedBy that is neither role.
+//
+// through bounds the read: absent (the zero Null), the whole book read;
+// present with a record id (a sealed ruling's read for the owing side), that
+// side's book up to and including that record, so checking a sealed ruling
+// again gives the answer it was sealed on, whatever that side stated after;
+// present and null (a ruling that read nothing of that side), nothing, so a
+// person rules.
 //
 // The owing side's book read by GatherCase holds only records that side
 // signed and that verified, in seq order. The statements considered are those
@@ -67,21 +76,28 @@ type Decision struct {
 // its book the other side holds not read (a fork shown only to the other side
 // could not then be found), or a through record not in the book read needs a
 // person.
-func DecideCase(g GatheredCase, through Null[string]) Decision {
-	var owedBy string
-	switch g.Dispute.KeyID {
-	case g.Keys.Buyer:
-		owedBy = RoleSeller
-	case g.Keys.Seller:
-		owedBy = RoleBuyer
-	}
-	d := Decision{Row: g.Row, Against: owedBy}
+func DecideCase(g GatheredCase, owedBy string, through Null[string]) Decision {
+	d := Decision{Row: g.Row}
 	person := func(format string, args ...any) Decision {
 		d.NeedsPerson = fmt.Sprintf(format, args...)
 		return d
 	}
-	if owedBy == "" {
+	var signer string
+	switch g.Dispute.KeyID {
+	case g.Keys.Buyer:
+		signer = RoleBuyer
+	case g.Keys.Seller:
+		signer = RoleSeller
+	}
+	switch {
+	case owedBy != RoleBuyer && owedBy != RoleSeller:
+		return person("the side that owes row %s is given as %q, neither buyer nor seller", g.Row, owedBy)
+	case signer == "":
 		return person("the dispute is signed by neither side's key, so it names no side it is raised against")
+	}
+	d.Against = owedBy
+	if signer == owedBy {
+		return person("row %s is owed by the %s, which signed the dispute itself", g.Row, owedBy)
 	}
 	side := g.Side(owedBy)
 	if side.ForkAt > 0 {

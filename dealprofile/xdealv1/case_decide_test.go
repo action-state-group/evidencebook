@@ -38,7 +38,7 @@ func shortDelivery(stmts ...StatementItem) *PerformBody {
 
 func TestDecideCaseReadsValueBodies(t *testing.T) {
 	g := decideCase(CaseSide{Book: decideBook(PerformBody{Act: "deliver", Statements: statements(item("delivered", ValueNotMet))})})
-	d := DecideCase(g, Null[string]{})
+	d := DecideCase(g, RoleSeller, Null[string]{})
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, "rec-01", d.Decisive.RecordID)
 }
@@ -46,7 +46,7 @@ func TestDecideCaseReadsValueBodies(t *testing.T) {
 func TestDecideCaseRulesOnTheOwingSidesOwnNotMet(t *testing.T) {
 	agree := &AgreeBody{Kind: "agreement"}
 	g := decideCase(CaseSide{Book: decideBook(agree, shortDelivery(item("delivered", ValueNotMet)))})
-	d := DecideCase(g, Null[string]{})
+	d := DecideCase(g, RoleSeller, Null[string]{})
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, DecidingRecord{Against: RoleSeller, Value: ValueNotMet, Record: "sha256:02", RecordID: "rec-02", Seq: 2,
 		At: "2026-11-25T18:00:00Z", TimedBy: TimedByOwnStamp}, *d.Decisive)
@@ -83,20 +83,19 @@ func TestDecideCaseNeedsAPerson(t *testing.T) {
 			"the copy of the seller's book the buyer holds was not read, so a second version of it cannot be ruled out"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			d := DecideCase(decideCase(tc.side), Null[string]{})
+			d := DecideCase(decideCase(tc.side), RoleSeller, Null[string]{})
 			assert.Nil(t, d.Decisive)
 			assert.Equal(t, tc.want, d.NeedsPerson)
 		})
 	}
 	stranger := decideCase(CaseSide{Book: decideBook(notMet)})
 	stranger.Dispute.KeyID = "another-key"
-	d := DecideCase(stranger, Null[string]{})
-	assert.Nil(t, d.Decisive)
-	assert.Equal(t, "the dispute is signed by neither side's key, so it names no side it is raised against", d.NeedsPerson)
-	// a dispute the seller raises is against the buyer: the seller's own not_met is not the buyer's word
+	d := DecideCase(stranger, RoleSeller, Null[string]{})
+	assert.Equal(t, Decision{Row: "delivered", NeedsPerson: "the dispute is signed by neither side's key, so it names no side it is raised against"}, d)
+	// on a row the buyer owes, the seller's own not_met is not the buyer's word
 	bySeller := decideCase(CaseSide{Book: decideBook(notMet)})
 	bySeller.Dispute.KeyID = "seller-key"
-	d = DecideCase(bySeller, Null[string]{})
+	d = DecideCase(bySeller, RoleBuyer, Null[string]{})
 	assert.Equal(t, RoleBuyer, d.Against)
 	assert.Nil(t, d.Decisive)
 	assert.Equal(t, "no record the buyer signed was read, so its own word on row delivered is not known", d.NeedsPerson)
@@ -108,21 +107,21 @@ func TestDecideCaseNeedsAPerson(t *testing.T) {
 func TestDecideCaseThroughASealedRulingsRead(t *testing.T) {
 	later := &StatementBody{Statements: statements(item("delivered", ValueMet))}
 	g := decideCase(CaseSide{Book: decideBook(shortDelivery(item("delivered", ValueNotMet)), later)})
-	assert.Nil(t, DecideCase(g, Null[string]{}).Decisive, "read whole, the later met statement needs a person")
-	d := DecideCase(g, Some("rec-01"))
+	assert.Nil(t, DecideCase(g, RoleSeller, Null[string]{}).Decisive, "read whole, the later met statement needs a person")
+	d := DecideCase(g, RoleSeller, Some("rec-01"))
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, "rec-01", d.Decisive.RecordID)
 
-	d = DecideCase(g, Some("rec-09"))
+	d = DecideCase(g, RoleSeller, Some("rec-09"))
 	assert.Nil(t, d.Decisive)
 	assert.Equal(t, "record rec-09 of the seller, the last one the ruling read, is not in the book read", d.NeedsPerson)
 	// a ruling that read nothing of the side: nothing to decide on
-	d = DecideCase(g, NullOf[string]())
+	d = DecideCase(g, RoleSeller, NullOf[string]())
 	assert.Nil(t, d.Decisive)
 	assert.Equal(t, "the ruling read no record the seller signed", d.NeedsPerson)
 	// and not by luck of a later statement: with only the not_met record, a null read still decides nothing
 	only := decideCase(CaseSide{Book: decideBook(shortDelivery(item("delivered", ValueNotMet)))})
-	assert.Nil(t, DecideCase(only, NullOf[string]()).Decisive)
+	assert.Nil(t, DecideCase(only, RoleSeller, NullOf[string]()).Decisive)
 }
 
 // Each body that carries statements can be the deciding record, and a dispute
@@ -132,7 +131,7 @@ func TestDecideCaseOnEachBodyAndAgainstTheBuyer(t *testing.T) {
 		"statement": &StatementBody{Statements: statements(item("delivered", ValueNotMet))},
 		"settle":    &SettleBody{Leg: "pay", Statements: statements(item("delivered", ValueNotMet))},
 	} {
-		d := DecideCase(decideCase(CaseSide{Book: decideBook(body)}), Null[string]{})
+		d := DecideCase(decideCase(CaseSide{Book: decideBook(body)}), RoleSeller, Null[string]{})
 		require.NotNil(t, d.Decisive, "%s: %s", name, d.NeedsPerson)
 		assert.Equal(t, RoleSeller, d.Decisive.Against, name)
 	}
@@ -141,10 +140,32 @@ func TestDecideCaseOnEachBodyAndAgainstTheBuyer(t *testing.T) {
 	g := GatheredCase{Case: Case{Row: "paid_as_agreed", Dispute: BookRead{KeyID: "seller-key"},
 		Keys: RulingKeys{Buyer: "buyer-key", Seller: "seller-key"}},
 		Buyer: CaseSide{Book: buyerBook, Held: Some("rec-01")}}
-	d := DecideCase(g, Null[string]{})
+	d := DecideCase(g, RoleBuyer, Null[string]{})
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, RoleBuyer, d.Decisive.Against)
 	assert.Equal(t, RoleBuyer, d.Against)
+}
+
+// Where the side that owes the row signed the dispute itself, a person rules,
+// although the other side said not_met in its own record (evidencebook#1390).
+func TestDecideCaseNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
+	notMet := decideBook(&StatementBody{Statements: statements(item("delivered", ValueNotMet))})
+	for owedBy, signer := range map[string]string{RoleBuyer: "buyer-key", RoleSeller: "seller-key"} {
+		g := decideCase(CaseSide{Book: notMet})
+		g.Buyer, g.Dispute.KeyID = g.Seller, signer
+		d := DecideCase(g, owedBy, Null[string]{})
+		assert.Equal(t, Decision{Row: "delivered", Against: owedBy,
+			NeedsPerson: "row delivered is owed by the " + owedBy + ", which signed the dispute itself"}, d)
+	}
+}
+
+func TestDecideCaseNeedsAPersonWhenOwedByIsNoRole(t *testing.T) {
+	g := decideCase(CaseSide{Book: decideBook(shortDelivery(item("delivered", ValueNotMet)))})
+	for _, owedBy := range []string{"", "none", "Seller"} {
+		d := DecideCase(g, owedBy, Null[string]{})
+		assert.Equal(t, Decision{Row: "delivered",
+			NeedsPerson: fmt.Sprintf("the side that owes row delivered is given as %q, neither buyer nor seller", owedBy)}, d)
+	}
 }
 
 // through bounds the read and never overrides a fork; reading only up to an
@@ -152,15 +173,15 @@ func TestDecideCaseOnEachBodyAndAgainstTheBuyer(t *testing.T) {
 func TestDecideCaseThroughEdges(t *testing.T) {
 	notMet := shortDelivery(item("delivered", ValueNotMet))
 	forked := decideCase(CaseSide{Book: decideBook(notMet, notMet), ForkAt: 2})
-	d := DecideCase(forked, Some("rec-01"))
+	d := DecideCase(forked, RoleSeller, Some("rec-01"))
 	assert.Nil(t, d.Decisive)
 	assert.Equal(t, "the seller's book has two versions from record 2", d.NeedsPerson)
 
 	twice := decideCase(CaseSide{Book: decideBook(notMet, &StatementBody{Statements: statements(item("delivered", ValueNotMet))})})
-	d = DecideCase(twice, Some("rec-01"))
+	d = DecideCase(twice, RoleSeller, Some("rec-01"))
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, "rec-01", d.Decisive.RecordID)
-	d = DecideCase(twice, Null[string]{})
+	d = DecideCase(twice, RoleSeller, Null[string]{})
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, "rec-02", d.Decisive.RecordID, "read whole, the latest not_met decides")
 }
