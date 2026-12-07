@@ -1,0 +1,123 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# The release set
+
+One file names the exact versions of our shared components that belong together. A product pins that one file's version, which is
+its one pin: the `capsulectl` entry is the release the product installs, and the other entries are what that release and its
+checks contain. The places where a product's own files repeat a component's version are not separate choices; the check below
+compares each with the set and exits 1 when one differs. A product's CI fails on drift only if it runs the check.
+
+The set is [`release-set/release-set.json`](../release-set/release-set.json); its format is
+[`release-set/schema.json`](../release-set/schema.json); the check is
+[`scripts/release_set_drift.py`](../scripts/release_set_drift.py), a CI tool (not a product decision path) that needs only
+Python 3. It lives in this repository; other products run the same script against their own pin file.
+
+## What a set carries
+
+A set has an integer version `release_set`, its `components`, and `packs`.
+
+| Component | What it is |
+|---|---|
+| `capsule-cli` | the neutral core's release (`vX.Y.Z`), owned by capsule-cli |
+| `capsulectl` | the release this repository builds (`capsulectl/vX.Y.Z`) with the plugins, and the assets it ships (capsulectl, the book and deal plugins, the skill and module archives), each with its sha256: the one release a product installs |
+| `capsule-engine` | the capsule-engine Go module release |
+| `capsule-viewer-go`, `capsule-viewer-ts` | the capsule-viewer Go module and the TypeScript page runtime |
+| `capsule-emit-go`, `checkpointed-local-log-go` | the Go modules the products link |
+| `gate` | the agent-action-capsule Go module that holds the one Result gate (`evidenceresult`), as a commit on its `main` |
+| `packs` | the products' pack catalog in `evidencebook-skills`, not a shared component: its commit, the sha256 of its `packs/catalog.json`, and each pack's `definition_digest` from that catalog |
+
+An entry is one of two things, always an exact commit and never a moving reference:
+
+- a released `tag` and the full `commit` it names. `"release": true` says the tag must also be a published, non-draft GitHub
+  release, and `assets` lists its files with their sha256; `npm` lists files of a published npm package version, whose
+  `gitHead` must be the commit (the viewer's page script is checked this way); or
+- no tag, for a component that has none: the full `commit` and `"branch": "main"`, which only names where the commit must be
+  reachable from (it must be the head of that repository's `main` or an ancestor of it); the manifest never follows the branch.
+
+Entries that a Go binary links name `go_module` and `go_version`, so the binary's own build information can be compared with
+them. The version is bound to the source: a tag entry's is its tag's version (`go/v0.9.0` carries `v0.9.0`), and a no-tag
+entry's is a pseudo-version ending in its commit. Third-party tools (Goose, the ACP adapter) are not in the set; each product
+pins them separately.
+
+The pack digests come from the one existing catalog; the set records them only so the check can compare, and the catalog stays
+the single source.
+
+A set must carry what each check needs, so a manifest cannot pass by leaving one out: every component a Go binary links names its
+exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`; `capsulectl` lists the core, book and deal binaries for
+linux-amd64, linux-arm64 and darwin-arm64; `capsule-viewer-ts` names its npm package and the page script's digest
+(`dist/history-view.iife.js`). The committed manifest never has a `resolved` member; only a resolution writes one.
+
+The set's **digest** is the sha256 of its canonical JSON (sorted keys, no spacing, without `resolved`), the same for the file in
+the repository, the copy a release carries and a resolved copy.
+
+## Cutting a set
+
+A release-set pull request in this repository edits `release-set.json` to released tags (and the commits of components with no
+tag), and the check below passes in its CI. The tag `release-set/vN` and its GitHub release (carrying `release-set.json`) are
+cut once per batch, after the combined flow passes from the set and the change has been reviewed. A set already cut is never edited: the next version is the next number.
+
+Set 1 in the repository is a candidate built from the releases that exist today and is not tagged: see
+[What the first set shows](#what-the-first-set-shows).
+
+## The check
+
+`python3 scripts/release_set_drift.py <command>`. Exit 0: everything compared is equal. Exit 1: something differs or the file is
+invalid. Exit 2: something could not be read, so a check never passes without comparing.
+
+| Command | Does |
+|---|---|
+| `manifest [FILE]` | validates against the schema and its rules; `--online` also reads every entry live: the tag exists and names the commit; a `release` entry is a published release whose assets are present with the sha256 GitHub computed from their bytes (downloaded and hashed where GitHub gives none); an npm file equals the published package's; a no-tag commit is on `main`; and the packs equal the catalog at the set's commit (its sha256 and every listed `id` to `definition_digest`) |
+| `resolve --release OUT` | reads the numerically greatest published `release-set/vN` (across every page of releases) once, refuses a manifest that does not say that number or is invalid, and writes it to `OUT` with the tag's commit and the manifest's sha256 |
+| `resolve --main SET OUT` | reads each repository's `main` once (two components of one repository get one commit) and writes the same shape: each entry a full commit on `main`, `go_module` kept, the packs read from the catalog at the new commit |
+| `pins SET PINS [--root DIR]` | compares a product's own files with the set (see below) |
+| `artifacts SET FILE...` | compares installed assets and npm files by sha256, and Go binaries by their module versions (`go version -m`): a binary must link at least one module the set names and every one it links must match (a resolved `main` set accepts any pseudo-version of the commit); a replaced module fails; a file that is neither a listed asset nor a Go binary exits 2 |
+| `pack SET PRINTED.json` | compares a compiled pack, as `scripts/pack_compile.py compile` prints it (`pack_id`, `definition_digest`), with the set's packs |
+
+### The two ways a run resolves
+
+Our own CI runs follow `main` (a product never builds our components from checkouts; it installs a release); installs for people
+outside follow the latest published release; published artifacts keep exact pins. Each way resolves the set **once**, writes the result to one file, and
+every later step (checkout, build, install, verify) reads that file, so the parts cannot drift apart inside a run:
+
+- outside installs: `resolve --release`, then fetch assets and sources at the commits and digests in that file;
+- our own CI runs: `resolve --main` before any matrix job expands, with its output passed to every job.
+
+A `--main` resolution is a test run's reading, never a pin: its output is not committed, not published, and not a set.
+
+Then `artifacts` and `pins` run on the resolved file, comparing what was actually built or installed, not what was asked for.
+Committed pins (release workflows, `go.mod`) are compared with the tagged set.
+
+### A product's pin file
+
+A product keeps one JSON file for `pins`:
+
+- `set_pin`: the one file that names the set version and the set's digest, with the patterns that read both (`pattern`, and
+  `digest_pattern`, which is required);
+- `pins`: each place a component's version lives, read from a `go.mod` (`kind: gomod`, `module`; a `replace` of that module fails)
+  or by a regex in any file (`kind: regex`, `pattern` with one group), each equal to the set's entry (`field` defaults to the Go
+  version or the tag). A floating value (`latest`, `main`, a branch name) is not equal to a tag, so it fails; a moving reference
+  is named as such. A pin file with no `set_pin` or no `pins` exits 2: it would compare nothing. What the build actually selected
+  is read by `artifacts` on the built binaries, not by `go.mod`;
+- `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
+  listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
+  whatever it pins, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
+  `/archive/main`; and `latest` on a line that names one of our components, or a `git checkout`/`switch` of `main`, or a `git clone -b`/`--branch main`, anywhere in a file that names one; plus the
+  product's own `moving_patterns`). These patterns are a
+  best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
+- `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file
+  name); a file matching any of them is a vendored copy of a component and fails, unless it is listed in `allowed_copies` with
+  its `source_commit` and its `sha256` (a spec or fixture copy, such as capsule-cli's contract cases) and still has that
+  content. A copy that is renamed, edited and carries no marker is not found by this check.
+
+## What the first set shows
+
+`go version -m` on the released `capsulectl/v0.1.5` assets (the fixtures under `release-set/fixtures` and the tests that use them):
+
+- `capsulectl`, from capsule-cli v0.1.5, links agent-action-capsule `v0.26.1-0.20261201135150-8e1260794ba5`; the `book` and `deal`
+  plugins of the same release link `v0.26.1-0.20261203053514-44756b774920`. The gate differs inside one release, so
+  `artifacts` fails on it.
+- No released binary links capsule-engine; this repository's `capsulectl/go.mod` has it only as a `tool`.
+
+So set 1 cannot yet pass a real install check, and it is not tagged. The step that makes it pass builds one coordinated release
+of the core, the plugins and the engine from one aligned pin set, runs `artifacts` on the real downloaded assets, and runs a real
+evaluation with a catalog pack, the gate and a viewer page render through the normal install entry; that step then updates the
+set's entries to that release, and only then is `release-set/v1` tagged.

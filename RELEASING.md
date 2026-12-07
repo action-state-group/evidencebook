@@ -18,6 +18,8 @@ bump. It is listed in [`.github/releases.json`](.github/releases.json), which
 [`.github/release.py`](.github/release.py) reads. The `crates/` prefix is only
 on the Git tag; the crates.io version stays plain (`0.0.6`).
 
+The release set, one manifest of the versions that belong together, is described in [docs/RELEASE-SET.md](docs/RELEASE-SET.md); its tag `release-set/vN` starts no workflow.
+
 ## Cutting a crate release
 
 1. **Prepare.** Run [Release · Prepare](https://github.com/action-state-group/evidencebook/actions/workflows/prepare-release.yml)
