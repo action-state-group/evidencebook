@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -91,7 +92,7 @@ func TestAClaimSealedAsADeliveryPromiseStillVerifies(t *testing.T) {
 	// A claim sealed with its verdict on it (before the verdict had its own
 	// step) is withheld, whole, from a counterparty's copy of a sale under the
 	// representation rules, and none of its words are opened (#244).
-	b, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	b, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	assert.Empty(t, dealReportOf(b)["representations"])
 	assert.NotContains(t, shared, "Ships within two days")
 	assert.NotContains(t, shared, `"class":"delivery_promise"`)

@@ -389,10 +389,10 @@ func TestTypedStaleCheckIsRefused(t *testing.T) {
 	dealFixture(t)
 	id := openTypedSticker(t)
 	require.Equal(t, "pass", checkPay(t, id, 600)["verdict"])
-	later := cli.DealClock().Add(16 * time.Minute)
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return later }
-	t.Cleanup(func() { cli.DealClock = old })
+	later := cli.Clock().Add(16 * time.Minute)
+	old := cli.Clock
+	cli.Clock = func() time.Time { return later }
+	t.Cleanup(func() { cli.Clock = old })
 	paid := payNow(t, id, 600)
 	assert.Equal(t, true, paid["unchecked"])
 	assert.Equal(t, "stale_check", paid["rule"])

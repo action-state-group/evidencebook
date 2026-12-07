@@ -2,12 +2,12 @@ package deal
 
 import (
 	"bytes"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/pageruntime"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
 	"github.com/stretchr/testify/assert"
@@ -27,7 +27,7 @@ func TestTheShareGateReadsTextNotCode(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, bytes.Contains(page, pageruntime.IIFE), "the page inlines the runtime")
 	events := chainSteps(t, id)
-	require.NoError(t, dealShareGate(page, events, cli.DealAudienceCounterparty), "the page as shared passes again")
+	require.NoError(t, dealShareGate(page, events, dealprofile.AudienceCounterparty), "the page as shared passes again")
 
 	refreshed := bytes.Replace(page, pageruntime.IIFE, append(append([]byte(nil), pageruntime.IIFE...), []byte(`;const sample="Pay $8.00 now";`)...), 1)
 	require.NotEqual(t, page, refreshed)
@@ -41,20 +41,20 @@ func TestTheShareGateReadsTextNotCode(t *testing.T) {
 		refreshed = edited
 	}
 	refreshed = bytes.Replace(refreshed, []byte("</style>"), []byte(`.price::after{content:"$8.00"}</style>`), 1)
-	assert.NoError(t, dealShareGate(refreshed, events, cli.DealAudienceCounterparty), "code and style are not read")
+	assert.NoError(t, dealShareGate(refreshed, events, dealprofile.AudienceCounterparty), "code and style are not read")
 
 	// The bundle is the JSON element's text (capsule-viewer#109).
 	jsonStart := regexp.MustCompile(`(?is)(<script\b[^>]*\btype\s*=\s*["']?application/json["']?[^>]*>\s*\{)`)
 	require.True(t, jsonStart.Match(refreshed), "the page carries its bundle in a JSON element")
 	inData := jsonStart.ReplaceAll(refreshed, []byte(`${1}"note":"my limit is $$8.00",`))
 	require.NotEqual(t, refreshed, inData)
-	assert.ErrorContains(t, dealShareGate(inData, events, cli.DealAudienceCounterparty), "your spending limit", "the bundle is data")
+	assert.ErrorContains(t, dealShareGate(inData, events, dealprofile.AudienceCounterparty), "your spending limit", "the bundle is data")
 	inPageData := bytes.Replace(refreshed, []byte("globalThis.capsulectlDealPage = Object.freeze({"), []byte(`globalThis.capsulectlDealPage = Object.freeze({"note":"my limit is $8.00",`), 1)
 	require.NotEqual(t, refreshed, inPageData)
-	assert.ErrorContains(t, dealShareGate(inPageData, events, cli.DealAudienceCounterparty), "your spending limit", "the page's data is data")
+	assert.ErrorContains(t, dealShareGate(inPageData, events, dealprofile.AudienceCounterparty), "your spending limit", "the page's data is data")
 	inMarkup := bytes.Replace(refreshed, []byte(`<div id="app"></div>`), []byte(`<div id="app">Paid with 4242 4242 4242 4242</div>`), 1)
 	require.NotEqual(t, refreshed, inMarkup)
-	assert.ErrorContains(t, dealShareGate(inMarkup, events, cli.DealAudienceCounterparty), "card number", "the markup is text")
+	assert.ErrorContains(t, dealShareGate(inMarkup, events, dealprofile.AudienceCounterparty), "card number", "the markup is text")
 }
 
 // A page whose bundle script is not found is read whole: the strings of an
@@ -65,17 +65,17 @@ func TestTheShareGateReadsAnUnplacedPageWhole(t *testing.T) {
 	events := []sealedEvent{{Event: dealEvent{Kind: "open", DealID: "deal-0123456789abcdef", Open: &dealOpen{
 		Intent: dealIntent{MaxTotalMinor: &limit}, Terms: dealTerms{Currency: "USD"}}}}}
 	code := `<script>const fee="$8.00";</script>`
-	assert.NoError(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"ok"};</script>`+code), events, cli.DealAudienceCounterparty))
-	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.data = {"line":"ok"};</script>`+code), events, cli.DealAudienceCounterparty), "no bundle script: read whole")
-	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"my limit is $8.00"</script>`), events, cli.DealAudienceCounterparty), "a bundle that does not decode is read whole")
-	assert.Error(t, dealShareGate([]byte(`<!doctype html><script type="application/json">{"line":"my limit is $8.00"</script>`), events, cli.DealAudienceCounterparty), "a JSON bundle element that does not decode is read whole")
-	assert.NoError(t, dealShareGate([]byte(`<!doctype html><script type="application/json">{"line":"ok"}</script>`+code), events, cli.DealAudienceCounterparty), "a JSON bundle element is placed, and the code beside it is not read")
-	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"ok"};</script><script>globalThis.capsulectlDealPage = Object.freeze({"note":"my limit is $8.00"</script>`), events, cli.DealAudienceCounterparty), "page data that does not decode is read whole")
+	assert.NoError(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"ok"};</script>`+code), events, dealprofile.AudienceCounterparty))
+	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.data = {"line":"ok"};</script>`+code), events, dealprofile.AudienceCounterparty), "no bundle script: read whole")
+	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"my limit is $8.00"</script>`), events, dealprofile.AudienceCounterparty), "a bundle that does not decode is read whole")
+	assert.Error(t, dealShareGate([]byte(`<!doctype html><script type="application/json">{"line":"my limit is $8.00"</script>`), events, dealprofile.AudienceCounterparty), "a JSON bundle element that does not decode is read whole")
+	assert.NoError(t, dealShareGate([]byte(`<!doctype html><script type="application/json">{"line":"ok"}</script>`+code), events, dealprofile.AudienceCounterparty), "a JSON bundle element is placed, and the code beside it is not read")
+	assert.Error(t, dealShareGate([]byte(`<!doctype html><script>window.__BUNDLE__ = {"line":"ok"};</script><script>globalThis.capsulectlDealPage = Object.freeze({"note":"my limit is $8.00"</script>`), events, dealprofile.AudienceCounterparty), "page data that does not decode is read whole")
 	// A bundle's JSON whose text holds script-like markup is not a page: its
 	// "script" is read like the rest of it.
 	json := []byte(`{"line":"<script>window.__BUNDLE__ = null;</script><script>my limit is $8.00</script>"}`)
-	assert.Error(t, dealShareGate(json, events, cli.DealAudienceCounterparty), "JSON is read whole")
-	assert.Error(t, dealShareGate(append([]byte(" \n"), json...), events, cli.DealAudienceCounterparty), "after whitespace too")
+	assert.Error(t, dealShareGate(json, events, dealprofile.AudienceCounterparty), "JSON is read whole")
+	assert.Error(t, dealShareGate(append([]byte(" \n"), json...), events, dealprofile.AudienceCounterparty), "after whitespace too")
 }
 
 // A copy read whole (no bundle script found) leaves out only the vendored
@@ -92,8 +92,8 @@ func TestTheShareGateLeavesOutTheVendoredModulesOnly(t *testing.T) {
 		page = append(page, []byte("</script>")...)
 		stripped := dealWithoutVendored(page)
 		assert.False(t, bytes.Contains(stripped, module.Code), "the %s module is left out", kind)
-		assert.NoError(t, dealShareGate(page, events, cli.DealAudienceCounterparty), "the %s module's code is not read", kind)
+		assert.NoError(t, dealShareGate(page, events, dealprofile.AudienceCounterparty), "the %s module's code is not read", kind)
 		withData := append(append([]byte(nil), page...), []byte(`<script>window.data = {"note":"my limit is $8.00"};</script>`)...)
-		assert.ErrorContains(t, dealShareGate(withData, events, cli.DealAudienceCounterparty), "your spending limit", "data beside the %s module is read", kind)
+		assert.ErrorContains(t, dealShareGate(withData, events, dealprofile.AudienceCounterparty), "your spending limit", "data beside the %s module is read", kind)
 	}
 }

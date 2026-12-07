@@ -32,8 +32,8 @@ func dealHistoryCommand() *cobra.Command {
 			return cli.InputError("--deal (one per picked deal, ids as `deal list` prints them) and --out are required")
 		}
 		switch audience {
-		case DealAudienceHistory, cli.DealAudienceKeep:
-		case cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator:
+		case DealAudienceHistory, dealprofile.AudienceKeep:
+		case dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator:
 			return cli.InputError("--audience " + audience + " is a copy of one deal for someone in it (`deal report --share`); a History may be sent to anyone, so its copies are --audience history (the default), or keep for your own file")
 		default:
 			return cli.InputError("--audience must be history (the default: every record's payload withheld) or keep (your own copy, every private value in it: never one to send)")
@@ -41,7 +41,7 @@ func dealHistoryCommand() *cobra.Command {
 		switch {
 		case audience == DealAudienceHistory && recipient == "":
 			return cli.InputError("deal history needs --to: who the History is for, as sealed in its selection record")
-		case audience == cli.DealAudienceKeep && recipient != "":
+		case audience == dealprofile.AudienceKeep && recipient != "":
 			return cli.InputError("--to names who a History is for; --audience keep is your own copy, never one to send")
 		}
 		if html != "" && audience != DealAudienceHistory {
@@ -59,10 +59,10 @@ func dealHistoryCommand() *cobra.Command {
 		}
 		seen := map[string]bool{}
 		for _, id := range ids {
-			if cli.SaleIDPattern.MatchString(id) {
+			if saleIDPattern.MatchString(id) {
 				return cli.InputError("--deal " + id + " is a sale, not a deal: pick its buyers' threads, which `deal list` lists")
 			}
-			if !cli.DealIDPattern.MatchString(id) {
+			if !dealIDPattern.MatchString(id) {
 				return cli.InputError("--deal must be a deal id as printed by `deal list`: deal- followed by 16 hex characters")
 			}
 			if seen[id] {
@@ -220,7 +220,7 @@ func (s *dealSession) historyBundle(ctx context.Context, audience, recipient str
 		Version: "capsule-seal-request/v1",
 		Capsule: emit.Input{
 			ActionID: HistoryActionID, ActionType: emit.ActionTypeFYI, Operator: s.p.Name, Developer: "capsulectl-deal",
-			Timestamp: cli.DealClock().UTC().Truncate(time.Second),
+			Timestamp: cli.Clock().UTC().Truncate(time.Second),
 		},
 		Payload: payload,
 	}
@@ -270,7 +270,7 @@ func (s *dealSession) dealHistoryMember(ctx context.Context, dealID, audience, v
 		return nil, 0, 0, err
 	}
 	s.dp = s.p
-	s.dp.LogID = cli.DealLogID(dealID)
+	s.dp.LogID = dealLogID(dealID)
 	// Whether the deal's reports are off its log is read from the store, as
 	// a deal command reads it (reportsOffLog).
 	savedOnBook := s.onBook
@@ -357,7 +357,7 @@ func (s *dealSession) dealHistoryMember(ctx context.Context, dealID, audience, v
 		if err != nil {
 			return nil, 0, 0, err
 		}
-		for _, gate := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+		for _, gate := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 			if err = dealShareGate(encoded, covered, gate); err != nil {
 				return nil, 0, 0, err
 			}
@@ -375,7 +375,7 @@ func (s *dealSession) dealHistoryMember(ctx context.Context, dealID, audience, v
 	var pointer string
 	if sealedReports > 0 {
 		var reportSeq uint64
-		if pointer, reportSeq, _, err = s.index.latestReport(ctx, dealID, cli.DealAudienceKeep, state.Checkpoint.IndexedSeq); err != nil {
+		if pointer, reportSeq, _, err = s.index.latestReport(ctx, dealID, dealprofile.AudienceKeep, state.Checkpoint.IndexedSeq); err != nil {
 			return nil, 0, 0, err
 		}
 		if pointer == "" || reportSeq < covered[len(covered)-1].Sequence {
@@ -410,12 +410,12 @@ func (s *dealSession) dealHistoryMember(ctx context.Context, dealID, audience, v
 		if err != nil {
 			return nil, 0, 0, err
 		}
-		if ext, err = s.dealReportExtension(covered, report, cli.DealAudienceKeep, verify, dealPrivate{}, withhold); err != nil {
+		if ext, err = s.dealReportExtension(covered, report, dealprofile.AudienceKeep, verify, dealPrivate{}, withhold); err != nil {
 			return nil, 0, 0, err
 		}
 		if offLog {
 			var id string
-			if id, standalone, err = s.dealStandaloneReport(dealID, cli.DealAudienceKeep, "", ext, b); err != nil {
+			if id, standalone, err = s.dealStandaloneReport(dealID, dealprofile.AudienceKeep, "", ext, b); err != nil {
 				return nil, 0, 0, err
 			}
 			ext = map[string]interface{}{dealprofile.ReportPointer: id}

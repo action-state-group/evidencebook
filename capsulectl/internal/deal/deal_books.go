@@ -140,7 +140,7 @@ func (x shelfDealIndex) appendOrder(ctx context.Context, steps []indexedStep) ([
 			order[i] = int64(1)<<62 + int64(i)
 			continue
 		}
-		err := x.db.QueryRowContext(ctx, `SELECT rowid FROM cll_entries WHERE log_id = ? AND seq = ?`, cli.DealLogID(st.DealID), st.Sequence).Scan(&order[i])
+		err := x.db.QueryRowContext(ctx, `SELECT rowid FROM cll_entries WHERE log_id = ? AND seq = ?`, dealLogID(st.DealID), st.Sequence).Scan(&order[i])
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: step %d of %s names log entry %d, which its log does not hold", cli.ErrConflict, st.N, st.DealID, st.Sequence)
 		}
@@ -303,7 +303,7 @@ func (x shelfDealIndex) bookDealIDs(ctx context.Context) ([]string, error) {
 // dealResultsLogID names a deal's results book, where `deal terms-result`
 // seals its Results (note §2.10 v7, Decision 7.1): a book of its own,
 // never the deal's book deal/<id>, so no copy of the deal carries one.
-func dealResultsLogID(dealID string) string { return cli.DealLogID(dealID) + "/results" }
+func dealResultsLogID(dealID string) string { return dealLogID(dealID) + "/results" }
 
 // dealOfResultsBook is the deal a results book belongs to, from its id
 // deal/<id>/results.
@@ -313,13 +313,13 @@ func dealOfResultsBook(bookID string) (string, bool) {
 		return "", false
 	}
 	id, ok := strings.CutSuffix(rest, "/results")
-	return id, ok && cli.DealIDPattern.MatchString(id)
+	return id, ok && dealIDPattern.MatchString(id)
 }
 
 // dealOfBook is the deal or sale a book holds, from its id deal/<id>.
 func dealOfBook(bookID string) (string, bool) {
 	id, ok := strings.CutPrefix(bookID, "deal/")
-	return id, ok && (cli.DealIDPattern.MatchString(id) || cli.SaleIDPattern.MatchString(id))
+	return id, ok && (dealIDPattern.MatchString(id) || saleIDPattern.MatchString(id))
 }
 
 // records are the committed records of one deal's book, or of every deal's
@@ -332,7 +332,7 @@ func dealOfBook(bookID string) (string, bool) {
 func (x shelfDealIndex) records(ctx context.Context, dealID string) ([]evidencebook.ShelfRecord, error) {
 	var ids []string
 	if dealID != "" {
-		ids = []string{cli.DealLogID(dealID)}
+		ids = []string{dealLogID(dealID)}
 	}
 	read, err := x.shelf.Records(ctx, ids...)
 	if err != nil {
@@ -365,7 +365,7 @@ func isDealStep(recordType string) bool {
 // deal's, and a correlation identifier it carries, if any, is the deal id
 // (capsule-cli#264: a later build sets correlation.exchange_id on steps).
 func stepOfDeal(h evidencebook.Header, dealID string) bool {
-	if !isDealStep(h.RecordType) || h.BookID != cli.DealLogID(dealID) {
+	if !isDealStep(h.RecordType) || h.BookID != dealLogID(dealID) {
 		return false
 	}
 	return h.Correlation == nil || h.Correlation.ExchangeID == "" || h.Correlation.ExchangeID == dealID
@@ -947,7 +947,7 @@ func (s *dealSession) settleEnded(ctx context.Context, c *evidencebook.Cadence) 
 		if !ok {
 			id, ok = dealOfResultsBook(logID)
 		}
-		if _, done := ended[id]; !ok || done || !(cli.DealIDPattern.MatchString(id) || cli.SaleIDPattern.MatchString(id)) {
+		if _, done := ended[id]; !ok || done || !(dealIDPattern.MatchString(id) || saleIDPattern.MatchString(id)) {
 			continue
 		}
 		if legacy, err := x.isLegacy(ctx, id); err != nil || legacy {

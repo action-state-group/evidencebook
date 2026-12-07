@@ -162,6 +162,8 @@ func installedCapsulectl(t *testing.T) string {
 			filepath.Join(plugins, "capsulectl-book"):  "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-book",
 			// --receipts checks each receipt with the deal plugin's verify.
 			filepath.Join(plugins, "capsulectl-deal"): "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal",
+			// presentation build is a plugin since capsule-cli#719.
+			filepath.Join(plugins, "capsulectl-presentation"): "github.com/action-state-group/capsule-cli/cmd/capsulectl-presentation",
 		} {
 			out, err := testtmp.Exec("go", "build", "-o", path, pkg)
 			if err != nil {

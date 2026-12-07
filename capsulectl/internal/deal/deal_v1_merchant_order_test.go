@@ -241,7 +241,7 @@ func rowNotes(t *testing.T, dealID string) []string {
 // the book before it is read.
 func tickCovering(t *testing.T) {
 	t.Helper()
-	clockAt(t, cli.DealClock().Add(48*time.Hour))
+	clockAt(t, cli.Clock().Add(48*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 }
 

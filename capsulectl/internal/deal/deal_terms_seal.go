@@ -208,7 +208,7 @@ func (s *dealSession) sealTermsResult(ctx context.Context, dealID string, result
 		if err != nil {
 			return evidencebook.Record{}, err
 		}
-		at := cli.DealClock().UTC().Truncate(time.Second)
+		at := cli.Clock().UTC().Truncate(time.Second)
 		record, err := s.appendTo(ctx, book, at, cli.Request{
 			Version: "capsule-seal-request/v1",
 			Capsule: emit.Input{ActionID: dealTermsResultActionID, ActionType: emit.ActionTypeFYI, Operator: s.p.Name, Developer: "capsulectl-deal", Timestamp: at},
@@ -434,10 +434,10 @@ func (s *dealSession) shareTermsResult(c *cobra.Command, dealID string, events [
 	if err != nil {
 		return err
 	}
-	if err = dealShareGate(encoded, events, cli.DealAudienceCounterparty); err != nil {
+	if err = dealShareGate(encoded, events, dealprofile.AudienceCounterparty); err != nil {
 		return err
 	}
-	share, err := s.recordShare(ctx, dealID, b, cli.DealAudienceCounterparty, recipient, events, encoded, "")
+	share, err := s.recordShare(ctx, dealID, b, dealprofile.AudienceCounterparty, recipient, events, encoded, "")
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -230,7 +230,7 @@ func TestAuthorityBlockStaysInTheUsersCopy(t *testing.T) {
 	require.NoError(t, err)
 	dealRun(t, "note", "--deal", id, "--kind", "act", "--input", writeJSON(t, merchantPay))
 
-	b, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "x")
+	b, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "x")
 	ext := dealReportOf(b)
 	assert.NotContains(t, ext, "authority")
 	for _, private := range []string{"book the SJC to HOU flight", "yes, the new site is fine", "Approve $558.80 purchase", "max_total_minor", "$600.00"} {

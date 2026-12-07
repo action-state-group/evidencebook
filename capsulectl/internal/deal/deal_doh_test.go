@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -158,7 +157,7 @@ func TestMerchantEmailKeyIsReadOverDoHWhenTheResolverIsProxied(t *testing.T) {
 
 	record := dealRecords(t, id)[sealed["capsule_id"].(string)]
 	private := dealPrivateValues(chainSteps(t, id))
-	assert.True(t, dealRecordShareable(record, "", cli.DealAudienceCounterparty, private), "the new fields do not withhold the record from a shared copy")
+	assert.True(t, dealRecordShareable(record, "", dealprofile.AudienceCounterparty, private), "the new fields do not withhold the record from a shared copy")
 
 	body := sealedEvidenceBody(t, id, sealed["capsule_id"].(string))
 	me := body["merchant_email"].(map[string]any)

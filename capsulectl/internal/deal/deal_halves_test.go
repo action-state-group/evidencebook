@@ -889,15 +889,15 @@ func TestTheBoundsAreKeptByFieldAndInFreeText(t *testing.T) {
 	assert.NotContains(t, string(mustRead(t, page)), "max_total_minor", "the shared page carries no bound field")
 	events := chainSteps(t, id)
 	for _, prose := range []string{"my max is $2,000.00", "budget tops out at USD 2000"} {
-		assert.ErrorContains(t, dealCeilingGate([]byte(raw+" "+prose), events, cli.DealAudienceCounterparty), "your spending limit", prose)
+		assert.ErrorContains(t, dealCeilingGate([]byte(raw+" "+prose), events, dealprofile.AudienceCounterparty), "your spending limit", prose)
 	}
-	assert.NoError(t, dealCeilingGate([]byte(raw+" my max is $2,000.00"), events, cli.DealAudienceAdjudicator), "the adjudicator may read the limit")
+	assert.NoError(t, dealCeilingGate([]byte(raw+" my max is $2,000.00"), events, dealprofile.AudienceAdjudicator), "the adjudicator may read the limit")
 
 	dealFixture(t)
 	id = dealRun(t, "open", "--records", "typed", "--input", writeJSON(t, sellerWithFloor))["deal_id"].(string)
 	dealRun(t, "close", "--deal", id, "--input", writeJSON(t, `{"status":"received","delivered":{"price_minor":170000}}`))
 	events = chainSteps(t, id)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		path, note := discloseAs(t, id, audience, "someone")
 		assert.True(t, strings.HasPrefix(note, "carried:"), "%s: %s", audience, note)
 		raw := string(mustRead(t, path))

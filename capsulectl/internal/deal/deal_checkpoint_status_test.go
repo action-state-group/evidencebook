@@ -53,7 +53,7 @@ func checkpointStatusOf(t *testing.T, dealID string) map[string]any {
 // latestDealCheckpoint is the deal log's latest stored checkpoint.
 func latestDealCheckpoint(t *testing.T, p cli.Profile, dealID string) (string, checkpoint.Record) {
 	t.Helper()
-	p.LogID = cli.DealLogID(dealID)
+	p.LogID = dealLogID(dealID)
 	target, err := cli.OpenTarget(t.Context(), p, cli.UseCLLRead)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, target.Close()) }()
@@ -184,7 +184,7 @@ func TestOpenTargetOnAMissingLogFailsCleanly(t *testing.T) {
 	dealFixture(t)
 	p, err := cli.LoadProfile("deal")
 	require.NoError(t, err)
-	p.LogID = cli.DealLogID("deal-0000000000000000")
+	p.LogID = dealLogID("deal-0000000000000000")
 	require.NotPanics(t, func() {
 		_, err = cli.OpenTarget(t.Context(), p, cli.UseCLLRead)
 	})

@@ -43,7 +43,7 @@ var statementEnd = time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
 func statementStore(t *testing.T) statementDeals {
 	t.Helper()
 	statementTemplate.use(t, func(t *testing.T, _ string) { statementTemplateDeals = buildStatementStore(t) })
-	cli.DealClock = func() time.Time { return statementEnd }
+	cli.Clock = func() time.Time { return statementEnd }
 	return statementTemplateDeals
 }
 
@@ -51,9 +51,9 @@ func buildStatementStore(t *testing.T) statementDeals {
 	t.Helper()
 	dealFixture(t)
 	now := time.Date(2026, 9, 25, 10, 0, 0, 0, time.UTC)
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return now }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return now }
+	t.Cleanup(func() { cli.Clock = old })
 	on := func(month time.Month, day int) { now = time.Date(2026, month, day, 10, 0, 0, 0, time.UTC) }
 	received := writeJSON(t, `{"status":"received","delivered":{"item":"cat sticker"}}`)
 	var d statementDeals

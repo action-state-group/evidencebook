@@ -24,6 +24,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/capsule-cli/presentationplugin"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -192,7 +193,18 @@ func invokeRaw(t *testing.T, input string, args ...string) (string, error) {
 // process. TestMain has named the process as the deal plugin (see
 // nameProcessAsDealPlugin), so the core runs `bundle --deal` here.
 func testCommand() *cobra.Command {
-	return WithDealVerify(cli.NewCommandWith(testDealGroup()))
+	root := WithDealVerify(cli.NewCommandWith(testDealGroup()))
+	// presentation build|list live in the capsulectl-presentation plugin
+	// since capsule-cli#719; the in-process tree mounts its commands.
+	group := &cobra.Command{Use: "presentation", Short: "Build pages with presentation modules"}
+	group.AddCommand(presentationplugin.Commands()...)
+	root.AddCommand(group)
+	return root
+}
+
+func init() {
+	// bundle --html and disclose --html pages are the plugin's too.
+	cli.ExtendBundle(cli.BundleExtension{Page: presentationplugin.BuildPage})
 }
 
 // testDealGroup is DealGroup with the test-only `deal open` and `deal sale`

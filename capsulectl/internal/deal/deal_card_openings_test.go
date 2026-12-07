@@ -76,7 +76,7 @@ func TestTheOwnCopyOpensTheCardsTheUserAnsweredOn(t *testing.T) {
 			_, err = dealPageOpenings(b)
 			require.NoError(t, err, "the page is written")
 
-			for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+			for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 				shared := filepath.Join(dir, audience+".html")
 				dealRun(t, "report", "--deal", id, "--share", audience, "--to", "them", "--html", shared)
 				r, _, _ := DealSealedReport(embeddedBundle(t, string(mustRead(t, shared))))
@@ -137,16 +137,16 @@ func TestADealPageWhoseCardsDoNotMatchIsNotWritten(t *testing.T) {
 				"not a list": func(b map[string]interface{}) {
 					report(b)["card_openings"] = first(b)
 				},
-				"a shared copy": func(b map[string]interface{}) { report(b)["audience"] = cli.DealAudienceCounterparty },
+				"a shared copy": func(b map[string]interface{}) { report(b)["audience"] = dealprofile.AudienceCounterparty },
 				"not a list, on a shared copy": func(b map[string]interface{}) {
 					r := report(b)
 					r["card_openings"] = first(b)
-					r["audience"] = cli.DealAudienceAdjudicator
+					r["audience"] = dealprofile.AudienceAdjudicator
 				},
 				"empty, on a shared copy": func(b map[string]interface{}) {
 					r := report(b)
 					r["card_openings"] = []interface{}{}
-					r["audience"] = cli.DealAudienceCounterparty
+					r["audience"] = dealprofile.AudienceCounterparty
 				},
 			} {
 				t.Run(name, func(t *testing.T) {

@@ -25,7 +25,7 @@ func messageSentAt(value string) (string, error) {
 		return "", nil
 	}
 	at, err := time.Parse(time.RFC3339, value)
-	if err != nil || at.After(cli.DealClock()) {
+	if err != nil || at.After(cli.Clock()) {
 		return "", cli.InputError("`sent_at` must be when the platform shows the message was sent, in RFC 3339 (for example 2026-10-06T09:14:00Z), and not in the future.")
 	}
 	return at.UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z"), nil

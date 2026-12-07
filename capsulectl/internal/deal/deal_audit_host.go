@@ -232,7 +232,7 @@ func (r *dealExecutionRecord) validate() error {
 	if !slices.Contains([]string{"succeeded", "failed", "unknown"}, r.Status) {
 		return errors.New("status must be succeeded, failed or unknown")
 	}
-	if r.DealID != "" && !cli.DealIDPattern.MatchString(r.DealID) {
+	if r.DealID != "" && !dealIDPattern.MatchString(r.DealID) {
 		return errors.New("deal_id is not a deal id")
 	}
 	return nil
@@ -465,7 +465,7 @@ func dealAuditHostCommand() *cobra.Command {
 		if window <= 0 {
 			return cli.InputError("--window must be positive")
 		}
-		to := cli.DealClock()
+		to := cli.Clock()
 		if v, _ := c.Flags().GetString("to"); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
 			if err != nil {
@@ -577,7 +577,7 @@ func (s *dealSession) allCoverSteps(ctx context.Context) (_ []*dealCoverStep, er
 	}
 	var steps []*dealCoverStep
 	for _, id := range ids {
-		if cli.SaleIDPattern.MatchString(id) {
+		if saleIDPattern.MatchString(id) {
 			continue // a sale's log holds no action
 		}
 		if err = s.useDeal(ctx, id, false); err != nil {

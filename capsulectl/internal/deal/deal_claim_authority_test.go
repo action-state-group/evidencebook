@@ -2,6 +2,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,7 +75,7 @@ func TestTheCounterpartyCopyDoesNotSayWhetherAClaimWasAuthorized(t *testing.T) {
 		ownJSON, _ := json.Marshal(own)
 		assert.Equal(t, !authorized, strings.Contains(string(ownJSON), "required_representation_missing"), name)
 
-		b, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+		b, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 		copies[name], raws[name] = b, raw
 		for _, leak := range []string{"required_representation_missing", `"unchecked"`, "authority_basis", "no_check", "evaluation_ref"} {
 			assert.NotContains(t, raw, leak, "%s: %s", name, leak)
@@ -117,7 +118,7 @@ func TestOneAuthorizedAndOneUncheckedClaimLookTheSameInBothCopies(t *testing.T) 
 	claimWith(t, id, ck["check_id"].(string), repFile("claim-condition.json"))
 	claimWith(t, id, "", repFile("claim-warranty.json"))
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, raw := sharedCopy(t, id, audience, "the referee")
 		for _, leak := range []string{`"unchecked"`, "authority_basis", "evaluation_ref", `"rule":"no_check"`} {
 			assert.NotContains(t, raw, leak, "%s: %s", audience, leak)
@@ -203,7 +204,7 @@ func TestTheCounterpartyCopyWithholdsEveryTellingAndItsToldRow(t *testing.T) {
 	unapproved := dealRun(t, "note", "--deal", id, "--kind", "disclosure", "--input", body)
 	require.Empty(t, unapproved["authorized_by"])
 
-	b, raw := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	b, raw := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	assert.NotContains(t, raw, "without your approval")
 	// The approval that covered the other telling answers a check, which
 	// the copy withholds, so no telling shows whether it was approved.
@@ -293,7 +294,7 @@ func TestARule12CounterpartyCopyMerchantRowSaysNothingApproved(t *testing.T) {
 
 	require.Contains(t, receiptText(t, id, false), "approved_basis", "the owner's own copy says it, so the check below is not vacuous")
 
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	rows, _ := dealReportOf(b)["merchant"].([]any)
 	require.NotEmpty(t, rows)
 	for _, r := range rows {

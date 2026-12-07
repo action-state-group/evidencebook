@@ -140,7 +140,7 @@ func admitFileCopy(raw []byte, keys []partyKeys) (copyOf fileCopy, ok bool, err 
 	}
 	logID, _ := signed["log_id"].(string)
 	dealID, isDeal := strings.CutPrefix(logID, "deal/")
-	if !isDeal || !cli.DealIDPattern.MatchString(dealID) {
+	if !isDeal || !dealIDPattern.MatchString(dealID) {
 		return fileCopy{}, false, cli.InputError("a --copy is not of a deal's log")
 	}
 	copyOf = fileCopy{logID: logID, side: reconcileSide{book: pinned.signer}, report: sealedReportPayload(bundle)}

@@ -3,6 +3,7 @@ package deal
 import (
 	"context"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -41,11 +42,11 @@ func dealBundleRun(c *cobra.Command, use string) error {
 	recipient = strings.TrimSpace(recipient)
 	switch use {
 	case "bundle":
-		if audience != cli.DealAudienceKeep || recipient != "" {
+		if audience != dealprofile.AudienceKeep || recipient != "" {
 			return cli.InputError("bundle --deal writes your own copy, with nothing withheld; to hand a copy to someone, use disclose --deal with --share counterparty|adjudicator --to WHO, or `deal report --share`")
 		}
 	default:
-		if audience != cli.DealAudienceCounterparty && audience != cli.DealAudienceAdjudicator {
+		if audience != dealprofile.AudienceCounterparty && audience != dealprofile.AudienceAdjudicator {
 			return cli.InputError(use + " --deal hands a copy to someone else: it needs --share counterparty or adjudicator (what that reader may see) and --to WHO; your own copy is `bundle --deal`")
 		}
 		if recipient == "" {

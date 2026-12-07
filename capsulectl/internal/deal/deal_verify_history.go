@@ -9,6 +9,7 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"regexp"
 	"sort"
 	"strings"
@@ -133,7 +134,7 @@ func historyEntry(value map[string]interface{}, result aacbundle.VerificationRes
 		if strings.TrimSpace(recipient) == "" {
 			failed = append(failed, "selection_recipient_missing")
 		}
-	case cli.DealAudienceKeep:
+	case dealprofile.AudienceKeep:
 	default:
 		failed = append(failed, "selection_audience_not_history")
 	}
@@ -151,7 +152,7 @@ func historyEntry(value map[string]interface{}, result aacbundle.VerificationRes
 		digest, _ := e["bundle_digest"].(string)
 		steps, _ := e["steps_after_checkpoint"].(json.Number)
 		count, ok := stepCount(steps)
-		if _, dup := picked[id]; dup || !ok || !cli.DealIDPattern.MatchString(id) || !hexDigestPattern.MatchString(digest) {
+		if _, dup := picked[id]; dup || !ok || !dealIDPattern.MatchString(id) || !hexDigestPattern.MatchString(digest) {
 			failed = append(failed, "selection_entry_malformed:"+id)
 			continue
 		}
@@ -196,7 +197,7 @@ func historyEntry(value map[string]interface{}, result aacbundle.VerificationRes
 		}
 		if _, statement := cli.CheckpointClaim(tb); statement == nil {
 			failed = append(failed, "deal_log_unbound:"+id)
-		} else if signed, err := cli.SignedCheckpoint(statement); err != nil || signed["log_id"] != cli.DealLogID(id) {
+		} else if signed, err := cli.SignedCheckpoint(statement); err != nil || signed["log_id"] != dealLogID(id) {
 			failed = append(failed, "deal_not_of_its_log:"+id)
 		}
 		copyFor, _ := sealedOrInlineReport(tb)["audience"].(string)

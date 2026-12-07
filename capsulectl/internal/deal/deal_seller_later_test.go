@@ -196,20 +196,20 @@ func TestASellersClosedSaleTakesOnlyLaterEvidence(t *testing.T) {
 // a confirming append brings it back (capsule-cli#242 note §2.4).
 func TestASellersLaterEvidenceBringsTheBookDealBackIntoTheTick(t *testing.T) {
 	p, _, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	dealRun(t, "tick")
 	dealID := dealRun(t, "open", "--records", "typed", "--input", sellerLaterFile("open.json"))["deal_id"].(string)
 	dealRun(t, "close", "--deal", dealID, "--input", sellerLaterFile("close.json"))
-	require.Contains(t, liveLogs(t, p), cli.DealLogID(dealID))
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC) }
+	require.Contains(t, liveLogs(t, p), dealLogID(dealID))
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC) }
 	tick := dealRun(t, "tick")
 	require.Equal(t, "ticked", tick["state"])
 	deliver(t, p, uint64(tick["checkpoint"].(float64)), witnessKey)
-	require.NotContains(t, liveLogs(t, p), cli.DealLogID(dealID), "the ended, witnessed sale leaves the tick")
+	require.NotContains(t, liveLogs(t, p), dealLogID(dealID), "the ended, witnessed sale leaves the tick")
 
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 45, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 45, 0, 0, time.UTC) }
 	dealRun(t, "note", "--deal", dealID, "--kind", "evidence", "--input", sellerLaterFile("later-refund-claim.json"))
-	assert.Contains(t, liveLogs(t, p), cli.DealLogID(dealID), "a confirming append re-enters the live set")
+	assert.Contains(t, liveLogs(t, p), dealLogID(dealID), "a confirming append re-enters the live set")
 }
 
 // relDigest is the digest of the record's first ref with relation rel, or

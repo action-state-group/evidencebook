@@ -39,7 +39,7 @@ func refOf(digest string) *xdealv1.Ref {
 // output raw at the deal clock's time, for a test that stores a binding by
 // hand as a stopped run would leave it.
 func admitPayloadOf(raw []byte) ([]byte, error) {
-	if _, err := dealapi.ParseAdmission(raw, cli.DealClock()); err != nil {
+	if _, err := dealapi.ParseAdmission(raw, cli.Clock()); err != nil {
 		return nil, err
 	}
 	var out struct {

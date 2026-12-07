@@ -185,7 +185,7 @@ func makeHistoryDeals(t *testing.T) historyDeals {
 	d.closed = retailDeal(t)
 	dealRun(t, "close", "--deal", d.closed, "--input", writeJSON(t, `{"status":"received","delivered":{"item":"cat sticker"}}`))
 	d.private = openPrivateDeal(t)
-	sharedCopy(t, d.private, cli.DealAudienceCounterparty, "the shop")
+	sharedCopy(t, d.private, dealprofile.AudienceCounterparty, "the shop")
 	out, err := invoke(t, "", "--profile", "deal", "bundle", "--deal", d.private, "--out", filepath.Join(t.TempDir(), "own.json"))
 	require.NoError(t, err, out)
 	d.floor = dealRun(t, "open", "--records", "typed", "--input", writeJSON(t, sellerWithFloor))["deal_id"].(string)
@@ -251,7 +251,7 @@ func dealLogState(t *testing.T, dealID string) string {
 		}
 		require.NoError(t, info.Close())
 		if hasLog {
-			dump(table, "log_id", cli.DealLogID(dealID), dealDisclosureLogID(dealID))
+			dump(table, "log_id", dealLogID(dealID), dealDisclosureLogID(dealID))
 		}
 		if hasDeal {
 			dump(table, "deal_id", dealID)
@@ -372,7 +372,7 @@ func TestDealHistoryVerifiesEachPickedDeal(t *testing.T) {
 	for _, id := range picked {
 		tb := nested[id].(map[string]any)
 		cert := tb["completeness_certificate"].(map[string]any)
-		assert.Equal(t, cli.DealLogID(id), cert["log_id"], "each nested bundle is its own deal's log")
+		assert.Equal(t, dealLogID(id), cert["log_id"], "each nested bundle is its own deal's log")
 		assert.False(t, PayloadDisclosed(tb), "no payload of %s is disclosed", id)
 		assert.Equal(t, map[string]any{"audience": DealAudienceHistory, "deal_id": id}, tb["extensions"].(map[string]any)[dealprofile.Profile], "no report text")
 		for _, raw := range tb["records"].([]any) {
@@ -457,7 +457,7 @@ func TestDealHistoryForAnotherBuyerCarriesNothingOfTheFirst(t *testing.T) {
 	assert.Equal(t, "VALID", verdict)
 
 	keepPath, summary := writeHistory(t, all, []string{"--audience", "keep"}, picked...)
-	assert.Equal(t, cli.DealAudienceKeep, summary["audience"])
+	assert.Equal(t, dealprofile.AudienceKeep, summary["audience"])
 	keep := string(mustRead(t, keepPath))
 	for _, v := range []string{"Avery", "vintage road bike", "145000", "Juniper", "Larkspur Lane", "min_total_minor"} {
 		assert.Contains(t, keep, v, "the keep control carries it")
@@ -468,7 +468,7 @@ func TestDealHistoryForAnotherBuyerCarriesNothingOfTheFirst(t *testing.T) {
 	verdict, entry, findings, err := verifyHistory(t, keepPath)
 	require.NoError(t, err, "%v", findings)
 	assert.Equal(t, "VALID", verdict)
-	assert.Equal(t, cli.DealAudienceKeep, entry["audience"], "verify says the file is the keep copy")
+	assert.Equal(t, dealprofile.AudienceKeep, entry["audience"], "verify says the file is the keep copy")
 	assert.NotContains(t, entry, "not_proven", "a keep copy discloses every payload")
 }
 
@@ -804,7 +804,7 @@ func TestDealHistoryNamesACopyForAnotherAudience(t *testing.T) {
 	_, entry, findings, err := verifyHistory(t, rewrite(t, b))
 	require.ErrorIs(t, err, cli.ErrBundleInvalid)
 	assert.ElementsMatch(t, []string{"deal_bundle_not_the_selected_one:" + d.closed, "deal_audience_not_selected:" + d.closed, "deal_payload_disclosed:" + d.closed}, findings)
-	assert.Equal(t, cli.DealAudienceKeep, entry["deals"].([]any)[0].(map[string]any)["audience"])
+	assert.Equal(t, dealprofile.AudienceKeep, entry["deals"].([]any)[0].(map[string]any)["audience"])
 }
 
 // rotateSigningKey gives the deal profile a new producer key, trusting both.
@@ -852,7 +852,7 @@ func TestDealHistoryRefusesAStaleOwnReport(t *testing.T) {
 	raceSkip(t)
 	d := historyStore(t)
 	dealRun(t, "note", "--deal", d.private, "--kind", "message", "--input", writeJSON(t, `{"from":"counterparty","channel":"web","text":"shipped"}`))
-	sharedCopy(t, d.private, cli.DealAudienceCounterparty, "the shop")
+	sharedCopy(t, d.private, dealprofile.AudienceCounterparty, "the shop")
 	before := logStates(t, d.all()...)
 	out, err := invoke(t, "", "--profile", "deal", "deal", "history", "--out", filepath.Join(t.TempDir(), "h.json"), "--deal", d.private, "--audience", "keep")
 	require.Error(t, err)
@@ -952,7 +952,7 @@ func TestDealHistoryChecksItsOwnParts(t *testing.T) {
 	t.Run("not on the history log", func(t *testing.T) {
 		raceSampleKey(t, t.Name())
 		b := readHistory(t, path)
-		b["completeness_certificate"].(map[string]any)["log_id"] = cli.DealLogID(d.closed)
+		b["completeness_certificate"].(map[string]any)["log_id"] = dealLogID(d.closed)
 		_, _, findings, err := verifyHistory(t, rewrite(t, b))
 		require.ErrorIs(t, err, cli.ErrBundleInvalid)
 		assert.Contains(t, findings, "not_a_history_log")
@@ -1050,7 +1050,7 @@ func TestDealHistoryChecksItsOwnParts(t *testing.T) {
 	t.Run("a selection sealed for the other party", func(t *testing.T) {
 		raceSampleKey(t, t.Name())
 		member := historyExt(readHistory(t, path))["deals"].(map[string]any)[d.closed].(map[string]any)
-		edited := sealHistory(t, cli.DealAudienceCounterparty, "buyer B", []any{map[string]any{"deal_id": d.closed, "bundle_digest": JCSDigest(member), "steps_after_checkpoint": 0}}, map[string]any{d.closed: member})
+		edited := sealHistory(t, dealprofile.AudienceCounterparty, "buyer B", []any{map[string]any{"deal_id": d.closed, "bundle_digest": JCSDigest(member), "steps_after_checkpoint": 0}}, map[string]any{d.closed: member})
 		_, entry, findings, err := verifyHistory(t, edited)
 		require.ErrorIs(t, err, cli.ErrBundleInvalid)
 		assert.Equal(t, []string{"selection_audience_not_history", "deal_audience_not_selected:" + d.closed}, findings)

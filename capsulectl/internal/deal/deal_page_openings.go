@@ -66,7 +66,7 @@ func dealPageOpenings(b map[string]interface{}) (map[string]interface{}, error) 
 	}
 
 	audience, _ := report["audience"].(string)
-	if audience != cli.DealAudienceCounterparty && audience != cli.DealAudienceAdjudicator {
+	if audience != dealprofile.AudienceCounterparty && audience != dealprofile.AudienceAdjudicator {
 		opening, _ := report["asked_opening"].(map[string]interface{})
 		step, _ := report["asked_step"].(string)
 		body, _ := input(step)["body"].(map[string]interface{})
@@ -86,7 +86,7 @@ func dealPageOpenings(b map[string]interface{}) (map[string]interface{}, error) 
 	// does a card_openings that is not a list. The refusal names the step
 	// only when it is a step of this bundle: the field is unchecked input.
 	if raw, present := report["card_openings"]; present {
-		if audience == cli.DealAudienceCounterparty || audience == cli.DealAudienceAdjudicator {
+		if audience == dealprofile.AudienceCounterparty || audience == dealprofile.AudienceAdjudicator {
 			return nil, errors.New("refusing to write the page: a shared copy carries the cards you answered on, which only your own copy may")
 		}
 		cards, ok := raw.([]interface{})
@@ -130,7 +130,7 @@ func dealPageOpenings(b map[string]interface{}) (map[string]interface{}, error) 
 	cpRaw, hasCP := report["counterparty_openings"]
 	accRaw, hasAcc := report["acceptance_openings"]
 	if hasCP || hasAcc {
-		if audience == cli.DealAudienceCounterparty || audience == cli.DealAudienceAdjudicator {
+		if audience == dealprofile.AudienceCounterparty || audience == dealprofile.AudienceAdjudicator {
 			return nil, errors.New("refusing to write the page: a shared copy carries who the deal was with or what the buyer wrote, which only your own copy may")
 		}
 	}

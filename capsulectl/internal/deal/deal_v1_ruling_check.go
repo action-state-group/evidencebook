@@ -145,7 +145,7 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 			copies, _ := c.Flags().GetStringArray("copy")
 			answers, _ := c.Flags().GetStringArray("answer")
 			switch {
-			case !cli.DealIDPattern.MatchString(dealID):
+			case !dealIDPattern.MatchString(dealID):
 				return cli.InputError("--deal must be a deal id: deal- followed by 16 hex characters")
 			case row == "":
 				return cli.InputError("--row is required: the row the dispute is on")

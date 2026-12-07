@@ -127,7 +127,7 @@ func TestARC16StoreMovesOntoItsShelf(t *testing.T) {
 	assert.Len(t, liveLogs(t, p), 3)
 
 	// The next tick, on time, with every log live: no derived filler.
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	third := dealRun(t, "tick")
 	require.Equal(t, "ticked", third["state"])
 	assert.EqualValues(t, 3, third["tick"])
@@ -135,8 +135,8 @@ func TestARC16StoreMovesOntoItsShelf(t *testing.T) {
 	// Its receipt arrives: the closed deal's final checkpoint is witnessed,
 	// and it leaves the tick.
 	deliver(t, p, uint64(third["checkpoint"].(float64)), witnessKey)
-	assert.ElementsMatch(t, []string{cli.DealLogID(deals.Open), cli.DealLogID(deals.Later)}, liveLogs(t, p))
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 29, 0, 0, time.UTC) }
+	assert.ElementsMatch(t, []string{dealLogID(deals.Open), dealLogID(deals.Later)}, liveLogs(t, p))
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 29, 0, 0, time.UTC) }
 	fourth := dealRun(t, "tick")
 	require.Equal(t, "ticked", fourth["state"])
 	leaves := tickLeaves(t, p, 4)
@@ -162,7 +162,7 @@ func TestARC16StoreMovesOntoItsShelf(t *testing.T) {
 
 	// Later evidence on the closed deal brings it back into the tick.
 	dealRun(t, "note", "--deal", deals.Closed, "--kind", "evidence", "--email", filepath.Join(merchantFixture, "confirmation.eml"))
-	assert.Contains(t, liveLogs(t, p), cli.DealLogID(deals.Closed))
+	assert.Contains(t, liveLogs(t, p), dealLogID(deals.Closed))
 }
 
 // A released build run on a migrated store is seen on the next open (the
@@ -172,19 +172,19 @@ func TestAReleasedBuildsWriteIsRepaired(t *testing.T) {
 	p, deals, witnessKey := rc16Store(t)
 	// Migrated, then a witnessed tick holds the closed deal's final
 	// checkpoint: it leaves the tick.
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	third := dealRun(t, "tick")
 	require.Equal(t, "ticked", third["state"])
 	deliver(t, p, uint64(third["checkpoint"].(float64)), witnessKey)
-	require.NotContains(t, liveLogs(t, p), cli.DealLogID(deals.Closed))
+	require.NotContains(t, liveLogs(t, p), dealLogID(deals.Closed))
 	// A released build appends a report to the closed deal: straight to its
 	// log, past the shelf.
-	log, err := cllsqlite.Open(p.Connection.Database, cli.DealLogID(deals.Closed))
+	log, err := cllsqlite.Open(p.Connection.Database, dealLogID(deals.Closed))
 	require.NoError(t, err)
 	_, err = log.Append(t.Context(), cll.AppendInput{Value: []byte(strings.Repeat("r", 32)), AppendedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	require.NoError(t, log.Close())
-	assert.Contains(t, liveLogs(t, p), cli.DealLogID(deals.Closed), "the repair on open put the grown deal back")
+	assert.Contains(t, liveLogs(t, p), dealLogID(deals.Closed), "the repair on open put the grown deal back")
 }
 
 // A receipt the cadence log holds but the cadence was never told of (a
@@ -193,7 +193,7 @@ func TestAReleasedBuildsWriteIsRepaired(t *testing.T) {
 // tick due and no delivery made.
 func TestAReceiptStoredOutsideTheCadenceIsReportedOnTheNextOpen(t *testing.T) {
 	p, _, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	third := dealRun(t, "tick")
 	require.Equal(t, "ticked", third["state"])
 	storeReceipt(t, p, uint64(third["checkpoint"].(float64)), witnessKey)
@@ -210,9 +210,9 @@ func TestAReceiptStoredOutsideTheCadenceIsReportedOnTheNextOpen(t *testing.T) {
 // the store as seen, and the next open's repair reports the receipt.
 func TestADeliveryThatFailsAfterStoringItsReceiptIsReportedOnTheNextOpen(t *testing.T) {
 	p, _, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 27, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 27, 0, 0, time.UTC) }
 	require.Equal(t, "not_due", dealRun(t, "tick")["state"], "migrated, no tick cut")
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var stored uint64
@@ -291,14 +291,14 @@ func TestAReleasedBuildsTickIsImportedOnTheNextOpen(t *testing.T) {
 	require.NoError(t, db.Close())
 	due, err := time.Parse(time.RFC3339, rawDue)
 	require.NoError(t, err)
-	cli.DealClock = func() time.Time { return due.Add(-time.Second) }
+	cli.Clock = func() time.Time { return due.Add(-time.Second) }
 	tick := dealRun(t, "tick")
 	assert.Equal(t, "not_due", tick["state"], "rc16's tick set the due time")
 	assert.Equal(t, rawDue, tick["due"])
 	assert.Equal(t, 1, storeCount(t, p, `SELECT COUNT(*) FROM cadence_ticks WHERE tick = 4 AND entry_seq = 4 AND checkpoint_size = 7`), "rc16's tick, numbered after the cadence's own")
 	seen, counter = shelfSeen(t, p)
 	assert.Equal(t, counter, seen)
-	cli.DealClock = func() time.Time { return due.Add(time.Second) }
+	cli.Clock = func() time.Time { return due.Add(time.Second) }
 	next := dealRun(t, "tick")
 	require.Equal(t, "ticked", next["state"])
 	assert.EqualValues(t, 5, next["tick"])
@@ -314,7 +314,7 @@ func TestAMissingMutationCounterFailsClosed(t *testing.T) {
 	_, err = db.Exec(`DELETE FROM shelf_mutations`)
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
-	log, err := cllsqlite.Open(p.Connection.Database, cli.DealLogID(deals.Open))
+	log, err := cllsqlite.Open(p.Connection.Database, dealLogID(deals.Open))
 	require.NoError(t, err)
 	_, err = log.Append(t.Context(), cll.AppendInput{Value: []byte(strings.Repeat("s", 32)), AppendedAt: time.Now().UTC()})
 	assert.ErrorContains(t, err, "no mutation counter")
@@ -349,11 +349,11 @@ func TestAFailedRepairRunsAgain(t *testing.T) {
 	for _, stage := range []string{"start", "imported"} {
 		t.Run(stage, func(t *testing.T) {
 			p, deals, witnessKey := rc16Store(t)
-			cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+			cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 			third := dealRun(t, "tick")
 			deliver(t, p, uint64(third["checkpoint"].(float64)), witnessKey)
-			require.NotContains(t, liveLogs(t, p), cli.DealLogID(deals.Closed))
-			log, err := cllsqlite.Open(p.Connection.Database, cli.DealLogID(deals.Closed))
+			require.NotContains(t, liveLogs(t, p), dealLogID(deals.Closed))
+			log, err := cllsqlite.Open(p.Connection.Database, dealLogID(deals.Closed))
 			require.NoError(t, err)
 			_, err = log.Append(t.Context(), cll.AppendInput{Value: []byte(strings.Repeat("r", 32)), AppendedAt: time.Now().UTC()})
 			require.NoError(t, err)
@@ -382,7 +382,7 @@ func TestAFailedRepairRunsAgain(t *testing.T) {
 			}
 			dealRun(t, "tick")
 			assert.True(t, ran, "the next open repaired again")
-			assert.Contains(t, liveLogs(t, p), cli.DealLogID(deals.Closed))
+			assert.Contains(t, liveLogs(t, p), dealLogID(deals.Closed))
 			finalSeen, finalCounter := shelfSeen(t, p)
 			assert.Equal(t, finalCounter, finalSeen)
 		})
@@ -405,7 +405,7 @@ func shelfSeen(t *testing.T, p cli.Profile) (seen, counter int64) {
 // never "pending" on a delivery that completed.
 func TestWitnessStandingFollowsTheProfilesWitness(t *testing.T) {
 	p, deals, witnessKey := rc16Store(t)
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC) }
 	third := dealRun(t, "tick")
 	deliver(t, p, uint64(third["checkpoint"].(float64)), witnessKey)
 	witness := checkpointStatusOf(t, deals.Open)["witness"].(map[string]any)
@@ -432,7 +432,7 @@ func TestWitnessStandingFollowsTheProfilesWitness(t *testing.T) {
 	// The new witness signs the next tick. The later deal has not grown, so
 	// that tick carries the very checkpoint the old witness's tick did, and
 	// its standing comes back from the new witness's tick.
-	cli.DealClock = func() time.Time { return time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC) }
+	cli.Clock = func() time.Time { return time.Date(2026, 10, 19, 9, 40, 0, 0, time.UTC) }
 	fourth := dealRun(t, "tick")
 	deliver(t, p, uint64(fourth["checkpoint"].(float64)), otherKey)
 	witness = checkpointStatusOf(t, deals.Later)["witness"].(map[string]any)

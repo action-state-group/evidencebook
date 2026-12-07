@@ -52,7 +52,7 @@ time for this copy.`,
 			str := func(name string) string { v, _ := c.Flags().GetString(name); return strings.TrimSpace(v) }
 			dealID, copyPath, out := str("deal"), str("copy"), str("out")
 			switch {
-			case !cli.DealIDPattern.MatchString(dealID):
+			case !dealIDPattern.MatchString(dealID):
 				return cli.InputError("--deal must be a deal id: deal- followed by 16 hex characters")
 			case copyPath == "":
 				return cli.InputError("--copy is required: your copy, as deal report --share ... --bundle wrote it")

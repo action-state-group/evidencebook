@@ -205,9 +205,9 @@ func TestOnlyTheAcceptanceRuleFailingNamesTheAcceptance(t *testing.T) {
 // setClock replaces the deal clock for the rest of the test.
 func setClock(t *testing.T, clock func() time.Time) {
 	t.Helper()
-	old := cli.DealClock
-	t.Cleanup(func() { cli.DealClock = old })
-	cli.DealClock = clock
+	old := cli.Clock
+	t.Cleanup(func() { cli.Clock = old })
+	cli.Clock = clock
 }
 
 // frozenAt is a clock that always reads at.
@@ -231,13 +231,13 @@ func TestAShareAfterTheWindowSaysTheAcceptanceIsTooOld(t *testing.T) {
 	pinChecker(t, map[string]any{"command": deny})
 	window := cli.RulesHistoryDays * 24 * time.Hour
 
-	cli.DealClock = frozenAt(t0.Add(window))
+	cli.Clock = frozenAt(t0.Add(window))
 	at := dealCheckOf(t, id, phoneShare)
 	require.Equal(t, "deny", at["verdict"])
 	assert.Contains(t, at["card"], "Why I stopped: your rules don't allow this", "exactly 31 days: the history still carries the commit")
 	assert.NotContains(t, at["card"], "older than")
 
-	cli.DealClock = frozenAt(t0.Add(window + time.Second))
+	cli.Clock = frozenAt(t0.Add(window + time.Second))
 	past := dealCheckOf(t, id, phoneShare)
 	require.Equal(t, "deny", past["verdict"])
 	assert.Contains(t, past["card"], "\n"+deniedOld)
@@ -301,7 +301,7 @@ func TestTheCardUsesTheHistorysCutoff(t *testing.T) {
 		// one check span the cutoff.
 		var mu sync.Mutex
 		next := t0.Add(window + start)
-		cli.DealClock = func() time.Time { mu.Lock(); defer mu.Unlock(); next = next.Add(time.Second); return next }
+		cli.Clock = func() time.Time { mu.Lock(); defer mu.Unlock(); next = next.Add(time.Second); return next }
 		check := dealCheckOf(t, id, phoneShare)
 		var input struct {
 			History []json.RawMessage `json:"history"`

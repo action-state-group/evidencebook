@@ -29,7 +29,7 @@ func namedStarted(t *testing.T) *handshakeV1 {
 	h.buyerAgr = filepath.Join(t.TempDir(), "buyer-agreement.json")
 	dealRun(t, "agree", h.offer, "--admit", sealAdmit(t, "GO"), "--out", h.buyerAgr)
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	return h
 }
@@ -100,7 +100,7 @@ func TestAV1NoOtherCopyCarriesTheOpening(t *testing.T) {
 		d.buyer.act(t)
 		file := filepath.Join(t.TempDir(), "keep.json")
 		dealRun(t, "statement", "--deal", d.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
-		clockAt(t, cli.DealClock().Add(72*time.Hour))
+		clockAt(t, cli.Clock().Add(72*time.Hour))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		dealRun(t, "report", "--deal", d.dealID, "--bundle", file)
 		assert.Nil(t, openingOf(t, file), name)

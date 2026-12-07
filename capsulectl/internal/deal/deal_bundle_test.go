@@ -23,7 +23,7 @@ func dealLogEntries(t *testing.T, dealID string) []string {
 	require.NoError(t, err)
 	_, dsn, err := cli.SqliteConnection(p)
 	require.NoError(t, err)
-	log, err := cli.OpenLog(context.Background(), p, dsn, cli.DealLogID(dealID))
+	log, err := cli.OpenLog(context.Background(), p, dsn, dealLogID(dealID))
 	require.NoError(t, err)
 	defer log.Close()
 	entries, err := log.ScanEntries(context.Background(), 0, 100)
@@ -64,7 +64,7 @@ func TestDealBundleIsTheDealsOwnLog(t *testing.T) {
 	var bundle map[string]any
 	require.NoError(t, json.Unmarshal(mustRead(t, path), &bundle))
 	cert := bundle["completeness_certificate"].(map[string]any)
-	assert.Equal(t, cli.DealLogID(dealID), cert["log_id"], "the bundle's log is the deal's own")
+	assert.Equal(t, dealLogID(dealID), cert["log_id"], "the bundle's log is the deal's own")
 	onLog := dealLogEntries(t, dealID)
 	records := bundle["records"].([]any)
 	require.Len(t, records, len(onLog), "the whole deal: its steps and this copy's sealed report")
@@ -78,7 +78,7 @@ func TestDealBundleIsTheDealsOwnLog(t *testing.T) {
 	ext := bundle["extensions"].(map[string]any)
 	assert.NotContains(t, ext, DealCadenceExtension, "no witness here: no chain to carry, under no name")
 	assert.NotContains(t, ext, DealParentWitnessExtension)
-	assert.Equal(t, cli.DealAudienceKeep, dealReportOf(bundle)["audience"])
+	assert.Equal(t, dealprofile.AudienceKeep, dealReportOf(bundle)["audience"])
 	rest := map[string]any{}
 	for k, v := range bundle {
 		rest[k] = v
@@ -134,7 +134,7 @@ func dealDiscloseCarriesNoPrivateValues(t *testing.T, inLog bool) {
 		_, err := invoke(t, "", append([]string{"--profile", "deal"}, args...)...)
 		require.ErrorIs(t, err, cli.ErrInput, strings.Join(args, " "))
 	}
-	for i, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for i, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, raw := sharedCopy(t, dealID, audience, "the shop's support desk")
 		assertCarriesNone(t, raw)
 		assert.Equal(t, audience, dealReportOf(b)["audience"])
@@ -193,7 +193,7 @@ func TestDealBundleNamesWhatItNeeds(t *testing.T) {
 		{[]string{"bundle", "--root", "x"}, "name the deal with --deal DEAL_ID"},
 		{[]string{"bundle", "--deal", dealID, "--log-id", "x"}, "do not apply"},
 		{[]string{"bundle", "--deal", dealID, "--root", "x"}, "do not apply"},
-		{[]string{"bundle", "--log-id", cli.DealLogID(dealID), "--root", "x"}, "read with --deal DEAL_ID"},
+		{[]string{"bundle", "--log-id", dealLogID(dealID), "--root", "x"}, "read with --deal DEAL_ID"},
 		{[]string{"disclose", "--log-id", dealDisclosureLogID(dealID), "--root", "x"}, "read with --deal DEAL_ID"},
 		{[]string{"bundle", "--deal", dealID, "--share", "counterparty", "--to", "x"}, "bundle --deal writes your own copy"},
 		{[]string{"bundle", "--log-id", "other", "--root", "x", "--share", "counterparty"}, "--share and --to go with --deal"},

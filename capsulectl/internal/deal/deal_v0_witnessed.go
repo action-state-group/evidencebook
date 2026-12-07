@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"time"
@@ -243,7 +244,7 @@ func (s *dealSession) v0PageWitnessOf(ctx context.Context, dealID string, b map[
 	// Only the holder's own copy carries the time, whatever audience the
 	// command names: a shared copy given with --from-bundle is refused, so
 	// its page's verify report never holds the witness (u219).
-	if audience, _ := dealPageReport(b)["audience"].(string); audience != cli.DealAudienceKeep {
+	if audience, _ := dealPageReport(b)["audience"].(string); audience != dealprofile.AudienceKeep {
 		return nil, cli.InputError("--witness-directory needs --html on your own copy: it puts your book's witness time on your own page, and a shared copy carries none")
 	}
 	raw, err := os.ReadFile(dirPath)

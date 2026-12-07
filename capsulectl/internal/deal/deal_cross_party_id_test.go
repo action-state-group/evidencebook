@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"regexp"
 	"strings"
@@ -174,13 +175,13 @@ func exactBundle(t *testing.T, raw string) map[string]any {
 func TestTwoRealCopiesOfOneDealComposeAndVerify(t *testing.T) {
 	dealFixture(t)
 	id := dealRun(t, "open", "--input", writeJSON(t, crossPartyBuyerOpen))["deal_id"].(string)
-	_, buyerCopy := sharedCopy(t, id, cli.DealAudienceCounterparty, "the seller")
+	_, buyerCopy := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the seller")
 
 	dealFixture(t)
 	dealRun(t, "open", "--records", "typed", "--deal-id", id, "--input", writeJSON(t, sellerTyped))
 	dealRun(t, "check", "--deal", id, "--input", writeJSON(t,
 		`{"action":"offer","amount_minor":190000,"terms":{"item":"example bicycle","quantity":1,"price_minor":190000}}`))
-	_, sellerCopy := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	_, sellerCopy := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 
 	// The composer's own container: an ordinary evidence bundle it sealed.
 	dealFixture(t)

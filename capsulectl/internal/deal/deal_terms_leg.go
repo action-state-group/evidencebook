@@ -139,7 +139,7 @@ func sealTermsLeg(key ed25519.PrivateKey, amount, asset string, scale int, diges
 		return nil, "", err
 	}
 	built, err := emit.Build(emit.Input{ActionID: "buyer/terms", ActionType: emit.ActionTypeFYI, Operator: "buyer", Developer: "buyer-agent",
-		Timestamp: cli.DealClock().UTC().Truncate(time.Second), Extensions: []emit.Extension{{Name: "settlement", Value: member}}})
+		Timestamp: cli.Clock().UTC().Truncate(time.Second), Extensions: []emit.Extension{{Name: "settlement", Value: member}}})
 	if err != nil {
 		return nil, "", err
 	}

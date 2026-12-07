@@ -27,7 +27,7 @@ type preparedV1 struct {
 // encoded as Store.SealJournal encodes it (deal_id where PROFILE §3 puts it,
 // the nonce, the step's time), storing nothing.
 func (s *dealSession) prepareV1(dealID string, events []sealedEvent, ev dealEvent, opening bool) (preparedV1, error) {
-	f := dealapi.StepFacts{N: int64(len(events)) + 1, At: cli.DealClock().UTC().Truncate(time.Second).Format(time.RFC3339)}
+	f := dealapi.StepFacts{N: int64(len(events)) + 1, At: cli.Clock().UTC().Truncate(time.Second).Format(time.RFC3339)}
 	if len(events) > 0 {
 		f.Prev = events[len(events)-1].Digest
 	}

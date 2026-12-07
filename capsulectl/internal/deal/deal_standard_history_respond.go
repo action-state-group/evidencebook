@@ -42,7 +42,7 @@ func (s *dealSession) respondStandardHistory(c *cobra.Command, check evidencereq
 func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencerequest.RequestCheck, raw []byte, requester string, signer evidencebook.Signer) ([]byte, map[string]interface{}, error) {
 	req := check.Request
 	digest := evidencerequest.Digest(raw)
-	now := cli.DealClock().UTC()
+	now := cli.Clock().UTC()
 	answered := map[string]interface{}{"request_digest": digest, "requester": requester, "subject_kind": string(req.Subject.Kind)}
 	refuse := func(reason string) ([]byte, map[string]interface{}, error) {
 		refusal := evidencebook.Refusal{RequestDigest: digest, Reason: reason, IssuedAt: evidencerequest.ProfileTime(now), KeyID: evidencebook.KeyID(signer)}

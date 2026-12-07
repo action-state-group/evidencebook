@@ -2,12 +2,12 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -153,7 +153,7 @@ func dealPageUnderNode(t *testing.T) func(edit string) map[string]string {
 	id := retailDeal(t)
 	dir := t.TempDir()
 	page := filepath.Join(dir, "shared.html")
-	dealRun(t, "report", "--deal", id, "--share", cli.DealAudienceCounterparty, "--to", "the shop", "--html", page)
+	dealRun(t, "report", "--deal", id, "--share", dealprofile.AudienceCounterparty, "--to", "the shop", "--html", page)
 	driver := filepath.Join(dir, "driver.js")
 	require.NoError(t, os.WriteFile(driver, []byte(dealPageStandaloneDriver), 0o600))
 	return func(edit string) map[string]string {

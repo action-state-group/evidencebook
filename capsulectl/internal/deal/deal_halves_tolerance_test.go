@@ -141,7 +141,7 @@ func TestStepHeaderPredicates(t *testing.T) {
 	} {
 		assert.Equal(t, step, isDealStep(kind), kind)
 	}
-	book := cli.DealLogID("deal-a")
+	book := dealLogID("deal-a")
 	for name, c := range map[string]struct {
 		h    evidencebook.Header
 		want bool
@@ -150,7 +150,7 @@ func TestStepHeaderPredicates(t *testing.T) {
 		"a later step of this deal":   {evidencebook.Header{RecordType: dealStepFailed, BookID: book, Correlation: &evidencebook.Correlation{ExchangeID: "deal-a"}}, true},
 		"a correlation without an id": {evidencebook.Header{RecordType: dealStepCompleted, BookID: book, Correlation: &evidencebook.Correlation{RequestDigest: "r"}}, true},
 		"another deal's correlation":  {evidencebook.Header{RecordType: dealStepCompleted, BookID: book, Correlation: &evidencebook.Correlation{ExchangeID: "deal-b"}}, false},
-		"another book":                {evidencebook.Header{RecordType: dealprofile.StepRecordType, BookID: cli.DealLogID("deal-b")}, false},
+		"another book":                {evidencebook.Header{RecordType: dealprofile.StepRecordType, BookID: dealLogID("deal-b")}, false},
 		"a report":                    {evidencebook.Header{RecordType: dealprofile.ReportRecordType, BookID: book}, false},
 	} {
 		assert.Equal(t, c.want, stepOfDeal(c.h, "deal-a"), name)

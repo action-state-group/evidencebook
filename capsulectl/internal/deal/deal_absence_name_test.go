@@ -62,12 +62,12 @@ func TestADealAbsenceIsWrittenAsRecordedAbsenceAndReadUnderBothNames(t *testing.
 		}), "--responder", "silent party", "--output", filepath.Join(t.TempDir(), "request.json"))
 		return sent["record_id"].(string)
 	}
-	asked := cli.DealClock()
+	asked := cli.Clock()
 	fresh, old := ask(), ask()
 	windowEnd := asked.Add(2 * time.Minute)
-	clock := cli.DealClock
-	cli.DealClock = func() time.Time { return asked.Add(time.Hour) }
-	t.Cleanup(func() { cli.DealClock = clock })
+	clock := cli.Clock
+	cli.Clock = func() time.Time { return asked.Add(time.Hour) }
+	t.Cleanup(func() { cli.Clock = clock })
 
 	absent := runJSON(t, "deal", "request", "--absent-until", windowEnd.Format(time.RFC3339), "--for", fresh)
 	assert.Equal(t, "recorded_absence", absent["outcome"])

@@ -7,6 +7,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,8 +58,8 @@ func TestV0PageDrawsTheHoldersLines(t *testing.T) {
 	}
 	assert.Contains(t, own.Journey[5], "You · Switched to eBay", "the switch is the user's")
 
-	shared := reportV0Page(t, chrome, id, cli.DealAudienceCounterparty)
-	assert.Equal(t, cli.DealAudienceCounterparty, shared.Shared)
+	shared := reportV0Page(t, chrome, id, dealprofile.AudienceCounterparty)
+	assert.Equal(t, dealprofile.AudienceCounterparty, shared.Shared)
 	assert.Nil(t, shared.Journey, "a shared copy carries no journey")
 	assert.Empty(t, shared.Rungs["counterparty"], "the copy the other side holds does not name them to themselves (u499)")
 	assert.Equal(t, "withheld", shared.AfterYes, "steps are withheld from the shared copy")
@@ -91,13 +92,13 @@ func TestV0PageAdjudicatorCopyNamesTheReferee(t *testing.T) {
 	chrome := chromeOrSkip(t)
 	dealFixture(t)
 	id, _, _ := fawnDeal(t)
-	adj := reportV0Page(t, chrome, id, cli.DealAudienceAdjudicator)
-	assert.Equal(t, cli.DealAudienceAdjudicator, adj.Shared)
+	adj := reportV0Page(t, chrome, id, dealprofile.AudienceAdjudicator)
+	assert.Equal(t, dealprofile.AudienceAdjudicator, adj.Shared)
 	require.Len(t, adj.Rungs["referee"], 1)
 	assert.Contains(t, adj.Rungs["referee"][0], "The referee this side named, as its sealed report states it: Lamp Court")
 	assert.Contains(t, adj.Rungs["referee"][0], "does not check that the other side named the same one")
 	assert.NotContains(t, adj.Text, "both chose")
-	assert.Empty(t, reportV0Page(t, chrome, id, cli.DealAudienceCounterparty).Rungs["referee"])
+	assert.Empty(t, reportV0Page(t, chrome, id, dealprofile.AudienceCounterparty).Rungs["referee"])
 }
 
 // A deal with no act needing approval draws no "after your yes" line.

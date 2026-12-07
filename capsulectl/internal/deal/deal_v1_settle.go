@@ -153,6 +153,9 @@ type settleIn struct {
 	// proof of a Lightning payment received and the node id it was received
 	// to; preimage is what the file held, read once the flags are checked.
 	preimageFile, receivedTo, preimage string
+	// approval is the check-plugin contract's flag (check_plugin.go): a
+	// person's answer to an ask_human.
+	approval string
 }
 
 const settleLong = `Seal a payment leg of an x-deal-v1 deal in your deal book: what you paid, a
@@ -264,10 +267,11 @@ func dealSettleCommand() *cobra.Command {
 			if err := readPreimageFlags(c, &in); err != nil {
 				return err
 			}
+			in.approval, _ = f.GetString("approval")
 			if in.rail != "" && !xdealv1.ValidRail(in.rail) {
 				return cli.InputError("--rail is a lowercase token: simulated, or the id of the rail the payment ran on (such as lightning)")
 			}
-			if !cli.DealIDPattern.MatchString(in.dealID) {
+			if !dealIDPattern.MatchString(in.dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
 			for name, v := range map[string]string{"--check": in.check, "--reverses": in.reverses, "--supersedes": in.supersedes} {
@@ -285,6 +289,8 @@ func dealSettleCommand() *cobra.Command {
 				return cli.InputError("--sent goes with --check: the check the payment rests on")
 			case in.noRef && (!payer || in.sent):
 				return cli.InputError("--no-payment-ref goes only with --status settled on a card checkout whose order number came after paying")
+			case in.approval != "" && !in.sent:
+				return cli.InputError("--approval goes with --sent, on a profile that pins a check plugin")
 			case in.sent && in.rail != "":
 				return cli.InputError("--rail is sealed on the leg: give it with --status, when the rail answers")
 			case in.sent && (in.status != "" || in.out != ""):
@@ -322,6 +328,7 @@ func dealSettleCommand() *cobra.Command {
 	f.StringArray("history", nil, "With --sent, when the pay check read the counterparty's History (deal check --history): the same stapled history_card/2 file, verified again, so the payment is checked against what the check read")
 	f.StringSlice("counterparty-key", nil, "With --history: the same counterparty key the check used, from your deployment policy")
 	f.StringSlice("checkpoint-key", nil, "With a stapled history_card/2 in --history: the same checkpoint key the check used (its verdict binds it: any other is refused)")
+	f.String("approval", "", "With --sent, on a profile that pins a check plugin: the person's answer file (`capsulectl record answer --out`) to the check's ask_human, accepted once and only from a pinned approver key")
 	f.String("status", "", "settled or failed for a payment when the rail answers; pending, settled or failed for what you received")
 	f.String("row", "", "The payment row (default: the offer's only one)")
 	f.String("reverses", "", "A leg of your own book that this leg refunds")
@@ -415,6 +422,10 @@ func sendRef(in settleIn, cb *xdealv1.CheckBody) (paymentRefFlags, error) {
 func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *dealapi.Store, events []sealedEvent, in settleIn, stmts []xdealv1.StatementItem) error {
 	var cb *xdealv1.CheckBody
 	var p paymentRefFlags
+	var gate *sendGate
+	if in.approval != "" && s.contract == nil {
+		return cli.InputError("--approval answers an ask_human check, and this profile pins no check plugin")
+	}
 	res, err := st.SendPayment(ctx, in.dealID, dealapi.SendIn{
 		Check: in.check, Row: in.row, Reverses: in.reverses, Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow,
 		Producer: currentProducer(),
@@ -430,12 +441,20 @@ func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *deal
 			}
 			return json.Marshal(m)
 		},
-		Before: func(_ xdealv1.Record, auth *xdealv1.ActAuthorization) error {
+		Before: func(cand xdealv1.Record, auth *xdealv1.ActAuthorization) error {
 			if err := refuseStaleApproval(events, auth); err != nil {
 				return err
 			}
 			if cb.Action == "pay" {
-				return s.recheckAtSend(ctx, in.dealID, events, in.check, in.history)
+				if err := s.recheckAtSend(ctx, in.dealID, events, in.check, in.history); err != nil {
+					return err
+				}
+			}
+			if s.contract != nil {
+				// The contract's gate runs last, after every business refusal.
+				var err error
+				gate, err = s.contractGate(ctx, c, in.dealID, events, in, cb, cand)
+				return err
 			}
 			return nil
 		},
@@ -476,6 +495,10 @@ func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *deal
 			return local, nonce, err
 		},
 	})
+	if err != nil && gate == nil && in.approval != "" {
+		err = s.replayedApproval(ctx, c, st, in, err)
+	}
+	err = s.finishGate(ctx, c, st, gate, in, err)
 	if err != nil {
 		return libErr(err)
 	}

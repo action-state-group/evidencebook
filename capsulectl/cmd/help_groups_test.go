@@ -92,9 +92,9 @@ func runHelp(t *testing.T, bin string, args ...string) string {
 // The core's commands each launcher's tree holds beside the plugin's own,
 // under the core's groups (capsule-cli cli/help_groups.go).
 var (
-	coreRecord = []string{"emit", "publish", "seal"}
+	coreRecord = []string{"emit", "publish", "record", "seal"}
 	coreVerify = []string{"settlement", "verify"}
-	coreShow   = []string{"disclose", "get", "permalink", "presentation"}
+	coreShow   = []string{"disclose", "get", "permalink"}
 	coreExpert = []string{"bundle", "calibration", "cll", "commitment", "completion", "contract", "countersign", "discover", "doctor", "help", "judge", "key", "mailbox", "map", "plugin", "profile", "store"}
 )
 
@@ -142,7 +142,7 @@ func checkHelp(t *testing.T, bin string, args []string, want []helpSection) {
 func TestBookHelpGroups(t *testing.T) {
 	bin := buildLauncher(t, t.TempDir(), "capsulectl-book")
 	checkHelp(t, bin, nil, []helpSection{
-		{"Record", with([][]string{coreRecord, {"acknowledge", "close", "rebut", "record"}})},
+		{"Record", with([][]string{coreRecord, {"acknowledge", "close", "rebut"}})},
 		{"Ask", []string{"request", "respond"}},
 		{"Verify", with([][]string{coreVerify, {"reconcile"}})},
 		{"Show", with([][]string{coreShow, {"holder-page"}}, "get")},

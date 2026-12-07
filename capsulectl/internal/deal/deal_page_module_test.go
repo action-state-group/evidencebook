@@ -298,5 +298,5 @@ func TestTheDealPageTitleSaysOnlyWhatTheCopyShows(t *testing.T) {
 	assert.Equal(t, "Receipt report", dealPageTitle(report("keep", "\x00\u202e\u200b"), map[string]interface{}{"asked": true}), "nothing left to quote")
 	long := dealPageTitle(report("keep", strings.Repeat("x", 500)), map[string]interface{}{"asked": true})
 	assert.Equal(t, "Receipt report: “"+strings.Repeat("x", dealPageTitleWords-1)+"…”", long)
-	assert.Equal(t, "Receipt report: a shared copy for the other party", dealPageTitle(report(cli.DealAudienceCounterparty, asked), map[string]interface{}{"asked": true}), "a shared copy never quotes them")
+	assert.Equal(t, "Receipt report: a shared copy for the other party", dealPageTitle(report(dealprofile.AudienceCounterparty, asked), map[string]interface{}{"asked": true}), "a shared copy never quotes them")
 }

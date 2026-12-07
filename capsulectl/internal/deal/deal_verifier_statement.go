@@ -245,7 +245,7 @@ func dealVerifierStatementCommand() *cobra.Command {
 				return cli.InputError("this deal has more than one sealed merchant email: name one with --step")
 			}
 			se := found[0]
-			statement, err := issueVerifierStatement(se.Event.Evidence.Email, s.key, cli.DealClock())
+			statement, err := issueVerifierStatement(se.Event.Evidence.Email, s.key, cli.Clock())
 			if err != nil {
 				return err
 			}

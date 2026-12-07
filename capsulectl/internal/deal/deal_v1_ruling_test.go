@@ -52,7 +52,7 @@ func adjudicatedDeal(t *testing.T) (*handshakeV1, v1Side) {
 func adjudicatorCopy(t *testing.T, side v1Side, dealID string) string {
 	t.Helper()
 	side.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	file := filepath.Join(t.TempDir(), "copy.json")
 	dealRun(t, "report", "--deal", dealID, "--share", "adjudicator", "--to", "Lamp Court", "--bundle", file)
@@ -175,7 +175,7 @@ func TestARulingRefusals(t *testing.T) {
 		var leaves string
 		require.NoError(t, s.db.QueryRowContext(t.Context(), `SELECT tick, leaves FROM cadence_ticks ORDER BY tick DESC LIMIT 1`).Scan(&last, &leaves))
 		_, err := s.db.ExecContext(t.Context(), `INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, ?, ?, 0, 0, x'', ?)`,
-			last+1, cli.DealClock().UTC().Format(time.RFC3339), cli.DealClock().UTC().Add(time.Hour).Format(time.RFC3339), leaves)
+			last+1, cli.Clock().UTC().Format(time.RFC3339), cli.Clock().UTC().Add(time.Hour).Format(time.RFC3339), leaves)
 		require.NoError(t, err)
 	})
 	msg := v1Err(t, append(base, "--copy", buyerCopy)...)
@@ -334,7 +334,7 @@ func TestReceiveOfACopyReportsARefusedRuling(t *testing.T) {
 	h.seller.act(t)
 	dealRun(t, "receive", rulingFile)
 	cp := filepath.Join(t.TempDir(), "cp.json")
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	dealRun(t, "report", "--deal", h.dealID, "--share", "counterparty", "--to", "Kettle Shop", "--bundle", cp)
 
@@ -395,9 +395,9 @@ func TestRulingEntriesByAWitnessedTime(t *testing.T) {
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
 	digest := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
 		"--dispute", dispute, "--copy", buyerBefore, "--copy", sellerBefore, "--out", rulingFile)["ruling"].(string)
-	clockAt(t, cli.DealClock().Add(time.Hour))
+	clockAt(t, cli.Clock().Add(time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
-	iat := cli.DealClock().Add(time.Minute).UTC().Truncate(time.Second)
+	iat := cli.Clock().Add(time.Minute).UTC().Truncate(time.Second)
 	witnessLastStamp(t, endpoint, key, iat)
 
 	// Only the seller enters the ruling; the buyer, without it, seals a
@@ -441,18 +441,18 @@ func TestRulingEntriesByAWitnessedTime(t *testing.T) {
 	before := dealRun(t, "checkpoint", "proof", "--deal", h.dealID, "--copy", sellerAfter, "--out", sellerProof)
 	assert.Equal(t, float64(0), before["named_witness_receipts"])
 	assert.Contains(t, before["note"], "the file changes nothing")
-	witnessLastStamp(t, endpoint, key, cli.DealClock().UTC().Truncate(time.Second))
+	witnessLastStamp(t, endpoint, key, cli.Clock().UTC().Truncate(time.Second))
 	// A later stamp of the unchanged book that no witness registered, then a
 	// tick with no stamp batch and an interrupted tick: the proof is still the
 	// registered stamp's.
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	withSession(t, func(s *dealSession) {
 		var last, size int64
 		var leaves string
 		var statement []byte
 		require.NoError(t, s.db.QueryRowContext(t.Context(), `SELECT tick, leaves, checkpoint_size, checkpoint FROM cadence_ticks ORDER BY tick DESC LIMIT 1`).Scan(&last, &leaves, &size, &statement))
-		at, due := cli.DealClock().UTC().Format(time.RFC3339), cli.DealClock().UTC().Add(time.Hour).Format(time.RFC3339)
+		at, due := cli.Clock().UTC().Format(time.RFC3339), cli.Clock().UTC().Add(time.Hour).Format(time.RFC3339)
 		// A finished tick with no stamp batch, as a shelf's ticks from before
 		// its stamps are, then an interrupted tick.
 		var unstamped map[string]any

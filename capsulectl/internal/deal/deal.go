@@ -96,6 +96,9 @@ type dealSession struct {
 	shelf   *evidencebook.Shelf
 	legacy  *evidencebook.LegacyLog
 	cadence *evidencebook.Cadence
+
+	// contract is set when the profile's rules_checker pin names check-plugin/v0.
+	contract *checkContract
 	// onBook is set when the current deal is kept on a book (deal_books.go),
 	// and book is that book, opened by a writer only (opening a book can
 	// commit a pending record); legacy is nil then. inFlight is the time the
@@ -175,6 +178,9 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 		return nil, cli.InputError("deal store does not exist; run `deal init`")
 	}
 	s := &dealSession{p: p, key: key, keys: keys}
+	// A profile that pins a check plugin: its adapter's rules checker is what the
+	// rest of the session reads (check_plugin.go).
+	s.contract = adoptContractPin(&s.p)
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, s.close())
@@ -232,7 +238,7 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 // useDeal opens the store with the deal's own log, creating the log for a new
 // deal. An existing deal must already have indexed steps.
 func (s *dealSession) useDeal(ctx context.Context, dealID string, create bool) error {
-	if !cli.DealIDPattern.MatchString(dealID) && !cli.SaleIDPattern.MatchString(dealID) {
+	if !dealIDPattern.MatchString(dealID) && !saleIDPattern.MatchString(dealID) {
 		return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 	}
 	// A deal id this profile holds as an x-deal-v1 deal is never opened or
@@ -281,7 +287,7 @@ func (s *dealSession) useDeal(ctx context.Context, dealID string, create bool) e
 		}
 	}
 	s.dp = s.p
-	s.dp.LogID = cli.DealLogID(dealID)
+	s.dp.LogID = dealLogID(dealID)
 	s.onBook, s.book, s.legacy = false, nil, nil
 	if x, ok := s.index.(shelfDealIndex); ok {
 		legacy, err := x.isLegacy(ctx, dealID)
@@ -839,7 +845,7 @@ func (s *dealSession) prepareStep(ctx context.Context, dealID string, events []s
 // this producer seals it under: what a step is before it is sealed, on a
 // book or a legacy log alike.
 func (s *dealSession) fixStep(dealID string, events []sealedEvent, ev dealEvent) (dealEvent, error) {
-	now := cli.DealClock().UTC().Truncate(time.Second)
+	now := cli.Clock().UTC().Truncate(time.Second)
 	ev.DealID = dealID
 	ev.N = int64(len(events) + 1)
 	ev.At = now.Format("2006-01-02T15:04:05Z")
@@ -1001,10 +1007,10 @@ func runDeal(c *cobra.Command, needDeal bool, fn func(ctx context.Context, s *de
 		}
 		// A sale's log is not a deal, and takes no more steps: posting and
 		// unposting an x-deal-v0 sale's listings are retired (evidencebook#1279).
-		if cli.SaleIDPattern.MatchString(dealID) {
+		if saleIDPattern.MatchString(dealID) {
 			return cli.InputError(saleStepsRetired)
 		}
-		if !cli.DealIDPattern.MatchString(dealID) {
+		if !dealIDPattern.MatchString(dealID) {
 			return cli.InputError("--deal must be " + dealIDHint + ": deal- followed by 16 hex characters")
 		}
 	}
@@ -1514,8 +1520,8 @@ func dealNoteCommand() *cobra.Command {
 				return cli.InputError("--platform and --mechanism are names you give the platform and its approval: lowercase letters, digits and . _ - (at most 64)")
 			}
 			if p.ObservedAt == "" {
-				p.ObservedAt = cli.DealClock().UTC().Format(time.RFC3339)
-			} else if at, err := time.Parse(time.RFC3339, p.ObservedAt); err != nil || at.UTC().Format(time.RFC3339) != p.ObservedAt || at.After(cli.DealClock()) {
+				p.ObservedAt = cli.Clock().UTC().Format(time.RFC3339)
+			} else if at, err := time.Parse(time.RFC3339, p.ObservedAt); err != nil || at.UTC().Format(time.RFC3339) != p.ObservedAt || at.After(cli.Clock()) {
 				return cli.InputError("--observed-at is when you observed it, in UTC (2026-10-06T09:14:00Z), not in the future")
 			}
 			if c.Flags().Changed("amount-minor") {
@@ -1538,8 +1544,8 @@ func dealNoteCommand() *cobra.Command {
 				return cli.InputError("acceptance needs --check (the offer's check) and --words (the counterparty's words, exactly as they were given)")
 			}
 			if a.ObservedAt == "" {
-				a.ObservedAt = cli.DealClock().UTC().Format(time.RFC3339)
-			} else if at, err := time.Parse(time.RFC3339, a.ObservedAt); err != nil || at.UTC().Format(time.RFC3339) != a.ObservedAt || at.After(cli.DealClock()) {
+				a.ObservedAt = cli.Clock().UTC().Format(time.RFC3339)
+			} else if at, err := time.Parse(time.RFC3339, a.ObservedAt); err != nil || at.UTC().Format(time.RFC3339) != a.ObservedAt || at.After(cli.Clock()) {
 				return cli.InputError("--observed-at is when you observed it, in UTC (2026-10-06T09:14:00Z), not in the future")
 			}
 			ev.Acceptance = a
@@ -1647,7 +1653,7 @@ func dealNoteCommand() *cobra.Command {
 				// of them is the evidence (deal_representations.go).
 				if ev.Claim.SourceKind == "agent" && representationRules(events) {
 					cl := ev.Claim
-					cl.AuthorizedBy, cl.Reason, cl.Rule = authorizeClaim(events, *cl, cli.DealClock().UTC())
+					cl.AuthorizedBy, cl.Reason, cl.Rule = authorizeClaim(events, *cl, cli.Clock().UTC())
 					cl.Unchecked = cl.AuthorizedBy == ""
 					// x-deal-v1 has no claim_authority record: a v1 deal's claim
 					// carries its authority in its own journal body, which is
@@ -1745,7 +1751,7 @@ func dealNoteCommand() *cobra.Command {
 					return err
 				}
 				ev.Act = &dealAct{Action: act.Action, Description: act.Description, AmountMinor: act.AmountMinor, Currency: act.Currency, Payee: act.Payee, Rail: act.Rail, Reference: act.Reference, FeeMinor: act.FeeMinor}
-				ev.Act.AuthorizedBy, ev.Act.Reason, ev.Act.Rule = authorizeAct(events, *ev.Act, cli.DealClock().UTC())
+				ev.Act.AuthorizedBy, ev.Act.Reason, ev.Act.Rule = authorizeAct(events, *ev.Act, cli.Clock().UTC())
 				// An ordered representation still unmade holds the act, even
 				// one checked before the user ordered it.
 				if hold := representationHold(events, ev.Act.Action); ev.Act.AuthorizedBy != "" && hold != "" {
@@ -1764,7 +1770,7 @@ func dealNoteCommand() *cobra.Command {
 				if !slices.Contains(dealPointsOfNoReturn[open.Type], d.action()) {
 					return cli.InputError("this deal type has no " + d.action() + " point of no return")
 				}
-				d.AuthorizedBy, d.Reason, d.Rule = authorizeAct(events, dealAct{Action: d.action()}, cli.DealClock().UTC())
+				d.AuthorizedBy, d.Reason, d.Rule = authorizeAct(events, dealAct{Action: d.action()}, cli.Clock().UTC())
 				// The representation gate, before first tellings: a telling it
 				// holds is authorized by nothing.
 				if hold := representationHold(events, d.action()); d.AuthorizedBy != "" && hold != "" {
@@ -2424,7 +2430,7 @@ func dealCheckCommand() *cobra.Command {
 			// -> seal the result before it is shown
 			if dealRecordSet(dealEvent{}, events) == recordsTyped {
 				// The check contract's fields, fixed when the evaluation is sealed.
-				result.ValidUntil = cli.DealClock().UTC().Truncate(time.Second).Add(staleAfter).Format(time.RFC3339)
+				result.ValidUntil = cli.Clock().UTC().Truncate(time.Second).Add(staleAfter).Format(time.RFC3339)
 				// The rule table and the predicate this check evaluated
 				// (result.Materiality, the one source the output, the record
 				// and the check response all state).
@@ -2485,7 +2491,7 @@ func dealCheckCommand() *cobra.Command {
 			out["demo"] = open.Demo
 			// A date passing is a point of no return too: every check lists
 			// the deal's open cancel-by dates.
-			out["open_deadlines"] = openDeadlines(events, cli.DealClock())
+			out["open_deadlines"] = openDeadlines(events, cli.Clock())
 			out["checked_at"] = checked.Event.At
 			out["stale_after_minutes"] = int(staleAfter / time.Minute)
 			out["approval_text"] = approvalText
@@ -2584,7 +2590,7 @@ func dealCloseCommand() *cobra.Command {
 				}
 			}
 			carry, _ := c.Flags().GetBool("carry-open-obligations")
-			open := openDeadlines(events, cli.DealClock())
+			open := openDeadlines(events, cli.Clock())
 			if len(open) > 0 && in.Status != "pending" && !carry {
 				return cli.InputError("this deal has an open date (" + open[0].date() + ": " + open[0].Text + "); closing would end its record. Close with status pending, close after the cancel is sealed or the date has passed, or close with --carry-open-obligations to keep the date open after the close")
 			}
@@ -2686,11 +2692,11 @@ func dealReportCommand() *cobra.Command {
 		directory, _ := c.Flags().GetString("directory")
 		witnessDir, _ := c.Flags().GetString("witness-directory")
 		// The witness time goes only on your own page (u219).
-		if witnessDir != "" && (htmlPath == "" || audience != cli.DealAudienceKeep) {
+		if witnessDir != "" && (htmlPath == "" || audience != dealprofile.AudienceKeep) {
 			return cli.InputError("--witness-directory needs --html on your own copy: it puts your book's witness time on your own page, and a shared copy carries none")
 		}
 		readOnly, _ := c.Flags().GetBool("read-only")
-		if readOnly && (htmlPath != "" || emailPath != "" || bundlePath != "" || fromBundle != "" || audience != cli.DealAudienceKeep) {
+		if readOnly && (htmlPath != "" || emailPath != "" || bundlePath != "" || fromBundle != "" || audience != dealprofile.AudienceKeep) {
 			return cli.InputError("--read-only writes nothing: it takes no --html, --email, --bundle, --from-bundle or --share")
 		}
 		run := runDeal
@@ -2699,15 +2705,15 @@ func dealReportCommand() *cobra.Command {
 		}
 		// A countersignature covers one exact bundle: your own copy. A shared
 		// copy withholds records, so it is a different bundle.
-		if fromBundle != "" && audience != cli.DealAudienceKeep {
+		if fromBundle != "" && audience != dealprofile.AudienceKeep {
 			return cli.InputError("--from-bundle renders your own copy, the bundle a countersignature covers; a shared copy (--share) withholds records, so it is a different bundle and is not countersigned")
 		}
 		switch audience {
-		case cli.DealAudienceKeep:
+		case dealprofile.AudienceKeep:
 			if recipient != "" {
 				return cli.InputError("--to names who a shared copy is for; use it with --share counterparty or adjudicator")
 			}
-		case cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator:
+		case dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator:
 			if htmlPath == "" || recipient == "" {
 				return cli.InputError("--share writes a copy for someone else: it needs --html FILE and --to (who it is for)")
 			}
@@ -2747,7 +2753,7 @@ func dealReportCommand() *cobra.Command {
 				"asked": report.Asked, "did": report.Did, "told": report.Told, "anomalies": report.Anomalies, "merchant": report.Merchant,
 				"instructions": report.Instructions,
 				"produced_by":  dealProducers(events),
-				"deadlines":    dealDeadlines(events, cli.DealClock(), 2), "cancellations": dealCancellations(events), "lifecycle": buildDealLifecycle(events, cli.DealClock()), "trail": strings.Join(lines, "\n"),
+				"deadlines":    dealDeadlines(events, cli.Clock(), 2), "cancellations": dealCancellations(events), "lifecycle": buildDealLifecycle(events, cli.Clock()), "trail": strings.Join(lines, "\n"),
 				"countersign": dealNotCountersigned(),
 			}
 			// The errand's moves in its fixed vocabulary, labelled from the
@@ -2780,7 +2786,7 @@ func dealReportCommand() *cobra.Command {
 					out["grade"] = grade
 					return cli.Output(c, reportSay(out, s.p, events, ""))
 				}
-				b, err := s.dealReportBundle(ctx, events, report, cli.DealAudienceKeep, "", false, "")
+				b, err := s.dealReportBundle(ctx, events, report, dealprofile.AudienceKeep, "", false, "")
 				// A read that writes nothing cuts no checkpoint: with none
 				// covering the deal's last step, its witness is unchecked.
 				if errors.Is(err, errNotCovered) {
@@ -2837,12 +2843,12 @@ func dealReportCommand() *cobra.Command {
 					return err
 				}
 			}
-			page, err := dealReportHTML(ctx, b, pageCS, pageWitness, dealVerifyCommand(htmlPath), audience != cli.DealAudienceKeep)
+			page, err := dealReportHTML(ctx, b, pageCS, pageWitness, dealVerifyCommand(htmlPath), audience != dealprofile.AudienceKeep)
 			if err != nil {
 				return err
 			}
 			assurance := s.withStaleness(ctx, dealAssurance(b, s.hostCadence))
-			if audience != cli.DealAudienceKeep {
+			if audience != dealprofile.AudienceKeep {
 				// The final bytes are checked before anything is on record.
 				if err = dealShareGate([]byte(page), events, audience); err != nil {
 					return err
@@ -2887,7 +2893,7 @@ func dealReportCommand() *cobra.Command {
 				// shows that, and says apart, dated, where the deal stood when
 				// it was made (capsule-cli#294). Its cancel-by dates are the
 				// email's own, dated as of when it was made.
-				now := cli.DealClock()
+				now := cli.Clock()
 				lifecycle := buildDealLifecycle(events, now)
 				composed := ""
 				if signed, _, form := DealSealedReport(b); form == "standalone" {
@@ -2914,7 +2920,7 @@ func dealReportCommand() *cobra.Command {
 					emailAssurance += " " + line
 				}
 				view := dealEmailView{Demo: events[0].Event.Open.Demo, Asked: report.Asked, Outcome: outcome, Assurance: emailAssurance, Countersign: countersign.Text, Did: report.Did, Authority: report.Authority, AuthorityOrder: dealAuthorityOrder, Anomalies: report.Anomalies, Merchant: report.Merchant, Deadlines: dealDeadlines(events, now, 2), Cancellations: dealCancellations(events), Lifecycle: lifecycle, ComposedNote: composed, Steps: len(events)}
-				eml, subject, text, htmlBody, err := dealEmail(view, []byte(page), bundle, cli.DealClock())
+				eml, subject, text, htmlBody, err := dealEmail(view, []byte(page), bundle, cli.Clock())
 				if err != nil {
 					return err
 				}
@@ -2930,7 +2936,7 @@ func dealReportCommand() *cobra.Command {
 	cmd.Flags().String("html", "", "Write the report as one local, self-contained page to this new file")
 	cmd.Flags().String("email", "", "Write the receipt as a ready-to-send email (.eml, no sender or recipient) to this new file, for the agent host's own email tool to send")
 	cmd.Flags().String("bundle", "", "Write the deal's Evidence Bundle (for `capsulectl deal verify --bundle`) to this new file. On an x-deal-v1 deal: your deal book at the report's checkpoint, with the sealed report beside it; with --share counterparty, adjudicator or audit, a disclose act, put on record before the file is written. A shared bundle carries every record of your deal book with its contents and the other side's records your report relies on: an adjudicator sees all of it. Your own notes are never in a bundle")
-	cmd.Flags().String("share", cli.DealAudienceKeep, "Who the copy is for: keep (your own copy, nothing withheld), counterparty or adjudicator (a shared copy, put on record first), or, for an x-deal-v1 deal, audit (a copy with --bundle or --out for an outside reader who is not a party: no personal detail, parties shown by key)")
+	cmd.Flags().String("share", dealprofile.AudienceKeep, "Who the copy is for: keep (your own copy, nothing withheld), counterparty or adjudicator (a shared copy, put on record first), or, for an x-deal-v1 deal, audit (a copy with --bundle or --out for an outside reader who is not a party: no personal detail, parties shown by key)")
 	cmd.Flags().String("to", "", "With --share: who the shared copy is for, as sealed in the disclosure record. On an x-deal-v1 adjudicator's copy it is a label for who it is for; the copy is recorded for the adjudicator key the agreement names")
 	addIncludeAgentClaimsFlag(cmd.Flags())
 	cmd.Flags().String("from-bundle", "", "Render from this deal's earlier bundle file instead of a new one, with any countersignatures it carries (see `deal countersign`)")
@@ -3001,7 +3007,7 @@ func dealWindowFlag(c *cobra.Command) (*evidencebook.WindowPolicy, error) {
 	default:
 		return nil, cli.InputError("--window is one of day, week, month, quarter, year or none, not " + period)
 	}
-	return &evidencebook.WindowPolicy{Period: p, Base: evidencebook.JournalLogID, Since: p.WindowAt(cli.DealClock().UTC()).Start, Journal: true}, nil
+	return &evidencebook.WindowPolicy{Period: p, Base: evidencebook.JournalLogID, Since: p.WindowAt(cli.Clock().UTC()).Start, Journal: true}, nil
 }
 
 // dealWindowNotice is what deal init says of the store's window; neither

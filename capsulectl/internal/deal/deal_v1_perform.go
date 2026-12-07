@@ -327,7 +327,7 @@ func dealPerformCommand() *cobra.Command {
 			marks, _ := c.Flags().GetStringArray("mark")
 			remedyRow, _ := c.Flags().GetString("remedy-row")
 			out, _ := c.Flags().GetString("out")
-			if !cli.DealIDPattern.MatchString(dealID) {
+			if !dealIDPattern.MatchString(dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
 			if !cli.Hex64.MatchString(check) {
@@ -418,7 +418,7 @@ func dealStatementCommand() *cobra.Command {
 			dealID, _ := c.Flags().GetString("deal")
 			statements, _ := c.Flags().GetStringArray("statement")
 			out, _ := c.Flags().GetString("out")
-			if !cli.DealIDPattern.MatchString(dealID) {
+			if !dealIDPattern.MatchString(dealID) {
 				return cli.InputError("--deal must be a deal id as printed by `deal offer`: deal- followed by 16 hex characters")
 			}
 			if len(statements) == 0 {

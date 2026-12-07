@@ -27,15 +27,15 @@ func TestAClosedSaleLeavesTheTick(t *testing.T) {
 			at := time.Date(2026, 10, 19, 9, 28, 0, 0, time.UTC)
 			tick := func() uint64 {
 				at = at.Add(2 * time.Minute)
-				cli.DealClock = func() time.Time { return at }
+				cli.Clock = func() time.Time { return at }
 				out := dealRun(t, "tick")
 				require.Equal(t, "ticked", out["state"])
 				return uint64(out["checkpoint"].(float64))
 			}
-			cli.DealClock = func() time.Time { return at }
+			cli.Clock = func() time.Time { return at }
 			dealRun(t, "tick")
 			saleID, _ := newSale(t)
-			log := cli.DealLogID(saleID)
+			log := dealLogID(saleID)
 			thread := buyerThread(t, saleID, "buyer-a.example")
 			dealRun(t, "close", "--deal", thread, "--input", writeJSON(t, notSelected))
 			deliver(t, p, tick(), witnessKey)
@@ -60,7 +60,7 @@ func TestAClosedSaleLeavesTheTick(t *testing.T) {
 			assert.Contains(t, liveLogs(t, p), log, "a receipt for a tick cut before the append")
 			deliver(t, p, tick(), witnessKey)
 			assert.NotContains(t, liveLogs(t, p), log, "closed and witnessed whole: it leaves")
-			assert.NotContains(t, liveLogs(t, p), cli.DealLogID(thread), "its closed thread left too")
+			assert.NotContains(t, liveLogs(t, p), dealLogID(thread), "its closed thread left too")
 
 			// A later bundle brings the sale back until the next witnessed
 			// tick; its closed thread, which the bundle no longer writes to,
@@ -71,13 +71,13 @@ func TestAClosedSaleLeavesTheTick(t *testing.T) {
 			if legacy {
 				// A legacy thread keeps its reports in its log: the copy's
 				// report brings it back too.
-				assert.Contains(t, liveLogs(t, p), cli.DealLogID(thread), "a legacy thread's late report brings it back")
+				assert.Contains(t, liveLogs(t, p), dealLogID(thread), "a legacy thread's late report brings it back")
 			} else {
-				assert.NotContains(t, liveLogs(t, p), cli.DealLogID(thread), "a copy writes nothing to the thread")
+				assert.NotContains(t, liveLogs(t, p), dealLogID(thread), "a copy writes nothing to the thread")
 			}
 			deliver(t, p, tick(), witnessKey)
 			assert.NotContains(t, liveLogs(t, p), log)
-			assert.NotContains(t, liveLogs(t, p), cli.DealLogID(thread))
+			assert.NotContains(t, liveLogs(t, p), dealLogID(thread))
 		})
 	}
 }

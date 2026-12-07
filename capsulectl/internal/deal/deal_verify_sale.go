@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"sort"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -100,7 +101,7 @@ func saleBundleEntry(value map[string]interface{}, result aacbundle.Verification
 		}
 		digest := JCSDigest(in)
 		if in["type"] == cli.TypeTaskAuthority {
-			if _, sold := in["chain_id"].(string); sold && cli.SaleIDPattern.MatchString(in["chain_id"].(string)) {
+			if _, sold := in["chain_id"].(string); sold && saleIDPattern.MatchString(in["chain_id"].(string)) {
 				saleKey = digest
 			}
 			continue
@@ -183,8 +184,8 @@ func saleBundleEntry(value map[string]interface{}, result aacbundle.Verification
 			notShown = append(notShown, "thread_not_shown:"+regDigest)
 		case SaleThreadPresent, SaleThreadNeverOpened:
 			nonce, _ := e["nonce"].(string)
-			got, err := cli.CommitText(nonce, threadID)
-			if err != nil || got != body["thread_ref_commitment"] || !cli.DealIDPattern.MatchString(threadID) {
+			got, err := dealprofile.CommitText(nonce, threadID)
+			if err != nil || got != body["thread_ref_commitment"] || !dealIDPattern.MatchString(threadID) {
 				fail("registration_opening_does_not_match:" + regDigest)
 				continue
 			}
@@ -317,7 +318,7 @@ func threadBinding(tb map[string]interface{}, threadID, regDigest, saleKey strin
 	nonce, _ := opening["nonce"].(string)
 	text, _ := opening["text"].(string)
 	body, _ := ta["body"].(map[string]interface{})
-	got, err := cli.CommitText(nonce, text)
+	got, err := dealprofile.CommitText(nonce, text)
 	if err != nil || got != body["sale_authority_commitment"] || text != saleKey || opening["record_digest"] != taDigest {
 		return "thread_is_not_under_this_sale", "", ""
 	}
@@ -371,7 +372,7 @@ func RecordSeq(blk map[string]interface{}) float64 {
 // commitment.
 func SaleOpensTo(opening map[string]interface{}, text, commitment string) bool {
 	nonce, _ := opening["nonce"].(string)
-	got, err := cli.CommitText(nonce, text)
+	got, err := dealprofile.CommitText(nonce, text)
 	return err == nil && text != "" && got == commitment
 }
 

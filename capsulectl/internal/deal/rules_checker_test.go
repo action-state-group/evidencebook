@@ -499,7 +499,7 @@ func TestASharedCopyCarriesNoneOfTheUsersRules(t *testing.T) {
 	id := stickerDeal(t, "card", false)
 	pinChecker(t, map[string]any{"command": []string{stubChecker(t, "rules-escalate", checkerPrints("escalate", denyFinding))}})
 	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, payCheck("card", 454, 480)))
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		_, raw := sharedCopy(t, id, audience, "the shop's support desk")
 		assert.NotContains(t, raw, "example-rules/", audience)
 		assert.NotContains(t, raw, "limit 2500", audience)

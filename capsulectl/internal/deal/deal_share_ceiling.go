@@ -268,12 +268,12 @@ func isWholeID(events []sealedEvent, v string) bool {
 // share gate (foldText). An amount the copy shows anyway (the price asked, an
 // amount paid) is not a leak.
 func dealCeilingGate(data []byte, events []sealedEvent, audience string, own ...string) error {
-	if audience == cli.DealAudienceKeep {
+	if audience == dealprofile.AudienceKeep {
 		return nil
 	}
 	// An audit copy's reader is no party: the spending limit is kept from
 	// it as from the counterparty (evidencebook#1058).
-	counterparty := audience == cli.DealAudienceCounterparty || audience == dealprofile.AudienceAudit
+	counterparty := audience == dealprofile.AudienceCounterparty || audience == dealprofile.AudienceAudit
 	// data is the raw copy: dealGateText masks the cose ids in its JSON regions.
 	data = dealGateText(data, maskCoseIDs(events))
 	// The deal's own ids and every digest, key and signature are taken out
@@ -365,7 +365,7 @@ func dealOwnIDs(events []sealedEvent) []string {
 // condition. The gate allows no value for it: the copy carries the item as
 // any other text, so nothing else on the page is taken out with it.
 func dealShareableItem(events []sealedEvent, audience string) string {
-	if audience != cli.DealAudienceCounterparty {
+	if audience != dealprofile.AudienceCounterparty {
 		return ""
 	}
 	item := dealShareItemText(events)

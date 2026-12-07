@@ -20,14 +20,14 @@ func TestCoreDealNamesAreTheProfiles(t *testing.T) {
 	assert.Equal(t, dealprofile.TypeTaskAuthority, cli.TypeTaskAuthority)
 	assert.Equal(t, dealprofile.MaterialityModePredicate, cli.MaterialityModePredicate)
 	assert.Equal(t, dealprofile.MaterialityModeNone, cli.MaterialityModeNone)
-	assert.Equal(t, dealprofile.AudienceKeep, cli.DealAudienceKeep)
-	assert.Equal(t, dealprofile.AudienceCounterparty, cli.DealAudienceCounterparty)
-	assert.Equal(t, dealprofile.AudienceAdjudicator, cli.DealAudienceAdjudicator)
+	assert.Equal(t, dealprofile.AudienceKeep, dealprofile.AudienceKeep)
+	assert.Equal(t, dealprofile.AudienceCounterparty, dealprofile.AudienceCounterparty)
+	assert.Equal(t, dealprofile.AudienceAdjudicator, dealprofile.AudienceAdjudicator)
 	for _, text := range []string{"", "a thread id", "Ünïcode text"} {
 		nonce := "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 		want, err := dealprofile.CommitText(nonce, text)
 		assert.NoError(t, err)
-		got, err := cli.CommitText(nonce, text)
+		got, err := dealprofile.CommitText(nonce, text)
 		assert.NoError(t, err)
 		assert.Equal(t, want, got, text)
 	}

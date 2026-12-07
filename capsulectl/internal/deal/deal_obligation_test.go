@@ -18,7 +18,7 @@ func setDealClock(t *testing.T, at string) {
 	t.Helper()
 	ts, err := time.Parse(time.RFC3339, at)
 	require.NoError(t, err)
-	cli.DealClock = func() time.Time { return ts }
+	cli.Clock = func() time.Time { return ts }
 }
 
 // A trial that becomes paid unless cancelled: the cancel-by date is sealed

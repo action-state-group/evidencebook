@@ -768,7 +768,7 @@ func TestTheRailIsInTheReportBundle(t *testing.T) {
 		dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
 		args := append([]string{"settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", filepath.Join(t.TempDir(), "leg.json")}, rail...)
 		dealRun(t, args...)
-		clockAt(t, cli.DealClock().Add(72*time.Hour))
+		clockAt(t, cli.Clock().Add(72*time.Hour))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		file := filepath.Join(t.TempDir(), "bundle.json")
 		dealRun(t, "report", "--deal", h.dealID, "--bundle", file)
@@ -863,7 +863,7 @@ func TestAV1PayeeLightningSettleSealsThePreimageInTheJournalOnly(t *testing.T) {
 	// No bundle the seller makes carries it: the report bundle and the
 	// withheld one a countersigner takes.
 	h.seller.act(t)
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	for name, extra := range map[string][]string{"report bundle": nil, "withheld bundle": {"--withheld"}} {
 		file := filepath.Join(t.TempDir(), "bundle.json")

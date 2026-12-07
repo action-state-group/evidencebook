@@ -458,7 +458,7 @@ func (s *dealSession) refuseUnjoinable(ctx context.Context, p cli.Profile) error
 	}
 	// Every row still outstanding, as a tick's delivery sees them: the ones
 	// waiting, and the ones a retryable refusal marked for a re-anchor.
-	waiting, err := t.Log.PendingWitnesses(ctx, cli.DealClock().Add(24*time.Hour), cll.MaxWitnesses)
+	waiting, err := t.Log.PendingWitnesses(ctx, cli.Clock().Add(24*time.Hour), cll.MaxWitnesses)
 	if err == nil {
 		waiting, err = withReanchorDue(ctx, t.Log, waiting, p, service)
 	}

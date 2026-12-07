@@ -95,13 +95,13 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 		Path: dbPath, LockPath: dbPath + ".deal.lock", Receive: receive, Window: window,
 		Operator: s.p.Name, Developer: "capsulectl-deal",
 		Signer: signer, CheckpointKey: checkpointKey, Originals: originals,
-		// The deal clock (cli.DealClock), or, while a book record is appended,
+		// The deal clock (cli.Clock), or, while a book record is appended,
 		// the time it carries (appendBook, note §2.2).
 		Now: func() time.Time {
 			if !s.inFlight.IsZero() {
 				return s.inFlight
 			}
-			return cli.DealClock().UTC()
+			return cli.Clock().UTC()
 		},
 		// A deal's log holds its own steps and reports only: no
 		// authenticated index, so no index_root leaves (note §2.2).
@@ -178,7 +178,7 @@ func (s *dealSession) ended(ctx context.Context, logID string) (bool, error) {
 		return s.shelf.WindowEnded(ctx, logID)
 	}
 	dealID, ok := strings.CutPrefix(logID, "deal/")
-	if !ok || !(cli.DealIDPattern.MatchString(dealID) || cli.SaleIDPattern.MatchString(dealID)) {
+	if !ok || !(dealIDPattern.MatchString(dealID) || saleIDPattern.MatchString(dealID)) {
 		return false, nil
 	}
 	legacy := sqliteDealIndex{s.db}
@@ -260,13 +260,13 @@ func (s *dealSession) migrate(ctx context.Context) error {
 	} else if ok && last.CheckpointSize == 0 {
 		// The cadence's own tick, unfinished: finish it before importing
 		// any later one.
-		if _, err := c.Tick(ctx, cli.DealClock()); err != nil {
+		if _, err := c.Tick(ctx, cli.Clock()); err != nil {
 			return err
 		}
 	}
 	legacy := evidencebook.LegacyCadence{}
 	for _, id := range ids {
-		legacy.Logs = append(legacy.Logs, cli.DealLogID(id))
+		legacy.Logs = append(legacy.Logs, dealLogID(id))
 	}
 	if legacy.Ticks, err = s.legacyTicks(ctx, p); err != nil {
 		return err
@@ -335,7 +335,7 @@ func (s *dealSession) legacyTicks(ctx context.Context, p cli.Profile) (_ []evide
 		byLog := make(map[string]evidencebook.TickLeaf, len(tick.Leaves.Deals))
 		for id, leaf := range tick.Leaves.Deals {
 			if leaf.LogID == "" {
-				leaf.LogID = cli.DealLogID(id)
+				leaf.LogID = dealLogID(id)
 			}
 			byLog[leaf.LogID] = leaf
 		}

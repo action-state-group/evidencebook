@@ -179,7 +179,7 @@ func TestATwoThreadSaleBundleVerifiesWithThreadCompleteness(t *testing.T) {
 	// The certificate covers the whole sale log: root, task authority and
 	// both registrations.
 	cert := bundle["completeness_certificate"].(map[string]any)
-	assert.Equal(t, cli.DealLogID(saleID), cert["log_id"])
+	assert.Equal(t, dealLogID(saleID), cert["log_id"])
 	assert.Len(t, bundle["records"], 7, "root, task authority, two registrations, their openings, the cut")
 }
 
@@ -308,7 +308,7 @@ func TestABuyersCopyCarriesNothingOfTheSalesThreads(t *testing.T) {
 	regA, regB := recordDigest(t, recs[2]), recordDigest(t, recs[3])
 	copies := map[string]string{}
 	for id, buyer := range map[string]string{a: "buyer A", b: "buyer B"} {
-		_, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, buyer)
+		_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, buyer)
 		copies[id] = shared
 		for _, word := range []string{"sale_threads", DealSaleExtension, "sale_authority_opening", "thread_ref_commitment", saleID} {
 			assert.NotContains(t, shared, word, id)

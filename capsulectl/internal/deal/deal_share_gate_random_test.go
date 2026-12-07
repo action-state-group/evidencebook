@@ -3,13 +3,13 @@ package deal
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"math/rand/v2"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -128,10 +128,10 @@ func TestDealShareGateTakesTheDealsOwnIDOut(t *testing.T) {
 	page := []byte(`<!doctype html><script>window.__BUNDLE__ = {"deal_id":"` + dealID +
 		`","checkpoint":{"log_id":"deal/` + dealID + `"},"line":"Did: pay $6.27 on the card rail"};</script>`)
 	assert.ErrorContains(t, dealPageGate(page, nil), "card number", "without the deal's own id, its digits read as a card number")
-	assert.NoError(t, dealShareGate(page, events, cli.DealAudienceCounterparty))
-	assert.NoError(t, dealShareGate(page, events, cli.DealAudienceAdjudicator))
+	assert.NoError(t, dealShareGate(page, events, dealprofile.AudienceCounterparty))
+	assert.NoError(t, dealShareGate(page, events, dealprofile.AudienceAdjudicator))
 	leaked := []byte(strings.Replace(string(page), "Did: pay $6.27 on the card rail", "Paid with 4111 1111 1111 1111", 1))
-	assert.ErrorContains(t, dealShareGate(leaked, events, cli.DealAudienceCounterparty), "card number")
+	assert.ErrorContains(t, dealShareGate(leaked, events, dealprofile.AudienceCounterparty), "card number")
 }
 
 // The deal's own id is taken out only as a whole token: a card number that
@@ -139,7 +139,7 @@ func TestDealShareGateTakesTheDealsOwnIDOut(t *testing.T) {
 func TestDealShareGateTakesTheDealsOwnIDOutOnlyAsAWholeToken(t *testing.T) {
 	gate := func(dealID, text string) error {
 		events := []sealedEvent{{Event: dealEvent{DealID: dealID, Kind: "open", Open: &dealOpen{}}}}
-		return dealShareGate(gatePage(t, text), events, cli.DealAudienceCounterparty)
+		return dealShareGate(gatePage(t, text), events, dealprofile.AudienceCounterparty)
 	}
 	// The card 6117411111111114 overlaps the id's tail: deleting the id as a
 	// substring would leave only 411111111114 behind, too short to be a card.

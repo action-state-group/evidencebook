@@ -201,7 +201,7 @@ picks up where it stopped. x-deal-v0 never moves the store.`,
 					if err := s.coverLiveSteps(ctx, cad); err != nil {
 						return err
 					}
-					if err := cad.Migrate(ctx, cli.DealClock()); err != nil {
+					if err := cad.Migrate(ctx, cli.Clock()); err != nil {
 						return err
 					}
 					out["moved"], out["backup"] = true, backup
@@ -228,7 +228,7 @@ func backupPath(p cli.Profile) (string, error) {
 }
 
 // v1Now is the time a v1 record carries: the deal clock, whole seconds.
-func v1Now() string { return cli.DealClock().UTC().Format(time.RFC3339) }
+func v1Now() string { return cli.Clock().UTC().Format(time.RFC3339) }
 
 func v1Request(parts ...[]byte) string {
 	sum := sha256.Sum256(bytes.Join(parts, []byte{0}))
@@ -285,7 +285,7 @@ func migrateNewStore(ctx context.Context, p cli.Profile) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := cad.Migrate(ctx, cli.DealClock()); err != nil {
+	if err := cad.Migrate(ctx, cli.Clock()); err != nil {
 		return err
 	}
 	// The backup of a store that held nothing is removed; failing to remove

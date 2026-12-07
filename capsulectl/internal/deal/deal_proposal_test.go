@@ -82,11 +82,11 @@ func TestAnOfferAnsweringABuyersMessageCarriesItsTime(t *testing.T) {
 func TestAnOfferIsHeldToTheMessagesSentAt(t *testing.T) {
 	dealFixture(t)
 	id := openTyped(t, sellerTyped)
-	sent := cli.DealClock().Add(-30 * time.Hour).In(time.FixedZone("PDT", -7*3600)).Format(time.RFC3339)
+	sent := cli.Clock().Add(-30 * time.Hour).In(time.FixedZone("PDT", -7*3600)).Format(time.RFC3339)
 	message, _ := noteMessage(t, id, `{"from":"counterparty","text":"Would you take 1850?","sent_at":"`+sent+`"}`)
 	records, _ := exportRecords(t, id)
 	body := records[len(records)-1]["body"].(map[string]any)
-	want := cli.DealClock().Add(-30 * time.Hour).UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
+	want := cli.Clock().Add(-30 * time.Hour).UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	assert.Equal(t, want, body["sent_at"], "sealed beside the note, in UTC")
 	_, _, input := ruleInputs(t, id, answeringOffer(message))
 	assert.Equal(t, want, input["record"].(map[string]any)["proposal_at"])
@@ -95,7 +95,7 @@ func TestAnOfferIsHeldToTheMessagesSentAt(t *testing.T) {
 func TestASentAtInTheFutureOrUnreadableIsRefused(t *testing.T) {
 	dealFixture(t)
 	id := openTyped(t, sellerTyped)
-	for _, at := range []string{cli.DealClock().Add(time.Hour).UTC().Format(time.RFC3339), "yesterday", "2026-10-06 09:14"} {
+	for _, at := range []string{cli.Clock().Add(time.Hour).UTC().Format(time.RFC3339), "yesterday", "2026-10-06 09:14"} {
 		err := dealRunErr(t, "note", "--deal", id, "--kind", "message", "--input", writeJSON(t, `{"from":"counterparty","text":"hi","sent_at":"`+at+`"}`))
 		require.Error(t, err, at)
 		assert.Contains(t, err.Error(), "`sent_at` must be when the platform shows the message was sent")

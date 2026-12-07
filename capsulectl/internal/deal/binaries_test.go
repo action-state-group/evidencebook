@@ -60,6 +60,8 @@ func buildInstalled() (string, error) {
 		for path, pkg := range map[string]string{
 			filepath.Join(installed.dir, "capsulectl"): "github.com/action-state-group/capsule-cli/cmd/capsulectl",
 			filepath.Join(plugins, "capsulectl-deal"):  "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-deal",
+			// presentation build is a plugin since capsule-cli#719.
+			filepath.Join(plugins, "capsulectl-presentation"): "github.com/action-state-group/capsule-cli/cmd/capsulectl-presentation",
 		} {
 			out, err := testtmp.Exec("go", "build", "-o", path, pkg)
 			if err != nil {

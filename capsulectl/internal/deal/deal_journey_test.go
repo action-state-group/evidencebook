@@ -483,7 +483,7 @@ func TestATypedDealRefusesADelegation(t *testing.T) {
 // "free shipping" is a default only as a shipping or delivery option: in a
 // size it is still the agent's pick.
 func TestOnlyAShippingOptionIsADefault(t *testing.T) {
-	for a, want := range map[cli.DealAttribute]bool{
+	for a, want := range map[cli.MaterialityAttribute]bool{
 		{Field: "quantity", Value: "1"}:                        true,
 		{Field: "quantity", Value: "2"}:                        false,
 		{Field: "conditions.shipping", Value: "Free shipping"}: true,

@@ -119,7 +119,7 @@ func TestAssuranceDocSequenceRunsOnAV1Deal(t *testing.T) {
 
 	// A record after the signed one: countersigned in part.
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	later := asStamp(t, dealRun(t, "report", "--deal", h.dealID)["countersign"])
 	assert.Equal(t, "countersigned_in_part", later.Rung)

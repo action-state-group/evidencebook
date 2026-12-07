@@ -91,7 +91,7 @@ func TestASellersFloorStaysPrivate(t *testing.T) {
 	assert.NotContains(t, mustJSONString(t, at["differences"]), "under_floor")
 
 	// The buyer's copy carries neither the floor nor its amount.
-	_, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	assert.NotContains(t, shared, "min_total_minor")
 	for _, form := range writtenAmounts(1700) {
 		assert.NotContains(t, shared, form)
@@ -244,13 +244,13 @@ func TestTheShareGateKeepsASellersFloor(t *testing.T) {
 	events := []sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{
 		Intent: dealIntent{PartyRole: dealRoleSeller, MinTotalMinor: &floor},
 		Terms:  dealTerms{PriceMinor: &price, Currency: "USD"}}}}}
-	err := dealCeilingGate([]byte("we will take $1700.00"), events, cli.DealAudienceCounterparty)
+	err := dealCeilingGate([]byte("we will take $1700.00"), events, dealprofile.AudienceCounterparty)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the lowest price you will take")
-	assert.Error(t, dealCeilingGate([]byte("we will take $1700.00"), events, cli.DealAudienceAdjudicator), "no shared copy carries the floor")
-	assert.NoError(t, dealCeilingGate([]byte("asking $1900.00"), events, cli.DealAudienceCounterparty), "the asked price is shown anyway")
+	assert.Error(t, dealCeilingGate([]byte("we will take $1700.00"), events, dealprofile.AudienceAdjudicator), "no shared copy carries the floor")
+	assert.NoError(t, dealCeilingGate([]byte("asking $1900.00"), events, dealprofile.AudienceCounterparty), "the asked price is shown anyway")
 	for _, key := range []string{"min_total_minor", "max_total_minor"} {
-		assert.Error(t, dealCeilingGate([]byte(`{"`+key+`":1}`), events, cli.DealAudienceCounterparty), key)
+		assert.Error(t, dealCeilingGate([]byte(`{"`+key+`":1}`), events, dealprofile.AudienceCounterparty), key)
 	}
 }
 
@@ -260,7 +260,7 @@ func TestASellersShareWithholdsBothBounds(t *testing.T) {
 	dealFixture(t)
 	both := strings.Replace(sellerWithFloor, `"min_total_minor": 170000`, `"min_total_minor": 170000, "max_total_minor": 250000`, 1)
 	id := dealRun(t, "open", "--records", "typed", "--input", writeJSON(t, both))["deal_id"].(string)
-	_, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the buyer")
+	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the buyer")
 	hidden := append([]string{"min_total_minor", "max_total_minor", "250000"}, append(writtenAmounts(2500), writtenAmounts(1700)...)...)
 	for _, h := range hidden {
 		assert.NotContains(t, shared, h)
@@ -292,7 +292,7 @@ func TestASellersCounterpartyIsTheBuyer(t *testing.T) {
 func TestNoSharedCopyCarriesTheFloor(t *testing.T) {
 	dealFixture(t)
 	id := dealRun(t, "open", "--records", "typed", "--input", writeJSON(t, sellerWithFloor))["deal_id"].(string)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		_, shared := sharedCopy(t, id, audience, "a recipient")
 		// Read as the gate reads a page: a short value inside a digest, a
 		// nonce or a signature is a random run of hex or base64, not the floor
@@ -304,7 +304,7 @@ func TestNoSharedCopyCarriesTheFloor(t *testing.T) {
 	floor := int64(170000)
 	events := []sealedEvent{{Event: dealEvent{Kind: "open", Open: &dealOpen{
 		Intent: dealIntent{PartyRole: dealRoleSeller, MinTotalMinor: &floor}, Terms: dealTerms{Currency: "USD"}}}}}
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		pages := []string{"$1700.00", "1700.00", `"bounds_openings":[]`, `"min_total_minor":1`, `"commercial_bounds_opening":{}`,
 			"$1,700", "$1,700.00", "1.700,00 €", "USD 1,700", "1700 usd", "1700usd", "USD1,700", "1'700.00 CHF", "lowest is 1,700"}
 		for _, page := range pages {

@@ -51,9 +51,9 @@ func countingWitness(t *testing.T) (string, *atomic.Int64) {
 func clockAt(t *testing.T, start time.Time) *time.Time {
 	t.Helper()
 	now := start
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return now }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return now }
+	t.Cleanup(func() { cli.Clock = old })
 	return &now
 }
 
@@ -1049,10 +1049,10 @@ func TestReportSaysCheckpointsStopped(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "Checkpoints stopped")
 
-	old := cli.DealClock
+	old := cli.Clock
 	later := old().Add(time.Hour)
-	cli.DealClock = func() time.Time { return later }
-	t.Cleanup(func() { cli.DealClock = old })
+	cli.Clock = func() time.Time { return later }
+	t.Cleanup(func() { cli.Clock = old })
 	eml2 := filepath.Join(dir, "stale.eml")
 	stale := dealRun(t, "report", "--deal", dealID, "--email", eml2)
 	a = stale["assurance"].(map[string]any)

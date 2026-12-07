@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -65,7 +66,7 @@ func TestNewV0CopiesCarryNoWitnessChain(t *testing.T) {
 	assert.Equal(t, "VALID", result["verdict"])
 	assert.NotContains(t, result, "reader_witnesses")
 
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		b, page := sharedCopy(t, dealID, audience, "the other side")
 		raw, err := json.Marshal(b)
 		require.NoError(t, err)
@@ -122,15 +123,15 @@ func TestAReportSealedWithWitnessCoverageIsNotShown(t *testing.T) {
 		require.NoError(t, err)
 		report, err := s.dealReportFor(t.Context(), events)
 		require.NoError(t, err)
-		ext, err := s.dealReportExtension(events, report, cli.DealAudienceKeep, dealVerifyCommand("bundle.json"), dealPrivate{}, map[string]bool{})
+		ext, err := s.dealReportExtension(events, report, dealprofile.AudienceKeep, dealVerifyCommand("bundle.json"), dealPrivate{}, map[string]bool{})
 		require.NoError(t, err)
 		ext["witness_coverage"] = map[string]any{"steps_witnessed": json.Number("1"), "steps": json.Number("3")}
-		_, err = s.dealSealReport(t.Context(), dealID, cli.DealAudienceKeep, "", ext)
+		_, err = s.dealSealReport(t.Context(), dealID, dealprofile.AudienceKeep, "", ext)
 		require.NoError(t, err)
 	})
 	// A copy for someone else cuts the checkpoint that indexes it, and seals
 	// no keep report of its own.
-	sharedCopy(t, dealID, cli.DealAudienceCounterparty, "the shop")
+	sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "the shop")
 	path := filepath.Join(t.TempDir(), "history.json")
 	out, err := invoke(t, "", "--profile", "deal", "deal", "history", "--out", path, "--deal", dealID, "--audience", "keep")
 	require.Error(t, err, out)
@@ -290,7 +291,7 @@ func TestADirectReceiptVerifiesAndAsOfStaysNotWitnessed(t *testing.T) {
 	dealFixture(t)
 	setDealClock(t, "2026-09-27T18:00:00Z")
 	id := retailDeal(t)
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	public, key, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	witnessed(t, key)(b)

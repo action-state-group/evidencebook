@@ -121,7 +121,7 @@ func TestPresentationV1ReceiptSeal(t *testing.T) {
 			"--dispute", dispute, "--copy", buyerCopy, "--copy", sellerCopy, "--out", ruling)
 		h.buyer.act(t)
 		require.Equal(t, "kept, and counted", dealRun(t, "receive", ruling)["record"])
-		clockAt(t, cli.DealClock().Add(72*time.Hour))
+		clockAt(t, cli.Clock().Add(72*time.Hour))
 		require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 		got := reportTop(t, chrome, h.dealID)
 		assert.Equal(t, "ruled_not_met", got.Line)

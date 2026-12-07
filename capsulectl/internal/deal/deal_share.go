@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"net/mail"
 	"path/filepath"
 	"regexp"
@@ -38,13 +39,13 @@ var (
 // the words the page shows and the disclosure record seals. Neither shared
 // copy can carry a home address, a verification code or a card number.
 var dealWithheldFields = map[string][]string{
-	cli.DealAudienceCounterparty: {
+	dealprofile.AudienceCounterparty: {
 		"home address", "names, payees and contact details", "card and payment identifiers", "verification codes",
 		"message text", "claim text and sources", "your own words", "place and condition details",
 		"the merchant email's text, items and signing domain", "booking, confirmation and reservation codes, and any order number its signed email does not confirm",
 		"your spending limit",
 	},
-	cli.DealAudienceAdjudicator: {
+	dealprofile.AudienceAdjudicator: {
 		"home address", "names, payees and contact details", "card and payment identifiers", "verification codes",
 		"your own words", "item, place and condition details",
 		"the merchant email's text and signing domain", "order, booking and confirmation numbers",
@@ -104,7 +105,7 @@ func hiddenAuthorityEntry(events []sealedEvent, audience string, includeUnchecke
 	switch {
 	case hidesAgentClaims(events, audience, includeUnchecked):
 		return "the claims your agent made (their words and whether you authorized them)"
-	case audience == cli.DealAudienceCounterparty && ruleTwelveSeller(events):
+	case audience == dealprofile.AudienceCounterparty && ruleTwelveSeller(events):
 		return "how your agent was authorized for what it said and did (the checks, approvals and verdicts)"
 	}
 	return ""
@@ -910,7 +911,7 @@ func dealRecordShareable(v interface{}, key string, audience string, p dealPriva
 				}
 				continue
 			}
-			if (dealPrivateBoundKeys[k] && audience == cli.DealAudienceCounterparty) || k == "min_total_minor" {
+			if (dealPrivateBoundKeys[k] && audience == dealprofile.AudienceCounterparty) || k == "min_total_minor" {
 				// The user's bounds (a buyer's limit, a seller's floor):
 				// never the counterparty's to see, whatever the role; and
 				// the floor is in no shared copy at all.
@@ -963,7 +964,7 @@ func dealRecordShareable(v interface{}, key string, audience string, p dealPriva
 			// offer they accepted. A buyer's deal shares as it always has.
 			p.seller && (dealTypedShareKeys[key] || key == "item" ||
 				strings.HasSuffix(key, "_basis") && len(x) == 64 && cli.IsLowerHex(x)) ||
-			(audience == cli.DealAudienceAdjudicator && dealAdjudicatorKeys[key]) ||
+			(audience == dealprofile.AudienceAdjudicator && dealAdjudicatorKeys[key]) ||
 			key == "source" && (x == "merchant_email" || x == wrappedSource || x == sourceRulingBuyer || x == sourceRulingSell) || // a fixed token, not a claim's source
 			key == "class" && dealClaimClasses[x] // a claim's kind of representation
 		return allowed && p.clean(x)
@@ -1025,7 +1026,7 @@ func shareableMateriality(v interface{}) bool {
 // 2026-11-21 (evidencebook-deal#231): the sealed unchecked and rule fields
 // and the claim words are the seller's to show.
 func hidesAgentClaims(events []sealedEvent, audience string, includeUnchecked bool) bool {
-	return audience == cli.DealAudienceAdjudicator && !includeUnchecked && dealRole(events) == dealRoleSeller
+	return audience == dealprofile.AudienceAdjudicator && !includeUnchecked && dealRole(events) == dealRoleSeller
 }
 
 // representTrail is the set of records that lead up to a represent check's
@@ -1071,7 +1072,7 @@ func ruleTwelveSeller(events []sealedEvent) bool {
 //     opened either. An agent claim sealed in the new shape stays, with its
 //     words, for the buyer to check what it was told.
 func hiddenSteps(events []sealedEvent, audience string, includeUnchecked bool) map[string]bool {
-	counterparty := audience == cli.DealAudienceCounterparty && ruleTwelveSeller(events)
+	counterparty := audience == dealprofile.AudienceCounterparty && ruleTwelveSeller(events)
 	adjudicator := hidesAgentClaims(events, audience, includeUnchecked)
 	if !counterparty && !adjudicator {
 		return nil
@@ -1141,7 +1142,7 @@ func (s *dealSession) dealWithholdRecords(events []sealedEvent, audience string,
 		// other shared copy.
 		if se.Event.Kind == "rules_verdict" {
 			shares := false
-			if audience == cli.DealAudienceCounterparty {
+			if audience == dealprofile.AudienceCounterparty {
 				if shares, err = s.sharesRulesVerdict(); err != nil {
 					return nil, err
 				}
@@ -1158,7 +1159,7 @@ func (s *dealSession) dealWithholdRecords(events []sealedEvent, audience string,
 // audience may carry: in the counterparty's copy only, each one
 // shareableOrderID or shareableTracking allows.
 func dealShareableIDs(events []sealedEvent, audience string) []string {
-	if audience != cli.DealAudienceCounterparty || len(events) == 0 || events[0].Event.Open == nil {
+	if audience != dealprofile.AudienceCounterparty || len(events) == 0 || events[0].Event.Open == nil {
 		return nil
 	}
 	// Only the leg the copy's counterparty is in: an earlier merchant's
@@ -1409,7 +1410,7 @@ func dealShareKind(kind string) string {
 
 // dealShareStepLine is one step in plain words for a shared copy.
 func dealShareStepLine(e dealEvent, audience string, p dealPrivate, currency string) string {
-	adjudicator := audience == cli.DealAudienceAdjudicator
+	adjudicator := audience == dealprofile.AudienceAdjudicator
 	switch e.Kind {
 	case "counterparty_profile":
 		return "A record kept for the user only (withheld)"
@@ -1574,7 +1575,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 			// is the seller's own matter: a copy carries it only when the
 			// seller chose to show an adjudicator (includeUnchecked), and then
 			// every such claim, never a few (evidencebook-deal#207).
-			if item.Kind == "unapproved_representation" && audience != cli.DealAudienceKeep && !(includeUnchecked && audience == cli.DealAudienceAdjudicator) {
+			if item.Kind == "unapproved_representation" && audience != dealprofile.AudienceKeep && !(includeUnchecked && audience == dealprofile.AudienceAdjudicator) {
 				continue
 			}
 			// An item read from the represent trail (a difference that quotes the
@@ -1589,8 +1590,8 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 			text := item.Text
 			// The adjudicator's pack phrase goes where the owner's stood, right after the verdict:
 			// head is the text before it, and text what follows.
-			head, atPack := "", (audience == cli.DealAudienceAdjudicator || item.Kind == "ruling" && audience == cli.DealAudienceCounterparty) && item.SharedPack != "" && item.OwnPack != ""
-			if item.OwnPack != "" && audience != cli.DealAudienceKeep {
+			head, atPack := "", (audience == dealprofile.AudienceAdjudicator || item.Kind == "ruling" && audience == dealprofile.AudienceCounterparty) && item.SharedPack != "" && item.OwnPack != ""
+			if item.OwnPack != "" && audience != dealprofile.AudienceKeep {
 				if atPack {
 					head, text, _ = strings.Cut(item.Text, item.OwnPack)
 				} else {
@@ -1598,9 +1599,9 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 				}
 			}
 			switch {
-			case item.Shared != "" && audience == cli.DealAudienceCounterparty:
+			case item.Shared != "" && audience == dealprofile.AudienceCounterparty:
 				text = item.Shared
-			case item.Causes != "" && audience == cli.DealAudienceAdjudicator:
+			case item.Causes != "" && audience == dealprofile.AudienceAdjudicator:
 				text = strings.Replace(text, item.Causes, "", 1)
 			case item.Kind == "act":
 				if a := lastAct(item.Steps); a != nil {
@@ -1611,7 +1612,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 				}
 			case item.Kind == "materiality_changed" || strings.HasPrefix(item.Kind, "rules_"):
 				text = sharedDifferenceText(item.Kind, item.Text)
-			case anomalies && audience == cli.DealAudienceCounterparty:
+			case anomalies && audience == dealprofile.AudienceCounterparty:
 				words, ok := dealShareAnomaly[item.Kind]
 				if !ok {
 					words = "Flagged: " + strings.ReplaceAll(item.Kind, "_", " ")
@@ -1627,7 +1628,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 			switch {
 			case atPack:
 				text = p.scrub(head) + item.SharedTerms + item.SharedPack + p.scrub(text)
-			case item.SharedPack != "" && audience == cli.DealAudienceCounterparty:
+			case item.SharedPack != "" && audience == dealprofile.AudienceCounterparty:
 				text = p.scrub(text) + item.SharedPack
 			default:
 				text = p.scrub(text)
@@ -1674,11 +1675,11 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 		}
 		m := map[string]interface{}{"steps": ids, "verified": row.Verified, "merchant_says": says, "we_say": ourSealWords, "key_source": row.KeySource}
 		approved, basis := row.Approved, row.ApprovedBasis
-		if audience == cli.DealAudienceCounterparty && basis == dealBasisYourLimit {
+		if audience == dealprofile.AudienceCounterparty && basis == dealBasisYourLimit {
 			// What was approved was only the user's spending limit: private.
 			approved, basis = "", ""
 		}
-		if audience == cli.DealAudienceCounterparty && ruleTwelveSeller(events) {
+		if audience == dealprofile.AudienceCounterparty && ruleTwelveSeller(events) {
 			// Whether an amount was approved at a check, and how, is read from
 			// the checks and approvals this copy withholds (#244).
 			approved, basis = "", ""
@@ -1691,7 +1692,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 		if paid != nil {
 			m["agent_reported"] = dealShareAct(*paid, currency)
 		}
-		if audience == cli.DealAudienceCounterparty && len(row.Steps) > 0 && inLeg[row.Steps[0]] {
+		if audience == dealprofile.AudienceCounterparty && len(row.Steps) > 0 && inLeg[row.Steps[0]] {
 			if e, ok := byID[row.Steps[0]]; ok && e.Evidence != nil {
 				if id := e.Evidence.Email.shareableOrderID(first); id != "" {
 					m["order_id"] = id
@@ -1701,7 +1702,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 				}
 			}
 		}
-		if audience == cli.DealAudienceAdjudicator && len(row.Items) > 0 {
+		if audience == dealprofile.AudienceAdjudicator && len(row.Items) > 0 {
 			items := make([]interface{}, len(row.Items))
 			for j, it := range row.Items {
 				items[j] = p.scrub(it)
@@ -1714,7 +1715,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 	// An adjudicator's copy of a sale says whether the seller showed it the
 	// claims their agent made without authority: absence is "not shared",
 	// never "none", so silence is not read as "the agent never overstepped".
-	if audience == cli.DealAudienceAdjudicator && dealRole(events) == dealRoleSeller {
+	if audience == dealprofile.AudienceAdjudicator && dealRole(events) == dealRoleSeller {
 		marker := map[string]interface{}{"kind": "unapproved_representation_not_shared", "side": "agent", "text": unauthorizedClaimsNotShared, "steps": []interface{}{}}
 		if includeUnchecked {
 			count := 0
@@ -1734,7 +1735,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 	// A counterparty's copy of a sale under the representation rules never
 	// carries how the agent was authorized, and says so: "not shared", never
 	// "none" (evidencebook-deal#244).
-	if audience == cli.DealAudienceCounterparty && ruleTwelveSeller(events) {
+	if audience == dealprofile.AudienceCounterparty && ruleTwelveSeller(events) {
 		marker := map[string]interface{}{"kind": "unapproved_representation_not_shared", "side": "agent", "text": authorityNotShared, "steps": []interface{}{}}
 		anomalyList = append([]interface{}{marker}, anomalyList...)
 	}
@@ -1748,12 +1749,12 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 		"asked_step": report.AskedStep, "did": items(report.Did, false), "anomalies": anomalyList,
 		"merchant": merchant, "email_scope": emailScopeLine,
 		"told":      scrubTold(toldItems(toldShown(report.Told, hidden), false), p),
-		"lifecycle": shareLifecycle(buildDealLifecycle(events, cli.DealClock())),
+		"lifecycle": shareLifecycle(buildDealLifecycle(events, cli.Clock())),
 	}
 	// What the other party already holds (evidencebook#677, Steven's ruling:
 	// the counterparty copy keeps item, amount and order number): sealed in
 	// this copy's report, each absent when the deal has none to give.
-	if audience == cli.DealAudienceCounterparty {
+	if audience == dealprofile.AudienceCounterparty {
 		if sharedItem != "" {
 			ext["item"] = sharedItem
 		}
@@ -1768,7 +1769,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 	// carry none of the user's private details (an opening cannot be
 	// scrubbed and still check); a counterparty's opens none.
 	clean := func(c dealClaim) bool { return p.clean(c.Text) && p.clean(c.Source) }
-	if audience == cli.DealAudienceAdjudicator {
+	if audience == dealprofile.AudienceAdjudicator {
 		// The baseline's own agent claims are no step of their own, so the
 		// hidden steps do not cover them.
 		ext["claim_openings"] = claimOpenings(events, hidden, adjudicatorOpens(hideAgent, clean))
@@ -1783,7 +1784,7 @@ func dealShareExtension(events []sealedEvent, report dealReport, audience string
 	// the user's private details. The buyer's copy opens no other claim.
 	if dealRole(events) == dealRoleSeller && !hideAgent {
 		ext["representations"] = representations(events, hidden, clean)
-		if audience == cli.DealAudienceCounterparty {
+		if audience == dealprofile.AudienceCounterparty {
 			ext["claim_openings"] = claimOpenings(events, hidden, func(c dealClaim) bool { return c.SourceKind == "agent" && clean(c) })
 		}
 	}
@@ -1860,7 +1861,7 @@ func (s *dealSession) recordShare(ctx context.Context, dealID string, b map[stri
 	record["withheld_records"] = append([]interface{}{}, withheld...)
 	record["suppressed_receipt_fields"] = fields
 	record["receipt_sha256"] = hex.EncodeToString(sum[:])
-	record["at"] = cli.DealClock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
+	record["at"] = cli.Clock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	// The nonce keeps two identical shares distinct and the recipient
 	// unguessable from the digest on the log.
 	record["nonce"] = hex.EncodeToString(nonce)
@@ -1923,7 +1924,7 @@ func (s *dealSession) persistShare(ctx context.Context, dealID string, record ma
 }
 
 // dealDisclosureLogID names the log a deal's disclosure records go on.
-func dealDisclosureLogID(dealID string) string { return cli.DealLogID(dealID) + "/disclosures" }
+func dealDisclosureLogID(dealID string) string { return dealLogID(dealID) + "/disclosures" }
 
 // scrubTold runs every text of a shared copy's told list through the
 // scrubber: the list names classes, never values, and this makes sure.

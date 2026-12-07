@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -616,7 +617,7 @@ func TestAServedCopyIsAShareNamingItsRequest(t *testing.T) {
 	require.Len(t, records, 1)
 	assert.Equal(t, digestOfFile(t, got.requestPath), records[0]["request_digest"])
 	assert.Equal(t, got.response["artifact"].(map[string]any)["artifact_digest"], records[0]["receipt_sha256"])
-	assert.Equal(t, cli.DealAudienceCounterparty, records[0]["audience"])
+	assert.Equal(t, dealprofile.AudienceCounterparty, records[0]["audience"])
 	assert.Equal(t, "the asking party", records[0]["recipient"])
 }
 
@@ -654,12 +655,12 @@ func TestADealRequestWithNoAnswerComposesAsAnAbsence(t *testing.T) {
 	sent := runJSON(t, "deal", "request", "--request", writeJSONFile(t, "ask.json", map[string]any{
 		"subject": map[string]any{"kind": "correlation", "value": id}, "coverage": map[string]any{"min_freshness": map[string]any{"size": 1}},
 	}), "--responder", "silent party", "--output", requestPath)
-	asked := cli.DealClock()
+	asked := cli.Clock()
 	_, err := invoke(t, "", "--profile", "deal", "deal", "request", "--absent-until", asked.Add(2*time.Minute).Format(time.RFC3339), "--for", sent["record_id"].(string))
 	assert.ErrorContains(t, err, "pending", "a window that has not closed is not an absence")
-	old := cli.DealClock
-	cli.DealClock = func() time.Time { return asked.Add(time.Hour) }
-	t.Cleanup(func() { cli.DealClock = old })
+	old := cli.Clock
+	cli.Clock = func() time.Time { return asked.Add(time.Hour) }
+	t.Cleanup(func() { cli.Clock = old })
 	absent := runJSON(t, "deal", "request", "--absent-until", asked.Add(2*time.Minute).Format(time.RFC3339), "--for", sent["record_id"].(string))
 	assert.Equal(t, "recorded_absence", absent["outcome"])
 

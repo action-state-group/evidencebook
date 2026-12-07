@@ -16,7 +16,7 @@ import (
 // windowStoreFixture is the committed windowed deal store (evidencebook#852):
 // two ended calendar months, one placed deal in each. A process that runs the
 // released binaries cannot move capsulectl's clock, so the store is written
-// here, in process, under cli.DealClock; PROVENANCE.md beside it says how.
+// here, in process, under cli.Clock; PROVENANCE.md beside it says how.
 const windowStoreFixture = "testdata/deal/window-store"
 
 // windowStoreSeptember and windowStoreOctober are the instants the generator
@@ -119,7 +119,7 @@ const windowStoreProvenance = "" +
 	"and `book report coverage` on released binaries: capsulectl has no clock flag, and a store\n" +
 	"made in real time has only its open window.\n\n" +
 	"- Generator: `TestWriteWindowStoreFixture` in `capsulectl/internal/deal/deal_window_store_gen_test.go`,\n" +
-	"  which sets `cli.DealClock` and runs the commands in process.\n" +
+	"  which sets `cli.Clock` and runs the commands in process.\n" +
 	"- Command, from `capsulectl/`: `EB_WRITE_WINDOW_STORE=1 go test -run TestWriteWindowStoreFixture ./internal/deal`\n" +
 	"- capsulectl: this module (`capsulectl/go.mod`) at the commit that last changed this directory (`git log -1 -- <this directory>`), against capsule-cli `@CAPSULE_CLI@`.\n" +
 	"- Files: `deal.yaml` is the deal profile with the store directory written as `@STORE@`;\n" +

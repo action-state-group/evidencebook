@@ -2,6 +2,7 @@ package deal
 
 import (
 	"database/sql"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -131,7 +132,7 @@ func TestAnOfferIsSealedAndSentWhole(t *testing.T) {
 
 	res := dealRun(t, "offer", "--input", in, "--out", out)
 	dealID, digest := res["deal_id"].(string), res["offer"].(string)
-	require.True(t, cli.DealIDPattern.MatchString(dealID))
+	require.True(t, dealIDPattern.MatchString(dealID))
 
 	sent, err := xdealv1.VerifySent(readPair(t, out), nil)
 	require.NoError(t, err)
@@ -283,7 +284,7 @@ func TestTheMoveCoversAStepALostCutBeforeItMigrates(t *testing.T) {
 	crashBeforeTheCut(t, id)
 	setDealClock(t, "2026-10-19T10:00:00Z")
 	dealRun(t, "set-version", "x-deal-v1", "--migrate")
-	b, _ := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	b, _ := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.Contains(t, b["checkpoint"].(map[string]any)["timestamp"], "2026-10-19T09:29:07")
 	verdict, findings := verdictOf(t, b)
 	assert.Equal(t, "VALID", verdict, "%v", findings)

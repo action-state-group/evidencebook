@@ -445,12 +445,12 @@ func dealDeadlinesCommand() *cobra.Command {
 				return err
 			}
 		}
-		now := cli.DealClock()
+		now := cli.Clock()
 		list := []dealDeadline{}
 		items := map[string]string{}
 		deals := []dealOpenListing{}
 		for _, id := range ids {
-			if cli.SaleIDPattern.MatchString(id) {
+			if saleIDPattern.MatchString(id) {
 				continue // a sale's log is not a deal: its threads are
 			}
 			events, err := s.loadOther(ctx, id)

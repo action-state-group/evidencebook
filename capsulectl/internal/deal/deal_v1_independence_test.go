@@ -118,11 +118,11 @@ func TestARulingIsLabeledNotIndependentByABinding(t *testing.T) {
 	// The named witness registers the adjudicator's stamp; the ruling run
 	// again writes the file with that receipt.
 	adj.act(t)
-	iat := cli.DealClock().Add(time.Minute).UTC().Truncate(time.Second)
+	iat := cli.Clock().Add(time.Minute).UTC().Truncate(time.Second)
 	witnessLastStamp(t, endpoint, wkey, iat)
 	// A later stamp, which no witness registered, comes before the run
 	// again: the file keeps the earlier, registered stamp.
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	assert.Equal(t, false, dealRun(t, args...)["sealed"])
 	var push v1Push
@@ -249,7 +249,7 @@ func TestARulingIsTimedOnlyByAStampThatCoversIt(t *testing.T) {
 	second := rule("not_met", false)
 	// The named witness registers the stamp at two entries; the second
 	// ruling's file, written again, carries that stamp and its receipt.
-	witnessLastStamp(t, endpoint, wkey, cli.DealClock().Add(time.Minute).UTC().Truncate(time.Second))
+	witnessLastStamp(t, endpoint, wkey, cli.Clock().Add(time.Minute).UTC().Truncate(time.Second))
 	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "none",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", second)
 	var early v1Push

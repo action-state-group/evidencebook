@@ -59,6 +59,8 @@ v014() { CAPSULECTL_PLUGIN_ROOTS="$work/plugins-v014" capsulectl "$@"; }
 if [[ -z "${CAPSULECTL_PLUGIN_ROOTS:-}" ]]; then
   mkdir -m 0700 "$work/plugins"
   (cd "$root" && go build -o "$work/plugins/capsulectl-deal" ./cmd/capsulectl-deal)
+  # presentation build is a plugin since capsule-cli#719.
+  (cd "$root" && go build -o "$work/plugins/capsulectl-presentation" github.com/action-state-group/capsule-cli/cmd/capsulectl-presentation)
   export CAPSULECTL_PLUGIN_ROOTS="$work/plugins"
 fi
 cd "$work"

@@ -124,7 +124,7 @@ func (s *dealSession) declineHeld(c *cobra.Command, digest, path string) error {
 	if err != nil {
 		return err
 	}
-	now := cli.DealClock().UTC()
+	now := cli.Clock().UTC()
 	refusal := evidencebook.Refusal{RequestDigest: digest, Reason: evidencebook.ReasonPolicyDeclined, KeyID: evidencebook.KeyID(signer)}
 	var encoded []byte
 	if row.dealID == "" {

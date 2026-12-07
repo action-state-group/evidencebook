@@ -85,7 +85,7 @@ func runV1Settlement(c *cobra.Command) (err error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return err
 	}
-	asOf := cli.DealClock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
+	asOf := cli.Clock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	prov := &xdealv1.StatusProvider{Shelf: s.shelf, OfferPair: s.sentOfferPair}
 	snap, err := prov.ReportSnapshot(ctx, d.OwnLogID, xdealv1.ReportCopy{Audience: dealprofile.AudienceKeep, Nonce: hex.EncodeToString(nonce), AsOf: asOf})
 	if err != nil {

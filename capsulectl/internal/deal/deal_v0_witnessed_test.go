@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,7 +240,7 @@ func TestV0PageDrawsTheHoldersWitnessTime(t *testing.T) {
 	assert.NotContains(t, without.WitnessNotice, "not-witnessed")
 
 	_, err = invoke(t, "", "--profile", "deal", "deal", "report", "--deal", f.dealID, "--html", filepath.Join(t.TempDir(), "s.html"),
-		"--share", cli.DealAudienceCounterparty, "--to", "the shop", "--witness-directory", f.directory)
+		"--share", dealprofile.AudienceCounterparty, "--to", "the shop", "--witness-directory", f.directory)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "a shared copy carries none")
 	// Without --html there is no page to put it on.
@@ -249,7 +250,7 @@ func TestV0PageDrawsTheHoldersWitnessTime(t *testing.T) {
 
 	// A shared copy given with --from-bundle is refused too, so its page's
 	// report never holds the time.
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		sharedPage := filepath.Join(t.TempDir(), audience+".html")
 		dealRun(t, "report", "--deal", f.dealID, "--share", audience, "--to", "the shop", "--html", sharedPage)
 		// The shared copy's bundle, as the other side holds it.

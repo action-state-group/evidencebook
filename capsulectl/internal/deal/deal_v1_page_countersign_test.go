@@ -175,7 +175,7 @@ func TestPresentationV1ReceiptCountersigned(t *testing.T) {
 	assert.NotContains(t, text, "as capsulectl reports")
 
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	state, text = stamp("later.html")
 	assert.Equal(t, "partial", state)
@@ -193,7 +193,7 @@ func TestAV1ReportHTMLCarriesTheDecidingCopy(t *testing.T) {
 	early := filepath.Join(t.TempDir(), "early.json")
 	dealRun(t, "report", "--deal", h.dealID, "--bundle", early, "--withheld")
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	later := filepath.Join(t.TempDir(), "later.json")
 	dealRun(t, "report", "--deal", h.dealID, "--bundle", later, "--withheld")

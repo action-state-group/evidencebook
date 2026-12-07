@@ -3,6 +3,7 @@ package deal
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -158,7 +159,7 @@ func TestDealLateEvidenceConfirmsTheClose(t *testing.T) {
 	assert.Contains(t, life["may_change"], "make a new report")
 
 	// A shared copy says where the deal stands too, in fixed words.
-	shared, raw := sharedCopy(t, dealID, cli.DealAudienceCounterparty, "the shop")
+	shared, raw := sharedCopy(t, dealID, dealprofile.AudienceCounterparty, "the shop")
 	sl := dealReportOf(shared)["lifecycle"].(map[string]any)
 	assert.Equal(t, "closed", sl["state"])
 	require.Len(t, sl["later"], 1)

@@ -122,7 +122,7 @@ func TestNoShareCarriesTheProfileFingerprint(t *testing.T) {
 	require.Len(t, steps, 1)
 	events := chainSteps(t, id)
 	private := dealPrivateValues(events)
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		assert.False(t, dealRecordShareable(steps[0].record, "", audience, private), audience)
 		_, raw := sharedCopy(t, id, audience, "x")
 		assert.NotContains(t, raw, steps[0].payee, audience)
@@ -498,7 +498,7 @@ func sharedRecordTypes(t *testing.T, b map[string]any) ([]string, int) {
 // shared copy of the same deal without: the checks included; only the
 // withheld companions differ.
 func TestASharedCopyShowsTheSameChecksWithCompanions(t *testing.T) {
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		t.Run(audience, func(t *testing.T) {
 			deal := func() string {
 				id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
@@ -576,7 +576,7 @@ func TestASaleThreadCheckNamingAPayeeSealsAWithheldCompanion(t *testing.T) {
 	}
 	require.NotEmpty(t, companion)
 	private := dealPrivateValues(chainSteps(t, named))
-	for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+	for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 		assert.False(t, dealRecordShareable(steps[0].record, "", audience, private), audience)
 		b, raw := sharedCopy(t, named, audience, "x")
 		disclosures, _ := b["disclosures"].(map[string]any)
@@ -624,7 +624,7 @@ func TestASharedCopyGivesTheCompanionANeutralKind(t *testing.T) {
 		},
 	}
 	for deal, open := range deals {
-		for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+		for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 			t.Run(deal+"/"+audience, func(t *testing.T) {
 				sharedCopyGivesTheCompanionANeutralKind(t, open, audience)
 			})

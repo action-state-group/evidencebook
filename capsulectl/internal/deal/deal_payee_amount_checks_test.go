@@ -129,7 +129,7 @@ func TestNoShareCarriesABookingsProfileFingerprint(t *testing.T) {
 		book(t, id)
 		steps := profileSteps(t, id)
 		require.Len(t, steps, 1)
-		for _, audience := range []string{cli.DealAudienceCounterparty, cli.DealAudienceAdjudicator} {
+		for _, audience := range []string{dealprofile.AudienceCounterparty, dealprofile.AudienceAdjudicator} {
 			_, raw := sharedCopy(t, id, audience, "x")
 			assert.NotContains(t, raw, steps[0].payee, audience)
 			assert.NotContains(t, raw, dealprofile.ProfileFPAlg, audience)

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"math/rand"
 	"net/url"
 	"os"
@@ -17,7 +18,6 @@ import (
 	"unicode"
 	"unicode/utf16"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -307,13 +307,13 @@ func TestARulingIDThatHoldsAPrivateNumberDoesNotRefuseTheCopy(t *testing.T) {
 		Evidence: &dealEvidence{Source: sourceRulingBuyer, About: "price_as_offered", Detail: detail}}}
 	events := append(plantedEvents(), order, ruling)
 	line := "Ruling " + id + ` on "price as offered": found for the buyer`
-	assert.NoError(t, dealShareGate(gatePage(t, line), events, cli.DealAudienceCounterparty), id)
+	assert.NoError(t, dealShareGate(gatePage(t, line), events, dealprofile.AudienceCounterparty), id)
 	// Without its ruling on record the id is text like any other, and holds the number.
-	assert.Error(t, dealShareGate(gatePage(t, line), append(plantedEvents(), order), cli.DealAudienceCounterparty), id)
-	assert.Error(t, dealShareGate(gatePage(t, line+", order 1001"), events, cli.DealAudienceCounterparty))
-	assert.Error(t, dealShareGate(gatePage(t, "Ruling "+id+"ab"), events, cli.DealAudienceCounterparty))
+	assert.Error(t, dealShareGate(gatePage(t, line), append(plantedEvents(), order), dealprofile.AudienceCounterparty), id)
+	assert.Error(t, dealShareGate(gatePage(t, line+", order 1001"), events, dealprofile.AudienceCounterparty))
+	assert.Error(t, dealShareGate(gatePage(t, "Ruling "+id+"ab"), events, dealprofile.AudienceCounterparty))
 	// The spending-limit gate takes the same ids out, and still reads the limit beside one.
 	limited := append(ceilingEvents(480000), ruling)
-	assert.NoError(t, dealShareGate(gatePage(t, line), limited, cli.DealAudienceCounterparty))
-	assert.ErrorContains(t, dealShareGate(gatePage(t, line+", my max is $4,800.00"), limited, cli.DealAudienceCounterparty), "your spending limit")
+	assert.NoError(t, dealShareGate(gatePage(t, line), limited, dealprofile.AudienceCounterparty))
+	assert.ErrorContains(t, dealShareGate(gatePage(t, line+", my max is $4,800.00"), limited, dealprofile.AudienceCounterparty), "your spending limit")
 }

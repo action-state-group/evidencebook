@@ -130,7 +130,7 @@ func TestAV1ReportAfterADueTick(t *testing.T) {
 	h.buyer.act(t)
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
 	require.Contains(t, v1Err(t, "report", "--deal", h.dealID), "the next cadence tick covers it (about every 5m;")
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	assert.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	out := dealRun(t, "report", "--deal", h.dealID)
 	assert.NotNil(t, out["report"], "%v", out)
@@ -372,7 +372,7 @@ func TestAV1ReportBundleAudiencesAndMarkers(t *testing.T) {
 	dealRun(t, "receive", sellerStmt)
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "buyer-s.json"))
 	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1BuyerIntent), "--opening", writeJSON(t, v1Opening))
-	clockAt(t, cli.DealClock().Add(72*time.Hour))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
 	dir := t.TempDir()
 	paths := map[string]string{"keep": filepath.Join(dir, "keep.json"), "counterparty": filepath.Join(dir, "cp.json"), "adjudicator": filepath.Join(dir, "adj.json")}
@@ -480,11 +480,11 @@ func TestAV1ReportBundleAudiencesAndMarkers(t *testing.T) {
 func TestAV1ShareTakesTheDealsOwnIDOut(t *testing.T) {
 	const dealID = "deal-b416473025966117" // a letter, then a card-like run (network prefix and Luhn)
 	page := []byte(`<!doctype html><script>window.__BUNDLE__ = {"deal_id":"` + dealID + `"};</script>`)
-	assert.ErrorContains(t, dealShareGate(page, nil, cli.DealAudienceCounterparty), "card number", "without the id")
-	assert.NoError(t, dealShareGate(page, nil, cli.DealAudienceCounterparty, dealID))
-	assert.NoError(t, dealShareGate(page, nil, cli.DealAudienceAdjudicator, dealID))
+	assert.ErrorContains(t, dealShareGate(page, nil, dealprofile.AudienceCounterparty), "card number", "without the id")
+	assert.NoError(t, dealShareGate(page, nil, dealprofile.AudienceCounterparty, dealID))
+	assert.NoError(t, dealShareGate(page, nil, dealprofile.AudienceAdjudicator, dealID))
 	leaked := []byte(`<!doctype html><script>window.__BUNDLE__ = {"deal_id":"` + dealID + `","line":"Paid with 4111 1111 1111 1111"};</script>`)
-	assert.ErrorContains(t, dealShareGate(leaked, nil, cli.DealAudienceCounterparty, dealID), "card number", "a card beside the id")
+	assert.ErrorContains(t, dealShareGate(leaked, nil, dealprofile.AudienceCounterparty, dealID), "card number", "a card beside the id")
 
 	// A bundle carries a record's payload as base64, and the gate reads the
 	// decoded text too: the id is taken out there as well, and a card number
@@ -493,14 +493,14 @@ func TestAV1ShareTakesTheDealsOwnIDOut(t *testing.T) {
 		return []byte(`{"payload":"` + base64.StdEncoding.EncodeToString([]byte(s)) + `"}`)
 	}
 	payload := `{"canonicalization":"jcs","deal_id":"` + dealID + `","prev":{}}`
-	assert.ErrorContains(t, dealShareGate(encode(payload), nil, cli.DealAudienceCounterparty), "card number", "without the id")
-	assert.NoError(t, dealShareGate(encode(payload), nil, cli.DealAudienceCounterparty, dealID))
-	assert.ErrorContains(t, dealShareGate(encode(`{"deal_id":"`+dealID+`","note":"card 4111111111111111"}`), nil, cli.DealAudienceCounterparty, dealID), "card number")
+	assert.ErrorContains(t, dealShareGate(encode(payload), nil, dealprofile.AudienceCounterparty), "card number", "without the id")
+	assert.NoError(t, dealShareGate(encode(payload), nil, dealprofile.AudienceCounterparty, dealID))
+	assert.ErrorContains(t, dealShareGate(encode(`{"deal_id":"`+dealID+`","note":"card 4111111111111111"}`), nil, dealprofile.AudienceCounterparty, dealID), "card number")
 
 	// A shelf log id an agreement names (deal-cadence/<16 hex>) is one of the
 	// deal's own ids too.
 	const shelfLog = "deal-cadence/4261641132323889"
 	agreement := []byte(`{"shelf_log_id":"` + shelfLog + `"}`)
-	assert.ErrorContains(t, dealShareGate(agreement, nil, cli.DealAudienceCounterparty, dealID), "card number", "without it")
-	assert.NoError(t, dealShareGate(agreement, nil, cli.DealAudienceCounterparty, dealID, shelfLog))
+	assert.ErrorContains(t, dealShareGate(agreement, nil, dealprofile.AudienceCounterparty, dealID), "card number", "without it")
+	assert.NoError(t, dealShareGate(agreement, nil, dealprofile.AudienceCounterparty, dealID, shelfLog))
 }

@@ -37,14 +37,14 @@ func TestCLLListOnDealProfile(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "profile deal has no log_id: the deal plugin keeps several logs in its store; name one with --log-id")
 
-	out, err := invoke(t, "", "--profile", "deal", "cll", "list", "--log-id", cli.DealLogID(dealID))
+	out, err := invoke(t, "", "--profile", "deal", "cll", "list", "--log-id", dealLogID(dealID))
 	require.NoError(t, err)
 	var listed struct {
 		Entries []map[string]any `json:"entries"`
 		LogID   string           `json:"log_id"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(out), &listed))
-	assert.Equal(t, cli.DealLogID(dealID), listed.LogID)
+	assert.Equal(t, dealLogID(dealID), listed.LogID)
 	assert.Len(t, listed.Entries, 5, "open plus four notes")
 
 	_, err = invoke(t, "", "--profile", "deal", "cll", "list", "--log-id", "Not A Log")

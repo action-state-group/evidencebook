@@ -2,9 +2,9 @@ package deal
 
 import (
 	"encoding/json"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +100,7 @@ func TestTheReceiptSaysDeclaredRulesQuietly(t *testing.T) {
 	raw, err := json.Marshal(report["did"])
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "Checked before paying: no differences, under example-rules/1.0.0, pack abababababab (you asked for: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
-	_, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.NotContains(t, shared, "in the ruleset")
 }
 
@@ -117,10 +117,10 @@ func TestTheReceiptNamesWhatFlaggedTheCheckBeforeWhatIsNotYetChecked(t *testing.
 	raw, err := json.Marshal(report["did"])
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "Checked before paying: flagged, under example-rules/1.0.0, pack abababababab (first payment to this merchant; over your per-purchase limit) (you asked for: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
-	_, shared := sharedCopy(t, id, cli.DealAudienceCounterparty, "the shop")
+	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.NotContains(t, shared, "per-purchase limit", "a shared copy does not name the user's rules")
 	assert.NotContains(t, shared, "not yet checked")
-	_, adjudicator := sharedCopy(t, id, cli.DealAudienceAdjudicator, "the shop's support desk")
+	_, adjudicator := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the shop's support desk")
 	assert.Contains(t, adjudicator, "not yet checked: r14, r24, r25", "an adjudicator keeps the not-yet-checked note")
 	assert.Contains(t, adjudicator, "you asked for: item otter sticker", "and who chose what")
 	assert.NotContains(t, adjudicator, "per-purchase limit", "and not the user's rules' reasons")

@@ -23,7 +23,7 @@ func TestCoreRefusesWritesOnADealProfile(t *testing.T) {
 	capsule := filepath.Join(t.TempDir(), "step.json")
 	_, err := invoke(t, "", "get", "--profile", "deal", "--capsule-id", step["capsule_id"].(string), "--raw", "--output", capsule)
 	require.NoError(t, err, "a core read of a deal's record still works")
-	before, err := invoke(t, "", "cll", "list", "--profile", "deal", "--log-id", cli.DealLogID(dealID))
+	before, err := invoke(t, "", "cll", "list", "--profile", "deal", "--log-id", dealLogID(dealID))
 	require.NoError(t, err, "a core read of a deal's log still works")
 
 	for _, args := range [][]string{
@@ -34,7 +34,7 @@ func TestCoreRefusesWritesOnADealProfile(t *testing.T) {
 		_, err = invoke(t, "", args...)
 		assert.ErrorIs(t, err, cli.ErrPluginStoreWrite, "%v", args)
 	}
-	after, err := invoke(t, "", "cll", "list", "--profile", "deal", "--log-id", cli.DealLogID(dealID))
+	after, err := invoke(t, "", "cll", "list", "--profile", "deal", "--log-id", dealLogID(dealID))
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the deal's log is unchanged")
 
