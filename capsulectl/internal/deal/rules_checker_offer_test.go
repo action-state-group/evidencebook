@@ -170,3 +170,20 @@ func TestAnOfferOfAnotherDealIsNotSent(t *testing.T) {
 	assert.Equal(t, "evaluated", out["rules"].(map[string]any)["status"], "%v", out)
 	assert.NotContains(t, checkerInput(t, checker), "offer")
 }
+
+// A deal whose row reads seller while the holder's agreement is as buyer (a
+// deal id holding two received offers can end up so) sends no offer: that
+// agreement is not to the sale the commit check is about.
+func TestABuyersAgreementSendsNoOffer(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.buyer.act(t)
+	withSession(t, func(s *dealSession) {
+		_, err := s.db.ExecContext(t.Context(), `UPDATE deal_v1 SET role=? WHERE deal_id=?`, xdealv1.RoleSeller, h.dealID)
+		require.NoError(t, err)
+	})
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1Intent), "--opening", writeJSON(t, v1Opening))
+	checker := pinCapture(t)
+	out := dealRun(t, "check", "--deal", h.dealID, "--input", writeJSON(t, v1SellerCommit))
+	assert.Equal(t, "evaluated", out["rules"].(map[string]any)["status"], "%v", out)
+	assert.NotContains(t, checkerInput(t, checker), "offer")
+}
