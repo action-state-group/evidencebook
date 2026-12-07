@@ -62,7 +62,7 @@ A retail checkout is almost always the second shape.
    #                "recourse":{"rail":"card","refundable":true}}
    ```
 
-   On the buyer's side: If you know the seller's full DNS-AID name, also set
+   On the buyer's side, if you know the seller's full DNS-AID name, also set
    who.profile_id to it, in lowercase with no trailing dot, in the opening and
    in every check. Two sellers that share an email, phone or relay address
    still read as one party.
