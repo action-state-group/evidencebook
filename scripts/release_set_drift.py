@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""The release set's manifest check and the drift check every product reuses (RULES v2.1 R9 and R19, company-internal-all#214).
+
+``release-set/release-set.json`` names one release-set version and the exact versions it carries (docs/RELEASE-SET.md).
+A product pins that one version; this script fails when what the product pins or installs differs from it. Python
+standard library only, so a product's CI runs it as it is. Exit status: 0 the compared things are equal, 1 they differ
+or the file is invalid, 2 something could not be read, so no check passes without having compared.
+
+    release_set_drift.py manifest [--online] [FILE]            validate the manifest; --online also verifies every entry live
+    release_set_drift.py resolve --release OUT                 the newest published release set, read once, written to OUT
+    release_set_drift.py resolve --main SET OUT                each component of SET at its main, read once, written to OUT
+    release_set_drift.py pins SET PINS [--root DIR]            a product's pins and forbidden references against SET
+    release_set_drift.py artifacts SET FILE...                 installed binaries and assets against SET
+    release_set_drift.py pack SET COMPILED.json                a compiled pack's definition digest against SET's packs
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MANIFEST = ROOT / "release-set" / "release-set.json"
+SCHEMA = ROOT / "release-set" / "schema.json"
+SCHEMA_ID = "release-set/v1"
+SHA1 = re.compile(r"^[0-9a-f]{40}$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+# A reference that names a moving thing. Anything in a pinned position must instead equal a tag or full commit of the set,
+# so this list only improves the message; it is never what decides.
+FLOATING = re.compile(r"^(latest|main|master|head|refs/heads/.*|origin/.*)$", re.I)
+
+
+class Cannot(Exception):
+    """Something could not be read (exit 2)."""
+
+
+# ---- the schema: the small subset of JSON Schema release-set/schema.json uses ------------------------------------------
+def validate(value, schema: dict, path: str = "$", top: dict | None = None) -> list[str]:
+    top = top or schema
+    if "$ref" in schema:  # only "#/<member>" of the schema file
+        schema = top[schema["$ref"].removeprefix("#/")]
+    errs: list[str] = []
+    t = schema.get("type")
+    kinds = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}
+    if t and (not isinstance(value, kinds[t]) or (t == "integer" and isinstance(value, bool))):
+        return [f"{path}: want {t}"]
+    if "const" in schema and value != schema["const"]:
+        errs.append(f"{path}: want {schema['const']!r}")
+    if "pattern" in schema and not re.search(schema["pattern"], value):
+        errs.append(f"{path}: {value!r} does not match {schema['pattern']}")
+    if "minimum" in schema and value < schema["minimum"]:
+        errs.append(f"{path}: below {schema['minimum']}")
+    if t == "object":
+        for k in schema.get("required", []):
+            if k not in value:
+                errs.append(f"{path}: missing {k}")
+        props = schema.get("properties", {})
+        for k, v in value.items():
+            if k in props:
+                errs += validate(v, props[k], f"{path}.{k}", top)
+            elif "patternProperties" in schema and any(re.search(p, k) for p in schema["patternProperties"]):
+                p = next(p for p in schema["patternProperties"] if re.search(p, k))
+                errs += validate(v, schema["patternProperties"][p], f"{path}.{k}", top)
+            elif schema.get("additionalProperties") is False:
+                errs.append(f"{path}: unknown member {k}")
+            elif isinstance(schema.get("additionalProperties"), dict):
+                errs += validate(v, schema["additionalProperties"], f"{path}.{k}", top)
+    if t == "array":
+        for i, v in enumerate(value):
+            errs += validate(v, schema.get("items", {}), f"{path}[{i}]", top)
+    return errs
+
+
+def load_set(path: Path) -> dict:
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError) as exc:
+        raise Cannot(f"cannot read the release set {path}: {exc}") from exc
+
+
+def check_set(doc: dict) -> list[str]:
+    """Structure from schema.json, then the rules a schema cannot say: one of tag or branch per entry, tag-named go versions."""
+    try:
+        schema = json.loads(SCHEMA.read_text())
+    except (OSError, ValueError) as exc:
+        raise Cannot(f"cannot read {SCHEMA}: {exc}") from exc
+    errs = validate(doc, schema)
+    if errs:
+        return errs
+    for name, c in doc["components"].items():
+        if ("tag" in c) == ("branch" in c):
+            errs.append(f"components.{name}: exactly one of tag (a released tag) or branch (main, for a commit with no tag)")
+        if c.get("assets") and "tag" not in c:
+            errs.append(f"components.{name}: assets belong to a released tag")
+        if ("go_module" in c) != ("go_version" in c):
+            errs.append(f"components.{name}: go_module and go_version go together")
+    return errs
+
+
+# ---- the remote: every read of GitHub goes through this, so tests replace it ----------------------------------------------
+class Remote:
+    def tag_commit(self, repo: str, tag: str) -> str | None:
+        """The commit a tag names (peeled), or None when the tag does not exist."""
+        try:
+            out = subprocess.run(["git", "ls-remote", "--tags", f"https://github.com/{repo}", f"refs/tags/{tag}", f"refs/tags/{tag}^{{}}"],
+                                 capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, check=True).stdout
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            raise Cannot(f"cannot read the tags of {repo}: {exc}") from exc
+        refs = {line.split()[1]: line.split()[0] for line in out.splitlines() if line.strip()}
+        return refs.get(f"refs/tags/{tag}^{{}}") or refs.get(f"refs/tags/{tag}")
+
+    def branch_head(self, repo: str, branch: str) -> str:
+        try:
+            out = subprocess.run(["git", "ls-remote", f"https://github.com/{repo}", f"refs/heads/{branch}"],
+                                 capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60, check=True).stdout
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+            raise Cannot(f"cannot read {repo} {branch}: {exc}") from exc
+        if not out.strip():
+            raise Cannot(f"{repo} has no branch {branch}")
+        return out.split()[0]
+
+    def on_branch(self, repo: str, commit: str, branch: str) -> bool:
+        """Whether the commit is the branch head or an ancestor of it."""
+        data = self._api(f"repos/{repo}/compare/{branch}...{commit}")
+        return data.get("status") in ("identical", "behind")
+
+    def release(self, repo: str, tag: str) -> dict | None:
+        """{"draft": bool, "assets": {name: download url}} of the release at the tag, or None when there is none."""
+        try:
+            data = self._api(f"repos/{repo}/releases/tags/{tag}")
+        except Cannot as exc:
+            if "404" in str(exc):
+                return None
+            raise
+        return {"draft": bool(data.get("draft")), "assets": {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}}
+
+    def releases(self, repo: str, prefix: str) -> list[dict]:
+        data = self._api(f"repos/{repo}/releases?per_page=100")
+        return [r for r in data if r.get("tag_name", "").startswith(prefix)]
+
+    def download(self, url: str) -> bytes:
+        return self._get(url)
+
+    def _api(self, path: str):
+        try:
+            return json.loads(self._get(f"https://api.github.com/{path}"))
+        except ValueError as exc:
+            raise Cannot(f"GitHub answered {path} with something that is not JSON") from exc
+
+    def _get(self, url: str) -> bytes:
+        req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "release-set-check"})
+        if tok := os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN"):
+            req.add_header("Authorization", f"Bearer {tok}")
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as exc:
+            raise Cannot(f"{url}: HTTP {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise Cannot(f"cannot read {url}: {exc}") from exc
+
+
+def parse_sums(text: str) -> dict[str, str]:
+    out = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and SHA256.match(parts[0]):
+            out[parts[1].lstrip("*")] = parts[0]
+    return out
+
+
+def verify_online(doc: dict, remote: Remote) -> list[str]:
+    """Every entry is a released tag that names its commit (with its release published and its assets present and equal to the
+    release's own SHA256SUMS), or a commit that is the head of main or an ancestor of it. A tag that exists but was never
+    published as a release fails when the entry lists assets."""
+    errs: list[str] = []
+    for name, c in doc["components"].items():
+        errs += _entry_online(name, c, remote)
+    p = doc["packs"]
+    errs += _entry_online("packs", p, remote)
+    return errs
+
+
+def _entry_online(name: str, c: dict, remote: Remote) -> list[str]:
+    repo = c["repo"]
+    if "tag" in c:
+        got = remote.tag_commit(repo, c["tag"])
+        if got is None:
+            return [f"{name}: {repo} has no tag {c['tag']}"]
+        if got != c["commit"]:
+            return [f"{name}: {repo} tag {c['tag']} names {got}, the set says {c['commit']}"]
+        if not c.get("assets"):
+            return []
+        rel = remote.release(repo, c["tag"])
+        if rel is None or rel["draft"]:
+            return [f"{name}: {repo} tag {c['tag']} has no published release"]
+        missing = [a for a in c["assets"] if a not in rel["assets"]]
+        if missing:
+            return [f"{name}: the release {c['tag']} lacks assets {', '.join(sorted(missing))}"]
+        sums_name = next((a for a in rel["assets"] if a == "SHA256SUMS"), None)
+        if sums_name is None:
+            return [f"{name}: the release {c['tag']} has no SHA256SUMS to hold the set's digests to"]
+        sums = parse_sums(remote.download(rel["assets"][sums_name]).decode())
+        return [f"{name}: {a} is {sums.get(a)} in the release's SHA256SUMS, the set says {d}"
+                for a, d in c["assets"].items() if a != "SHA256SUMS" and sums.get(a) != d]
+    if not remote.on_branch(repo, c["commit"], c["branch"]):
+        return [f"{name}: {c['commit']} is not on {repo} {c['branch']}"]
+    return []
+
+
+# ---- resolution: read once, then every later step reads the result --------------------------------------------------------
+def resolve_release(remote: Remote, repo: str) -> dict:
+    """The numerically greatest published release set. Its manifest is read at the tag's commit and returned with the commit and
+    the manifest's sha256, so what a consumer later installs cannot be a different set from the one resolved here."""
+    rels = [r for r in remote.releases(repo, "release-set/v") if not r.get("draft")]
+    nums = sorted((int(m.group(1)), r) for r in rels if (m := re.fullmatch(r"release-set/v(\d+)", r["tag_name"])))
+    if not nums:
+        raise Cannot(f"{repo} has no published release-set/vN release")
+    n, rel = nums[-1]
+    commit = remote.tag_commit(repo, f"release-set/v{n}")
+    if commit is None:
+        raise Cannot(f"{repo} release release-set/v{n} has no tag")
+    asset = next((a for a in rel.get("assets", []) if a["name"] == "release-set.json"), None)
+    if asset is None:
+        raise Cannot(f"the release release-set/v{n} carries no release-set.json")
+    raw = remote.download(asset["browser_download_url"])
+    doc = json.loads(raw)
+    doc["resolved"] = {"from": f"release-set/v{n}", "repo": repo, "commit": commit, "manifest_sha256": hashlib.sha256(raw).hexdigest()}
+    return doc
+
+
+def resolve_main(remote: Remote, doc: dict) -> dict:
+    """The same components at the head of main, each read once. A component that cannot be read fails and is named."""
+    out = json.loads(json.dumps(doc))
+    for name, c in out["components"].items():
+        try:
+            head = remote.branch_head(c["repo"], "main")
+        except Cannot as exc:
+            raise Cannot(f"resolving {name}: {exc}") from exc
+        for k in ("tag", "assets"):
+            c.pop(k, None)
+        c["branch"], c["commit"] = "main", head
+        c.pop("go_version", None)
+        c.pop("go_module", None)
+    p = out["packs"]
+    p["commit"], p["branch"] = remote.branch_head(p["repo"], "main"), "main"
+    out["resolved"] = {"from": "main", "components": {n: c["commit"] for n, c in out["components"].items()}}
+    return out
+
+
+# ---- pins: what a product's own files say, against the set ----------------------------------------------------------------
+def want_value(doc: dict, pin: dict) -> str:
+    c = doc["components"][pin["component"]]
+    field = pin.get("field", "go_version" if "go_module" in c else "tag")
+    if field not in c:
+        raise Cannot(f"the set's {pin['component']} has no {field}")
+    return c[field]
+
+
+def read_pin(root: Path, pin: dict) -> str:
+    path = root / pin["file"]
+    try:
+        text = path.read_text()
+    except OSError as exc:
+        raise Cannot(f"cannot read {path}: {exc}") from exc
+    if pin["kind"] == "gomod":
+        m = re.search(r"^\s*(?:require\s+)?" + re.escape(pin["module"]) + r"\s+(\S+)", text, re.M)
+        if not m:
+            raise Cannot(f"{path} requires no {pin['module']}")
+        return m.group(1)
+    m = re.search(pin["pattern"], text, re.M)
+    if not m:
+        raise Cannot(f"{path} has nothing matching {pin['pattern']}")
+    return m.group(1)
+
+
+def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[str]:
+    """Each declared pin equals the set's entry (a floating or branch reference is named as such); the one set pin names this
+    set and its digest; and every file matching the install globs is either a declared pin file or ignored with a reason, so a
+    reference the pin file missed fails; vendored copies of a component fail."""
+    errs: list[str] = []
+    set_pin = cfg.get("set_pin")
+    if set_pin:
+        got = read_pin(root, {"kind": "regex", "file": set_pin["file"], "pattern": set_pin["pattern"]})
+        if got != str(doc["release_set"]):
+            errs.append(f"{set_pin['file']} pins release set {got}, the set is {doc['release_set']}")
+        if set_pin.get("digest_pattern"):
+            dgot = read_pin(root, {"kind": "regex", "file": set_pin["file"], "pattern": set_pin["digest_pattern"]})
+            if dgot != set_sha256:
+                errs.append(f"{set_pin['file']} pins manifest digest {dgot}, the set's file is {set_sha256}")
+    covered = {p["file"] for p in cfg["pins"]}
+    for pin in cfg["pins"]:
+        got, want = read_pin(root, pin), want_value(doc, pin)
+        if got != want:
+            kind = " (a moving reference)" if FLOATING.match(got) else ""
+            errs.append(f"{pin['file']}: {pin['component']} is {got}{kind}, the set carries {want}")
+    ignored = {i["path"] for i in cfg.get("ignore", []) if i.get("reason")}
+    for i in cfg.get("ignore", []):
+        if not i.get("reason"):
+            errs.append(f"ignore {i.get('path')}: an ignore needs its reason")
+    for rel in sorted(_files(root, cfg.get("install_globs", []))):
+        if rel in covered or rel in ignored:
+            continue
+        if _mentions(root / rel, cfg.get("component_names", [])):
+            errs.append(f"{rel}: installs or names one of our components, but no pin reads it and it is not ignored with a reason")
+    errs += check_vendored(doc, cfg.get("vendored", {}), root)
+    return errs
+
+
+def _files(root: Path, globs: list[str]) -> set[str]:
+    out = set()
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", ".venv")]
+        for f in files:
+            rel = os.path.relpath(os.path.join(dirpath, f), root)
+            if any(fnmatch.fnmatch(rel, g) for g in globs):
+                out.add(rel)
+    return out
+
+
+def _mentions(path: Path, names: list[str]) -> bool:
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return False
+    return any(n in text for n in names)
+
+
+def check_vendored(doc: dict, cfg: dict, root: Path) -> list[str]:
+    """A vendored copy of a component: a file whose path matches a name glob or whose text carries a package marker, unless it
+    is an allowed copy (a digest-pinned spec or fixture copy, with its source commit). Digests of the set's own shipped files
+    catch a renamed copy that was not edited."""
+    errs: list[str] = []
+    allowed = {a["path"] for a in cfg.get("allowed_copies", []) if a.get("source_commit") and a.get("path")}
+    digests = set(cfg.get("component_file_digests", []))
+    for rel in sorted(_files(root, ["*"])):
+        if rel in allowed:
+            continue
+        if any(fnmatch.fnmatch(rel, g) for g in cfg.get("name_globs", [])):
+            errs.append(f"{rel}: a vendored copy of one of our components (R19: no vendored copies)")
+            continue
+        p = root / rel
+        if digests and p.stat().st_size < 4_000_000 and hashlib.sha256(p.read_bytes()).hexdigest() in digests:
+            errs.append(f"{rel}: has the digest of a file the set ships, so it is a copy of that component")
+            continue
+        markers = cfg.get("markers", [])
+        if markers and p.suffix in (".js", ".css", ".mjs") and all(m in p.read_text(errors="replace") for m in markers):
+            errs.append(f"{rel}: carries {', '.join(markers)}, so it is a vendored copy of a component")
+    return errs
+
+
+# ---- artifacts: what is installed, against the set ------------------------------------------------------------------------
+def build_info(path: Path) -> dict[str, str]:
+    """module -> version of a Go binary, from ``go version -m``."""
+    try:
+        out = subprocess.run(["go", "version", "-m", str(path)], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                             timeout=120, check=True).stdout
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        raise Cannot(f"cannot read the build info of {path}: {exc}") from exc
+    return parse_build_info(out)
+
+
+def parse_build_info(text: str) -> dict[str, str]:
+    mods = {}
+    for line in text.splitlines():
+        parts = line.split("\t")
+        # "(devel)" is a main module built from a checkout: it names no version to compare.
+        if len(parts) >= 4 and parts[1] in ("dep", "mod") and parts[3] != "(devel)":
+            mods[parts[2]] = parts[3]
+    return mods
+
+
+def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
+    """A file named as an asset of a set entry must have the set's sha256; a Go binary's module versions must equal every set
+    entry that names a go_module (a binary that does not link it is silent about it). The engine, which no released binary
+    links today, is checked only where a binary does."""
+    errs: list[str] = []
+    assets = {a: (n, d) for n, c in doc["components"].items() for a, d in c.get("assets", {}).items()}
+    mods = {c["go_module"]: (n, c["go_version"]) for n, c in doc["components"].items() if "go_module" in c}
+    if not files:
+        raise Cannot("no file to compare")
+    for f in files:
+        if f.name in assets:
+            got = hashlib.sha256(f.read_bytes()).hexdigest()
+            n, want = assets[f.name]
+            if got != want:
+                errs.append(f"{f.name}: sha256 {got}, the set's {n} lists {want}")
+        try:
+            have = info(f)
+        except Cannot:
+            if f.name in assets:
+                continue  # an asset that is not a Go binary (a tarball) was compared by digest
+            raise
+        for module, (n, want) in mods.items():
+            if module in have and have[module] != want:
+                errs.append(f"{f.name}: links {module} {have[module]}, the set's {n} carries {want}")
+    return errs
+
+
+def check_pack(doc: dict, compiled: Path) -> list[str]:
+    try:
+        data = json.loads(compiled.read_text())
+    except (OSError, ValueError) as exc:
+        raise Cannot(f"cannot read {compiled}: {exc}") from exc
+    pid, digest = data.get("id") or data.get("pack_id"), data.get("definition_digest")
+    if not pid or not digest:
+        raise Cannot(f"{compiled} names no id or definition_digest")
+    want = doc["packs"]["packs"].get(pid)
+    if want is None:
+        return [f"{pid}: the set carries no such pack"]
+    return [] if want == digest else [f"{pid}: definition digest {digest}, the set carries {want}"]
+
+
+# ---- the command line --------------------------------------------------------------------------------------------------------
+def report(errs: list[str], ok: str) -> int:
+    if errs:
+        for e in errs:
+            print(f"drift: {e}", file=sys.stderr)
+        return 1
+    print(ok)
+    return 0
+
+
+def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    m = sub.add_parser("manifest")
+    m.add_argument("file", nargs="?", default=str(MANIFEST))
+    m.add_argument("--online", action="store_true")
+    r = sub.add_parser("resolve")
+    g = r.add_mutually_exclusive_group(required=True)
+    g.add_argument("--release", action="store_true")
+    g.add_argument("--main", action="store_true")
+    r.add_argument("--repo", default="action-state-group/evidencebook")
+    r.add_argument("args", nargs="+")
+    p = sub.add_parser("pins")
+    p.add_argument("set")
+    p.add_argument("pins")
+    p.add_argument("--root", default=".")
+    a = sub.add_parser("artifacts")
+    a.add_argument("set")
+    a.add_argument("files", nargs="+")
+    k = sub.add_parser("pack")
+    k.add_argument("set")
+    k.add_argument("compiled")
+    ns = ap.parse_args(argv)
+    remote = remote or Remote()
+    try:
+        if ns.cmd == "manifest":
+            doc = load_set(Path(ns.file))
+            errs = check_set(doc)
+            if not errs and ns.online:
+                errs = verify_online(doc, remote)
+            return report(errs, f"release set {doc.get('release_set')}: " + ("every entry verified live" if ns.online else "valid (offline)"))
+        if ns.cmd == "resolve":
+            if ns.release:
+                doc = resolve_release(remote, ns.repo)
+                out = Path(ns.args[0])
+            else:
+                doc = resolve_main(remote, load_set(Path(ns.args[0])))
+                out = Path(ns.args[1])
+            out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+            print(f"resolved {doc['resolved']['from']} -> {out}")
+            return 0
+        doc = load_set(Path(ns.set))
+        if ns.cmd == "pins":
+            try:
+                cfg = json.loads(Path(ns.pins).read_text())
+            except (OSError, ValueError) as exc:
+                raise Cannot(f"cannot read the pin file {ns.pins}: {exc}") from exc
+            digest = hashlib.sha256(Path(ns.set).read_bytes()).hexdigest()
+            return report(check_pins(doc, cfg, Path(ns.root), digest), f"every pin equals release set {doc['release_set']}")
+        if ns.cmd == "artifacts":
+            return report(check_artifacts(doc, [Path(f) for f in ns.files]), f"every artifact equals release set {doc['release_set']}")
+        return report(check_pack(doc, Path(ns.compiled)), f"the pack equals release set {doc['release_set']}")
+    except Cannot as exc:
+        print(f"cannot compare: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# The release set (RULES v2.1 R9 and R19, company-internal-all#214): the manifest in release-set/ is valid and every entry in
+# it is a released tag or a commit on main (checked live), and the drift check every product reuses passes its own tests,
+# including the deliberate-drift cases that must fail. docs/RELEASE-SET.md.
+name: Release set
+
+on:
+  pull_request:
+    paths:
+      - "release-set/**"
+      - "scripts/release_set_drift.py"
+      - "scripts/test_release_set_drift.py"
+      - ".github/workflows/release-set.yml"
+  push:
+    branches: [main]
+    paths:
+      - "release-set/**"
+      - "scripts/release_set_drift.py"
+      - "scripts/test_release_set_drift.py"
+      - ".github/workflows/release-set.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  release-set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install pytest
+        run: python -m pip install pytest
+      - name: The drift check's tests, deliberate-drift cases included
+        run: python -m pytest -q -p no:cacheprovider scripts/test_release_set_drift.py
+      - name: The manifest is valid
+        run: python scripts/release_set_drift.py manifest
+      - name: Every entry is a released tag or a commit on main, read live
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/release_set_drift.py manifest --online
