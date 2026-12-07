@@ -52,6 +52,7 @@ var tables = []string{
 	ref_json TEXT NOT NULL,
 	reverses TEXT NOT NULL DEFAULT '',
 	leg_digest TEXT NOT NULL DEFAULT '',
+	binding TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (deal_id, check_digest)
 )`,
 	`CREATE TABLE IF NOT EXISTS deal_versions (
@@ -159,7 +160,36 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 			return nil, err
 		}
 	}
+	if err := addMissingColumns(ctx, cfg.DB); err != nil {
+		return nil, err
+	}
 	return &Store{cfg: cfg}, nil
+}
+
+// addedColumns are the columns a table gained after it first shipped, with
+// their definitions: CREATE TABLE IF NOT EXISTS leaves an existing table as
+// it was, so Open adds each one a store of the previous schema lacks.
+var addedColumns = []struct{ table, column, def string }{
+	{"deal_v1_sends", "binding", "TEXT NOT NULL DEFAULT ''"},
+}
+
+func addMissingColumns(ctx context.Context, db *sql.DB) error {
+	for _, ac := range addedColumns {
+		var n int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, ac.table, ac.column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, `ALTER TABLE `+ac.table+` ADD COLUMN `+ac.column+` `+ac.def); err != nil {
+			// A second process may have added it between the check and here.
+			if err2 := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, ac.table, ac.column).Scan(&n); err2 != nil || n == 0 {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // InputError is a call refused for what it was given; it is meant for the
