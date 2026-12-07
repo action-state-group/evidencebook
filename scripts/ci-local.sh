@@ -3,6 +3,8 @@
 # job of every workflow a pull request triggers, from the workflow files
 # themselves, with act (https://nektosact.com) running the steps on the host.
 # The workflows stay the one description of what a pull request checks.
+# Optional: the pre-push check is scripts/pre-push.sh, which does not run this
+# (evidencebook#1392).
 #
 #   scripts/ci-local.sh [--list] [workflow ...]
 #

@@ -101,34 +101,31 @@ expect "root: go.mod races everything" "$root_all" root go.mod
 expect "root: testdata races everything" "$root_all" root testdata/shelf/after-continue.json
 expect "root: the shared test queue alone races everything" "$root_all" root .github/scripts/go-test-queue.sh
 
-# The local policy (scripts/pre-push.sh, evidencebook#973) drops the
-# exclusions, so internal/deal is raced when a change reaches it, through its
-# own files, a package its tests import or a shared input, and only then.
-run_local() { # module paths...
-  local module=$1
-  shift
-  printf '%s\n' "$@" | RACE_PACKAGES_LOCAL=1 bash "$here/race-packages.sh" "$module"
-}
-local_has() { # description, want (0 raced, 1 not), package, module, paths...
-  local what=$1 want=$2 pkg=$3 out got=1
-  shift 3
-  if ! out=$(run_local "$@"); then
+# The pre-push check's selection (evidencebook#1392): only the packages the
+# change touches, never their importers and no full-module fallback.
+touched() { # description, want (space-separated, "" for none), module, paths...
+  local what=$1 want=$2 got
+  shift 2
+  if ! got=$(RACE_PACKAGES_TOUCHED=1 run "$@"); then
     printf 'FAIL %s: race-packages.sh exited nonzero\n' "$what"
     fails=$((fails + 1))
     return
   fi
-  grep -qxF "$pkg" <<<"$out" && got=0
-  if ((got == want)); then printf 'ok   %s\n' "$what"; else
-    printf 'FAIL %s: %s raced is %s\n' "$what" "$pkg" "$( ((got == 0)) && echo true || echo false)"
+  got=${got//$'\n'/ }
+  if [[ "$got" == "$want" ]]; then printf 'ok   %s\n' "$what"; else
+    printf 'FAIL %s\n  want: %s\n  got:  %s\n' "$what" "$want" "$got"
     fails=$((fails + 1))
   fi
 }
-local_has "local: a deal change races internal/deal" 0 ./internal/deal capsulectl capsulectl/internal/deal/deal.go
-local_has "local: a packfile change races internal/deal (its tests import it)" 0 ./internal/deal capsulectl capsulectl/internal/packfile/packfile.go
-local_has "local: go.mod races internal/deal" 0 ./internal/deal capsulectl capsulectl/go.mod
-local_has "local: the shared test queue alone races internal/deal" 0 ./internal/deal capsulectl .github/scripts/go-test-queue.sh
-local_has "local: a book change does not race internal/deal" 1 ./internal/deal capsulectl capsulectl/internal/book/book.go
-local_has "local: a bookdemo change does not race internal/deal" 1 ./internal/deal capsulectl capsulectl/scripts/bookdemo/main.go
+touched "touched: a deal change is internal/deal" ./internal/deal capsulectl capsulectl/internal/deal/deal.go
+touched "touched: a packfile change is packfile alone, not the deal that imports it" ./internal/packfile capsulectl capsulectl/internal/packfile/packfile.go
+touched "touched: deal testdata is internal/deal" ./internal/deal capsulectl capsulectl/internal/deal/testdata/x.json
+touched "touched: a deleted package is no package" "" capsulectl capsulectl/internal/gone/gone.go
+touched "touched: capsulectl's go.mod and the shared test queue name no package" "" capsulectl capsulectl/go.mod .github/scripts/go-test-queue.sh
+touched "touched: root testdata and go.mod are the root package" . root testdata/shelf/after-continue.json go.mod
+touched "touched: an xdealv1 change is xdealv1 alone" ./dealprofile/xdealv1 root dealprofile/xdealv1/types.go
+touched "touched: rust and python run their own tests, not the root package's" "" root rust/Cargo.toml python/deal/evidencebook_deal/_data/x-deal-v1-types.json
+touched "touched: the local check's own file selects no package" "" root .asg-local-check
 
 # ci.yml's Unit tests job leaves the packages the Race tests job runs to it on a
 # pull request, which holds only while no root-module code changes under the
@@ -148,248 +145,238 @@ if [[ -z "$race_aware" ]]; then printf 'ok   capsulectl.yml plain/race split: on
   fails=$((fails + 1))
 fi
 
-# scripts/pre-push.sh --plan: ci-local, and whether internal/deal's race pass runs.
-prepush_plan() { # description, want (lines joined by "|"), paths...
-  local what=$1 want=$2 got ch
-  shift 2
+# scripts/pre-push.sh --plan: the steps each change selects (evidencebook#1392).
+plan_of() { # paths...
+  local ch
   ch=$(mktemp)
   printf '%s\n' "$@" > "$ch"
-  if ! got=$(PRE_PUSH_CHANGED=$ch bash "$here/../../scripts/pre-push.sh" --plan); then
+  PRE_PUSH_CHANGED=$ch ASG_GATE_CPUS=2 bash "$here/../../scripts/pre-push.sh" --plan
+  local st=$?
+  rm -f "$ch"
+  return "$st"
+}
+prepush_plan() { # description, want (step names joined by "|"), paths...
+  local what=$1 want=$2 got
+  shift 2
+  if ! got=$(plan_of "$@"); then
     printf 'FAIL %s: pre-push.sh --plan exited nonzero\n' "$what"
     fails=$((fails + 1))
-    rm -f "$ch"
     return
   fi
-  rm -f "$ch"
-  got=${got//$'\n'/|}
+  got=$(sed 's/: .*//' <<<"$got" | paste -sd '|' -)
   if [[ "$got" == "$want" ]]; then printf 'ok   %s\n' "$what"; else
     printf 'FAIL %s\n  want: %s\n  got:  %s\n' "$what" "$want" "$got"
     fails=$((fails + 1))
   fi
 }
-prepush_plan "pre-push: a deal change runs ci-local and internal/deal's race pass" \
-  "ci-local: scripts/ci-local.sh|internal/deal race: yes" capsulectl/internal/deal/deal.go
-prepush_plan "pre-push: a packfile change reaches internal/deal (its tests import it)" \
-  "ci-local: scripts/ci-local.sh|internal/deal race: yes" capsulectl/internal/packfile/packfile.go
-prepush_plan "pre-push: capsulectl's go.mod reaches internal/deal" \
-  "ci-local: scripts/ci-local.sh|internal/deal race: yes" capsulectl/go.mod
-prepush_plan "pre-push: a book change runs ci-local only" \
-  "ci-local: scripts/ci-local.sh|internal/deal race: no" capsulectl/internal/book/book.go
-prepush_plan "pre-push: a doc change runs ci-local only" \
-  "ci-local: scripts/ci-local.sh|internal/deal race: no" docs/GUIDE.md
-if PRE_PUSH_CHANGED=/dev/null bash "$here/../../scripts/pre-push.sh" --bogus > /dev/null 2>&1; then
-  printf 'FAIL pre-push: an unknown flag exited 0\n'
-  fails=$((fails + 1))
-else printf 'ok   pre-push: an unknown flag fails\n'; fi
-# A dirty checkout is refused before anything runs: ci-local tests committed HEAD.
-dirty=$(mktemp -d)
-git clone -q --shared "$here/../.." "$dirty/repo" 2> /dev/null
-printf 'x\n' > "$dirty/repo/uncommitted.txt"
-if (cd "$dirty/repo" && bash "$here/../../scripts/pre-push.sh") > "$dirty/out" 2>&1; then
-  printf 'FAIL pre-push: a checkout with uncommitted changes passed\n'
-  fails=$((fails + 1))
-elif grep -q 'uncommitted changes' "$dirty/out"; then printf 'ok   pre-push: a checkout with uncommitted changes is refused\n'; else
-  printf 'FAIL pre-push: a dirty checkout failed for another reason: %s\n' "$(tail -3 "$dirty/out")"
-  fails=$((fails + 1))
-fi
-rm -rf "$dirty"
-if PRE_PUSH_CHANGED=/dev/null bash "$here/../../scripts/pre-push.sh" --all > /dev/null 2>&1; then
-  printf 'FAIL pre-push: --all (gone with the suites) exited 0\n'
-  fails=$((fails + 1))
-else printf 'ok   pre-push: --all is refused\n'; fi
-
-# scripts/pre-push.sh's run, against a fake ci-local and a fake go that log
-# their calls. `go test -c` writes a fake test binary that answers -test.list with
-# $TEST_NAMES (FAIL_LIST fails it) and, for -test.run, logs "ran <race|plain>
-# <package dir> <name>" and prints its PASS line for each name, and fails a race run when FAIL_RACE is
-# set. go list fails when FAIL_PLAN is set and is real otherwise, so the
-# planner and the queue see this checkout's graph.
-gofake=$(mktemp -d)
-real_go_exec=$(command -v go)
-cat > "$gofake/go" <<FAKE
-#!/usr/bin/env bash
-echo "\$*" >> "\$GO_LOG"
-case "\$1" in
-  test)
-    if [[ "\$2" == -list ]]; then
-      # What a shard (CAPSULE_TEST_SHARD=i/n above 1) lists to pick its names.
-      [[ -z "\${FAIL_LIST:-}" ]] || exit 1
-      printf '%s\n' \$TEST_NAMES
-      exit 0
-    fi
-    if [[ "\$2" == -c ]]; then
-      kind=plain out=""
-      shift 2
-      while ((\$#)); do
-        case "\$1" in -race) kind=race ;; -o) out=\$2; shift ;; esac
-        shift
-      done
-      mkdir -p "\$(dirname "\$out")"
-      cat > "\$out" <<BIN
-#!/usr/bin/env bash
-for a in "\\\$@"; do
-  case "\\\$a" in
-    -test.list) [[ -z "\\\${FAIL_LIST:-}" ]] || exit 1; [[ -z "\\\${TEST_NAMES:-}" ]] || printf '%s\n' \\\$TEST_NAMES; exit 0 ;;
-  esac
-done
-re=\\\${@: -1}; re=\\\${re#^(}; re=\\\${re%)\\\$}
-if [[ \$kind == race && -n "\\\${FAKE_RACE_PIDFILE:-}" ]]; then echo \\\$\\\$ > "\\\$FAKE_RACE_PIDFILE"; sleep 30; fi
-for n in \\\${re//|/ }; do echo "ran \$kind \\\${PWD##*/capsulectl} \\\$n" >> "\\\$GO_LOG"; echo "--- PASS: \\\$n (0.00s)"; done
-if [[ \$kind == race && -n "\\\${FAKE_RACE_SLEEP:-}" ]]; then sleep "\\\$FAKE_RACE_SLEEP"; fi
-if [[ \$kind == race && -n "\\\${FAIL_RACE:-}" ]]; then printf -- '--- FAIL: TestInjected (0.00s)\\n    x_test.go:9: the injected reason\\n'; exit 1; fi
-exit 0
-BIN
-      chmod +x "\$out"
-      exit 0
-    fi
-    exit 0 ;;
-  vet | mod | generate | build) exit 0 ;;
-  list) [[ -z "\${FAIL_PLAN:-}" ]] || { echo "go: injected failure" >&2; exit 1; } ;;
-esac
-exec "$real_go_exec" "\$@"
-FAKE
-chmod +x "$gofake/go"
-# The capsulectl packages that have test files, as the package dirs the fake logs.
-test_dirs_of() { # packages (space-separated, ./x form)
-  # shellcheck disable=SC2086 # a space-separated package list
-  (cd "$here/../../capsulectl" && go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' $1 | sed "s#^$PWD##" | sort)
-}
-cat > "$gofake/ci-local" <<'FAKE'
-echo "ci-local ran" >> "$GO_LOG"
-trap 'echo "ci-local done" >> "$GO_LOG"' EXIT
-# FAKE_CI_LOCAL_WAIT_RACE: pass only once the race pass has run a test, which
-# it can only do while ci-local runs if the two run side by side.
-if [[ -n "${FAKE_CI_LOCAL_WAIT_RACE:-}" ]]; then
-  for _ in $(seq 300); do grep -q '^ran race ' "$GO_LOG" && exit 0; sleep 0.1; done
-  echo "the race pass did not run while ci-local ran" >&2
-  exit 3
-fi
-# FAKE_CI_LOCAL_TERM: stop pre-push.sh once the race pass's test binary is
-# running, then keep running (its pid in $FAKE_CI_LOCAL_TERM) until stopped.
-if [[ -n "${FAKE_CI_LOCAL_TERM:-}" ]]; then
-  for _ in $(seq 300); do [[ -s "$FAKE_RACE_PIDFILE" ]] && break; sleep 0.1; done
-  # The sleep starts first, so the stop reaches it, as it reaches act's jobs.
-  sleep 60 &
-  echo $$ > "$FAKE_CI_LOCAL_TERM"
-  kill -TERM "$PPID"
-  wait
-fi
-# FAKE_CI_LOCAL_SLEEP: run that many seconds, time for a race pass beside it to start.
-sleep "${FAKE_CI_LOCAL_SLEEP:-0}"
-exit "${FAKE_CI_LOCAL_EXIT:-0}"
-FAKE
-# prepush_run description, want_exit, want_deal (1: internal/deal's race pass
-# runs), changed path, env... ci-local must run once; the race pass, when it
-# runs, must run every name of $TEST_NAMES once in internal/deal and nothing else.
-prepush_run() {
-  local what=$1 want_exit=$2 want_deal=$3 path=$4 st=0 bad="" want got n names
-  shift 4
-  printf '%s\n' "$path" > "$gofake/changed"
-  : > "$gofake/log"
-  env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=4 PRE_PUSH_DEAL_SHARDS=2 \
-    PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" "$@" bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
-  ((st == want_exit)) || bad+=" exit $st (want $want_exit)"
-  [[ "$(grep -c '^ci-local ran$' "$gofake/log")" == 1 ]] || bad+=" ci-local did not run once"
-  # shellcheck disable=SC2016 # expanded by the inner shell, under the run's env
-  names=$(env "$@" bash -c 'printf "%s\n" ${TEST_NAMES:-}')
-  want=""
-  if ((want_deal)) && [[ -n "$names" ]]; then
-    want=$(for n in $names; do echo "ran race /internal/deal $n"; done | sort)
-  fi
-  got=$(grep '^ran ' "$gofake/log" | sort || true)
-  [[ "$got" == "$want" ]] || bad+=" runs differ: $(diff <(echo "$want") <(echo "$got") | grep '^[<>]' | head -3 | tr '\n' ';')"
-  if [[ -z "$bad" ]]; then printf 'ok   %s\n' "$what"; else
-    printf 'FAIL %s:%s\n' "$what" "$bad"
-    sed 's/^/    /' "$gofake/out" | tail -15
+check_plan() { # description, fixed string the plan holds, paths...
+  local what=$1 want=$2 got
+  shift 2
+  if got=$(plan_of "$@") && grep -qF -- "$want" <<<"$got"; then printf 'ok   %s\n' "$what"; else
+    printf 'FAIL %s: %s not in the plan:\n%s\n' "$what" "$want" "$got"
     fails=$((fails + 1))
   fi
 }
-prepush_run "pre-push run: a deal change runs ci-local and every internal/deal test once under race" \
-  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC"
-prepush_run "pre-push run: a book change runs ci-local only" \
-  0 0 capsulectl/internal/book/book.go TEST_NAMES="TestA TestB TestC"
-prepush_run "pre-push run: a failed ci-local fails the push check, and the race pass still runs" \
-  1 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB" FAKE_CI_LOCAL_EXIT=1
-prepush_run "pre-push run: a failed race pass fails the push check" \
-  1 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC" FAIL_RACE=1
-if grep -q -- '--- FAIL: TestInjected' "$gofake/out" && grep -q 'the injected reason' "$gofake/out"; then
-  printf 'ok   pre-push run: a failed race pass prints the failing test and its reason\n'
-else
-  printf 'FAIL pre-push run: the failing test is not printed\n'
-  fails=$((fails + 1))
+cc='capsulectl gofmt|capsulectl go mod tidy|capsulectl go vet'
+rs='rust vocabulary|rust fmt|rust clippy|rust tests'
+prepush_plan "pre-push: a deal change runs the module checks and internal/deal in shards" \
+  "$cc|internal/deal 1/4|internal/deal 2/4|internal/deal 3/4|internal/deal 4/4" capsulectl/internal/deal/deal.go
+prepush_plan "pre-push: a change that only reaches internal/deal does not run it" \
+  "$cc|capsulectl tests" capsulectl/internal/packfile/packfile.go
+prepush_plan "pre-push: capsulectl's go.mod runs the module checks" "$cc" capsulectl/go.mod
+prepush_plan "pre-push: a fixture alone runs its package and the module checks" \
+  "$cc|capsulectl tests" capsulectl/internal/book/testdata/x.json
+# A list longer than a pipe's buffer, the matching paths first: no step is lost.
+many=()
+for ((i = 0; i < 3000; i++)); do many+=("rust/evidencebook-deal/src/a-rather-long-file-name-$i.rs"); done
+prepush_plan "pre-push: a long change list loses no step" "$rs" "${many[@]}"
+prepush_plan "pre-push: a deleted package runs the module checks and no test" "$cc" capsulectl/internal/gone/gone.go
+prepush_plan "pre-push: a root package change runs the root checks and both passes" \
+  "root gofmt|root go mod tidy|root go vet|root go test|root go test -race" subject.go
+prepush_plan "pre-push: a report change" \
+  "report gofmt|report go mod tidy|report go vet|report go test|report go test -race" report/report.go
+prepush_plan "pre-push: a rust change runs no Go step" "$rs" rust/evidencebook-deal/src/lib.rs
+check_plan "pre-push: a rust crate change tests that crate" "cargo test --locked --all-features -p evidencebook-deal" rust/evidencebook-deal/src/lib.rs
+check_plan "pre-push: a rust workspace file tests the workspace" "cargo test --locked --all-features --workspace" rust/Cargo.lock
+prepush_plan "pre-push: a core Python change runs the Python tests" "python tests" python/evidencebook/book.py
+check_plan "pre-push: a core Python change tests both distributions" "pytest -q python/tests && cd python/deal" python/evidencebook/book.py
+prepush_plan "pre-push: the Goose loop is CI's goose job's" "" python/examples/goose/loop.py
+prepush_plan "pre-push: a doc change has no local step" "" docs/GUIDE.md
+prepush_plan "pre-push: a CI script change runs these tests" "CI scripts tests" scripts/ci-local.sh
+prepush_plan "pre-push: a changelog fragment is checked" "changelog fragments" changelog.d/x.md
+# A PATH whose first bash is macOS's 3.2: the check runs under a newer one.
+if [[ -x /bin/bash ]] && ! /bin/bash -c '((BASH_VERSINFO[0] >= 4))' && [[ -x /opt/homebrew/bin/bash || -x /usr/local/bin/bash ]]; then
+  ch=$(mktemp)
+  printf 'capsulectl/internal/book/book.go\n' > "$ch"
+  if got=$(PRE_PUSH_CHANGED=$ch PATH="/bin:$PATH" /bin/bash "$here/../../scripts/pre-push.sh" --plan) && grep -q '^capsulectl tests:' <<<"$got"; then
+    printf 'ok   pre-push: started with bash 3.2, it runs under a newer one\n'
+  else
+    printf 'FAIL pre-push: started with bash 3.2:\n%s\n' "$got"
+    fails=$((fails + 1))
+  fi
+  rm -f "$ch"
 fi
-prepush_run "pre-push run: a shard in the caller's environment does not narrow the race pass" \
-  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC TestD" CAPSULE_TEST_SHARD=1/2
-prepush_run "pre-push run: a bound of one process runs every test" \
-  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC" PRE_PUSH_SHARDS=1
-prepush_run "pre-push run: a failed test listing fails the push check" \
-  1 0 capsulectl/internal/deal/deal.go FAIL_LIST=1
-prepush_run "pre-push run: the race pass runs while ci-local runs (evidencebook#1198)" \
-  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB TestC" FAKE_CI_LOCAL_WAIT_RACE=1
-# Sections in order: ci-local's, then each race shard's, then a summary naming every step.
-order=$(grep -nE '^== (ci-local|internal/deal race [0-9]/2|summary) ==$' "$gofake/out" | cut -d: -f2 | tr '\n' '|')
-if [[ "$order" == "== ci-local ==|== internal/deal race 1/2 ==|== internal/deal race 2/2 ==|== summary ==|" ]] &&
-  grep -qE '^ci-local +ok' "$gofake/out" && grep -qE '^internal/deal race 1/2 +ok' "$gofake/out" &&
-  grep -qE '^internal/deal race 2/2 +ok' "$gofake/out"; then
-  printf 'ok   pre-push run: the sections and the summary keep their order with the race pass beside ci-local\n'
-else
-  printf 'FAIL pre-push run: sections out of order or a step missing from the summary: %s\n' "$order"
+if bash "$here/../../scripts/pre-push.sh" --bogus > /dev/null 2>&1; then
+  printf 'FAIL pre-push: an unknown flag exited 0\n'
   fails=$((fails + 1))
-fi
-# A shard that starts while ci-local runs takes half the CPU bound, one that
-# starts after it ended all of it.
-: > "$gofake/log"
-printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
-st=0
-env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_DEAL_SHARDS=2 ASG_GATE_CPUS=4 \
-  TEST_NAMES="TestA TestB" FAKE_CI_LOCAL_WAIT_RACE=1 FAKE_RACE_SLEEP=2 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
-  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
-if ((st == 0)) && grep -qE '^== race 1/2: .* over 2 processes' "$gofake/out" && grep -qE '^== race 2/2: .* over 4 processes' "$gofake/out"; then
-  printf 'ok   pre-push run: a race shard takes half the CPU bound beside ci-local and all of it after\n'
-else
-  printf 'FAIL pre-push run: race shard process counts (exit %s): %s\n' "$st" "$(grep -E 'over [0-9]+ processes' "$gofake/out" | tr '\n' ';')"
-  fails=$((fails + 1))
-fi
-# With a CPU bound of one, the race pass runs after ci-local, not beside it.
-prepush_run "pre-push run: a bound of one CPU runs the race pass after ci-local" \
-  0 1 capsulectl/internal/deal/deal.go TEST_NAMES="TestA TestB" ASG_GATE_CPUS=1 FAKE_CI_LOCAL_SLEEP=10
-if [[ "$(grep -m1 -E '^(ci-local done|ran race )' "$gofake/log")" == "ci-local done" ]]; then
-  printf 'ok   pre-push run: with one CPU, ci-local finishes before the race pass starts\n'
-else
-  printf 'FAIL pre-push run: with one CPU, the race pass started before ci-local finished\n'
-  fails=$((fails + 1))
-fi
-# A signal to pre-push.sh stops it at once, with ci-local and the race pass
-# running beside it, though neither would end by itself.
-: > "$gofake/log"
-pidfile="$gofake/race.pid" cipid="$gofake/ci.pid"
-rm -f "$pidfile" "$cipid"
-printf '%s\n' capsulectl/internal/deal/deal.go > "$gofake/changed"
-st=0 t0=$SECONDS
-env PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" PRE_PUSH_SHARDS=1 PRE_PUSH_DEAL_SHARDS=2 \
-  TEST_NAMES="TestA" FAKE_RACE_PIDFILE="$pidfile" FAKE_CI_LOCAL_TERM="$cipid" PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
-  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1 || st=$?
-took=$((SECONDS - t0))
-race_bin=$(cat "$pidfile" 2> /dev/null || true)
-ci_bin=$(cat "$cipid" 2> /dev/null || true)
-if [[ -z "$race_bin" || -z "$ci_bin" ]]; then
-  printf 'FAIL pre-push run: the race pass or ci-local never started (race %s, ci-local %s)\n' "$race_bin" "$ci_bin"
-  fails=$((fails + 1))
-elif ((st == 0 || took > 45)) || kill -0 "$race_bin" 2> /dev/null || kill -0 "$ci_bin" 2> /dev/null; then
-  printf 'FAIL pre-push run: a stopped pre-push.sh (exit %s after %ss) left ci-local (%s) or the race pass (%s) running\n' "$st" "$took" "$ci_bin" "$race_bin"
-  kill "$race_bin" "$ci_bin" 2> /dev/null
-  fails=$((fails + 1))
-else printf 'ok   pre-push run: a stopped pre-push.sh stops at once, with ci-local and the race pass\n'; fi
-: > "$gofake/log"
-if PATH="$gofake:$PATH" GO_LOG="$gofake/log" PRE_PUSH_CHANGED="$gofake/changed" FAIL_PLAN=1 PRE_PUSH_CI_LOCAL="bash $gofake/ci-local" \
-  bash "$here/../../scripts/pre-push.sh" > "$gofake/out" 2>&1; then
-  printf 'FAIL pre-push run: a failed race plan did not stop the script\n'
-  fails=$((fails + 1))
-elif grep -q '^ci-local ran$' "$gofake/log"; then
-  printf 'FAIL pre-push run: a failed race plan still ran ci-local\n'
-  fails=$((fails + 1))
-else printf 'ok   pre-push run: a failed race plan stops the script before anything runs\n'; fi
-rm -rf "$gofake"
+else printf 'ok   pre-push: an unknown flag fails\n'; fi
+
+# A run, on a small repository of real modules: its tests log "<name> race" or
+# "<name> plain" to $RAN, and the one $FAIL_TEST names fails.
+pp=$(mktemp -d)
+(
+  set -e
+  r=$pp/repo
+  mkdir -p "$r/scripts" "$r/.github/scripts" "$r/capsulectl/scripts" "$r/capsulectl/internal/deal" "$r/capsulectl/internal/book"
+  cp "$here/../../scripts/pre-push.sh" "$r/scripts/"
+  cp "$here/race-packages.sh" "$here/go-test-queue.sh" "$r/.github/scripts/"
+  cp "$here/../../capsulectl/scripts/test.sh" "$r/capsulectl/scripts/"
+  gov=$(awk '$1 == "go" { print $2 }' "$here/../../go.mod")
+  printf 'module example.test/root\n\ngo %s\n' "$gov" > "$r/go.mod"
+  printf 'module example.test/root/capsulectl\n\ngo %s\n' "$gov" > "$r/capsulectl/go.mod"
+  printf 'package root\n' > "$r/root.go"
+  for p in deal book; do
+    d=$r/capsulectl/internal/$p
+    P=$(tr db DB <<<"${p:0:1}")${p:1}
+    printf 'package %s\n' "$p" > "$d/$p.go"
+    printf '//go:build race\n\npackage %s\n\nconst pass = "race"\n' "$p" > "$d/race_test.go"
+    printf '//go:build !race\n\npackage %s\n\nconst pass = "plain"\n' "$p" > "$d/plain_test.go"
+    {
+      printf 'package %s\n\nimport (\n\t"os"\n\t"testing"\n)\n\n' "$p"
+      cat <<'GOTEST'
+func ran(t *testing.T) {
+	f, err := os.OpenFile(os.Getenv("RAN"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString(t.Name() + " " + pass + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("FAIL_TEST") == t.Name() {
+		t.Fatal("the injected reason")
+	}
+}
+GOTEST
+      for n in A B C D; do printf '\nfunc Test%s%s(t *testing.T) { ran(t) }\n' "$P" "$n"; done
+    } > "$d/${p}_test.go"
+  done
+  cd "$r"
+  git init -q
+  git config user.name t
+  git config user.email t@example.test
+  git add scripts .github capsulectl go.mod root.go
+  git commit -qm base
+  git update-ref refs/remotes/origin/main HEAD
+) || { printf 'FAIL pre-push run: could not build the fixture repository\n'; fails=$((fails + 1)); }
+pp_commit() { # file, content: HEAD becomes origin/main plus this one change
+  (cd "$pp/repo" && git reset -q --hard origin/main && printf '%b' "$2" > "$1" && git add "$1" && git commit -qm change)
+}
+pp_run() { # env...: runs the fixture's check; output in $pp/out, test log in $pp/ran
+  : > "$pp/ran"
+  (cd "$pp/repo" && env -u GOFLAGS RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
+}
+every_once() { # Deal or Book: each of its four tests ran once per pass
+  local want
+  want=$(for n in A B C D; do printf 'Test%s%s plain\nTest%s%s race\n' "$1" "$n" "$1" "$n"; done | sort)
+  [[ "$(sort "$pp/ran")" == "$want" ]]
+}
+pp_check() { # description, command...
+  local what=$1
+  shift
+  if "$@"; then printf 'ok   %s\n' "$what"; else
+    printf 'FAIL %s\n%s\nran:\n%s\n' "$what" "$(tail -25 "$pp/out")" "$(cat "$pp/ran")"
+    fails=$((fails + 1))
+  fi
+}
+failed_with() { ! pp_run "${@:2}" && grep -qE "$1" "$pp/out"; }
+pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
+pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=plain
+pp_check "pre-push run: every internal/deal test ran once under race and once without" every_once Deal
+pp_check "pre-push run: a failed test fails the check and prints why" failed_with 'the injected reason' FAIL_TEST=TestDealA
+pp_check "pre-push run: the other shard still runs after a failed one" grep -q '^TestDealB ' "$pp/ran"
+pp_check "pre-push run: the summary names the failed shard" grep -qE '^internal/deal 1/2 +FAIL' "$pp/out"
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+pp_check "pre-push run: a book change passes" pp_run
+pp_check "pre-push run: a book change runs book's tests alone, both passes" every_once Book
+pp_commit capsulectl/internal/book/book.go 'package book\n\nfunc  F() {}\n'
+pp_check "pre-push run: unformatted code fails gofmt" failed_with '^capsulectl gofmt +FAIL'
+pp_check "pre-push run: the steps after a failed one still run" every_once Book
+pp_commit capsulectl/internal/book/book.go 'package book\n\nfunc {\n'
+pp_check "pre-push run: code gofmt cannot parse fails gofmt" failed_with '^capsulectl gofmt +FAIL'
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+pp_check "pre-push run: PRE_PUSH_CHANGED is refused outside --plan" failed_with 'only goes with --plan' PRE_PUSH_CHANGED=/dev/null
+printf 'x\n' > "$pp/repo/uncommitted.txt"
+pp_check "pre-push run: a checkout with uncommitted changes is refused" failed_with 'uncommitted changes'
+rm -f "$pp/repo/uncommitted.txt"
+printf '#!/bin/sh\n[ "$1" != list ] || exit 1\nexec "%s" "$@"\n' "$(command -v go)" > "$pp/go"
+chmod +x "$pp/go"
+pp_check "pre-push run: a failed package selection stops the check" failed_with 'race-packages.sh root failed' PATH="$pp:$PATH"
+pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+pp_check "pre-push run: a caller's test queue is not used" pp_run GO_TEST_QUEUE=/usr/bin/true
+pp_check "pre-push run: ... the tests still run" every_once Book
+pp_commit $'capsulectl/internal/book/testdata-\xc3\xa9.json' '{}\n'
+pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
+pp_check "pre-push run: ... and runs its tests" every_once Book
+pp_commit $'capsulectl/internal/book/two\nlines.json' '{}\n'
+pp_check "pre-push run: a path holding a newline is refused" failed_with 'holds a newline'
+# A TERM to the script stops the running step and what it started.
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"
+(cd "$pp/repo" && PATH="$pp:$PATH" RAN="$pp/ran" exec bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
+script=$!
+for ((i = 0; i < 300; i++)); do [[ -s "$pp/vet.pid" ]] && break; sleep 0.1; done
+start=$SECONDS st=0
+kill -TERM "$script"
+wait "$script" || st=$?
+pp_check "pre-push run: a TERM stops the run at once" test "$st" = 143 -a $((SECONDS - start)) -lt 20
+pp_check "pre-push run: ... and the running step" bash -c '! kill -0 "$(cat "$1")" 2> /dev/null' _ "$pp/vet.pid"
+# The Rust, Python and helper steps, on fakes that log their directory and
+# arguments; $FAIL_TOOL names one that fails.
+mkdir -p "$pp/tools"
+cat > "$pp/tools/cargo" <<'FAKE'
+#!/bin/sh
+echo "cargo ${PWD##*/} $*" >> "$RAN"
+[ "$FAIL_TOOL" != "cargo-$1" ]
+FAKE
+cat > "$pp/tools/uv" <<'FAKE'
+#!/bin/sh
+echo "uv ${PWD##*/} $1 $2" >> "$RAN"
+case "$1" in
+  venv)
+    for last; do :; done
+    mkdir -p "$last/bin"
+    printf '#!/bin/sh\necho "pytest ${PWD##*/repo} $*" >> "$RAN"\n[ "$FAIL_TOOL" != pytest ]\n' > "$last/bin/python"
+    chmod +x "$last/bin/python"
+    ;;
+  run) [ "$FAIL_TOOL" != helper ] ;;
+esac
+FAKE
+chmod +x "$pp/tools/cargo" "$pp/tools/uv"
+(
+  set -e
+  cd "$pp/repo"
+  git reset -q --hard origin/main
+  mkdir -p rust/evidencebook/scripts python/deal python/evidencebook .github
+  printf '#!/bin/sh\n' > rust/evidencebook/scripts/check-vocabulary.sh
+  chmod +x rust/evidencebook/scripts/check-vocabulary.sh
+  printf 'x\n' > rust/evidencebook/lib.rs
+  printf 'x\n' > python/deal/x.py
+  printf 'x\n' > python/evidencebook/x.py
+  printf 'x\n' > .github/release.py
+  git add rust python .github/release.py
+  git commit -qm change
+) || { printf 'FAIL pre-push run: could not commit the Rust and Python change\n'; fails=$((fails + 1)); }
+pp_check "pre-push run: the Rust, Python and helper steps pass" pp_run PATH="$pp/tools:$PATH" FAIL_TOOL=
+for want in 'cargo rust fmt --all -- --check' 'cargo rust test --locked --all-features -p evidencebook' \
+  'pytest  -m pytest -q python/tests' 'pytest /python/deal -m pytest -q' 'uv repo run -q'; do
+  pp_check "pre-push run: ran $want" grep -qF -- "$want" "$pp/ran"
+done
+for f in cargo-clippy:'rust clippy' pytest:'python tests' helper:'.github helper tests'; do
+  pp_check "pre-push run: a failed ${f#*:} step fails the check" failed_with "^${f#*:} +FAIL" PATH="$pp/tools:$PATH" FAIL_TOOL="${f%%:*}"
+done
+rm -rf "$pp"
 
 # A go list error fails the planner instead of yielding an empty plan.
 fake=$(mktemp -d)
@@ -917,12 +904,15 @@ set -m
   FAKE_ACT_SLEEP=60 FAKE_ACT_PIDFILE="$cl/act.pid" bash scripts/ci-local.sh) > "$cl/out" 2>&1 &
 cl_pid=$!
 set +m
+# Its own process group, so a stop of this script has to reach it too.
+trap 'kill -TERM -- "-$cl_pid" 2> /dev/null; wait "$cl_pid" 2> /dev/null; exit 143' INT TERM
 for _ in $(seq 300); do [[ -s "$cl/act.pid" ]] && break; sleep 0.1; done
 act_bin=$(cat "$cl/act.pid" 2> /dev/null || true)
 t0=$SECONDS st=0
 kill -TERM "$cl_pid"
 wait "$cl_pid" || st=$?
 took=$((SECONDS - t0))
+trap - INT TERM
 if [[ -z "$act_bin" ]]; then
   printf 'FAIL ci-local: act never started\n'
   fails=$((fails + 1))

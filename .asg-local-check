@@ -1,1 +1,3 @@
+# The light check: lint, format, vet and the tests of what the change touches.
+# The full suite is the pull request's CI (evidencebook#1392).
 scripts/pre-push.sh
