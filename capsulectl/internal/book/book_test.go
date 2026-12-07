@@ -1153,8 +1153,10 @@ func TestCloseBeforeTheFirstRecordIsReadBack(t *testing.T) {
 
 	bundleRaw, err := os.ReadFile(bundlePath)
 	require.NoError(t, err)
-	var decoded map[string]any
-	require.NoError(t, json.Unmarshal(bundleRaw, &decoded))
+	// json.Number, as `verify --bundle` decodes (see the test above): the
+	// records' evidence_time_marker rule is an integer AAC cannot canonicalize as float64.
+	decoded, err := cli.DecodeBundleJSON(bundleRaw)
+	require.NoError(t, err)
 	verdict := aacbundle.VerifyBundle(decoded)
 	for name, claim := range map[string]aacbundle.ClaimResult{"graph_closure": verdict.GraphClosure, "interval_coverage": verdict.IntervalCoverage, "per_record_membership": verdict.PerRecordMembership} {
 		assert.Equal(t, "pass", claim.Status, "%s: %v", name, claim.Findings)

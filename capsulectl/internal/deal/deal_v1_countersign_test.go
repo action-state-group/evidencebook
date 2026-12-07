@@ -203,6 +203,8 @@ func TestAV1WithheldCapsulesCarryOnlyTheListedMembers(t *testing.T) {
 				assert.Contains(t, withheldCapsuleMembers, member)
 				seen[member] = true
 			}
+			assert.Equal(t, map[string]interface{}{"rule": json.Number("1")}, capsule["evidence_time_marker"],
+				"every record of a plain deal book carries the sealer's marker, rule 1 alone")
 			assert.Equal(t, map[string]interface{}{"compute_attestation": map[string]interface{}{"agent_input_digest": capsule["model_attestation"].(map[string]interface{})["compute_attestation"].(map[string]interface{})["agent_input_digest"]}},
 				capsule["model_attestation"], "only the header's digest")
 		}

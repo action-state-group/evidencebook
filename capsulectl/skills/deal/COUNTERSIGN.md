@@ -74,6 +74,7 @@ Each record Capsule carries exactly these members, and `deal report
 | `model_attestation` | only `compute_attestation.agent_input_digest`, the digest of the record's header |
 | `references` | the digest of the record before it in the book (absent on the first) |
 | `settlement` | on a payment record only, the payment as you recorded it: whether you sent or received it, the amount (or the amount received and the receive fee), any routing fee, the payment reference (for Lightning, the payment hash; never the preimage), its status, when you observed it, and the digest of the terms it pays |
+| `evidence_time_marker` | the time marker: `{"rule":1}`, plus `placement` where the record's time was stated, `placed_records` where a Close covers placed records, or `reproduction` where the book was reproduced; `{"rule":1}` alone means the record carries none of these. Absent on a record the book's sealer did not mark (sealed before the marker existed, or sealed by the caller), and an absent member says nothing about the record's time. It shows no header content |
 | `assurance`, `canonicalization_id`, `format_version`, `spec_version` | fixed values |
 
 It carries none of the records' contents except each payment's `settlement`
