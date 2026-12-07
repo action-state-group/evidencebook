@@ -39,8 +39,9 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 FLOATING = re.compile(r"^(latest|main|master|head|refs/heads/.*|origin/.*)$", re.I)
 # A reference to a moving thing anywhere in an install file, whatever else the file pins: a pin on one line does not excuse
 # another line that follows `latest` or a branch. A product may add its own in `moving_patterns`.
-MOVING_PATTERNS = [r"\blatest\b", r"@(main|master)\b", r"refs/heads/", r"/archive/(main|master)\b",
-                   r"git\s+(clone|checkout)\b.*\b(main|master)\b"]
+MOVING_PATTERNS = [r"releases/latest", r"@(main|master)\b", r"refs/heads/", r"/archive/(main|master)\b"]
+# These two are only moving when the line is about one of our components (`docker run postgres:latest` is not ours).
+COMPONENT_MOVING = [r"\blatest\b", r"git\s+(clone|checkout)\b.*\b(main|master)\b"]
 MAX_DIGEST_BYTES = 256_000_000
 OWNER = "github.com/action-state-group"
 # What each component must carry, so a manifest cannot be made to pass by leaving a check out of an entry: a Go module path
@@ -50,6 +51,15 @@ GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}
               "capsule-viewer-go": f"{OWNER}/capsule-viewer/go", "capsule-emit-go": f"{OWNER}/capsule-emit/go",
               "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
 RELEASED = {"capsule-cli", "capsulectl"}
+PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-arm64")
+CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal")
+PAGE_SCRIPT = "dist/history-view.iife.js"
+
+
+def is_pseudo(version: str, commit: str) -> bool:
+    """A Go pseudo-version of the commit: vX.Y.Z-TIMESTAMP-COMMIT12 (no earlier tag), vX.Y.Z-pre.0.TIMESTAMP-COMMIT12 or
+    vX.Y.Z-0.TIMESTAMP-COMMIT12 (golang.org/x/mod/module/pseudo.go)."""
+    return bool(re.fullmatch(r"v\d+\.\d+\.\d+-(?:(?:[0-9A-Za-z-]+\.)*0\.)?\d{14}-" + commit[:12], version))
 
 
 class Cannot(Exception):
@@ -107,7 +117,7 @@ def manifest_digest(doc: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def check_set(doc) -> list[str]:
+def check_set(doc, committed: bool = False) -> list[str]:
     """Structure from schema.json, then the rules a schema cannot say. A Go version is bound to the source: a tag entry's is
     its tag's version, a no-tag entry's is a pseudo-version ending in its commit, so a version cannot be edited to `main` or to
     another commit while the tag and commit stay."""
@@ -118,6 +128,8 @@ def check_set(doc) -> list[str]:
     errs = validate(doc, schema)
     if errs:
         return errs
+    if committed and "resolved" in doc:
+        return ["a published or committed manifest carries a resolved member: only a resolution writes one"]
     from_main = doc.get("resolved", {}).get("from") == "main"  # a set resolved from main has no tags, releases or npm files
     for name, c in doc["components"].items():
         at = f"components.{name}"
@@ -125,8 +137,12 @@ def check_set(doc) -> list[str]:
             errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
         if name in RELEASED and not c.get("release") and not from_main:
             errs.append(f"{at}: must be a published release (release: true)")
-        if name == "capsulectl" and not c.get("assets") and not from_main:
-            errs.append(f"{at}: lists no asset")
+        if name == "capsulectl" and "tag" in c and not from_main:
+            ver = c["tag"].rsplit("/", 1)[-1]
+            want = [f"{b}-{ver}-{pl}" for b in CTL_BINARIES for pl in PLATFORMS]
+            errs += [f"{at}: must list asset {a}" for a in want if a not in c.get("assets", {})]
+        if name == "capsule-viewer-ts" and not from_main and PAGE_SCRIPT not in c.get("npm", {}).get("files", {}):
+            errs.append(f"{at}: npm must list {PAGE_SCRIPT}")
         if name == "capsule-viewer-ts" and "npm" not in c and not from_main:
             errs.append(f"{at}: must name its npm package and the page script's digest")
         if ("tag" in c) == ("branch" in c):
@@ -142,7 +158,7 @@ def check_set(doc) -> list[str]:
         if "go_module" in c:
             if "tag" in c and c.get("go_version") != c["tag"].rsplit("/", 1)[-1]:
                 errs.append(f"{at}: go_version {c.get('go_version')} is not the tag's version {c['tag'].rsplit('/', 1)[-1]}")
-            if "branch" in c and "go_version" in c and not re.fullmatch(r"v\d+\.\d+\.\d+-(?:[0-9A-Za-z]+\.)*\d{14}-" + c["commit"][:12], c["go_version"]):
+            if "branch" in c and "go_version" in c and not is_pseudo(c["go_version"], c["commit"]):
                 errs.append(f"{at}: go_version {c['go_version']} is not a pseudo-version of commit {c['commit'][:12]}")
         if "npm" in c and not c["npm"].get("files"):
             errs.append(f"{at}: npm lists no file")
@@ -323,7 +339,7 @@ def resolve_release(remote: Remote, repo: str) -> dict:
         raise Cannot(f"release-set/v{n}'s release-set.json is not JSON: {exc}") from exc
     if not isinstance(doc, dict) or doc.get("release_set") != n:
         raise Cannot(f"release-set/v{n} carries a manifest that says release set {doc.get('release_set') if isinstance(doc, dict) else doc!r}")
-    if errs := check_set(doc):
+    if errs := check_set(doc, committed=True):
         raise Cannot(f"release-set/v{n} carries an invalid manifest: {errs[0]}")
     doc["resolved"] = {"from": f"release-set/v{n}", "repo": repo, "commit": commit, "manifest_sha256": manifest_digest(doc)}
     return doc
@@ -357,6 +373,7 @@ def resolve_main(remote: Remote, doc: dict) -> dict:
         raise Cannot(f"{p['catalog']} at {p['commit'][:12]} is not a pack catalog: {exc}") from exc
     p["catalog_sha256"] = hashlib.sha256(raw).hexdigest()
     out["resolved"] = {"from": "main", "commits": heads}
+    out["resolved"]["manifest_sha256"] = manifest_digest(out)
     return out
 
 
@@ -368,7 +385,7 @@ def want_value(doc: dict, pin: dict, got: str) -> str:
     field = pin.get("field", "go_version" if "go_module" in c else "tag")
     if field in c:
         return c[field]
-    if field == "go_version" and got.endswith("-" + c["commit"][:12]):
+    if field == "go_version" and is_pseudo(got, c["commit"]):
         return got
     if field in ("go_version", "tag"):
         return c["commit"] if field == "tag" else f"a pseudo-version of {c['commit'][:12]}"
@@ -382,17 +399,32 @@ def read_text(path: Path) -> str:
         raise Cannot(f"cannot read {path}: {exc}") from exc
 
 
+def _go_token(tok: str) -> str:
+    """A go.mod path or version token, decoding the quoted form Go accepts (``"a\\x2db"`` is ``a-b``)."""
+    if len(tok) >= 2 and tok[0] == tok[-1] == '"':
+        try:
+            return bytes(tok[1:-1], "latin-1").decode("unicode_escape")
+        except UnicodeDecodeError:
+            return tok
+    return tok
+
+
 def read_pin(root: Path, pin: dict) -> str:
     path = root / pin["file"]
     text = read_text(path)
     if pin["kind"] == "gomod":
-        mod = '"?' + re.escape(pin["module"]) + '"?'
-        if re.search(r"^\s*(?:replace\s+)?" + mod + r"(\s+\S+)?\s*=>", text, re.M):
-            return "(replaced by a replace directive)"
-        m = re.search(r"^\s*(?:require\s+)?" + mod + r"\s+(\S+)", text, re.M)
-        if not m:
+        got = None
+        for line in text.splitlines():
+            m = re.match(r'^\s*(?:(replace|require)\s+)?("(?:[^"\\]|\\.)*"|[^\s=]+)(?:\s+(\S+))?\s*(=>)?', line)
+            if not m or _go_token(m.group(2)) != pin["module"]:
+                continue
+            if m.group(4) or "=>" in line:
+                return "(replaced by a replace directive)"
+            if m.group(3) and m.group(1) != "replace":
+                got = _go_token(m.group(3))
+        if got is None:
             raise Cannot(f"{path} requires no {pin['module']}")
-        return m.group(1).strip('"')
+        return got
     m = re.search(pin["pattern"], text, re.M)
     if not m:
         raise Cannot(f"{path} has nothing matching {pin['pattern']}")
@@ -423,12 +455,14 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[s
     ignored = {i["path"] for i in cfg.get("ignore", []) if i.get("reason")}
     errs += [f"ignore {i.get('path')}: an ignore needs its reason" for i in cfg.get("ignore", []) if not i.get("reason")]
     moving = [re.compile(p) for p in MOVING_PATTERNS + cfg.get("moving_patterns", [])]
+    comp_moving = [re.compile(p) for p in COMPONENT_MOVING]
     for rel in sorted(_files(root, cfg.get("install_globs", []))):
         if rel in ignored:
             continue
         text = read_text(root / rel)
         for lineno, line in enumerate(text.splitlines(), 1):
-            if not line.lstrip().startswith(("#", "//")) and any(rx.search(line) for rx in moving):
+            ours = any(n in line for n in cfg.get("component_names", []))
+            if not line.lstrip().startswith(("#", "//")) and (any(rx.search(line) for rx in moving) or (ours and any(rx.search(line) for rx in comp_moving))):
                 errs.append(f"{rel}:{lineno}: a moving reference in an install file ({line.strip()[:80]})")
         if rel not in covered and any(n in text for n in cfg.get("component_names", [])):
             errs.append(f"{rel}: installs or names one of our components, but no pin reads it and it is not ignored with a reason")
@@ -538,7 +572,7 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
         for module in linked:
             n, c = mods[module]
             want = c.get("go_version")
-            ok = have[module] == want if want else have[module].endswith("-" + c["commit"][:12])
+            ok = have[module] == want if want else is_pseudo(have[module], c["commit"])
             if not ok:
                 errs.append(f"{f.name}: links {module} {have[module]}, the set's {n} carries {want or 'a pseudo-version of ' + c['commit'][:12]}")
     return errs
@@ -596,9 +630,7 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
     try:
         if ns.cmd == "manifest":
             doc = load_set(Path(ns.file))
-            errs = check_set(doc)
-            if not errs and "resolved" in doc:
-                errs = ["the committed manifest carries a resolved member: only a resolution writes one"]
+            errs = check_set(doc, committed=True)
             if not errs and ns.online:
                 errs = verify_online(doc, remote)
             what = "every entry verified live" if ns.online else "valid (offline)"
@@ -620,7 +652,10 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
         if errs := check_set(doc):
             return report(errs, "")
         digest = manifest_digest(doc)
-        if (rec := doc.get("resolved", {}).get("manifest_sha256")) and rec != digest:
+        rec = doc.get("resolved", {}).get("manifest_sha256")
+        if "resolved" in doc and not rec:
+            return report(["a resolved set without the digest its resolution recorded cannot be trusted"], "")
+        if rec and rec != digest:
             return report([f"the resolved set was edited after it was resolved: it digests to {digest}, resolution recorded {rec}"], "")
         if ns.cmd == "pins":
             try:

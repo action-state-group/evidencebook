@@ -102,7 +102,10 @@ def test_the_committed_manifest_is_valid_and_names_every_r9_component():
     (lambda d: d["components"]["capsule-cli"].pop("go_module"), "go_version needs go_module"),
     (lambda d: d["components"]["capsule-viewer-ts"]["npm"].update(files={}), "npm lists no file"),
     (lambda d: d["components"]["capsule-cli"].pop("release"), "capsule-cli: must be a published release"),
-    (lambda d: d["components"]["capsulectl"].update(assets={}), "capsulectl: lists no asset"),
+    (lambda d: d["components"]["capsulectl"].update(assets={}), "capsulectl: must list asset capsulectl-v0.1.5-darwin-arm64"),
+    (lambda d: d["components"]["capsulectl"]["assets"].pop("capsulectl-deal-v0.1.5-linux-arm64"), "must list asset capsulectl-deal-v0.1.5-linux-arm64"),
+    (lambda d: d["components"]["capsule-viewer-ts"]["npm"].update(files={"package.json": "1" * 64}), "npm must list dist/history-view.iife.js"),
+    (lambda d: d["components"]["gate"].update(go_version="v0.26.1-20261203053514-44756b774920x"), "is not a pseudo-version of commit"),
     (lambda d: d["components"]["capsulectl"].pop("release"), "capsulectl: must be a published release"),
     (lambda d: d["components"]["capsule-viewer-ts"].pop("npm"), "must name its npm package"),
     (lambda d: d["components"]["capsule-viewer-go"].update(go_module="github.com/other/viewer"), "go_module must be github.com/action-state-group/capsule-viewer/go"),
@@ -625,7 +628,7 @@ def test_a_quoted_module_path_does_not_hide_a_replace(tmp_path):
     assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.31.0"]
 
 
-@pytest.mark.parametrize("line", ["curl -L .../capsulectl-latest", "tag=latest", "git clone https://x/r && git checkout main", "pip install git+https://x/r@main"])
+@pytest.mark.parametrize("line", ["curl -L .../capsulectl-latest", "capsulectl_tag=latest", "git clone https://x/capsulectl && git checkout main", "pip install git+https://x/r@main"])
 def test_the_default_moving_references_include_latest_and_a_branch_checkout(tmp_path, line):
     cfg = _product(tmp_path, extra_files={"install.sh": f"{line}\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"(?s)\A(.*)\Z"})
@@ -649,3 +652,75 @@ def test_an_allowed_copy_needs_a_full_source_commit(tmp_path):
     cfg = _product(tmp_path, extra_files={"vendor/capsule-viewer-spec/schema.json": "{}"})
     cfg["vendored"]["allowed_copies"] = [{"path": "vendor/capsule-viewer-spec/schema.json", "source_commit": "invalid", "sha256": hashlib.sha256(b"{}").hexdigest()}]
     assert any("vendor/capsule-viewer-spec/schema.json" in e for e in _check(tmp_path, cfg))
+
+
+# ---- the third round -------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("version,ok", [
+    ("v0.26.1-0.20261203053514-44756b774920", True),
+    ("v0.26.1-20261203053514-44756b774920", True),  # vX.Y.Z-TIMESTAMP: no earlier tag
+    ("v0.26.1-rc.0.20261203053514-44756b774920", True),
+    ("v0.26.1-bogus-44756b774920", False),
+    ("v0.26.1-0.20261203053514-aaaaaaaaaaaa", False),
+    ("v0.26.1-0.2026-44756b774920", False),
+    ("main", False),
+])
+def test_pseudo_version_shapes(version, ok):
+    assert rsd.is_pseudo(version, "44756b774920d73dceb435e30a2cdcbe26a3cbf4") is ok
+
+
+def test_a_bogus_version_ending_in_the_commit_is_not_accepted_for_a_main_resolved_set(tmp_path):
+    d = doc()
+    r = FakeRemote(d)
+    got = rsd.resolve_main(r, d)
+    f = tmp_path / "bin"
+    f.write_bytes(b"x")
+    errs = rsd.check_artifacts(got, [f], info=lambda p: {AAC_MOD: "v0.26.1-bogus-44756b774920"})
+    assert errs and "a pseudo-version of 44756b774920" in errs[0]
+    cfg = _product(tmp_path)
+    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text().replace("v0.26.1-0.20261203053514-44756b774920", "v0.26.1-bogus-44756b774920"))
+    assert any("gate is v0.26.1-bogus-44756b774920" in e for e in _check(tmp_path, cfg, d=got))
+
+
+def test_a_go_escaped_module_path_does_not_hide_a_replace(tmp_path):
+    cfg = _product(tmp_path)
+    escaped = VIEWER_MOD.replace("-", "\\x2d")
+    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f'\nreplace "{escaped}" => ../capsule-viewer/go\n')
+    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.31.0"]
+
+
+def test_a_replace_block_is_found_too(tmp_path):
+    cfg = _product(tmp_path)
+    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f"\nreplace (\n\t{VIEWER_MOD} v0.31.0 => ../x\n)\n")
+    assert any("(replaced by a replace directive)" in e for e in _check(tmp_path, cfg))
+
+
+def test_a_resolved_set_needs_its_recorded_digest_and_a_main_resolution_records_one(tmp_path, capsys):
+    d = doc()
+    got = rsd.resolve_main(FakeRemote(d), d)
+    assert got["resolved"]["manifest_sha256"] == rsd.manifest_digest(got)
+    (tmp_path / "pins.json").write_text("{}")
+    f = tmp_path / "set.json"
+    got["packs"]["packs"][next(iter(got["packs"]["packs"]))] = "0" * 64  # a pack digest edited after resolution
+    f.write_text(json.dumps(got))
+    pf = tmp_path / "printed.json"
+    pf.write_text(json.dumps({"pack_id": next(iter(got["packs"]["packs"])), "definition_digest": "0" * 64}))
+    assert rsd.main(["pack", str(f), str(pf)]) == 1
+    assert "edited after it was resolved" in capsys.readouterr().err
+    del got["resolved"]["manifest_sha256"]
+    f.write_text(json.dumps(got))
+    assert rsd.main(["pack", str(f), str(pf)]) == 1
+    assert "without the digest" in capsys.readouterr().err
+
+
+def test_a_published_release_set_cannot_be_a_main_resolution():
+    d = doc()
+    d["release_set"] = 10
+    main_doc = rsd.resolve_main(FakeRemote(d), d)
+    with pytest.raises(rsd.Cannot, match="resolved member"):
+        rsd.resolve_release(_resolver(d, [_release(10)], json.dumps(main_doc).encode()), "o/r")
+
+
+def test_a_third_party_reference_in_an_install_file_is_not_drift(tmp_path):
+    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ndocker run postgres:latest\n"})
+    cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
+    assert _check(tmp_path, cfg) == []

@@ -39,8 +39,9 @@ The pack digests come from the one existing catalog; the set records them only s
 the single source.
 
 A set must carry what each check needs, so a manifest cannot pass by leaving one out: every component a Go binary links names its
-exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`, and `capsulectl` lists its assets; `capsule-viewer-ts` names
-its npm package and the page script's digest. The committed manifest never has a `resolved` member; only a resolution writes one.
+exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`; `capsulectl` lists the core, book and deal binaries for
+linux-amd64, linux-arm64 and darwin-arm64; `capsule-viewer-ts` names its npm package and the page script's digest
+(`dist/history-view.iife.js`). The committed manifest never has a `resolved` member; only a resolution writes one.
 
 The set's **digest** is the sha256 of its canonical JSON (sorted keys, no spacing, without `resolved`), the same for the file in
 the repository, the copy a release carries and a resolved copy.
@@ -62,7 +63,7 @@ invalid. Exit 2: something could not be read, so a check never passes without co
 
 | Command | Does |
 |---|---|
-| `manifest [FILE]` | validates against the schema and its rules; `--online` also reads every entry live: the tag exists and names the commit; a `release` entry is a published release whose assets are present with the sha256 GitHub computed from their bytes (the release's `SHA256SUMS` only where GitHub gives none); an npm file equals the published package's; a no-tag commit is on `main`; and the packs equal the catalog at the set's commit (its sha256 and every listed `id` to `definition_digest`) |
+| `manifest [FILE]` | validates against the schema and its rules; `--online` also reads every entry live: the tag exists and names the commit; a `release` entry is a published release whose assets are present with the sha256 GitHub computed from their bytes (downloaded and hashed where GitHub gives none); an npm file equals the published package's; a no-tag commit is on `main`; and the packs equal the catalog at the set's commit (its sha256 and every listed `id` to `definition_digest`) |
 | `resolve --release OUT` | reads the numerically greatest published `release-set/vN` (across every page of releases) once, refuses a manifest that does not say that number or is invalid, and writes it to `OUT` with the tag's commit and the manifest's sha256 |
 | `resolve --main SET OUT` | reads each repository's `main` once (two components of one repository get one commit) and writes the same shape: each entry a full commit on `main`, `go_module` kept, the packs read from the catalog at the new commit |
 | `pins SET PINS [--root DIR]` | compares a product's own files with the set (see below) |
@@ -94,8 +95,9 @@ A product keeps one JSON file for `pins`:
   is read by `artifacts` on the built binaries, not by `go.mod`;
 - `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
   listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
-  whatever it pins, may carry a moving reference on a line that is not a comment (`latest`, `@main`, `refs/heads/`,
-  `/archive/main`, a `git clone` or `checkout` of `main`, plus the product's own `moving_patterns`). These patterns are a
+  whatever it pins, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
+  `/archive/main`; and `latest` or a `git clone`/`checkout` of `main` on a line that names one of our components; plus the
+  product's own `moving_patterns`). These patterns are a
   best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
 - `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file
   name); a file matching any of them is a vendored copy of a component and fails, unless it is listed in `allowed_copies` with
