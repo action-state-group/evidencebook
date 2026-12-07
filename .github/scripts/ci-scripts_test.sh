@@ -187,8 +187,8 @@ prepush_plan "pre-push: a fixture alone runs its package and the module checks" 
   "$cc|capsulectl tests" capsulectl/internal/book/testdata/x.json
 # A list longer than a pipe's buffer, the matching paths first: no step is lost.
 many=()
-for ((i = 0; i < 3000; i++)); do many+=("docs/a-rather-long-directory-name/page-$i.md"); done
-prepush_plan "pre-push: a long change list loses no step" "$rs" rust/evidencebook-deal/src/lib.rs "${many[@]}"
+for ((i = 0; i < 3000; i++)); do many+=("rust/evidencebook-deal/src/a-rather-long-file-name-$i.rs"); done
+prepush_plan "pre-push: a long change list loses no step" "$rs" "${many[@]}"
 prepush_plan "pre-push: a deleted package runs the module checks and no test" "$cc" capsulectl/internal/gone/gone.go
 prepush_plan "pre-push: a root package change runs the root checks and both passes" \
   "root gofmt|root go mod tidy|root go vet|root go test|root go test -race" subject.go
@@ -303,9 +303,11 @@ pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 pp_check "pre-push run: a caller's test queue is not used" pp_run GO_TEST_QUEUE=/usr/bin/true
 pp_check "pre-push run: ... the tests still run" every_once Book
-pp_commit 'capsulectl/internal/book/testdata-\xc3\xa9.json' '{}\n'
+pp_commit $'capsulectl/internal/book/testdata-\xc3\xa9.json' '{}\n'
 pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
 pp_check "pre-push run: ... and runs its tests" every_once Book
+pp_commit $'capsulectl/internal/book/two\nlines.json' '{}\n'
+pp_check "pre-push run: a path holding a newline is refused" failed_with 'holds a newline'
 # A TERM to the script stops the running step and what it started.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"
@@ -889,12 +891,15 @@ set -m
   FAKE_ACT_SLEEP=60 FAKE_ACT_PIDFILE="$cl/act.pid" bash scripts/ci-local.sh) > "$cl/out" 2>&1 &
 cl_pid=$!
 set +m
+# Its own process group, so a stop of this script has to reach it too.
+trap 'kill -TERM -- "-$cl_pid" 2> /dev/null; exit 143' INT TERM
 for _ in $(seq 300); do [[ -s "$cl/act.pid" ]] && break; sleep 0.1; done
 act_bin=$(cat "$cl/act.pid" 2> /dev/null || true)
 t0=$SECONDS st=0
 kill -TERM "$cl_pid"
 wait "$cl_pid" || st=$?
 took=$((SECONDS - t0))
+trap - INT TERM
 if [[ -z "$act_bin" ]]; then
   printf 'FAIL ci-local: act never started\n'
   fails=$((fails + 1))

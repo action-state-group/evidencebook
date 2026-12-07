@@ -88,7 +88,11 @@ else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
   # -z: git would otherwise quote a non-ASCII path, and no pattern here would
   # match it.
-  git diff --no-renames --name-only -z "$base" HEAD | tr '\0' '\n' > "$changed" || { echo "git diff failed" >&2; exit 2; }
+  git diff --no-renames --name-only -z "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
+  # The selection reads one path per line.
+  if [[ $(tr -cd '\n' < "$changed" | wc -c) -ne 0 ]]; then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
+  listed=$(tr '\0' '\n' < "$changed") || exit 2
+  printf '%s\n' "$listed" > "$changed"
 fi
 
 # The CPU bound: the gate's, else half the CPUs.
