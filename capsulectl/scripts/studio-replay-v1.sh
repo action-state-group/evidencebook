@@ -15,11 +15,13 @@
 # statement from each side. Every file one side sends, the other side keeps with `deal receive`.
 #
 # seed (the default seed, run by the Studio) leaves trade 7 open to dispute: the buyer's
-# statement says the row paid_as_agreed was not met, the seller's says it was. It prints one JSON
+# statement says the seller's row charged_as_agreed was not met, the seller's says it was
+# (the payment itself is checked on the buyer's row paid_as_agreed, which the sides also read
+# differently). It prints one JSON
 # object per trade, then a summary object whose `disputable` is trade 7's deal id; each store is
 # then checkpointed (`deal tick --now`), so `deal list` and `deal report` read it at once.
 #
-# rule runs on trade 7's deal, never in the seed: the buyer disputes the row (`deal dispute`),
+# rule runs on trade 7's deal, never in the seed: the buyer disputes charged_as_agreed (`deal dispute`),
 # each party writes the adjudicator copy of its book, the referee rules (`deal ruling`) and both
 # parties keep the ruling (`deal receive`), and each store is checkpointed again. It prints one
 # JSON object with the ruling's digest.
@@ -107,9 +109,9 @@ network=eip155:8453
 
 if [ "$mode" = rule ]; then
   deal=$6
-  row=paid_as_agreed
-  # Only the deal whose payment does not match its row is disputed: any other deal is refused
-  # before anything is sealed.
+  row=charged_as_agreed
+  # Only the deal whose charge the two sides read differently is disputed: any other deal is
+  # refused before anything is sealed.
   status=$(side "$buyer_home" report --deal "$deal" | jq -r --arg row "$row" '.report.rows[]|select(.id==$row)|.status')
   # (in_dispute: a run stopped after the dispute was sealed finds it again and goes on.)
   case "$status" in in_disagreement | in_dispute) ;; *)
@@ -165,6 +167,7 @@ for i in $(seq 0 $((count - 1))); do
       role:"buyer",to:$to,terms:$terms,pack_digest:$pack,agree_by:"2099-11-30T00:00:00Z",
       terms_rows:{rows:[
         {id:"paid_as_agreed",owed_by:"buyer",owed:{amount_minor:$p,currency:$cur},due:{at:"2099-11-20T00:00:00Z"},window_end:{at:"2099-12-01T00:00:00Z"},recomputed:true},
+        {id:"charged_as_agreed",owed_by:"seller",owed:{price_minor:$p,currency:$cur},due:{at:"2099-11-20T00:00:00Z"},window_end:{at:"2099-12-01T00:00:00Z"}},
         {id:"delivered",owed_by:"seller",owed:{},due:{at:"2099-11-25T00:00:00Z"},window_end:{at:"2099-12-01T00:00:00Z"}}
       ],named:{}},
       adjudicator:{key_id:$adj,rules_digest:$rdig,rules_url:$rurl},forums:[$forum],witnesses:[]}' >"$f/offer.json"
@@ -216,11 +219,12 @@ for i in $(seq 0 $((count - 1))); do
   side "$seller_home" perform --deal "$deal" --act deliver --check "$commit_check" --observed carrier_scan --out "$f/perform.json" >/dev/null
   side "$buyer_home" receive "$f/perform.json" >/dev/null
 
-  # How it went, each side. A price raised after the agreement is the one row the sides read differently.
-  b_paid=met
-  [ -n "$changed" ] && b_paid=not_met
-  side "$buyer_home" statement --deal "$deal" --statement "paid_as_agreed=$b_paid" --statement delivered=met --out "$f/buyer-statement.json" >/dev/null
-  side "$seller_home" statement --deal "$deal" --statement paid_as_agreed=met --statement delivered=met --out "$f/seller-statement.json" >/dev/null
+  # How it went, each side. A price raised after the agreement is where the sides differ: the
+  # buyer says neither the payment nor the charge was as agreed, the seller says both were.
+  b_price=met
+  [ -n "$changed" ] && b_price=not_met
+  side "$buyer_home" statement --deal "$deal" --statement "paid_as_agreed=$b_price" --statement "charged_as_agreed=$b_price" --statement delivered=met --out "$f/buyer-statement.json" >/dev/null
+  side "$seller_home" statement --deal "$deal" --statement paid_as_agreed=met --statement charged_as_agreed=met --statement delivered=met --out "$f/seller-statement.json" >/dev/null
   side "$seller_home" receive "$f/buyer-statement.json" >/dev/null
   side "$buyer_home" receive "$f/seller-statement.json" >/dev/null
 
