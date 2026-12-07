@@ -121,7 +121,12 @@ git clone -q --shared --no-checkout "$root" "$work/repo" || exit 2
   cat "$work/merge.log" >&2
   exit 2
 }
-git -C "$work/repo" diff --no-renames --name-only HEAD^1 HEAD > "$work/changed" || exit 2
+# -z: git would otherwise quote a non-ASCII path, and no pattern would
+# match it. The matchers read one path per line.
+git -C "$work/repo" diff --no-renames --name-only -z HEAD^1 HEAD > "$work/changed.z" || exit 2
+newlines=$(set -o pipefail; LC_ALL=C tr -cd '\n' < "$work/changed.z" | wc -c) || exit 2
+if ((newlines != 0)); then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
+LC_ALL=C tr '\0' '\n' < "$work/changed.z" > "$work/changed" || exit 2
 # act names the repository (github.repository, an actions/checkout default) after
 # origin's URL, which for this clone is a local path.
 git -C "$work/repo" remote set-url origin https://github.com/action-state-group/evidencebook.git || exit 2
