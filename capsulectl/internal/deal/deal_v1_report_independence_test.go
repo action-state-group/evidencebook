@@ -61,11 +61,11 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 
 	adj.act(t)
 	ruling := filepath.Join(t.TempDir(), "ruling.json")
-	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling)
 	iat := cli.Clock().Add(time.Minute).UTC().Truncate(time.Second)
 	witnessLastStamp(t, endpoint, wkey, iat)
-	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling)
 	var push v1Push
 	require.NoError(t, json.Unmarshal(mustRead(t, ruling), &push))
@@ -102,7 +102,7 @@ func TestReportWritesTheSharedOperatorFindingOnlyFromABinding(t *testing.T) {
 	// A binding the adjudicator delivered in its own push counts too, and
 	// the push's own revocations never do (only --revocation).
 	adj.act(t)
-	pushed := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	pushed := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--binding", binding, "--out", filepath.Join(t.TempDir(), "ruling-b.json"))["file"].(string)
 	h.buyer.act(t)
 	assert.Equal(t, xdealv1.IndependenceSharedOperator, rulingRow(t, report("--ruling", pushed))["independence"])

@@ -64,6 +64,19 @@ func (s *dealSession) gatherAnswered(dispute []byte, cc []xdealv1.CaseCopy, answ
 	return g, nil
 }
 
+// decideOnRow is xdealv1.DecideCase held to the row's owed_by. DecideCase reads
+// the records of the side the dispute is raised against; where the offer says
+// the other side owes the row (the owing side signed the dispute itself), a
+// person rules.
+func decideOnRow(g xdealv1.GatheredCase, owedBy string, through xdealv1.Null[string]) xdealv1.Decision {
+	d := xdealv1.DecideCase(g, through)
+	if d.Against != owedBy {
+		return xdealv1.Decision{Row: g.Row, Against: owedBy,
+			NeedsPerson: "row " + g.Row + " is owed by the " + owedBy + ", which signed the dispute itself"}
+	}
+	return d
+}
+
 // sealedRulingOf is a sealed ruling file (the file deal ruling wrote) read
 // as a ruling of this case: it verifies, holds a ruling, is signed by this
 // adjudicator (me) in the case's book, and is on the case's deal, row and
@@ -120,10 +133,10 @@ func dealRulingCheckCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check",
 		Short: "As a deal's adjudicator, report whether the owing side's own records decide a disputed row (seals nothing)",
-		Long: `Report whether a case's row is decided without a person: the side the
-dispute is raised against (the side that did not sign it) has itself stated,
-in a record it signed, that the row was not met, and has not stated otherwise
-since. The output is either "decisive" (against, value not_met, and the
+		Long: `Report whether a case's row is decided without a person: the side that owes
+the row (its owed_by in the signed offer, --offer) has itself stated, in a
+record it signed, that the row was not met, and has not stated otherwise since.
+Where the owing side signed the dispute itself, a person rules. The output is either "decisive" (against, value not_met, and the
 deciding record: its digest, record id, seq, record time and what timed it)
 or "needs_person" with the reason. Free text, such as a delivery record's
 observed, decides nothing, nor does the other side's word. A fork in that
@@ -132,8 +145,8 @@ or none of its records read each need a person.
 
 The case is read as deal ruling reads it with --answer: the dispute you were
 sent, the case-opening copies (--copy) and the parties' answers (--answer).
-With --ruling, a ruling you sealed, the book of the side the dispute is
-against is read only up to the last record the ruling read, so the check gives the answer the ruling was
+With --ruling, a ruling you sealed, the book of the side that owes the row
+is read only up to the last record the ruling read, so the check gives the answer the ruling was
 sealed on, whatever the side stated since. Give the same
 --copy and --answer files the ruling was made on: the ruling names the
 sources of its answers, which are checked, but not the case-opening copies,
@@ -142,6 +155,7 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 		RunE: func(c *cobra.Command, _ []string) error {
 			str := func(name string) string { v, _ := c.Flags().GetString(name); return strings.TrimSpace(v) }
 			dealID, row, dispute, ruling := str("deal"), str("row"), str("dispute"), str("ruling")
+			offer := str("offer")
 			copies, _ := c.Flags().GetStringArray("copy")
 			answers, _ := c.Flags().GetStringArray("answer")
 			switch {
@@ -151,6 +165,8 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 				return cli.InputError("--row is required: the row the dispute is on")
 			case dispute == "":
 				return cli.InputError("--dispute is required: the dispute file you were sent (`deal dispute --out`)")
+			case offer == "":
+				return cli.InputError("missing verifiable row evidence: " + offerAdvice)
 			case len(answers) == 0 || len(answers) > 2:
 				return cli.InputError("give one or two --answer files: each party's answer to your request (`deal respond`)")
 			case len(copies) > 2:
@@ -177,17 +193,20 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 				case g.Row != row:
 					return cli.InputError("the dispute is on row " + g.Row + ", not " + row)
 				}
+				owedBy, err := offerRowOwedBy(offer, g.Case)
+				if err != nil {
+					return err
+				}
 				var through xdealv1.Null[string]
 				if ruling != "" {
 					body, err := sealedRulingOf(ruling, g, me)
 					if err != nil {
 						return err
 					}
-					side := xdealv1.DecideCase(g, xdealv1.Null[string]{}).Against
-					if !sourcesAgree(g, body, side) {
-						return cli.InputError("--ruling " + ruling + " read the " + side + "'s book from other sources than these answers give: give the answers the ruling was made on")
+					if !sourcesAgree(g, body, owedBy) {
+						return cli.InputError("--ruling " + ruling + " read the " + owedBy + "'s book from other sources than these answers give: give the answers the ruling was made on")
 					}
-					if side == xdealv1.RoleBuyer {
+					if owedBy == xdealv1.RoleBuyer {
 						through = body.Read.Buyer
 					} else {
 						through = body.Read.Seller
@@ -196,7 +215,7 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 						through = xdealv1.NullOf[string]()
 					}
 				}
-				return cli.Output(c, xdealv1.DecideCase(g, through))
+				return cli.Output(c, decideOnRow(g, owedBy, through))
 			})
 		},
 	}
@@ -205,7 +224,8 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 	cmd.Flags().String("dispute", "", "The dispute file you were sent (required)")
 	cmd.Flags().StringArray("copy", nil, "A party's adjudicator copy that opened the case (deal report --share adjudicator); at most one per party")
 	cmd.Flags().StringArray("answer", nil, "A party's full answer to your request for the deal (deal respond); at least one, one per party")
-	cmd.Flags().String("ruling", "", "A ruling you sealed on this row (the file deal ruling wrote): read the side the dispute is against only up to what it read, from the same sources")
+	cmd.Flags().String("ruling", "", "A ruling you sealed on this row (the file deal ruling wrote): read the side that owes the row only up to what it read, from the same sources")
+	cmd.Flags().String("offer", "", "The deal's signed offer (deal offer --out), which says who owes the row (required)")
 	return cmd
 }
 
@@ -214,8 +234,8 @@ so a check from fewer copies can decide what the ruling could not. Seals nothing
 // that side: a ruling made without a person rules only on what the check
 // decides. The ruling record does not carry the record id (Sherlock2, buzz
 // 319f98a4: no wire change); checking again with --ruling gives it back.
-func checkDecidedBy(g xdealv1.GatheredCase, f rulingFlags) error {
-	d := xdealv1.DecideCase(g, xdealv1.Null[string]{})
+func checkDecidedBy(g xdealv1.GatheredCase, owedBy string, f rulingFlags) error {
+	d := decideOnRow(g, owedBy, xdealv1.Null[string]{})
 	switch {
 	case d.Decisive == nil:
 		return cli.InputError("--decided-by " + f.decidedBy + ": the case needs a person: " + d.NeedsPerson)

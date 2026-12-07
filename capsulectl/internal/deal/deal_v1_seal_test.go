@@ -117,7 +117,7 @@ func TestPresentationV1ReceiptSeal(t *testing.T) {
 		sellerCopy := adjudicatorCopy(t, h.seller, h.dealID)
 		adj.act(t)
 		ruling := filepath.Join(t.TempDir(), "ruling.json")
-		dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+		dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "buyer", "--offer", h.offerFile, "--final",
 			"--dispute", dispute, "--copy", buyerCopy, "--copy", sellerCopy, "--out", ruling)
 		h.buyer.act(t)
 		require.Equal(t, "kept, and counted", dealRun(t, "receive", ruling)["record"])

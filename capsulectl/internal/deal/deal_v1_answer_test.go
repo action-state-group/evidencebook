@@ -104,7 +104,7 @@ func TestAFullAnswerAndAGatheredRuling(t *testing.T) {
 
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--answer", answer, "--out", rulingFile)
 	assert.Equal(t, true, ruled["sealed"], "%v", ruled)
 	read, err := xdealv1.VerifyBook(readPush(t, rulingFile).Record)
