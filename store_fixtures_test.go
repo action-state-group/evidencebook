@@ -22,18 +22,24 @@ func TestStoreFixturesAreThePinnedModules(t *testing.T) {
 	require.NoError(t, err)
 	for _, set := range []string{"derived-report", "settlement-receipts"} {
 		theirs := filepath.Join(strings.TrimSpace(string(dir)), "store", "testdata", set)
-		require.NoError(t, filepath.WalkDir(theirs, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			rel, err := filepath.Rel(theirs, path)
-			require.NoError(t, err)
-			want, err := os.ReadFile(path)
-			require.NoError(t, err)
-			got, err := os.ReadFile(filepath.Join("report", "testdata", set, rel))
-			require.NoError(t, err)
-			assert.Equal(t, string(want), string(got), "report/testdata/%s/%s", set, rel)
-			return nil
-		}))
+		assert.Equal(t, files(t, theirs), files(t, filepath.Join("report", "testdata", set)), "report/testdata/%s", set)
 	}
+}
+
+// files is every file under dir, by its path in it.
+func files(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	require.NoError(t, filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		require.NoError(t, err)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		out[rel] = string(data)
+		return nil
+	}))
+	return out
 }
