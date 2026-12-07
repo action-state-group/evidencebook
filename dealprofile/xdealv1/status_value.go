@@ -318,6 +318,9 @@ func BuildStatus(b StatusBooks) (StatusValue, error) {
 	if v.Start, err = statusStart(b); err != nil {
 		return StatusValue{}, err
 	}
+	if v.CounterpartyKind, err = statedClass(b, own.Role); err != nil {
+		return StatusValue{}, err
+	}
 	books := map[byte][]StatusRecord{bookOwn: b.Own, bookCounterpart: b.Counterpart}
 	ownRole, otherRole := own.Role, RoleBuyer
 	if ownRole == RoleBuyer {
@@ -375,6 +378,37 @@ func BuildStatus(b StatusBooks) (StatusValue, error) {
 		v.Disputes = append(v.Disputes, disputesOf(books, bookOfRole, in.Row.ID, effective)...)
 	}
 	return v, nil
+}
+
+// statedClass is the deal's counterparty class (AAC standard-history §7): the
+// value of the one record of the buyer's book that carries it, nil when none
+// does and when two or more different records do. It is the buyer's own
+// statement, so only the buyer's book is read: the holder's own when the
+// holder is the buyer, the counted prefix of the counterparty's when it is
+// the seller. A seller's record that states it is not read (evidencebook#1349).
+// Records are told apart by record digest, not by Capsule id.
+func statedClass(b StatusBooks, ownRole string) (*string, error) {
+	book := b.Counterpart
+	if ownRole == RoleBuyer {
+		book = b.Own
+	}
+	var class string
+	seen := map[string]bool{}
+	for _, r := range book {
+		if r.Record.CounterpartyClass == "" {
+			continue
+		}
+		d, err := Digest(r.Record)
+		if err != nil {
+			return nil, fmt.Errorf("xdealv1: status: a record stating a counterparty class: %w", err)
+		}
+		seen[d] = true
+		class = r.Record.CounterpartyClass
+	}
+	if len(seen) != 1 {
+		return nil, nil
+	}
+	return &class, nil
 }
 
 // valueBand is the agreed price's band: its currency and decade, nil for a

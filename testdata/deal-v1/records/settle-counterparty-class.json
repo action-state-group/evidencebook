@@ -1,0 +1,681 @@
+{
+  "cases": [
+    {
+      "name": "a payer leg with person_agent",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "person_agent",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payer leg with business_agent",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "business_agent",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payer leg with shop_preauth",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payer leg on a rail with the class",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "rail": "simulated",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "a payee leg",
+      "record": {
+        "body": {
+          "leg": "payee",
+          "statements": []
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a refund leg",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "reverses": {
+            "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a superseding leg",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ],
+          "supersedes": {
+            "digest": "2222222222222222222222222222222222222222222222222222222222222222",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          }
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a remedy payment",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "remedy_for": {
+            "row": "paid_as_agreed"
+          },
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a value outside the three",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "an empty value",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a value in other case",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "Shop_Preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "null",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": null,
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "not a string",
+      "record": {
+        "body": {
+          "check": {
+            "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "leg": "payer",
+          "statements": [
+            {
+              "row": "paid_as_agreed",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": 1,
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "settle",
+          "seen": null,
+          "seq": 2
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a perform record",
+      "record": {
+        "body": {
+          "act": "deliver",
+          "observed": "carrier_scan",
+          "statements": [
+            {
+              "row": "delivered",
+              "value": "met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "perform",
+          "seen": null,
+          "seq": 3
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "an agreement",
+      "record": {
+        "body": {
+          "adjudicator": {
+            "key_id": "adjudicator-key",
+            "rules_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "rules_url": "https://rules.test/r"
+          },
+          "admit": {
+            "digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "checkpoint_key": "seller-checkpoint",
+          "counterparty_key": "buyer-key",
+          "counterparty_layer": true,
+          "forums": [
+            "auto:ref"
+          ],
+          "kind": "agreement",
+          "offer": {
+            "digest": "818570cd54a13e5daa08b59b73c46e893c759a0345291c12d78071a2c54234f4",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "role": "seller",
+          "rows_digest": "726379c6fb72dd74af34d73ef8bde99523a5d1dad4954063accb9fb37c0ad2a7",
+          "shelf_log_id": "seller-shelf",
+          "side": "acceptor",
+          "witnesses": [
+            {
+              "key_id": "4444444444444444444444444444444444444444444444444444444444444444",
+              "url": "https://witness.test"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "profile": "x-deal-v1",
+          "record_type": "agree",
+          "seen": null,
+          "seq": 1
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a statement",
+      "record": {
+        "body": {
+          "statements": [
+            {
+              "row": "delivered",
+              "value": "not_met"
+            }
+          ]
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "agreement_ref": {
+            "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "prev": {
+            "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "digest_alg": "SHA-256",
+            "type": "deal-record"
+          },
+          "profile": "x-deal-v1",
+          "record_type": "statement",
+          "seen": null,
+          "seq": 4
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    },
+    {
+      "name": "a pay check",
+      "record": {
+        "body": {
+          "action": "pay",
+          "nonce": "7777777777777777777777777777777777777777777777777777777777777777",
+          "payment_ref": "invoice-17"
+        },
+        "counterparty_class": "shop_preauth",
+        "x-deal-v1": {
+          "at": "2026-11-01T10:00:00Z",
+          "canonicalization": "jcs",
+          "deal_id": "deal-0123456789abcdef",
+          "profile": "x-deal-v1",
+          "record_type": "check"
+        }
+      },
+      "valid": false,
+      "stage": "schema"
+    }
+  ],
+  "description": "settle-counterparty-class (evidencebook#1349, AAC standard-history section 7): counterparty_class is a top-level member of a payer settle record of a payment and of no other record, one of person_agent, business_agent and shop_preauth; each record passes or is refused at the stage given (Check). Written by dealprofile/xdealv1's TestSettleCounterpartyClassVectors (EB_WRITE_DEAL_V1_VECTORS=1)."
+}

@@ -95,6 +95,66 @@ func TestStatusVectors(t *testing.T) {
 
 	add("appendix-a", base, "2026-11-26T12:00:00Z", nil)
 
+	// counterparty_class (AAC standard-history §7, evidencebook#1349): the
+	// buyer's payer settle record states the class; the status value's
+	// counterparty_kind is that record's value, read from the buyer's book
+	// only (the holder's own when it is the buyer, the counterparty's counted
+	// prefix when it is the seller), null when no record there states it and
+	// when two different records do. A record the seller signs is not read.
+	withClass := func(b StatusBooks, own bool, i int, class string) StatusBooks {
+		nb := b
+		nb.Own = append([]StatusRecord(nil), b.Own...)
+		nb.Counterpart = append([]StatusRecord(nil), b.Counterpart...)
+		rs := nb.Counterpart
+		if own {
+			rs = nb.Own
+		}
+		rs[i].Record.CounterpartyClass = class
+		return nb
+	}
+	swapped := func(b StatusBooks) StatusBooks {
+		nb := b
+		nb.Own, nb.Counterpart = b.Counterpart, b.Own
+		return nb
+	}
+	add("class-absent", base, "2026-11-26T12:00:00Z", nil)
+	stated := withClass(base, true, 1, ClassShopPreauth)
+	add("class-stated", stated, "2026-11-26T12:00:00Z", nil)
+	// The seller holds the buyer's payer record in its counterpart book.
+	add("class-stated-in-the-counterpart-book", swapped(stated), "2026-11-26T12:00:00Z", nil)
+	// Two different payer records of the buyer's book state it, even the same
+	// value: the deal reads as lacking it (SH §7).
+	twice := stated
+	twice.Own = append([]StatusRecord(nil), stated.Own...)
+	second := stated.Own[1]
+	second.Record.Block.At, second.Record.Block.Seq = "2026-11-05T10:00:00Z", int64(len(stated.Own))+1
+	second.RecordID = label("the buyer's second payer record")
+	twice.Own = append(twice.Own, second)
+	add("class-stated-twice", twice, "2026-11-26T12:00:00Z", nil)
+	// A record the seller signs states it: not read, from either side.
+	bySeller := withClass(base, false, 6, ClassShopPreauth)
+	// A payer leg of a payment signed by the seller, which passes the record
+	// check on its own: only the signer's role keeps it from being read.
+	bySeller.Counterpart[6].Record.Body = &SettleBody{Leg: LegPayer, Statements: []StatementItem{}, Check: ref('1')}
+	add("class-stated-by-the-seller", bySeller, "2026-11-26T12:00:00Z", nil)
+	add("class-stated-by-the-seller-held-by-the-seller", swapped(bySeller), "2026-11-26T12:00:00Z", nil)
+	byName := func(name string) *string {
+		for _, c := range cases {
+			if c.Name == name {
+				return c.Status.CounterpartyKind
+			}
+		}
+		t.Fatalf("no case %s", name)
+		return nil
+	}
+	shop := ClassShopPreauth
+	assert.Nil(t, byName("class-absent"))
+	assert.Equal(t, &shop, byName("class-stated"))
+	assert.Equal(t, &shop, byName("class-stated-in-the-counterpart-book"))
+	assert.Nil(t, byName("class-stated-twice"))
+	assert.Nil(t, byName("class-stated-by-the-seller"))
+	assert.Nil(t, byName("class-stated-by-the-seller-held-by-the-seller"))
+
 	// payment-refund-not-checked: the payment row's check passed over the
 	// payment's own legs, with one refund leg it did not read
 	// (evidencebook#722); the row says how many, never which.

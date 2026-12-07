@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
+	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/action-state-group/evidencebook/rowstatus"
 	"github.com/stretchr/testify/assert"
@@ -369,20 +371,56 @@ func TestTheV5CardCountsADealWithNoWitnessedTimeAsV4Does(t *testing.T) {
 	})
 }
 
+// pricedOffer is oneForum with the agreed price in the terms, the 4500 USD
+// the pay check of buyerChecked states.
+func pricedOffer(key string) string {
+	return strings.Replace(oneForum(key), `"currency": "USD"}`, `"currency": "USD", "price_minor": 4500}`, 1)
+}
+
+// buyerPaidStating is a deal whose buyer paid over x-deal-v1 and sealed the
+// payer leg stating class (none for ""), the way a payment adapter's run
+// states how the payment was made: through the library's settle input, as no
+// command-line path knows an up-front authorization yet (evidencebook#1349).
+// The buyer is acting.
+func buyerPaidStating(t *testing.T, class string) *handshakeV1 {
+	t.Helper()
+	h, check := buyerCheckedOn(t, pricedOffer, v1LnHash)
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+	if class == "" {
+		dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", filepath.Join(t.TempDir(), "leg.json"))
+		return h
+	}
+	// A session opened as an act's is: the shelf carries the v1 receive
+	// profile the first-act gate reads.
+	ctx := context.WithValue(t.Context(), v1ReceiveKey{}, true)
+	s, err := openDealSession(ctx, dealProfile(t))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, s.close()) }()
+	st, err := s.dealStore(ctx)
+	require.NoError(t, err)
+	_, err = st.Settle(ctx, h.dealID, dealapi.SettleIn{Check: check, Status: dealapi.LegSettled,
+		PaymentRef: json.RawMessage(`{"type":"ln.payment_hash","value":"` + v1LnHash + `"}`), CounterpartyClass: class})
+	require.NoError(t, err)
+	return h
+}
+
+// A deal whose buyer paid and stated no class is counted under /5 and in
+// class_missing, never in shop_preauth: the payment commands state none
+// (evidencebook#1349; SH §7: without it a deal is counted and the card counts
+// it in class_missing).
+func TestTheV5CardCountsAPaidDealThatStatesNoClassInClassMissing(t *testing.T) {
+	buyerPaidStating(t, "")
+	card := cardFile(t, "standard_history/5", time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
+	assert.Equal(t, map[string]any{"counted": float64(1), "not_counted": float64(0), "of": float64(1)}, card["in_window"])
+	assert.Equal(t, map[string]any{"count": float64(0), "of": float64(1)}, card["shop_preauth"])
+	assert.Equal(t, map[string]any{"count": float64(1), "of": float64(1)}, card["class_missing"])
+}
+
 // A shop_preauth deal with a raised dispute is counted under /5 in outcomes,
 // happened, disputes, roles and bands, and the card says how many counted
 // deals were shop_preauth; /4 still leaves it out (Steven u627, SH §14).
 func TestTheV5CardCountsAShopPreauthDealWithARaisedDispute(t *testing.T) {
-	statusOpeningForCard = func(v *xdealv1.StatusValue) {
-		class := "shop_preauth"
-		v.CounterpartyKind = &class
-	}
-	t.Cleanup(func() { statusOpeningForCard = nil })
-	priced := func(key string) string {
-		return strings.Replace(oneForum(key), `"currency": "USD"}`, `"currency": "USD", "price_minor": 6000}`, 1)
-	}
-	h := agreedBoth(t, priced)
-	h.buyer.act(t)
+	h := buyerPaidStating(t, xdealv1.ClassShopPreauth)
 	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", filepath.Join(t.TempDir(), "dispute.json"))
 	h.buyer.act(t)
 	at := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)

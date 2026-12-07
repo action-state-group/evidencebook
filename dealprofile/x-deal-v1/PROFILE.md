@@ -22,8 +22,8 @@ in BCP 14 (RFC 2119, RFC 8174).
 
 ## 1. What a deal record is
 
-A record is a JSON object with exactly two members: the profile block, named `x-deal-v1`, and
-`body`.
+A record is a JSON object with a profile block named `x-deal-v1` and a `body`, and, on a payer
+`settle` record of a payment only, an OPTIONAL top-level `counterparty_class` (section 4, `settle`).
 
 ```json
 {"x-deal-v1": {"profile": "x-deal-v1", "canonicalization": "jcs", "deal_id": "deal-…",
@@ -217,6 +217,21 @@ is the record it always was). The leg itself travels as the
 Capsule's `settlement` member, as v0 carries it (draft-mih-agent-settlement-records-01). A leg
 of the payment row's own payment has `terms_ref` set to the id of the offer's sent Capsule, which
 carries the terms leg (section 7); a payer leg is the owing party's, a payee leg the other's.
+
+**`counterparty_class`** (OPTIONAL, evidencebook#1349) is the one place a deal states AAC
+standard-history-v0 section 7's class, `person_agent`, `business_agent` or `shop_preauth`. It is
+a top-level member of the record, beside the block and the body (not a member of `body`;
+x-deal-v0 likewise puts it beside `body` on a pay check), and only a payer `settle` record of a payment
+carries it: not a payee leg, a refund (`reverses`), a remedy (`remedy_for`), a superseding leg
+(`supersedes`) or any other record type, and the schema refuses it elsewhere and with any other
+value. It is the buyer's own statement of how it paid, sealed on that leg when the payment rail reports it,
+and a verifier shows it as the buyer's statement, never as checked by anyone else. A producer
+that cannot tell writes none: no payment command sets it today, and a deal that states none is
+counted by a `/5` card in `class_missing`. A deal's records carry it once; `Store.Settle` refuses
+a second, and refuses it on a leg the seller seals. A status value's `counterparty_kind` is the value of
+the one record of the buyer's book that carries it, found by record digest: the holder's own book
+when the holder is the buyer, the counted prefix of the counterparty's when it is the seller. A
+record the seller signs is not read, so a seller reads the buyer's counted records only; none, or two or more records (by record digest), whatever classes they state, give `null`. `counterparty_kind` is the existing status and report member name; it carries the value of `counterparty_class`.
 
 **`statement`.** `statements` and `names`, which names one arrived record: a `cancellation` or a
 `ruling`, never both. A statement with empty `statements` and no `names` is invalid. An implementation that
@@ -529,7 +544,10 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   settlement member as recorded, found by its `relied_on` id in the bundle extension below; it
   picks no leg, and `check` stays the only verdict.
 - **What a page must not misread** (Sherlock2, evidencebook#526 and #528):
-  - `rests_on.counterparty_kind` is null while nothing states it; a page shows "not stated".
+  - `rests_on.counterparty_kind` is the status value's, the class the one payer `settle` record
+    that carries `counterparty_class` states, as the buyer's own statement and not as checked by
+    anyone; it is null while no record states it, or two or more records (by record digest) do, whatever classes they state, and a
+    page shows "not stated"; a page shows a stated value as the buyer's statement.
   - `rests_on.counterparty.fork_at` is the position of a fork in the counterparty's book the holder
     holds evidence of; a page says "the other side's book forked at N". A fork at the first record
     counts nothing of that book, so the holder reads the branch its own book names as received (its

@@ -109,13 +109,21 @@ bodies! {
     CounterpartyProfile => TYPE_COUNTERPARTY_PROFILE,
 }
 
+/// The values of a record's `counterparty_class` (AAC standard-history §7).
+pub const COUNTERPARTY_CLASSES: [&str; 3] = ["person_agent", "business_agent", "shop_preauth"];
+
 /// A v1 record: the x-deal-v1 block and its body. Its JSON is
-/// `{"x-deal-v1": block, "body": body}`. Serializing refuses a body whose
-/// record type is not the block's.
+/// `{"x-deal-v1": block, "body": body}`, and `counterparty_class` when set.
+/// Serializing refuses a body whose record type is not the block's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
     pub block: Block,
     pub body: Body,
+    /// SH §7's counterparty_class, a top-level member of the record beside
+    /// the block and the body (Go `Record.CounterpartyClass`); `None` leaves
+    /// it out. Only a payer settle record of a payment carries it (the
+    /// schema's rule).
+    pub counterparty_class: Option<String>,
 }
 
 impl Record {
@@ -140,6 +148,8 @@ struct RecordOut<'a> {
     #[serde(rename = "x-deal-v1")]
     block: &'a Block,
     body: &'a Body,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    counterparty_class: &'a Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -148,6 +158,7 @@ struct RecordIn {
     #[serde(rename = "x-deal-v1")]
     block: Block,
     body: Value,
+    counterparty_class: Option<String>,
 }
 
 impl Serialize for Record {
@@ -162,6 +173,7 @@ impl Serialize for Record {
         RecordOut {
             block: &self.block,
             body: &self.body,
+            counterparty_class: &self.counterparty_class,
         }
         .serialize(s)
     }
@@ -194,9 +206,17 @@ fn record_from(doc: &Value) -> Result<Record, serde_json::Error> {
             r.block.record_type
         ))
     })?;
+    if let Some(class) = &r.counterparty_class {
+        if !COUNTERPARTY_CLASSES.contains(&class.as_str()) {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "counterparty_class is person_agent, business_agent or shop_preauth",
+            ));
+        }
+    }
     Ok(Record {
         block: r.block,
         body,
+        counterparty_class: r.counterparty_class,
     })
 }
 

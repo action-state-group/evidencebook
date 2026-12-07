@@ -540,7 +540,7 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 			if err != nil {
 				return Acted{}, err
 			}
-			same, err := sameRecordInput(r, &p.body, p.marks)
+			same, err := sameRecordInput(r, &p.body, p.marks, in.CounterpartyClass)
 			if err != nil {
 				return Acted{}, err
 			}
@@ -560,7 +560,7 @@ func (s *Store) settlePayer(ctx context.Context, dealID string, in SettleIn) (Ac
 		}
 		return Acted{}, conflictf("the payer leg %s of check %s is not in your deal book", leg, in.Check)
 	}
-	out, err := s.sealAct(ctx, p.a, BookRecord{Body: p.body, Marks: p.marks, Members: map[string]json.RawMessage{"settlement": member}}, member, in.Before)
+	out, err := s.sealAct(ctx, p.a, BookRecord{Body: p.body, Marks: p.marks, Members: map[string]json.RawMessage{"settlement": member}, CounterpartyClass: in.CounterpartyClass}, member, in.Before)
 	if err != nil {
 		return Acted{}, err
 	}

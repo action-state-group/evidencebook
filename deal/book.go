@@ -28,6 +28,10 @@ type BookRecord struct {
 	// settlement leg a settle record carries), passed to the entry as they
 	// are.
 	Members map[string]json.RawMessage
+	// CounterpartyClass is the record's top-level counterparty_class (AAC
+	// standard-history §7), "" for none; xdealv1's schema lets only a payer
+	// settle record carry it.
+	CounterpartyClass string
 	// Validate, when set, checks the finished record (its chain members
 	// included) before anything is stored: what is checked is what is
 	// sealed.
@@ -70,6 +74,15 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 	if d == nil {
 		return Sealed{}, inputError("deal " + dealID + " is not an x-deal-v1 deal this profile holds")
 	}
+	if in.CounterpartyClass != "" {
+		// The class is the buyer's own statement, and a deal's records carry
+		// it once (SH §7): both are held here, on the one path every sealed
+		// record takes (the second on each build of the append, below), so no
+		// caller seals a second.
+		if d.Role != xdealv1.RoleBuyer {
+			return Sealed{}, fieldError("counterparty_class", " is the buyer's statement of how it paid: you are the "+d.Role)
+		}
+	}
 	logID := d.OwnLogID
 	if logID == "" {
 		if !isAgreement(in.Body) {
@@ -102,6 +115,19 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 	var out Sealed
 	err = placeappend.Append(ctx, book, func(size uint64) (placeappend.Try, error) {
 		opening := size == 0
+		if in.CounterpartyClass != "" && !opening {
+			// Read on each build, after the size the append is conditional
+			// on: a book that grew is appended to only after another build.
+			held, err := s.OwnBook(ctx, d)
+			if err != nil {
+				return placeappend.Try{}, err
+			}
+			for _, r := range held {
+				if r.CounterpartyClass != "" {
+					return placeappend.Try{}, inputError("your deal book already states a counterparty class on one record, and a deal's records carry it once")
+				}
+			}
+		}
 		if opening && !isAgreement(in.Body) {
 			return placeappend.Try{}, coded(CodeAgreeFirst, "", "deal "+dealID+" has no deal book yet: it opens at your agreement (Store.Agree)", dealID)
 		}
@@ -144,7 +170,7 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 		if in.Seen != "" && !noLayer {
 			block.Seen = xdealv1.Some(in.Seen)
 		}
-		rec := xdealv1.Record{Block: block, Body: in.Body}
+		rec := xdealv1.Record{Block: block, Body: in.Body, CounterpartyClass: in.CounterpartyClass}
 		if in.Validate != nil {
 			if err := in.Validate(rec); err != nil {
 				return placeappend.Try{}, err
