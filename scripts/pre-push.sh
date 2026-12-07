@@ -65,7 +65,19 @@ if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 changed=$(mktemp)
-trap 'rm -f "$changed"' EXIT
+# Each step runs in the background in its own process group and the script waits
+# for it with `wait`, which a signal interrupts; a stopped run stops the step and
+# everything it started before the script exits (evidencebook#1198).
+pid=""
+# shellcheck disable=SC2329 # runs from the EXIT trap
+cleanup() {
+  if [[ -n "$pid" ]]; then
+    kill -TERM -- "-$pid" 2> /dev/null
+    wait "$pid" 2> /dev/null
+  fi
+  rm -f "$changed"
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # Selection errors stop the script: a check that silently skipped a step would
@@ -74,7 +86,9 @@ if [[ -n "${PRE_PUSH_CHANGED:-}" ]]; then
   cp "$PRE_PUSH_CHANGED" "$changed" || exit 2
 else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
-  git diff --no-renames --name-only "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
+  # -z: git would otherwise quote a non-ASCII path, and no pattern here would
+  # match it.
+  git diff --no-renames --name-only -z "$base" HEAD | tr '\0' '\n' > "$changed" || { echo "git diff failed" >&2; exit 2; }
 fi
 
 # The CPU bound: the gate's, else half the CPUs.
@@ -83,7 +97,12 @@ cpus=${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}
 
 names=() cmds=()
 step() { names+=("$1"); cmds+=("$2"); } # name, command (run from the root with bash -e -o pipefail)
-touches() { grep -qE "$1" "$changed"; } # an extended regex over the changed paths
+# Whether a changed path matches the first extended regex and not the second.
+# One process reads the whole list: a pipeline into `grep -q` fails under
+# pipefail when the first command is stopped by SIGPIPE, which would skip a step.
+touches() {
+  INC=$1 EXC=${2:-} awk '$0 ~ ENVIRON["INC"] && (ENVIRON["EXC"] == "" || $0 !~ ENVIRON["EXC"]) { found = 1 } END { exit !found }' "$changed"
+}
 
 # Go. A module's format, module files and vet follow its Go and module files.
 go_checks() { # module dir
@@ -93,10 +112,6 @@ go_checks() { # module dir
   step "$label go mod tidy" "cd $dir && go mod tidy -diff"
   step "$label go vet" "cd $dir && go vet ./..."
 }
-if grep -vE '^(capsulectl|report)/' "$changed" | grep -qE '(\.go|(^|/)go\.(mod|sum))$'; then go_checks .; fi
-touches '^capsulectl/.*(\.go|go\.(mod|sum))$' && go_checks capsulectl
-touches '^report/.*(\.go|go\.(mod|sum))$' && go_checks report
-
 touched() { # module: its touched packages, space separated
   local out
   out=$(RACE_PACKAGES_TOUCHED=1 bash .github/scripts/race-packages.sh "$1" < "$changed") || return 1
@@ -104,6 +119,11 @@ touched() { # module: its touched packages, space separated
 }
 root_pkgs=$(touched root) || { echo "race-packages.sh root failed" >&2; exit 2; }
 capsulectl_pkgs=$(touched capsulectl) || { echo "race-packages.sh capsulectl failed" >&2; exit 2; }
+gomod='(\.go|(^|/)go\.(mod|sum))$'
+# A module's checks also run for a change that only selects its tests (a fixture).
+if touches "$gomod" '^(capsulectl|report)/' || [[ -n "$root_pkgs" ]]; then go_checks .; fi
+if touches '^capsulectl/(.*\.go|(.*/)?go\.(mod|sum))$' || [[ -n "$capsulectl_pkgs" ]]; then go_checks capsulectl; fi
+if touches '^report/' '\.md$'; then go_checks report; fi
 if [[ -n "$root_pkgs" ]]; then
   step "root go test" "go test -count=1 $root_pkgs"
   step "root go test -race" "bash .github/scripts/go-test-queue.sh --label race --timeout 10m --flag -race --jobs $cpus -- $root_pkgs"
@@ -112,7 +132,7 @@ fi
 # (race and plain) as CI's jobs do. Every variable it reads is set here, so a
 # caller's shard or pass cannot narrow the run.
 capsulectl_test() { # packages, shard i/n
-  printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=all CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= bash scripts/test.sh"
+  printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=all CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= GO_TEST_QUEUE= bash scripts/test.sh"
 }
 others="" deal=0
 for p in $capsulectl_pkgs; do
@@ -124,19 +144,19 @@ if ((deal)); then
     step "internal/deal $i/$deal_shards" "$(capsulectl_test ./internal/deal "$i/$deal_shards")"
   done
 fi
-if grep -E '^report/' "$changed" | grep -qvE '\.md$'; then
+if touches '^report/' '\.md$'; then
   step "report go test" "cd report && go test -count=1 ./..."
   step "report go test -race" "cd report && go test -race -count=1 ./..."
 fi
 
 # Rust: the workspace's lint and format, and the touched crates' tests (the
 # whole workspace when a workspace file changed).
-if grep -E '^rust/' "$changed" | grep -qvE '\.md$'; then
+if touches '^rust/' '\.md$'; then
   step "rust vocabulary" "cd rust && evidencebook/scripts/check-vocabulary.sh"
   step "rust fmt" "cd rust && cargo fmt --all -- --check"
   step "rust clippy" "cd rust && cargo clippy --locked --all-targets --all-features -- -D warnings"
   crates=""
-  if grep -E '^rust/' "$changed" | grep -vE '\.md$' | grep -qvE '^rust/(evidencebook|evidencebook-deal|interop)/'; then
+  if touches '^rust/' '\.md$|^rust/(evidencebook|evidencebook-deal|interop)/'; then
     crates=" --workspace"
   else
     touches '^rust/evidencebook/' && crates+=" -p evidencebook"
@@ -173,7 +193,12 @@ results=() status=0 start_all=$SECONDS
 for ((i = 0; i < ${#names[@]}; i++)); do
   printf '\n== %s ==\n' "${names[i]}"
   start=$SECONDS st=0
-  bash -e -o pipefail -c "${cmds[i]}" < /dev/null || st=$?
+  set -m
+  bash -e -o pipefail -c "${cmds[i]}" < /dev/null &
+  pid=$!
+  set +m
+  wait "$pid" || st=$?
+  pid=""
   results+=("$(printf '%-24s %-4s %5ss' "${names[i]}" "$([[ $st == 0 ]] && echo ok || echo FAIL)" $((SECONDS - start)))")
   ((st == 0)) || status=1
 done

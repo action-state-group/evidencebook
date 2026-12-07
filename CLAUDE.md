@@ -137,8 +137,8 @@ the Go and Python interop programs it compares with, and the root Go package's
 **What a pull request runs in CI (evidencebook#925).** The full suite, except
 the heavy race passes: each workflow runs on every pull request and skips the jobs its changes do not reach, and
 ends in one aggregate job that passes when every job passed or was skipped:
-`CI result`, `capsulectl result`, `Rust result` and `report result`, the checks
-to require. On a pull request the race detector runs only over the packages
+`CI result`, `capsulectl result`, `Rust result` and `report result`. Those four,
+`leak-lint` and `fragments` are the checks to require. On a pull request the race detector runs only over the packages
 the change reaches (`.github/scripts/race-packages.sh`), never over
 `capsulectl/internal/deal`; the Goose loop runs only when its own files
 change. Push to main and the nightly (ci.yml and capsulectl.yml) run

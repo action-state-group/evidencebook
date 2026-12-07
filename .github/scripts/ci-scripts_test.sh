@@ -183,6 +183,12 @@ prepush_plan "pre-push: a deal change runs the module checks and internal/deal i
 prepush_plan "pre-push: a change that only reaches internal/deal does not run it" \
   "$cc|capsulectl tests" capsulectl/internal/packfile/packfile.go
 prepush_plan "pre-push: capsulectl's go.mod runs the module checks" "$cc" capsulectl/go.mod
+prepush_plan "pre-push: a fixture alone runs its package and the module checks" \
+  "$cc|capsulectl tests" capsulectl/internal/book/testdata/x.json
+# A list longer than a pipe's buffer, the matching paths first: no step is lost.
+many=()
+for ((i = 0; i < 3000; i++)); do many+=("docs/a-rather-long-directory-name/page-$i.md"); done
+prepush_plan "pre-push: a long change list loses no step" "$rs" rust/evidencebook-deal/src/lib.rs "${many[@]}"
 prepush_plan "pre-push: a deleted package runs the module checks and no test" "$cc" capsulectl/internal/gone/gone.go
 prepush_plan "pre-push: a root package change runs the root checks and both passes" \
   "root gofmt|root go mod tidy|root go vet|root go test|root go test -race" subject.go
@@ -294,6 +300,67 @@ printf '#!/bin/sh\n[ "$1" != list ] || exit 1\nexec "%s" "$@"\n' "$(command -v g
 chmod +x "$pp/go"
 pp_check "pre-push run: a failed package selection stops the check" failed_with 'race-packages.sh root failed' PATH="$pp:$PATH"
 pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+pp_check "pre-push run: a caller's test queue is not used" pp_run GO_TEST_QUEUE=/usr/bin/true
+pp_check "pre-push run: ... the tests still run" every_once Book
+pp_commit 'capsulectl/internal/book/testdata-\xc3\xa9.json' '{}\n'
+pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
+pp_check "pre-push run: ... and runs its tests" every_once Book
+# A TERM to the script stops the running step and what it started.
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"
+(cd "$pp/repo" && PATH="$pp:$PATH" RAN="$pp/ran" exec bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
+script=$!
+for ((i = 0; i < 300; i++)); do [[ -s "$pp/vet.pid" ]] && break; sleep 0.1; done
+start=$SECONDS st=0
+kill -TERM "$script"
+wait "$script" || st=$?
+pp_check "pre-push run: a TERM stops the run at once" test "$st" = 143 -a $((SECONDS - start)) -lt 20
+pp_check "pre-push run: ... and the running step" bash -c '! kill -0 "$(cat "$1")" 2> /dev/null' _ "$pp/vet.pid"
+# The Rust, Python and helper steps, on fakes that log their directory and
+# arguments; $FAIL_TOOL names one that fails.
+mkdir -p "$pp/tools"
+cat > "$pp/tools/cargo" <<'FAKE'
+#!/bin/sh
+echo "cargo ${PWD##*/} $*" >> "$RAN"
+[ "$FAIL_TOOL" != "cargo-$1" ]
+FAKE
+cat > "$pp/tools/uv" <<'FAKE'
+#!/bin/sh
+echo "uv ${PWD##*/} $1 $2" >> "$RAN"
+case "$1" in
+  venv)
+    for last; do :; done
+    mkdir -p "$last/bin"
+    printf '#!/bin/sh\necho "pytest ${PWD##*/repo} $*" >> "$RAN"\n[ "$FAIL_TOOL" != pytest ]\n' > "$last/bin/python"
+    chmod +x "$last/bin/python"
+    ;;
+  run) [ "$FAIL_TOOL" != helper ] ;;
+esac
+FAKE
+chmod +x "$pp/tools/cargo" "$pp/tools/uv"
+(
+  set -e
+  cd "$pp/repo"
+  git reset -q --hard origin/main
+  mkdir -p rust/evidencebook/scripts python/deal python/evidencebook .github
+  printf '#!/bin/sh\n' > rust/evidencebook/scripts/check-vocabulary.sh
+  chmod +x rust/evidencebook/scripts/check-vocabulary.sh
+  printf 'x\n' > rust/evidencebook/lib.rs
+  printf 'x\n' > python/deal/x.py
+  printf 'x\n' > python/evidencebook/x.py
+  printf 'x\n' > .github/release.py
+  git add rust python .github/release.py
+  git commit -qm change
+) || { printf 'FAIL pre-push run: could not commit the Rust and Python change\n'; fails=$((fails + 1)); }
+pp_check "pre-push run: the Rust, Python and helper steps pass" pp_run PATH="$pp/tools:$PATH" FAIL_TOOL=
+for want in 'cargo rust fmt --all -- --check' 'cargo rust test --locked --all-features -p evidencebook' \
+  'pytest  -m pytest -q python/tests' 'pytest /python/deal -m pytest -q' 'uv repo run -q'; do
+  pp_check "pre-push run: ran $want" grep -qF -- "$want" "$pp/ran"
+done
+for f in cargo-clippy:'rust clippy' pytest:'python tests' helper:'.github helper tests'; do
+  pp_check "pre-push run: a failed ${f#*:} step fails the check" failed_with "^${f#*:} +FAIL" PATH="$pp/tools:$PATH" FAIL_TOOL="${f%%:*}"
+done
 rm -rf "$pp"
 
 # A go list error fails the planner instead of yielding an empty plan.
