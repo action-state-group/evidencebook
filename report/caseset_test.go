@@ -450,6 +450,26 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	requireKeyMismatch(t, err, holderKeyID(), wrongKey)
 }
 
+// A case-set page is named by its presentation title, and that page seals and
+// checks as any other (capsule-viewer#1080).
+func TestASealedCaseSetPageIsNamedByItsTitle(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsNone, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+
+	page, err := Build(bundle, View{Card: "outcome", ContractReport: true, CaseSet: &CaseSet{HolderCheckpointKey: holderKeyID()}, Presentation: &Presentation{Title: "Airline support outcomes"}})
+	require.NoError(t, err)
+	assert.Equal(t, "Airline support outcomes", documentTitle(t, page))
+
+	book := newBook(t)
+	_, err = SealPage(t.Context(), book, page.HTML)
+	require.NoError(t, err)
+	check, err := CheckPage(t.Context(), book, page.HTML)
+	require.NoError(t, err)
+	assert.Equal(t, PageMatch, check.Outcome)
+	assert.Equal(t, "VALID", check.Verdict)
+}
+
 // caseSetNoticeGolden is the notice markup Build wrote for the three-case
 // fixture of TestAReportOverCaseBooksStatesItsCasesOrRendersNothing at
 // c4de0c80, before the notice moved: the move changes its place, not its

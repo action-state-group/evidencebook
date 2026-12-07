@@ -143,7 +143,8 @@ type View struct {
 	// base's for the same keys, and the entries the viewer locks stay
 	// locked. A host with words of its own combines them with the pack's
 	// into this one pack. The pack's page.title, if any, is the document
-	// <title>; Presentation.Title is the header in the page, and both apply.
+	// <title>; without one the document <title> is the presentation title, and
+	// Presentation.Title is the header in the page either way.
 	// The layer lives in the page, not in the bundle it embeds, so a page
 	// built with one gets no permalink: the permalink carries the bundle
 	// alone, and the viewer it opens in would show its own words.
@@ -380,11 +381,14 @@ func Build(bundle []byte, view View) (*Page, error) {
 		}
 	}
 	var wording *emitter.Wording
+	wordedTitle := false
 	if view.Wording != nil {
 		wording = &emitter.Wording{Pack: view.Wording.Pack, SHA256: view.Wording.SHA256}
-		if _, err := emitter.CheckWordingPack(*wording); err != nil {
+		entries, err := emitter.CheckWordingPack(*wording)
+		if err != nil {
 			return nil, refusal("wording: " + err.Error())
 		}
+		wordedTitle = entries[emitter.WordingTitleKey] != ""
 	}
 	var contract checkedContract
 	if view.Contract != nil {
@@ -613,8 +617,13 @@ func Build(bundle []byte, view View) (*Page, error) {
 			options.ReceiptsWithheld = []string{}
 		}
 	}
-	if diagnostic {
+	switch {
+	case diagnostic:
 		options.Title = DiagnosticTitle
+	case !wordedTitle:
+		// The emitter's Title wins over the pack's page.title, so it is set
+		// only when the pack names none.
+		options.Title = headerTitle(value)
 	}
 	html, err := emitter.BuildOfflineHTML(value, pageruntime.IIFE, options)
 	if err != nil {
@@ -639,6 +648,19 @@ func Build(bundle []byte, view View) (*Page, error) {
 	}
 	page.HTML = []byte(html)
 	return page, nil
+}
+
+// headerTitle is the title of the presentation/v1 block the bundle carries,
+// the one the page's header is drawn from, or "" when it names none. It is the
+// document <title> a browser tab shows (capsule-viewer#1080).
+func headerTitle(bundle map[string]interface{}) string {
+	extensions, _ := bundle["extensions"].(map[string]interface{})
+	block, _ := extensions[presentation.PresentationExtension].(map[string]interface{})
+	title, _ := block["title"].(string)
+	if strings.TrimSpace(title) == "" {
+		return ""
+	}
+	return title
 }
 
 // Failure is, for a diagnostic page, the error the same bundle would have been
