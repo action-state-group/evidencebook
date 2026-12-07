@@ -29,7 +29,85 @@ import (
 // anything is sealed. The adjudicator's profile checkpoints with its record
 // key, since the agreement names it by that one key and a case book's stamp
 // proof binds to it. The verdict is the adjudicator's own decision; this
-// verb only records it.
+// verb only records it. Who a ruling may go against follows the row's owed_by
+// (evidencebook#1386), which an adjudicator's copy withholds, so it is read
+// from the signed offer (--offer).
+
+// offerAdvice is what --offer takes, in the refusals that ask for it.
+const offerAdvice = "give --offer FILE, the signed offer of this deal as `deal offer --out` wrote it (either party holds it)"
+
+// offerRowOwedBy is who owes the case's row, read from the signed offer at
+// path: the offer the case's agreement cites, signed by the deal's offerer and
+// sent to the other party.
+func offerRowOwedBy(path string, cs xdealv1.Case) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", cli.InputError("cannot read --offer " + path)
+	}
+	bad := func(why string) (string, error) {
+		return "", cli.InputError("--offer " + path + " " + why)
+	}
+	sent, err := xdealv1.VerifySent(raw, nil)
+	if err != nil {
+		return bad("is not a signed offer: " + err.Error())
+	}
+	// CheckAgreement also holds an offerer's agreement to the acceptor's
+	// agreement it names in seen, which says nothing of the offer's rows, so
+	// that name is given back to it.
+	var seen string
+	if s := cs.Agreement.Block.Seen.V; s != nil {
+		seen = *s
+	}
+	if err := xdealv1.CheckAgreement(cs.Agreement, sent.Record, seen); err != nil {
+		return bad("is not the offer this case's agreement cites: " + err.Error())
+	}
+	of, ok := proposeOf(sent.Record)
+	if !ok {
+		return bad("is not an offer")
+	}
+	offerer := cs.Keys.Seller
+	if of.Role == xdealv1.RoleBuyer {
+		offerer = cs.Keys.Buyer
+	}
+	if sent.KeyID != offerer {
+		return bad("is not signed by the deal's offerer, the " + of.Role)
+	}
+	acceptor := cs.Keys.Buyer
+	if of.Role == xdealv1.RoleBuyer {
+		acceptor = cs.Keys.Seller
+	}
+	if to := of.To.V; to == nil || *to != acceptor {
+		return bad("is not to the deal's " + otherRole(of.Role))
+	}
+	for _, r := range of.TermsRows.Rows {
+		if r.ID == cs.Row {
+			return r.OwedBy, nil
+		}
+	}
+	return bad("lists no row " + cs.Row)
+}
+
+// otherRole is the other side of the deal from role.
+func otherRole(role string) string {
+	if role == xdealv1.RoleBuyer {
+		return xdealv1.RoleSeller
+	}
+	return xdealv1.RoleBuyer
+}
+
+// checkRuledSide refuses a side the finding does not allow: not_met goes
+// against the side that owes the row, met against the other side, and either
+// may go against neither.
+func checkRuledSide(row, owedBy, value string, against xdealv1.Null[string]) error {
+	allowed := owedBy
+	if value == xdealv1.ValueMet {
+		allowed = otherRole(owedBy)
+	}
+	if against.IsNull() || *against.V == allowed {
+		return nil
+	}
+	return cli.InputError("row " + row + " is owed by the " + owedBy + ", so a ruling of " + value + " on it goes against the " + allowed + " or none, not the " + *against.V)
+}
 
 // readCaseCopyFile reads a party's adjudicator copy (`deal report --share
 // adjudicator --bundle`): the bundle must verify, and its report and
@@ -65,6 +143,7 @@ func readCaseCopyFile(path string) (xdealv1.CaseCopy, error) {
 // rulingFlags are the verb's flags, read and checked before the store opens.
 type rulingFlags struct {
 	dealID, row, value, forum, out, dispute string
+	offer                                   string
 	decidedBy                               string
 	against                                 xdealv1.Null[string]
 	final                                   bool
@@ -76,7 +155,7 @@ type rulingFlags struct {
 func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 	str := func(name string) string { v, _ := c.Flags().GetString(name); return strings.TrimSpace(v) }
 	f := rulingFlags{dealID: str("deal"), row: str("row"), value: str("value"), forum: str("forum"), out: str("out"), dispute: str("dispute"),
-		decidedBy: str("decided-by")}
+		decidedBy: str("decided-by"), offer: str("offer")}
 	f.final, _ = c.Flags().GetBool("final")
 	f.copies, _ = c.Flags().GetStringArray("copy")
 	f.answers, _ = c.Flags().GetStringArray("answer")
@@ -106,6 +185,9 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 		return f, cli.InputError("--dispute is required: the dispute file you were sent (`deal dispute --out`)")
 	}
 	switch {
+	case c.Flags().Changed("offer") && f.offer == "":
+		// An unset variable never turns the check off, --against none included.
+		return f, cli.InputError("--offer is empty: " + offerAdvice)
 	case len(f.copies) > 2:
 		return f, cli.InputError("give at most two --copy files: each party's `deal report --share adjudicator` copy that opened the case")
 	case len(f.answers) > 2:
@@ -116,6 +198,8 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 		return f, cli.InputError("--decided-by is empty: give the deciding record's id `deal ruling check` printed, or leave the flag out")
 	case f.decidedBy != "" && len(f.answers) == 0:
 		return f, cli.InputError("--decided-by needs the parties' answers (--answer): the check reads the case from their books")
+	case f.offer == "" && (!f.against.IsNull() || f.decidedBy != ""):
+		return f, cli.InputError("--against buyer or seller, and --decided-by, need --offer: " + offerAdvice)
 	}
 	kind, due, currency := str("remedy-kind"), str("remedy-due"), str("currency")
 	amount, _ := c.Flags().GetInt64("amount-minor")
@@ -151,6 +235,16 @@ both parties' adjudicator copies (--copy, from deal report --share
 adjudicator): the dispute must name you and the row, and each copy must verify
 and name you as adjudicator. A side you hold no copy of is recorded as not
 read.
+
+Who a ruling goes against follows the row's owed_by: not_met goes against the
+side that owes the row or none, met against the other side or none; anything
+else is refused, and nothing is sealed. An adjudicator's copy does not list the
+rows, so --against buyer or seller, and --decided-by, need --offer FILE: the
+signed offer of the deal as deal offer --out wrote it, which either party
+holds. It must be the offer the agreement cites, signed by the deal's offerer
+to the other party. --against none needs no offer. An adjudicator given the
+offer sees all of it, every row and any contact ask, which the adjudicator copy
+withholds.
 
 With the parties' answers to your request for the deal (--answer, the file
 deal respond wrote), the case is read from up to four books: each side's own
@@ -200,6 +294,7 @@ A second final ruling on a row that differs from the first is refused.`,
 	cmd.Flags().String("row", "", "The disputed row, as the offer names it (required)")
 	cmd.Flags().String("value", "", "Your finding on the row: met or not_met (required)")
 	cmd.Flags().String("against", "", "Who the ruling goes against: buyer, seller or none (required)")
+	cmd.Flags().String("offer", "", "The deal's signed offer (deal offer --out), which says who owes the row; required with --against buyer or seller, and with --decided-by")
 	cmd.Flags().String("forum", "", "The forum you rule in, one of the agreement's (default: the dispute's)")
 	cmd.Flags().Bool("final", false, "A final ruling (the first final ruling on a row is the one that applies)")
 	cmd.Flags().String("remedy-kind", "", "The remedy you order, such as refund")
@@ -292,9 +387,19 @@ func (s *dealSession) rule(ctx context.Context, c *cobra.Command, f rulingFlags)
 	case cs.Row != f.row:
 		return cli.InputError("the dispute is on row " + cs.Row + ", not " + f.row)
 	}
-	if f.decidedBy != "" {
-		if err := checkDecidedBy(*gathered, f); err != nil {
+	// Every refusal of the ruled side comes before anything is sealed.
+	if f.offer != "" {
+		owedBy, err := offerRowOwedBy(f.offer, cs)
+		if err != nil {
 			return err
+		}
+		if err := checkRuledSide(f.row, owedBy, f.value, f.against); err != nil {
+			return err
+		}
+		if f.decidedBy != "" {
+			if err := checkDecidedBy(*gathered, owedBy, f); err != nil {
+				return err
+			}
 		}
 	}
 	body := cs.RulingOf(f.value, f.against, f.remedy, f.final, f.forum)

@@ -22,7 +22,7 @@
 # then checkpointed (`deal tick --now`), so `deal list` and `deal report` read it at once.
 #
 # rule runs on trade 7's deal, never in the seed: the buyer disputes charged_as_agreed (`deal dispute`),
-# each party writes the adjudicator copy of its book, the referee rules (`deal ruling`) and both
+# each party writes the adjudicator copy of its book, the referee rules (`deal ruling`, with the buyer's signed offer) and both
 # parties keep the ruling (`deal receive`), and each store is checkpointed again. It prints one
 # JSON object with the ruling's digest.
 #
@@ -131,8 +131,12 @@ if [ "$mode" = rule ]; then
     side "$home" tick --now >/dev/null
     side "$home" report --deal "$deal" --share adjudicator --to "Studio referee" --bundle "$d/$who-copy.json" >/dev/null
   done
+  # The referee needs the signed offer to know who owes the row: the buyer's keep copy carries
+  # it, and its adjudicator copy does not.
+  side "$buyer_home" report --deal "$deal" --share keep --bundle "$d/buyer-keep.json" >/dev/null
+  jq -ec '.extensions["x-deal-v1"].book.offer' "$d/buyer-keep.json" >"$d/offer.json"
   ruling=$(side "$referee_home" ruling --deal "$deal" --row "$row" --value not_met --against seller --final \
-    --dispute "$d/dispute.json" --copy "$d/buyer-copy.json" --copy "$d/seller-copy.json" --out "$d/ruling.json")
+    --offer "$d/offer.json" --dispute "$d/dispute.json" --copy "$d/buyer-copy.json" --copy "$d/seller-copy.json" --out "$d/ruling.json")
   side "$buyer_home" receive "$d/ruling.json" >/dev/null
   side "$seller_home" receive "$d/ruling.json" >/dev/null
   side "$buyer_home" tick --now >/dev/null

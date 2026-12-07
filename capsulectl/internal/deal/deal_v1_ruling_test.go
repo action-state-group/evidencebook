@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -73,7 +75,7 @@ func TestARulingIsSealedAndEnteredInBothBooks(t *testing.T) {
 
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	args := []string{"ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	args := []string{"ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--copy", sellerCopy}
 	out := dealRun(t, append(args, "--out", rulingFile)...)
 	assert.Equal(t, true, out["sealed"])
@@ -120,7 +122,7 @@ func TestARulingIsSealedAndEnteredInBothBooks(t *testing.T) {
 
 	// A different final ruling on the row is refused.
 	other := append([]string{}, args...)
-	other[6] = "met"
+	other[6] = "not_met"
 	other[8] = "buyer"
 	assert.Contains(t, v1Err(t, other...), "already has your final ruling")
 }
@@ -202,7 +204,7 @@ func TestAChallengeOfAHeldRuling(t *testing.T) {
 	buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", rulingFile)
 	digest := ruled["ruling"].(string)
 
@@ -256,7 +258,7 @@ func TestRulingEntriesFromBothCopies(t *testing.T) {
 
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerBefore, "--copy", sellerBefore, "--out", rulingFile)
 	digest := ruled["ruling"].(string)
 	before := dealRun(t, "ruling", "entries", "--deal", h.dealID, "--ruling", digest, "--copy", buyerBefore, "--copy", sellerBefore)
@@ -329,7 +331,7 @@ func TestReceiveOfACopyReportsARefusedRuling(t *testing.T) {
 	buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", rulingFile)
 	h.seller.act(t)
 	dealRun(t, "receive", rulingFile)
@@ -393,7 +395,7 @@ func TestRulingEntriesByAWitnessedTime(t *testing.T) {
 
 	adj.act(t)
 	rulingFile := filepath.Join(t.TempDir(), "ruling.json")
-	digest := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	digest := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerBefore, "--copy", sellerBefore, "--out", rulingFile)["ruling"].(string)
 	clockAt(t, cli.Clock().Add(time.Hour))
 	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
@@ -510,4 +512,155 @@ func witnessLastStamp(t *testing.T, endpoint string, key ed25519.PrivateKey, iat
 		require.NoError(t, err)
 		require.Equal(t, evidencebook.WitnessVerified, check.State, check.Reason)
 	})
+}
+
+// twoRowDeal is adjudicatedDeal with a second row, delivered, which the seller
+// owes (paid_as_agreed is the buyer's).
+func twoRowDeal(t *testing.T) (*handshakeV1, v1Side) {
+	t.Helper()
+	adj := newAdjudicatorSide(t)
+	h := agreedBoth(t, func(key string) string {
+		offer := strings.Replace(disputeOffer(key, "auto:twin"), `"key_id": "adjudicator-key"`, `"key_id": "`+adj.party.signer+`"`, 1)
+		return strings.Replace(offer, `"rows": [`, `"rows": [
+      {"id": "delivered", "owed_by": "seller", "owed": {}, "due": {"at": "2026-11-01T23:59:59Z"}, "window_end": {"at": "2026-11-04T23:59:59Z"}},`, 1)
+	})
+	return h, adj
+}
+
+// assertNoCaseBook asserts the adjudicator in session has sealed nothing.
+func assertNoCaseBook(t *testing.T) {
+	t.Helper()
+	withSession(t, func(s *dealSession) {
+		books, err := s.shelf.Books(t.Context())
+		require.NoError(t, err)
+		for _, b := range books {
+			assert.False(t, strings.HasPrefix(b, "case/"), "no case book was opened: %s", b)
+		}
+	})
+}
+
+// Who a ruling goes against follows the row's owed_by (evidencebook#1386):
+// not_met against the side that owes the row, met against the other side,
+// either against none; on each manual input path. A refusal seals and writes
+// nothing.
+func TestARulingGoesAgainstOnlyTheSideTheFindingAllows(t *testing.T) {
+	for _, row := range []struct{ id, owedBy, other string }{{"paid_as_agreed", "buyer", "seller"}, {"delivered", "seller", "buyer"}} {
+		t.Run(row.id, func(t *testing.T) {
+			h, adj := twoRowDeal(t)
+			h.buyer.act(t)
+			dispute := filepath.Join(t.TempDir(), "dispute.json")
+			dealRun(t, "dispute", "--deal", h.dealID, "--row", row.id, "--out", dispute)
+			buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
+			request := adjudicatorRequest(t, h.dealID)
+			answers := []string{answerFor(t, h.buyer, adj, request), answerFor(t, h.seller, adj, request)}
+			paths := map[string][]string{"copy": {"--copy", buyerCopy}, "answer": {"--answer", answers[0], "--answer", answers[1]}}
+			adj.act(t)
+			out := filepath.Join(t.TempDir(), "ruling.json")
+			args := func(path []string, value, against string, extra ...string) []string {
+				a := []string{"ruling", "--deal", h.dealID, "--row", row.id, "--value", value, "--against", against, "--dispute", dispute, "--out", out}
+				return append(append(a, path...), extra...)
+			}
+			refused := map[string]string{"not_met": row.other, "met": row.owedBy}
+			for name, path := range paths {
+				for value, against := range refused {
+					allowed := map[string]string{"not_met": row.owedBy, "met": row.other}[value]
+					assert.Equal(t, "row "+row.id+" is owed by the "+row.owedBy+", so a ruling of "+value+" on it goes against the "+allowed+" or none, not the "+against,
+						v1Err(t, args(path, value, against, "--offer", h.offerFile)...), name)
+					assert.Contains(t, v1Err(t, args(path, value, against)...), "--against buyer or seller, and --decided-by, need --offer: give --offer FILE", name)
+				}
+			}
+			assert.NoFileExists(t, out)
+			assertNoCaseBook(t)
+
+			for name, path := range paths {
+				for i, ok := range []struct{ value, against, offer string }{
+					{"not_met", row.owedBy, h.offerFile}, {"met", row.other, h.offerFile},
+					// Neither side needs no row evidence.
+					{"met", "none", ""}, {"not_met", "none", ""},
+				} {
+					out = filepath.Join(t.TempDir(), name+strconv.Itoa(i)+".json")
+					var extra []string
+					if ok.offer != "" {
+						extra = []string{"--offer", ok.offer}
+					}
+					got := dealRun(t, args(path, ok.value, ok.against, extra...)...)
+					assert.NotEmpty(t, got["ruling"], "%s %s against %s: %v", name, ok.value, ok.against, got)
+					assert.FileExists(t, out)
+				}
+			}
+		})
+	}
+}
+
+// --offer must be the signed offer the case's agreement cites, from its
+// offerer, and list the disputed row; it is checked even with --against none.
+func TestARulingRefusesAnOfferThatIsNotTheCases(t *testing.T) {
+	h, adj := adjudicatedDeal(t)
+	h.buyer.act(t)
+	dispute := filepath.Join(t.TempDir(), "dispute.json")
+	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", dispute)
+	buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
+	other := filepath.Join(t.TempDir(), "other-offer.json")
+	dealRun(t, "offer", "--input", writeJSON(t, offerTo(h.seller.party.signer)), "--out", other)
+	resigned := resignedOffer(t, h.offerFile)
+
+	adj.act(t)
+	out := filepath.Join(t.TempDir(), "ruling.json")
+	for _, c := range []struct{ offer, want string }{
+		{filepath.Join(t.TempDir(), "absent.json"), "cannot read --offer"},
+		{writeJSON(t, `{"record":{}}`), "is not a signed offer"},
+		{other, "is not the offer this case's agreement cites"},
+		{resigned, "is not signed by the deal's offerer, the buyer"},
+	} {
+		for _, against := range []string{"buyer", "none"} {
+			assert.Contains(t, v1Err(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", against,
+				"--dispute", dispute, "--copy", buyerCopy, "--out", out, "--offer", c.offer), c.want)
+		}
+	}
+	for _, empty := range []string{"", "  "} {
+		assert.Contains(t, v1Err(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "none",
+			"--dispute", dispute, "--copy", buyerCopy, "--out", out, "--offer", empty), "--offer is empty")
+	}
+	assert.NoFileExists(t, out)
+	assertNoCaseBook(t)
+
+	// The offer was sent to another key than the case's other party, or it
+	// lists no such row.
+	record, copies, err := readCaseInputs(dispute, []string{buyerCopy})
+	require.NoError(t, err)
+	cs, err := xdealv1.CheckCase(record, copies, adj.party.signer)
+	require.NoError(t, err)
+	owedBy, err := offerRowOwedBy(h.offerFile, cs)
+	require.NoError(t, err)
+	assert.Equal(t, "buyer", owedBy)
+	elsewhere := cs
+	elsewhere.Keys.Seller = adj.party.signer
+	_, err = offerRowOwedBy(h.offerFile, elsewhere)
+	assert.ErrorContains(t, err, "is not to the deal's seller")
+	rowless := cs
+	rowless.Row = "delivered"
+	_, err = offerRowOwedBy(h.offerFile, rowless)
+	assert.ErrorContains(t, err, "lists no row delivered")
+}
+
+// resignedOffer is the offer at path, the same record, sealed by another key.
+func resignedOffer(t *testing.T, path string) string {
+	t.Helper()
+	sent, err := xdealv1.VerifySent(mustRead(t, path), nil)
+	require.NoError(t, err)
+	payload, _, err := xdealv1.Encode(sent.Record)
+	require.NoError(t, err)
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	identity, err := emit.NewEd25519SigningIdentity(key)
+	require.NoError(t, err)
+	sealed, err := emit.Seal(emit.SealInput{
+		Capsule: emit.Input{ActionID: sent.Record.Block.DealID + xdealv1.SentSuffix, ActionType: emit.ActionTypeFYI,
+			Operator: "another", Developer: "test", Timestamp: cli.Clock()},
+		Payload: json.RawMessage(payload), Identity: identity,
+	})
+	require.NoError(t, err)
+	pair, err := xdealv1.Pair(sealed.Payload, sealed.Envelope, payload)
+	require.NoError(t, err)
+	return writeJSON(t, string(pair))
 }

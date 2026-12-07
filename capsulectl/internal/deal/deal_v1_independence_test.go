@@ -105,7 +105,7 @@ func TestARulingIsLabeledNotIndependentByABinding(t *testing.T) {
 
 	adj.act(t)
 	ruling := filepath.Join(t.TempDir(), "ruling.json")
-	args := []string{"ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "seller", "--final",
+	args := []string{"ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
 		"--dispute", dispute, "--copy", buyerCopy, "--out", ruling}
 	dealRun(t, args...)
 	// Before any witness receipt: the seller takes the ruling, whose time is
