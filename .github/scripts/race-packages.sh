@@ -55,7 +55,7 @@ touched=0
 if [[ "${RACE_PACKAGES_TOUCHED:-}" == 1 ]]; then
   touched=1
   full_globs=() also=() exclude=()
-  [[ "$1" != root ]] || ignore_globs+=('rust/*' 'python/*' 'scripts/*')
+  [[ "$1" != root ]] || ignore_globs+=('rust/*' 'python/*' 'scripts/*' .asg-local-check)
 fi
 
 cd "$(git rev-parse --show-toplevel)/$module_dir"

@@ -125,6 +125,7 @@ touched "touched: capsulectl's go.mod and the shared test queue name no package"
 touched "touched: root testdata and go.mod are the root package" . root testdata/shelf/after-continue.json go.mod
 touched "touched: an xdealv1 change is xdealv1 alone" ./dealprofile/xdealv1 root dealprofile/xdealv1/types.go
 touched "touched: rust and python run their own tests, not the root package's" "" root rust/Cargo.toml python/deal/evidencebook_deal/_data/x-deal-v1-types.json
+touched "touched: the local check's own file selects no package" "" root .asg-local-check
 
 # ci.yml's Unit tests job leaves the packages the Race tests job runs to it on a
 # pull request, which holds only while no root-module code changes under the
