@@ -7,7 +7,8 @@
       "tag": "v0.1.5",
       "commit": "4df4eb9fded3de08faf81c6415b193ae24a93213",
       "go_module": "github.com/action-state-group/capsule-cli",
-      "go_version": "v0.1.5"
+      "go_version": "v0.1.5",
+      "release": true
     },
     "capsulectl": {
       "repo": "action-state-group/evidencebook",
@@ -29,7 +30,8 @@
         "deal-skill-v0.1.5.tar.gz": "0086f8456cfe2c1792cfdb2b69c5b55c2a910f96e0dbb1c44da10fbd30925340",
         "deal-view-v0.1.5.tar.gz": "69c4c499a8e8345deef3206a749829171cfd22c9a686826939ea9b8f0fdb155d",
         "standard-history-v0.1.5.tar.gz": "0a5a33a04bfe564634912ced6f8fd2c4bd211495069e459a8a50743f68f0939b"
-      }
+      },
+      "release": true
     },
     "capsule-engine": {
       "repo": "action-state-group/capsule-engine",
@@ -48,7 +50,14 @@
     "capsule-viewer-ts": {
       "repo": "action-state-group/capsule-viewer",
       "tag": "ts/v0.31.0",
-      "commit": "6cb276fef22ca4c5914aa64d722155b6b475c72d"
+      "commit": "6cb276fef22ca4c5914aa64d722155b6b475c72d",
+      "npm": {
+        "package": "@action-state-group/capsule-viewer",
+        "version": "0.31.0",
+        "files": {
+          "dist/history-view.iife.js": "eec5b77f063c4588440a97b935f6dbc92ff8a92febbea1f9fdc84cfe0ee8dcf3"
+        }
+      }
     },
     "capsule-emit-go": {
       "repo": "action-state-group/capsule-emit",

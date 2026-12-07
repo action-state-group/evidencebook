@@ -1,44 +1,147 @@
 {
   "$comment": "release-set/v1 (docs/RELEASE-SET.md). scripts/release_set_drift.py reads this file; it uses only type, const, pattern, minimum, required, properties, patternProperties, additionalProperties and items. The rules a schema cannot say (one of tag or branch per entry, go_module with go_version) are in check_set.",
   "type": "object",
-  "required": ["schema", "release_set", "components", "packs"],
+  "required": [
+    "schema",
+    "release_set",
+    "components",
+    "packs"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema": {"const": "release-set/v1"},
-    "release_set": {"type": "integer", "minimum": 1},
+    "schema": {
+      "const": "release-set/v1"
+    },
+    "release_set": {
+      "type": "integer",
+      "minimum": 1
+    },
     "components": {
       "type": "object",
-      "required": ["capsule-cli", "capsulectl", "capsule-engine", "capsule-viewer-go", "capsule-viewer-ts", "capsule-emit-go", "checkpointed-local-log-go", "gate"],
-      "patternProperties": {"^[a-z][a-z0-9-]*$": {"$ref": "#/entry"}},
+      "required": [
+        "capsule-cli",
+        "capsulectl",
+        "capsule-engine",
+        "capsule-viewer-go",
+        "capsule-viewer-ts",
+        "capsule-emit-go",
+        "checkpointed-local-log-go",
+        "gate"
+      ],
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "$ref": "#/entry"
+        }
+      },
       "additionalProperties": false
     },
     "packs": {
       "type": "object",
-      "required": ["repo", "branch", "commit", "catalog", "catalog_sha256", "packs"],
+      "required": [
+        "repo",
+        "branch",
+        "commit",
+        "catalog",
+        "catalog_sha256",
+        "packs"
+      ],
       "additionalProperties": false,
       "properties": {
-        "repo": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"},
-        "branch": {"const": "main"},
-        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-        "catalog": {"type": "string"},
-        "catalog_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "packs": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+        "repo": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+        },
+        "branch": {
+          "const": "main"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "catalog": {
+          "type": "string"
+        },
+        "catalog_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "packs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
       }
     },
-    "resolved": {"type": "object"}
+    "resolved": {
+      "type": "object"
+    }
   },
   "entry": {
     "type": "object",
-    "required": ["repo", "commit"],
+    "required": [
+      "repo",
+      "commit"
+    ],
     "additionalProperties": false,
     "properties": {
-      "repo": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"},
-      "tag": {"type": "string", "pattern": "^[A-Za-z0-9._/-]+$"},
-      "branch": {"const": "main"},
-      "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-      "go_module": {"type": "string"},
-      "go_version": {"type": "string"},
-      "assets": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+      "repo": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"
+      },
+      "tag": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._/-]+$"
+      },
+      "branch": {
+        "const": "main"
+      },
+      "commit": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      },
+      "go_module": {
+        "type": "string"
+      },
+      "go_version": {
+        "type": "string"
+      },
+      "assets": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "release": {
+        "const": true
+      },
+      "npm": {
+        "type": "object",
+        "required": [
+          "package",
+          "version",
+          "files"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
     }
   }
 }
