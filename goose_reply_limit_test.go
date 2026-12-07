@@ -1,6 +1,7 @@
 package evidencebook_test
 
 import (
+	"math/big"
 	"os"
 	"regexp"
 	"strconv"
@@ -19,9 +20,10 @@ func TestGooseMailboxReplyLimit(t *testing.T) {
 	require.NoError(t, err)
 	m := regexp.MustCompile(`(?m)^MAX_REPLY_BYTES = (\d+) << (\d+)$`).FindSubmatch(text)
 	require.NotNil(t, m, "nostr_mailbox.py no longer defines MAX_REPLY_BYTES as N << M")
-	n, err := strconv.Atoi(string(m[1]))
+	n, ok := new(big.Int).SetString(string(m[1]), 10)
+	require.True(t, ok)
+	shift, err := strconv.ParseUint(string(m[2]), 10, 8)
 	require.NoError(t, err)
-	shift, err := strconv.Atoi(string(m[2]))
-	require.NoError(t, err)
-	assert.EqualValues(t, evidencebook.MaxReplyBytes, n<<shift)
+	// big.Int, as Python's integers: an int would wrap and could compare equal.
+	assert.Equal(t, big.NewInt(int64(evidencebook.MaxReplyBytes)).String(), n.Lsh(n, uint(shift)).String())
 }

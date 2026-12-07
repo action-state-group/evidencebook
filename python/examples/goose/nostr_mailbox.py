@@ -40,7 +40,7 @@ __all__ = [
 ]
 
 REQUEST_KIND, REPLY_KIND = 4700, 4701
-#: The most a reply's octets may hold: the library's ``MaxReplyBytes`` (request_limits.go; a test reads it there).
+#: The most a reply's octets may hold: the library's ``MaxReplyBytes`` (the Go test ``TestGooseMailboxReplyLimit`` compares them).
 MAX_REPLY_BYTES = 8 << 20
 #: The longest websocket message a relay is read for: the base64url of a reply of ``MAX_REPLY_BYTES``
 #: (the most a book accepts) plus the room the event's id, key, signature, tags and the relay's own
