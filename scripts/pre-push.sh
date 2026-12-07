@@ -31,6 +31,17 @@
 # nonzero if any failed.
 set -uo pipefail
 
+# The selection needs bash 4 (associative arrays), and a macOS login shell can
+# put the system's 3.2 first: run under a newer one, first on PATH so the
+# scripts this one calls get it too.
+if ((BASH_VERSINFO[0] < 4)); then
+  for d in /opt/homebrew/bin /usr/local/bin; do
+    if [[ -x $d/bash ]] && "$d/bash" -c '((BASH_VERSINFO[0] >= 4))'; then PATH=$d:$PATH exec "$d/bash" "$0" "$@"; fi
+  done
+  echo "scripts/pre-push.sh needs bash 4 or newer (brew install bash)" >&2
+  exit 2
+fi
+
 # The deal v1 holder suites (Python and Rust) keep about 400 descriptors open, so
 # macOS's default soft limit of 256 fails them with "unable to open database file"
 # and "Too many open files" (evidencebook#1337, open for the real fix). Raise the

@@ -204,6 +204,18 @@ prepush_plan "pre-push: the Goose loop is CI's goose job's" "" python/examples/g
 prepush_plan "pre-push: a doc change has no local step" "" docs/GUIDE.md
 prepush_plan "pre-push: a CI script change runs these tests" "CI scripts tests" scripts/ci-local.sh
 prepush_plan "pre-push: a changelog fragment is checked" "changelog fragments" changelog.d/x.md
+# A PATH whose first bash is macOS's 3.2: the check runs under a newer one.
+if [[ -x /bin/bash ]] && ! /bin/bash -c '((BASH_VERSINFO[0] >= 4))' && [[ -x /opt/homebrew/bin/bash || -x /usr/local/bin/bash ]]; then
+  ch=$(mktemp)
+  printf 'capsulectl/internal/book/book.go\n' > "$ch"
+  if got=$(PRE_PUSH_CHANGED=$ch PATH="/bin:$PATH" /bin/bash "$here/../../scripts/pre-push.sh" --plan) && grep -q '^capsulectl tests:' <<<"$got"; then
+    printf 'ok   pre-push: started with bash 3.2, it runs under a newer one\n'
+  else
+    printf 'FAIL pre-push: started with bash 3.2:\n%s\n' "$got"
+    fails=$((fails + 1))
+  fi
+  rm -f "$ch"
+fi
 if bash "$here/../../scripts/pre-push.sh" --bogus > /dev/null 2>&1; then
   printf 'FAIL pre-push: an unknown flag exited 0\n'
   fails=$((fails + 1))
