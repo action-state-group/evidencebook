@@ -156,6 +156,13 @@ type settleIn struct {
 	// approval is the check-plugin contract's flag (check_plugin.go): a
 	// person's answer to an ask_human.
 	approval string
+	// finishRecord and checkRecordRequest are --finish-check-record and
+	// --check-record-request (check_recovery.go).
+	finishRecord       bool
+	checkRecordRequest string
+	// historyErr is why --history could not be read; --sent reports it after
+	// the check record recovery, which needs no history.
+	historyErr error
 }
 
 const settleLong = `Seal a payment leg of an x-deal-v1 deal in your deal book: what you paid, a
@@ -226,7 +233,13 @@ defined yet, and the report says so.
 
 --statement row=value says how a row went; --mark and --remedy-row are as for
 deal perform. Run again with the same flags, --status rewrites the same file and
-seals nothing new; a second --sent on a check is refused.`
+seals nothing new; a second --sent on a check is refused.
+
+On a profile that pins a check plugin, a --sent whose payment went through but
+whose check record was not sealed exits 4; run the same --sent again, or
+--finish-check-record with --deal and --check, to seal the record from the
+answer the send was committed with. Neither checks, sends or approves again, and
+neither is the go to hand a payment to the rail.`
 
 func dealSettleCommand() *cobra.Command {
 	cmd := &cobra.Command{
@@ -268,6 +281,8 @@ func dealSettleCommand() *cobra.Command {
 				return err
 			}
 			in.approval, _ = f.GetString("approval")
+			in.finishRecord, _ = f.GetBool("finish-check-record")
+			in.checkRecordRequest, _ = f.GetString("check-record-request")
 			if in.rail != "" && !xdealv1.ValidRail(in.rail) {
 				return cli.InputError("--rail is a lowercase token: simulated, or the id of the rail the payment ran on (such as lightning)")
 			}
@@ -285,6 +300,10 @@ func dealSettleCommand() *cobra.Command {
 			}
 			payer := in.check != ""
 			switch {
+			case in.finishRecord && (!payer || in.sent || in.status != "" || in.out != "" || in.approval != ""):
+				return cli.InputError("--finish-check-record goes with --deal and --check alone: it seals the check record of a payment already sent")
+			case in.checkRecordRequest != "" && !in.finishRecord:
+				return cli.InputError("--check-record-request goes with --finish-check-record")
 			case in.sent && !payer:
 				return cli.InputError("--sent goes with --check: the check the payment rests on")
 			case in.noRef && (!payer || in.sent):
@@ -295,7 +314,7 @@ func dealSettleCommand() *cobra.Command {
 				return cli.InputError("--rail is sealed on the leg: give it with --status, when the rail answers")
 			case in.sent && (in.status != "" || in.out != ""):
 				return cli.InputError("--sent seals no leg and writes no file: run it before the handoff, then --status when the rail answers")
-			case payer && !in.sent && in.status != legSettled && in.status != legFailed:
+			case payer && !in.sent && !in.finishRecord && in.status != legSettled && in.status != legFailed:
 				return cli.InputError("--status settled or failed, when the rail answers (run --sent before the handoff); while the rail says pending, run nothing more")
 			case payer && (in.hasReceived || in.hasReceiveFee || in.supersedes != ""):
 				return cli.InputError("--received, --receive-fee and --supersedes go with what you received, which cites no --check")
@@ -305,12 +324,13 @@ func dealSettleCommand() *cobra.Command {
 				return cli.InputError("--status is pending, settled or failed")
 			case !payer && (!in.hasReceived || !in.hasReceiveFee):
 				return cli.InputError("--received and --receive-fee are required on what you received, in minor units (--receive-fee 0 when none was taken)")
-			case !in.sent && in.out == "":
+			case !in.sent && !in.finishRecord && in.out == "":
 				return cli.InputError("--out is required: the file to send")
 			}
-			var err error
-			if in.history, err = readReceivedHistory(c); err != nil {
-				return err
+			// --sent reports an unreadable history after the check record
+			// recovery, which needs none (settleSent).
+			if in.history, in.historyErr = readReceivedHistory(c); in.historyErr != nil && !in.sent {
+				return in.historyErr
 			}
 			if in.history != nil && !in.sent {
 				return cli.InputError("--history goes with --sent: the payment is checked again there against the History its check read")
@@ -329,6 +349,8 @@ func dealSettleCommand() *cobra.Command {
 	f.StringSlice("counterparty-key", nil, "With --history: the same counterparty key the check used, from your deployment policy")
 	f.StringSlice("checkpoint-key", nil, "With a stapled history_card/2 in --history: the same checkpoint key the check used (its verdict binds it: any other is refused)")
 	f.String("approval", "", "With --sent, on a profile that pins a check plugin: the person's answer file (`capsulectl record answer --out`) to the check's ask_human, accepted once and only from a pinned approver key")
+	f.Bool("finish-check-record", false, "With --deal and --check, on a profile that pins a check plugin: seal the check record of a payment already sent whose record was not sealed (the run exited 4), from the answer the send was committed with; changes nothing when it is sealed, and never sends or checks again")
+	f.String("check-record-request", "", "With --finish-check-record: the frozen request an older run printed, checked against what the send was committed with; any difference refuses the recovery")
 	f.String("status", "", "settled or failed for a payment when the rail answers; pending, settled or failed for what you received")
 	f.String("row", "", "The payment row (default: the offer's only one)")
 	f.String("reverses", "", "A leg of your own book that this leg refunds")
@@ -369,6 +391,9 @@ func (s *dealSession) settle(ctx context.Context, c *cobra.Command, in settleIn)
 	stmts, err := parseStatementFlags(in.statements)
 	if err != nil {
 		return err
+	}
+	if in.finishRecord {
+		return s.finishCheckRecord(ctx, c, st, in)
 	}
 	if in.sent {
 		return s.settleSent(ctx, c, st, events, in, stmts)
@@ -426,9 +451,24 @@ func (s *dealSession) settleSent(ctx context.Context, c *cobra.Command, st *deal
 	if in.approval != "" && s.contract == nil {
 		return cli.InputError("--approval answers an ask_human check, and this profile pins no check plugin")
 	}
+	// A send already committed whose check record is not sealed is completed
+	// first, before the checker, an approval, any file of this run or the
+	// store's own refusal of a second send (check_recovery.go).
+	if done, err := s.recoverAfterRerun(ctx, c, st, in); done {
+		return err
+	}
+	if in.historyErr != nil {
+		return in.historyErr
+	}
 	res, err := st.SendPayment(ctx, in.dealID, dealapi.SendIn{
 		Check: in.check, Row: in.row, Reverses: in.reverses, Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow,
 		Producer: currentProducer(),
+		Binding: func() (json.RawMessage, error) {
+			if gate == nil {
+				return nil, nil
+			}
+			return gate.freeze()
+		},
 		RefFor: func(check *xdealv1.CheckBody) (json.RawMessage, error) {
 			cb = check
 			var err error
