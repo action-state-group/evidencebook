@@ -605,6 +605,71 @@ func TestBuildCarriesAWordingPackAndTheContractReport(t *testing.T) {
 	assert.Equal(t, PageMatch, check.Outcome)
 }
 
+// documentTitle is the text of the page's one <title>, as written.
+func documentTitle(t *testing.T, page *Page) string {
+	t.Helper()
+	html := string(page.HTML)
+	require.Equal(t, 1, strings.Count(html, "<title>"))
+	_, after, _ := strings.Cut(html, "<title>")
+	title, _, found := strings.Cut(after, "</title>")
+	require.True(t, found)
+	return title
+}
+
+// The document <title>, which a browser tab shows, is the presentation title
+// the page's header is drawn from (capsule-viewer#1080), unless the wording
+// pack names a page.title or the page is a diagnostic one.
+func TestBuildNamesThePageByItsPresentationTitle(t *testing.T) {
+	raw := mustRead(t, bookFormBundle)
+	const name = "Support outcomes — 2025-11-01 to 2025-11-30 (UTC)"
+	view := func(title string) View {
+		return View{Card: "obligation", Presentation: &Presentation{Title: title}}
+	}
+
+	page, err := Build(raw, view(name))
+	require.NoError(t, err)
+	assert.Equal(t, name, documentTitle(t, page))
+
+	page, err = Build(raw, view("Q&A </title><script>x</script>"))
+	require.NoError(t, err)
+	assert.Equal(t, "Q&amp;A &lt;/title&gt;&lt;script&gt;x&lt;/script&gt;", documentTitle(t, page))
+
+	carried := edited(t, raw, func(value map[string]interface{}) {
+		value["extensions"].(map[string]interface{})[presentation.PresentationExtension] = map[string]interface{}{"title": name}
+	})
+	page, err = Build(carried, View{Card: "obligation"})
+	require.NoError(t, err)
+	assert.Equal(t, name, documentTitle(t, page), "a block the bundle already carries names the page too")
+
+	for what, v := range map[string]View{
+		"no presentation":       {Card: "obligation"},
+		"no title in it":        {Card: "obligation", Presentation: &Presentation{ProducerDisplayName: "Demo Co"}},
+		"a title of only space": view("  "),
+	} {
+		page, err = Build(raw, v)
+		require.NoError(t, err, what)
+		assert.Equal(t, "Evidence Graph", documentTitle(t, page), what)
+	}
+
+	worded := view(name)
+	worded.Wording = hostWording(t)
+	page, err = Build(raw, worded)
+	require.NoError(t, err)
+	assert.Equal(t, "Monthly outcomes", documentTitle(t, page), "the pack's page.title is the host's own choice")
+
+	pack := `{"wording_pack_version":"aac.wording-pack/v0","id":"example.host/v0","locale":"en","entries":{"page.heading":"Outcomes"}}`
+	worded.Wording = &Wording{Pack: pack, SHA256: hostWordingDigest(pack)}
+	page, err = Build(raw, worded)
+	require.NoError(t, err)
+	assert.Equal(t, name, documentTitle(t, page), "a pack with no page.title leaves the presentation title")
+
+	diagnostic := view(name)
+	diagnostic.Wording, diagnostic.Diagnostic = hostWording(t), true
+	page, err = Build(tamperedSignature(t), diagnostic)
+	require.NoError(t, err)
+	assert.Equal(t, DiagnosticTitle, documentTitle(t, page))
+}
+
 func TestBuildRefusesABadWordingPackOrAnotherContractReportBlock(t *testing.T) {
 	raw := mustRead(t, bookFormBundle)
 	good := hostWording(t)
