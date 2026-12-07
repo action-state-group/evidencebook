@@ -199,7 +199,7 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 	case f.decidedBy != "" && len(f.answers) == 0:
 		return f, cli.InputError("--decided-by needs the parties' answers (--answer): the check reads the case from their books")
 	case f.offer == "" && (!f.against.IsNull() || f.decidedBy != ""):
-		return f, cli.InputError("missing verifiable row evidence: " + offerAdvice)
+		return f, cli.InputError("--against buyer or seller, and --decided-by, need --offer: " + offerAdvice)
 	}
 	kind, due, currency := str("remedy-kind"), str("remedy-due"), str("currency")
 	amount, _ := c.Flags().GetInt64("amount-minor")
@@ -242,7 +242,8 @@ else is refused, and nothing is sealed. An adjudicator's copy does not list the
 rows, so --against buyer or seller, and --decided-by, need --offer FILE: the
 signed offer of the deal as deal offer --out wrote it, which either party
 holds. It must be the offer the agreement cites, signed by the deal's offerer
-to the other party. --against none needs no offer.
+to the other party. --against none needs no offer. A referee given the offer sees all of it, every
+row and any contact ask, which the adjudicator copy withholds.
 
 With the parties' answers to your request for the deal (--answer, the file
 deal respond wrote), the case is read from up to four books: each side's own

@@ -566,7 +566,7 @@ func TestARulingGoesAgainstOnlyTheSideTheFindingAllows(t *testing.T) {
 					allowed := map[string]string{"not_met": row.owedBy, "met": row.other}[value]
 					assert.Equal(t, "row "+row.id+" is owed by the "+row.owedBy+", so a ruling of "+value+" on it goes against the "+allowed+" or none, not the "+against,
 						v1Err(t, args(path, value, against, "--offer", h.offerFile)...), name)
-					assert.Contains(t, v1Err(t, args(path, value, against)...), "missing verifiable row evidence: give --offer FILE", name)
+					assert.Contains(t, v1Err(t, args(path, value, against)...), "--against buyer or seller, and --decided-by, need --offer: give --offer FILE", name)
 				}
 			}
 			assert.NoFileExists(t, out)

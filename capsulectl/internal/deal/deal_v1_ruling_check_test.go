@@ -160,7 +160,7 @@ func TestTheRulingCheckNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
 
 	adj.act(t)
 	check := []string{"ruling", "check", "--deal", h.dealID, "--row", "paid_as_agreed", "--dispute", dispute, "--answer", answers[0], "--answer", answers[1]}
-	assert.Contains(t, v1Err(t, check...), "missing verifiable row evidence")
+	assert.Contains(t, v1Err(t, check...), "--offer is required: give --offer FILE")
 	got := dealRun(t, append(check, "--offer", h.offerFile)...)
 	assert.Equal(t, "buyer", got["against"], "the side that owes the row")
 	assert.Nil(t, got["decisive"])
@@ -170,4 +170,14 @@ func TestTheRulingCheckNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
 			"--dispute", dispute, "--answer", answers[0], "--answer", answers[1], "--offer", h.offerFile, "--decided-by", "rec"), "the case needs a person")
 	}
 	assertNoCaseBook(t)
+}
+
+// A dispute signed by neither side keeps DecideCase's own reason: it is not
+// the owing side's dispute.
+func TestTheRowCheckKeepsTheReasonForADisputeOfNeitherSide(t *testing.T) {
+	g := xdealv1.GatheredCase{Case: xdealv1.Case{Row: "delivered", Dispute: xdealv1.BookRead{KeyID: "other"},
+		Keys: xdealv1.RulingKeys{Buyer: "b", Seller: "s"}}}
+	got := decideOnRow(g, xdealv1.RoleSeller, xdealv1.Null[string]{})
+	assert.Equal(t, "the dispute is signed by neither side's key, so it names no side it is raised against", got.NeedsPerson)
+	assert.Nil(t, got.Decisive)
 }
