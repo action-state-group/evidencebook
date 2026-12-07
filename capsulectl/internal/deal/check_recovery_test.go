@@ -402,3 +402,39 @@ func TestFrozenRequestPublishesOnce(t *testing.T) {
 	assert.Equal(t, ids[0], ids[1], "the same capsule")
 	assert.Len(t, actionRecordsOf(checkLogCapsules(t)), 1, "one log entry")
 }
+
+// A sealed record is found by its frozen request's own capsule, which does not
+// depend on its payload being readable (a purged payload hides it from
+// FindActionRecord), and a supplied request must equal the stored record
+// field for field, a boolean not matching its text.
+func TestRecoveryFindsTheFrozenCapsuleAndComparesStrictly(t *testing.T) {
+	h, check, _, _ := crashed(t)
+	out, err := invoke(t, "", finishArgs(h, check)...)
+	require.NoError(t, err, out)
+	sealedID := decodeOut(t, out)["record_capsule_id"]
+
+	send := sendRow(t, h.dealID, check)
+	bound, err := readBinding(send.Binding)
+	require.NoError(t, err)
+	withSession(t, func(s *dealSession) {
+		s.contract = &checkContract{}
+		c, err := s.checker(t.Context())
+		require.NoError(t, err)
+		id, found, err := findByActionID(t.Context(), c, bound.req.Capsule.ActionID)
+		require.NoError(t, err)
+		assert.True(t, found)
+		assert.Equal(t, sealedID, id)
+		_, found, err = findByActionID(t.Context(), c, "no-such-action")
+		require.NoError(t, err)
+		assert.False(t, found)
+	})
+
+	loose := *bound
+	payload := map[string]any{}
+	require.NoError(t, json.Unmarshal(bound.req.Payload, &payload))
+	require.NoError(t, matchSupplied(&bound.req, bound), "the stored request matches itself")
+	payload["ran"] = "true"
+	loose.req.Payload, err = json.Marshal(payload)
+	require.NoError(t, err)
+	assert.ErrorContains(t, matchSupplied(&loose.req, bound), "ran")
+}

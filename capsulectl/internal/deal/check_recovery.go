@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	emitartifact "github.com/action-state-group/capsule-emit/go/artifact"
 	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/spf13/cobra"
@@ -99,7 +101,7 @@ type recovered struct {
 // recoverCheckRecord seals the action record of the send on check from its
 // stored binding, unless it is already sealed. It never runs the checker,
 // never claims or spends an approval and never writes to the send. supplied,
-// when not nil, is a frozen request an earlier run printed: it is only
+// when not nil, is a request file the caller holds: it is only
 // compared with the stored binding, and any field that differs refuses the
 // recovery before anything is sealed.
 func (s *dealSession) recoverCheckRecord(ctx context.Context, st *dealapi.Store, dealID, check string, supplied *cli.Request) (recovered, error) {
@@ -134,11 +136,35 @@ func (s *dealSession) recoverCheckRecord(ctx context.Context, st *dealapi.Store,
 	} else if found {
 		return recovered{RecordID: id, Already: true}, nil
 	}
+	// FindActionRecord cannot see a record whose payload was purged, and the
+	// original store refuses a capsule it holds: look for the frozen request's
+	// own capsule, whose signed action id is unique to it.
+	if id, found, err := findByActionID(ctx, checker, bound.req.Capsule.ActionID); err != nil {
+		return recovered{}, err
+	} else if found {
+		return recovered{RecordID: id, Already: true}, nil
+	}
 	pub, err := checker.PublishFrozen(ctx, bound.req)
 	if err != nil {
 		return recovered{}, err
 	}
 	return recovered{RecordID: pub.CapsuleID}, nil
+}
+
+// findByActionID is the capsule of the log whose action id is actionID.
+func findByActionID(ctx context.Context, checker cli.Checker, actionID string) (id string, found bool, err error) {
+	err = checker.Log.Entries(ctx, func(rid string, rec emitartifact.Record) bool {
+		capsule, derr := emit.DecodePayload(rec.Capsule)
+		if derr != nil {
+			return false
+		}
+		if aid, _ := capsule["action_id"].(string); aid == actionID {
+			id, found = rid, true
+			return true
+		}
+		return false
+	})
+	return id, found, err
 }
 
 // checkBoundAnswer is that the check log holds the answer the binding names,
@@ -169,7 +195,7 @@ func matchSupplied(req *cli.Request, bound *storedRecord) error {
 	}
 	var differ []string
 	for k, want := range bound.payload {
-		if g, ok := got[k]; !ok || fmt.Sprint(g) != fmt.Sprint(want) {
+		if g, ok := got[k]; !ok || !reflect.DeepEqual(g, want) {
 			differ = append(differ, k)
 		}
 	}

@@ -350,7 +350,7 @@ func dealSettleCommand() *cobra.Command {
 	f.StringSlice("checkpoint-key", nil, "With a stapled history_card/2 in --history: the same checkpoint key the check used (its verdict binds it: any other is refused)")
 	f.String("approval", "", "With --sent, on a profile that pins a check plugin: the person's answer file (`capsulectl record answer --out`) to the check's ask_human, accepted once and only from a pinned approver key")
 	f.Bool("finish-check-record", false, "With --deal and --check, on a profile that pins a check plugin: seal the check record of a payment already sent whose record was not sealed (the run exited 4), from the answer the send was committed with; changes nothing when it is sealed, and never sends or checks again")
-	f.String("check-record-request", "", "With --finish-check-record: the frozen request an older run printed, checked against what the send was committed with; any difference refuses the recovery")
+	f.String("check-record-request", "", "With --finish-check-record: a request file (such as a copy of the one the send was committed with), checked against it: a different record refuses the recovery")
 	f.String("status", "", "settled or failed for a payment when the rail answers; pending, settled or failed for what you received")
 	f.String("row", "", "The payment row (default: the offer's only one)")
 	f.String("reverses", "", "A leg of your own book that this leg refunds")
