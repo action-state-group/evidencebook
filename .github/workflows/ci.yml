@@ -2,7 +2,8 @@ name: CI
 
 # A pull request runs only the jobs its changes reach (the changes job), the
 # race detector only over the root packages it changes, and the Goose loop only
-# when the loop's own files change: lanes run the rest locally before push.
+# when the loop's own files change; scripts/pre-push.sh runs only the light
+# check before a push (evidencebook#1392).
 # Push to main and the nightly run everything, and a red run there opens or
 # comments on an issue (evidencebook#925).
 on:

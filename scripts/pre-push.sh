@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# The check to run before every push (evidencebook#925, #1038): every job a
-# pull request runs in CI, run here, plus the one check no pull request runs.
+# The light check to run before every push (evidencebook#1392,
+# asg-agent-team-ethan#844): format, module files, vet and lint, and the tests
+# of what the change touches. The full suite is the pull request's CI, whose
+# required checks hold the merge, and the push-to-main and nightly runs.
 #
 #   scripts/pre-push.sh [--plan]
 #
-# 1. scripts/ci-local.sh: every job of every workflow a pull request triggers,
-#    from the workflow files, on HEAD merged into origin/main (each workflow's
-#    own changes job picks its jobs from that merge, as on GitHub). It names
-#    what it cannot run on this machine.
-# 2. internal/deal's race pass (capsulectl/scripts/test.sh, queued over
-#    PRE_PUSH_SHARDS processes, default the gate's CPU bound), run as
-#    PRE_PUSH_DEAL_SHARDS shards one after another (default 4, evidencebook#1079:
-#    the whole pass took 13 to 23 minutes on a loaded host, a shard of it well
-#    under ten; the shards together run every test once): when the change
-#    reaches that package (.github/scripts/race-packages.sh with
-#    RACE_PACKAGES_LOCAL=1, evidencebook#973). Pull requests never run it; push
-#    to main and the nightly do.
+# The steps follow the paths HEAD changes since its merge base with
+# origin/main:
+#   - each touched Go module (root, capsulectl, report): gofmt, go mod tidy,
+#     go vet; then go test and go test -race on the packages the change touches
+#     (.github/scripts/race-packages.sh with RACE_PACKAGES_TOUCHED=1: not the
+#     packages that only import them, which the pull request runs);
+#     capsulectl/internal/deal in PRE_PUSH_DEAL_SHARDS shards (default 4,
+#     evidencebook#1079), only when the change touches that package. Its race
+#     pass has no pull_request job: push to main and the nightly run it;
+#   - rust/: the vocabulary gate, rustfmt, Clippy, the touched crates' tests;
+#   - python/ (not the Goose loop, which CI's goose job owns): the touched
+#     distribution's tests, in a throwaway clone of HEAD so nothing is written
+#     into the checkout;
+#   - CI scripts and workflows: .github/scripts/ci-scripts_test.sh;
+#   - changelog.d/: the fragment check.
+# A path with no step here (docs, testdata outside a Go package) is checked by
+# the pull request. scripts/ci-local.sh still reproduces a pull request's CI
+# here when wanted.
 #
-# The two run side by side (evidencebook#1198), a race shard on half the CPU
-# bound while ci-local runs and on all of it after: ci-local's output streams as it runs, the race shards write to their
-# own logs, and their sections print once ci-local ends, in the order above.
-# ci-local spends most of its time waiting (its longest job, Goose, waits on
-# cadence ticks): one after the other they took 811 s and 648 s. With a CPU
-# bound of one they still run one after the other.
-#
-# --plan prints what it would run and runs nothing. PRE_PUSH_CHANGED=<file>
-# reads the changed paths from that file instead of git (for the race
-# decision; ci-local reads its own merge), and PRE_PUSH_CI_LOCAL=<command>
-# runs that instead of scripts/ci-local.sh (the CI scripts tests use both).
-# Each step reports its time; the script exits nonzero if any failed.
+# --plan prints the steps and runs nothing; only with it, PRE_PUSH_CHANGED=<file>
+# reads the changed paths from that file instead of git (the CI scripts tests).
+# A run does every step even after a failure, prints each step's time and exits
+# nonzero if any failed.
 set -uo pipefail
 
 # The deal v1 holder suites (Python and Rust) keep about 400 descriptors open, so
@@ -36,8 +36,10 @@ set -uo pipefail
 # and "Too many open files" (evidencebook#1337, open for the real fix). Raise the
 # soft limit for this run when it is lower and the hard limit allows it.
 if [ "$(ulimit -n)" != unlimited ] && [ "$(ulimit -n)" -lt 1024 ]; then ulimit -n 1024 2>/dev/null || true; fi
+# The checkout has no .gitignore for Python's caches.
+export PYTHONDONTWRITEBYTECODE=1
 
-root=$(git rev-parse --show-toplevel)
+root=$(git rev-parse --show-toplevel) || exit 2
 cd "$root" || exit 2
 plan=0
 for arg in "$@"; do
@@ -46,17 +48,26 @@ for arg in "$@"; do
     *) echo "usage: scripts/pre-push.sh [--plan]" >&2; exit 2 ;;
   esac
 done
-
-# ci-local tests committed HEAD, so a run over uncommitted changes would pass
-# them untested (asg-local-check refuses a dirty tree too).
-if [[ -z "${PRE_PUSH_CI_LOCAL:-}" && "$plan" == 0 && -n "$(git status --porcelain)" ]]; then
+if [[ -n "${PRE_PUSH_CHANGED:-}" ]] && ((!plan)); then
+  echo "PRE_PUSH_CHANGED only goes with --plan: a run checks what HEAD changes" >&2
+  exit 2
+fi
+# The tests read the working tree, so a run over uncommitted changes would not
+# check HEAD (asg-local-check refuses a dirty tree too).
+if ((!plan)) && [[ -n "$(git status --porcelain)" ]]; then
   echo "the checkout has uncommitted changes; this check tests HEAD, so commit them first" >&2
+  exit 2
+fi
+deal_shards=${PRE_PUSH_DEAL_SHARDS:-4}
+if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PRE_PUSH_DEAL_SHARDS must be a positive number, not $deal_shards" >&2
   exit 2
 fi
 
 changed=$(mktemp)
-log=$(mktemp -d)
-trap 'rm -rf "$changed" "$log"' EXIT
+trap 'rm -f "$changed"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # Selection errors stop the script: a check that silently skipped a step would
 # pass without running what the change needs.
 if [[ -n "${PRE_PUSH_CHANGED:-}" ]]; then
@@ -65,125 +76,108 @@ else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
   git diff --no-renames --name-only "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
 fi
-deal_shards=${PRE_PUSH_DEAL_SHARDS:-4}
-if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
-  echo "PRE_PUSH_DEAL_SHARDS must be a positive number, not $deal_shards" >&2
-  exit 2
+
+# The CPU bound: the gate's, else half the CPUs.
+cpus=${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}
+((cpus >= 1)) || cpus=1
+
+names=() cmds=()
+step() { names+=("$1"); cmds+=("$2"); } # name, command (run from the root with bash -e -o pipefail)
+touches() { grep -qE "$1" "$changed"; } # an extended regex over the changed paths
+
+# Go. A module's format, module files and vet follow its Go and module files.
+go_checks() { # module dir
+  local dir=$1 label=$1
+  [[ "$dir" == . ]] && label=root
+  step "$label gofmt" "cd $dir && out=\$(gofmt -l .) && [ -z \"\$out\" ] || { echo \"gofmt: \$out\"; exit 1; }"
+  step "$label go mod tidy" "cd $dir && go mod tidy -diff"
+  step "$label go vet" "cd $dir && go vet ./..."
+}
+if grep -vE '^(capsulectl|report)/' "$changed" | grep -qE '(\.go|(^|/)go\.(mod|sum))$'; then go_checks .; fi
+touches '^capsulectl/.*(\.go|go\.(mod|sum))$' && go_checks capsulectl
+touches '^report/.*(\.go|go\.(mod|sum))$' && go_checks report
+
+touched() { # module: its touched packages, space separated
+  local out
+  out=$(RACE_PACKAGES_TOUCHED=1 bash .github/scripts/race-packages.sh "$1" < "$changed") || return 1
+  printf '%s' "${out//$'\n'/ }"
+}
+root_pkgs=$(touched root) || { echo "race-packages.sh root failed" >&2; exit 2; }
+capsulectl_pkgs=$(touched capsulectl) || { echo "race-packages.sh capsulectl failed" >&2; exit 2; }
+if [[ -n "$root_pkgs" ]]; then
+  step "root go test" "go test -count=1 $root_pkgs"
+  step "root go test -race" "bash .github/scripts/go-test-queue.sh --label race --timeout 10m --flag -race --jobs $cpus -- $root_pkgs"
 fi
-race=$(RACE_PACKAGES_LOCAL=1 bash .github/scripts/race-packages.sh capsulectl < "$changed") || { echo "race-packages.sh capsulectl failed" >&2; exit 2; }
-deal=0
-grep -qx ./internal/deal <<<"$race" && deal=1
+# capsulectl's tests through its own scripts/test.sh, which runs both passes
+# (race and plain) as CI's jobs do. Every variable it reads is set here, so a
+# caller's shard or pass cannot narrow the run.
+capsulectl_test() { # packages, shard i/n
+  printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=all CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= bash scripts/test.sh"
+}
+others="" deal=0
+for p in $capsulectl_pkgs; do
+  if [[ "$p" == ./internal/deal ]]; then deal=1; else others+="${others:+ }$p"; fi
+done
+[[ -z "$others" ]] || step "capsulectl tests" "$(capsulectl_test "$others" 1/1)"
+if ((deal)); then
+  for ((i = 1; i <= deal_shards; i++)); do
+    step "internal/deal $i/$deal_shards" "$(capsulectl_test ./internal/deal "$i/$deal_shards")"
+  done
+fi
+if grep -E '^report/' "$changed" | grep -qvE '\.md$'; then
+  step "report go test" "cd report && go test -count=1 ./..."
+  step "report go test -race" "cd report && go test -race -count=1 ./..."
+fi
+
+# Rust: the workspace's lint and format, and the touched crates' tests (the
+# whole workspace when a workspace file changed).
+if grep -E '^rust/' "$changed" | grep -qvE '\.md$'; then
+  step "rust vocabulary" "cd rust && evidencebook/scripts/check-vocabulary.sh"
+  step "rust fmt" "cd rust && cargo fmt --all -- --check"
+  step "rust clippy" "cd rust && cargo clippy --locked --all-targets --all-features -- -D warnings"
+  crates=""
+  if grep -E '^rust/' "$changed" | grep -vE '\.md$' | grep -qvE '^rust/(evidencebook|evidencebook-deal|interop)/'; then
+    crates=" --workspace"
+  else
+    touches '^rust/evidencebook/' && crates+=" -p evidencebook"
+    touches '^rust/evidencebook-deal/' && crates+=" -p evidencebook-deal"
+    touches '^rust/interop/' && crates+=" -p evidencebook-interop"
+  fi
+  step "rust tests" "cd rust && cargo test --locked --all-features$crates"
+fi
+
+# Python: the deal distribution depends on the core one, so a core change runs
+# both.
+python_changed=$(grep -E '^python/' "$changed" | grep -vE '^python/examples/goose/|\.md$' || true)
+if [[ -n "$python_changed" ]]; then
+  tests=""
+  grep -qvE '^python/deal/' <<<"$python_changed" && tests+=' && "$t/venv/bin/python" -m pytest -q python/tests'
+  tests+=' && cd python/deal && "$t/venv/bin/python" -m pytest -q'
+  step "python tests" "t=\$(mktemp -d) && trap 'rm -rf \"\$t\"' EXIT && git clone -q --shared . \"\$t/repo\" && cd \"\$t/repo\" && uv venv -q -p 3.12 \"\$t/venv\" && VIRTUAL_ENV=\"\$t/venv\" uv pip install -q -e './python[test]' -e './python/deal[test]' 'jsonschema==4.23.0'$tests"
+fi
+if touches '^\.github/[^/]*\.py$'; then
+  step ".github helper tests" "uv run -q --no-project --with pytest python -m pytest -q -p no:cacheprovider .github/test_release.py .github/test_leak_lint.py .github/test_changelog_fragments.py"
+fi
+
+if touches '^(\.github/(scripts|workflows|act)/|scripts/|capsulectl/scripts/[^/]*\.sh$)'; then
+  step "CI scripts tests" "bash .github/scripts/ci-scripts_test.sh"
+fi
+touches '^changelog\.d/' && step "changelog fragments" "python3 .github/changelog_fragments.py check"
 
 if ((plan)); then
-  printf 'ci-local: %s\n' "${PRE_PUSH_CI_LOCAL:-scripts/ci-local.sh}"
-  printf 'internal/deal race: %s\n' "$( ((deal)) && echo yes || echo no)"
+  for ((i = 0; i < ${#names[@]}; i++)); do printf '%s: %s\n' "${names[i]}" "${cmds[i]}"; done
   exit 0
 fi
 
-results=()
-status=0
-start_all=$SECONDS
-result() { # name, exit status, seconds
-  results+=("$(printf '%-24s %-4s %5ss' "$1" "$([[ $2 == 0 ]] && echo ok || echo FAIL)" "$3")")
-  (($2 == 0)) || status=1
-}
-
-# One shard ($1, i/n) of internal/deal's race pass in $2 processes; the queue prints only failing batches in full, so a failed shard
-# prints all of its output.
-deal_race() {
-  local shard=$1 n=$2 st=0 out
-  out="$log/deal-race-${shard%/*}.log"
-  (cd capsulectl && CAPSULE_TEST_PASS=race CAPSULE_TEST_SHARD=$shard CAPSULE_TEST_JOBS=$n CAPSULE_TEST_PKGS=./internal/deal \
-    CAPSULE_TEST_RACE_TIMEOUT=60m bash scripts/test.sh > "$out" 2>&1) || st=1
-  if ((st)); then cat "$out"; else grep -E '^== .* (over [0-9]+ processes|tests reported)' "$out" || true; fi
-  return "$st"
-}
-
-# The CPU bound (the gate's, else half the CPUs). Side by side, a race shard
-# that starts while ci-local runs takes half of it, and one that starts after
-# ci-local ended takes all of it; ci-local keeps its job count (a job slot, not
-# a CPU: its jobs mostly wait, evidencebook#1198). With a bound of one the two
-# run one after the other. PRE_PUSH_SHARDS sets every shard's process count.
-cpus=${ASG_GATE_CPUS:-$(($(getconf _NPROCESSORS_ONLN) / 2))}
-((cpus >= 1)) || cpus=1
-side_by_side=0
-((deal && cpus >= 2)) && side_by_side=1
-
-# The race shards, one after another: each shard's section goes to
-# $log/race-<i>.out and its "name<TAB>status<TAB>seconds" line to
-# $log/race.results. $log/ci-local.done marks ci-local's end.
-race_chain() {
-  local i start st n
-  for ((i = 1; i <= deal_shards; i++)); do
-    n=$cpus
-    [[ -e "$log/ci-local.done" ]] || n=$((cpus / 2))
-    n=${PRE_PUSH_SHARDS:-$n}
-    ((n >= 1)) || n=1
-    start=$SECONDS st=0
-    deal_race "$i/$deal_shards" "$n" > "$log/race-$i.out" 2>&1 || st=$?
-    printf '%s\t%s\t%s\n' "internal/deal race $i/$deal_shards" "$st" $((SECONDS - start)) >> "$log/race.results"
-  done
-}
-
-# ci-local, and side by side the race chain, run in the background, each under
-# job control in its own process group, and the script waits for them with
-# `wait`, which a signal interrupts (a foreground command would hold the trap
-# until it ended). A signal or an early exit then stops both groups (act's jobs,
-# the queue's workers and the test binaries too) and reaps them before the logs
-# go. ci-local's output still streams as it runs.
-ci_pid="" race_pid=""
-# shellcheck disable=SC2329 # runs from the EXIT trap
-stop_jobs() {
-  local pid
-  for pid in $ci_pid $race_pid; do kill -TERM -- "-$pid" 2> /dev/null; done
-  for pid in $ci_pid $race_pid; do wait "$pid" 2> /dev/null; done
-  ci_pid="" race_pid=""
-}
-trap 'stop_jobs; rm -rf "$changed" "$log"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-set -m
-if ((side_by_side)); then
-  race_chain &
-  race_pid=$!
-fi
-
-printf '\n== ci-local ==\n'
-start=$SECONDS st=0
-# shellcheck disable=SC2086 # PRE_PUSH_CI_LOCAL is a command line
-${PRE_PUSH_CI_LOCAL:-bash scripts/ci-local.sh} < /dev/null &
-ci_pid=$!
-set +m
-wait "$ci_pid" || st=$?
-ci_pid=""
-: > "$log/ci-local.done"
-result ci-local "$st" $((SECONDS - start))
-
-if ((deal)); then
-  if ((!side_by_side)); then
-    set -m
-    race_chain &
-    race_pid=$!
-    set +m
-  fi
-  wait "$race_pid"
-  race_pid=""
-  for ((i = 1; i <= deal_shards; i++)); do
-    printf '\n== internal/deal race %d/%d ==\n' "$i" "$deal_shards"
-    cat "$log/race-$i.out" 2> /dev/null
-  done
-  # A shard with no line never finished: count it failed.
-  for ((i = 1; i <= deal_shards; i++)); do
-    line=$(grep -m1 "^internal/deal race $i/$deal_shards"$'\t' "$log/race.results" 2> /dev/null) ||
-      line=$(printf 'internal/deal race %d/%d\t1\t0' "$i" "$deal_shards")
-    IFS=$'\t' read -r name st secs <<< "$line"
-    result "$name" "$st" "$secs"
-  done
-else
-  results+=("$(printf '%-24s %s' "internal/deal race" 'skipped (the change does not reach it)')")
-fi
-
+results=() status=0 start_all=$SECONDS
+for ((i = 0; i < ${#names[@]}; i++)); do
+  printf '\n== %s ==\n' "${names[i]}"
+  start=$SECONDS st=0
+  bash -e -o pipefail -c "${cmds[i]}" < /dev/null || st=$?
+  results+=("$(printf '%-24s %-4s %5ss' "${names[i]}" "$([[ $st == 0 ]] && echo ok || echo FAIL)" $((SECONDS - start)))")
+  ((st == 0)) || status=1
+done
 printf '\n== summary ==\n'
-printf '%s\n' "${results[@]}"
+if ((${#results[@]})); then printf '%s\n' "${results[@]}"; else echo "no local step for these changes; the pull request's CI checks them"; fi
 printf '%-24s %9ss\n' total $((SECONDS - start_all))
 exit "$status"

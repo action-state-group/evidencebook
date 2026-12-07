@@ -20,9 +20,12 @@
 #           whose tests read another package's files)
 #   exclude never raced on a pull request: internal/deal's race pass is ten
 #           shards of about twelve minutes; it runs on push to main and the
-#           nightly. RACE_PACKAGES_LOCAL=1 (scripts/pre-push.sh) drops the
-#           exclusions, so an excluded package is raced like any other when
-#           the change reaches it (evidencebook#973)
+#           nightly
+# RACE_PACKAGES_TOUCHED=1 (scripts/pre-push.sh, evidencebook#1392) prints only
+# the packages the change touches: a Go file's own directory's package (none for
+# a deleted package), another path's deepest package; no full, also or exclude,
+# no importers, and at the root nothing for rust/, python/ and scripts/, whose
+# own tests the pre-push check runs.
 # Globs match the repository-root relative path; `*` also matches `/`.
 set -euo pipefail
 
@@ -48,7 +51,12 @@ case "${1:-}" in
     ;;
 esac
 
-[[ "${RACE_PACKAGES_LOCAL:-}" != 1 ]] || exclude=()
+touched=0
+if [[ "${RACE_PACKAGES_TOUCHED:-}" == 1 ]]; then
+  touched=1
+  full_globs=() also=() exclude=()
+  [[ "$1" != root ]] || ignore_globs+=('rust/*' 'python/*' 'scripts/*')
+fi
 
 cd "$(git rev-parse --show-toplevel)/$module_dir"
 prefix=""
@@ -93,6 +101,12 @@ while IFS= read -r path; do
   done
   [[ -z "$prefix" || "$path" == "$prefix"* ]] || continue
   dir=$(dirname "${path#"$prefix"}")
+  if ((touched)) && [[ "$path" == *.go ]]; then
+    pkg=$module
+    [[ "$dir" == . ]] || pkg=$module/$dir
+    [[ -z "${known[$pkg]+x}" ]] || changed["$pkg"]=1
+    continue
+  fi
   while :; do
     if [[ "$dir" == . ]]; then
       if [[ -n "${known[$module]+x}" ]]; then
@@ -109,6 +123,13 @@ while IFS= read -r path; do
     dir=$(dirname "$dir")
   done
 done
+
+if ((touched)); then
+  for pkg in ${changed[@]+"${!changed[@]}"}; do
+    if [[ "$pkg" == "$module" ]]; then echo .; else echo "./${pkg#"$module"/}"; fi
+  done | sort
+  exit 0
+fi
 
 # Every test binary's dependencies from one go list: a package's own entry,
 # replaced by its test binary's (`<pkg>.test`) when it has tests, plus itself;

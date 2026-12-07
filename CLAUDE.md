@@ -4,26 +4,27 @@ Guidance for coding agents working on this repository.
 
 ## Commands
 
-**Before every push, run `scripts/pre-push.sh`** (evidencebook#925, #1038),
-through `asg-local-check --heavy --cpus 8` where that gate is installed. It runs what a
-pull request runs in CI, here, with `scripts/ci-local.sh` (below), plus the one
-check no pull request runs: `capsulectl/internal/deal`'s race pass when the
-change reaches that package, as `PRE_PUSH_DEAL_SHARDS` shards (default 4) run one after
-another, each reported with its own time and none over ten minutes, which together run every
-test once (`.github/scripts/race-packages.sh` with
-`RACE_PACKAGES_LOCAL=1`, evidencebook#973, evidencebook#1079; push to main and the nightly race
-every package). `--plan` prints what it would run. It prints each step's time
-and exits nonzero if any failed; push only when it passes.
+**Before every push, run `scripts/pre-push.sh`** (evidencebook#1392,
+asg-agent-team-ethan#844), through `asg-local-check --heavy` where that gate is
+installed. It is the light check: for what HEAD changes against `origin/main`,
+format, module files, vet and lint, and the tests of what the change touches
+(for Go, `go test` and `go test -race` on the touched packages, not on the
+packages that import them). `capsulectl/internal/deal` runs only when the change
+touches it, as `PRE_PUSH_DEAL_SHARDS` shards (default 4, evidencebook#1079).
+`--plan` prints the steps. It prints each step's time and exits nonzero if any
+failed; push only when it passes. Do not run the full suite before a push: the
+pull request's CI runs it and its required checks hold the merge. A check that
+applies to your change but whose job is missing or skipped on the final head is
+run locally before merge.
 
-**`scripts/ci-local.sh` runs a pull request's CI on this machine**
-(evidencebook#1038): every job of every workflow a pull request triggers, read
-from the workflow files of HEAD merged into `origin/main`, with
-[act](https://nektosact.com) (`brew install act`) on the host and the setup
-actions replaced by the stand-ins in `.github/act/` (a uv environment per job,
-Chrome for Testing at the pinned version). `--list` names what it cannot run
-here: the steps marked `if: env.ACT != 'true'` (Linux only), Rust's windows
-job, and leak-lint while this machine has no term list (CI-only until one
-exists, as decided on evidencebook#1038).
+**`scripts/ci-local.sh` reproduces a pull request's CI on this machine**
+(evidencebook#1038), when you need to; it is not part of the pre-push check. It
+runs every job of every workflow a pull request triggers, read from the workflow
+files of HEAD merged into `origin/main`, with [act](https://nektosact.com)
+(`brew install act`) on the host and the setup actions replaced by the stand-ins
+in `.github/act/`. `--list` names what it cannot run here.
+
+The commands below are what CI runs, by part, for running one by hand:
 
 ```bash
 # Go (repository root; the module github.com/action-state-group/evidencebook, Go 1.27)
@@ -133,16 +134,15 @@ for the exact steps before changing what they cover.
 the Go and Python interop programs it compares with, and the root Go package's
 `*.go`, `go.mod` and `go.sum`); `capsulectl.yml` and `report.yml` likewise.
 
-**What a pull request runs in CI (evidencebook#925).** Pull requests run fast
-checks only; run the heavy suites above locally before pushing. Each workflow
-runs on every pull request and skips the jobs its changes do not reach, and
+**What a pull request runs in CI (evidencebook#925).** The full suite, except
+the heavy race passes: each workflow runs on every pull request and skips the jobs its changes do not reach, and
 ends in one aggregate job that passes when every job passed or was skipped:
 `CI result`, `capsulectl result`, `Rust result` and `report result`, the checks
 to require. On a pull request the race detector runs only over the packages
 the change reaches (`.github/scripts/race-packages.sh`), never over
 `capsulectl/internal/deal`; the Goose loop runs only when its own files
 change. Push to main and the nightly (ci.yml and capsulectl.yml) run
-everything, and a red run there opens or comments on one `ci-red` issue per
+everything, `capsulectl/internal/deal`'s race pass included, and a red run there opens or comments on one `ci-red` issue per
 workflow (`.github/scripts/report-failure.sh`), which the coordinator's
 watchdog routes the same day. `bash .github/scripts/ci-scripts_test.sh` tests
 the planning scripts.
