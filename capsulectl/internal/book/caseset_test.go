@@ -127,6 +127,36 @@ func TestACaseSetResultIsOneBundleAndOnePage(t *testing.T) {
 	assert.Contains(t, text, "Imported: the records behind this result were all backfilled", "the page draws the Imported stamp")
 }
 
+// TestASealedCaseSetPageIsNamedByItsTitle: `report build --seal` names a
+// case-set page by its presentation title in <title>, which the browser tab
+// shows, and `report check` matches that page (capsule-viewer#1080).
+func TestASealedCaseSetPageIsNamedByItsTitle(t *testing.T) {
+	p := caseSetProfile(t)
+	sealed, err := sealSet(t, p)
+	require.NoError(t, err)
+	built, _, err := runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, false))
+	require.NoError(t, err)
+	bundlePath := filepath.Join(t.TempDir(), "bundle.json")
+	out, err := invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
+	require.NoError(t, err, out)
+	holderKey, err := holderCheckpointKey(p)
+	require.NoError(t, err)
+
+	presentationFile := writeTestJSON(t, "presentation.json", map[string]any{"title": "Airline support outcomes"})
+	result, page, err := runReportBuild(t, bundlePath, "--card", "outcome", "--holder-checkpoint-key", holderKey,
+		"--presentation", presentationFile, "--profile", p.Name, "--seal")
+	require.NoError(t, err)
+	require.NotNil(t, result.PageSeal)
+	html := string(mustRead(t, page))
+	assert.Equal(t, 1, strings.Count(html, "<title>"))
+	assert.Contains(t, html, "<title>Airline support outcomes</title>")
+
+	check, err := checkPageFile(t, p, page)
+	require.NoError(t, err)
+	assert.Equal(t, report.PageMatch, check.Page)
+	assert.Equal(t, "VALID", check.Verification)
+}
+
 // TestACaseSetResultCoversItsSet: result build refuses a Result over case
 // books that leaves a case uncited, cites a case book's own record, or
 // reads backfill-only over records that are not.
