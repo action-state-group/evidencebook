@@ -617,8 +617,30 @@ func TestARulingRefusesAnOfferThatIsNotTheCases(t *testing.T) {
 				"--dispute", dispute, "--copy", buyerCopy, "--out", out, "--offer", c.offer), c.want)
 		}
 	}
+	for _, empty := range []string{"", "  "} {
+		assert.Contains(t, v1Err(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "not_met", "--against", "none",
+			"--dispute", dispute, "--copy", buyerCopy, "--out", out, "--offer", empty), "--offer is empty")
+	}
 	assert.NoFileExists(t, out)
 	assertNoCaseBook(t)
+
+	// The offer was sent to another key than the case's other party, or it
+	// lists no such row.
+	record, copies, err := readCaseInputs(dispute, []string{buyerCopy})
+	require.NoError(t, err)
+	cs, err := xdealv1.CheckCase(record, copies, adj.party.signer)
+	require.NoError(t, err)
+	owedBy, err := offerRowOwedBy(h.offerFile, cs)
+	require.NoError(t, err)
+	assert.Equal(t, "buyer", owedBy)
+	elsewhere := cs
+	elsewhere.Keys.Seller = adj.party.signer
+	_, err = offerRowOwedBy(h.offerFile, elsewhere)
+	assert.ErrorContains(t, err, "is not to the deal's seller")
+	rowless := cs
+	rowless.Row = "delivered"
+	_, err = offerRowOwedBy(h.offerFile, rowless)
+	assert.ErrorContains(t, err, "lists no row delivered")
 }
 
 // resignedOffer is the offer at path, the same record, sealed by another key.

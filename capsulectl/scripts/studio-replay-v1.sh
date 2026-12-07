@@ -121,11 +121,6 @@ if [ "$mode" = rule ]; then
   esac
   d="$work/ruling"
   mkdir -p "$d"
-  # The referee needs the signed offer to know who owes the row: the buyer's keep copy carries
-  # it, and its adjudicator copy does not.
-  side "$buyer_home" tick --now >/dev/null
-  side "$buyer_home" report --deal "$deal" --share keep --bundle "$d/buyer-keep.json" >/dev/null
-  jq -ec '.extensions["x-deal-v1"].book.offer' "$d/buyer-keep.json" >"$d/offer.json"
   side "$buyer_home" dispute --deal "$deal" --row "$row" --forum "$forum" --out "$d/dispute.json" >/dev/null
   side "$seller_home" receive "$d/dispute.json" >/dev/null
   # The referee reads each side's book from its adjudicator copy, as of a checkpoint that
@@ -136,6 +131,10 @@ if [ "$mode" = rule ]; then
     side "$home" tick --now >/dev/null
     side "$home" report --deal "$deal" --share adjudicator --to "Studio referee" --bundle "$d/$who-copy.json" >/dev/null
   done
+  # The referee needs the signed offer to know who owes the row: the buyer's keep copy carries
+  # it, and its adjudicator copy does not.
+  side "$buyer_home" report --deal "$deal" --share keep --bundle "$d/buyer-keep.json" >/dev/null
+  jq -ec '.extensions["x-deal-v1"].book.offer' "$d/buyer-keep.json" >"$d/offer.json"
   ruling=$(side "$referee_home" ruling --deal "$deal" --row "$row" --value not_met --against seller --final \
     --offer "$d/offer.json" --dispute "$d/dispute.json" --copy "$d/buyer-copy.json" --copy "$d/seller-copy.json" --out "$d/ruling.json")
   side "$buyer_home" receive "$d/ruling.json" >/dev/null

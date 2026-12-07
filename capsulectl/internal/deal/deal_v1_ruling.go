@@ -37,7 +37,8 @@ import (
 const offerAdvice = "give --offer FILE, the signed offer of this deal as `deal offer --out` wrote it (either party holds it)"
 
 // offerRowOwedBy is who owes the case's row, read from the signed offer at
-// path: the offer the case's agreement cites, signed by the deal's offerer.
+// path: the offer the case's agreement cites, signed by the deal's offerer and
+// sent to the other party.
 func offerRowOwedBy(path string, cs xdealv1.Case) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -70,6 +71,13 @@ func offerRowOwedBy(path string, cs xdealv1.Case) (string, error) {
 	}
 	if sent.KeyID != offerer {
 		return bad("is not signed by the deal's offerer, the " + of.Role)
+	}
+	acceptor := cs.Keys.Buyer
+	if of.Role == xdealv1.RoleBuyer {
+		acceptor = cs.Keys.Seller
+	}
+	if to := of.To.V; to == nil || *to != acceptor {
+		return bad("is not to the deal's " + otherRole(of.Role))
 	}
 	for _, r := range of.TermsRows.Rows {
 		if r.ID == cs.Row {
@@ -177,6 +185,9 @@ func readRulingFlags(c *cobra.Command) (rulingFlags, error) {
 		return f, cli.InputError("--dispute is required: the dispute file you were sent (`deal dispute --out`)")
 	}
 	switch {
+	case c.Flags().Changed("offer") && f.offer == "":
+		// An unset variable never turns the check off, --against none included.
+		return f, cli.InputError("--offer is empty: " + offerAdvice + ", or leave the flag out")
 	case len(f.copies) > 2:
 		return f, cli.InputError("give at most two --copy files: each party's `deal report --share adjudicator` copy that opened the case")
 	case len(f.answers) > 2:
@@ -230,8 +241,8 @@ side that owes the row or none, met against the other side or none; anything
 else is refused, and nothing is sealed. An adjudicator's copy does not list the
 rows, so --against buyer or seller, and --decided-by, need --offer FILE: the
 signed offer of the deal as deal offer --out wrote it, which either party
-holds. It must be the offer the agreement cites, signed by the deal's offerer.
---against none needs no offer.
+holds. It must be the offer the agreement cites, signed by the deal's offerer
+to the other party. --against none needs no offer.
 
 With the parties' answers to your request for the deal (--answer, the file
 deal respond wrote), the case is read from up to four books: each side's own
