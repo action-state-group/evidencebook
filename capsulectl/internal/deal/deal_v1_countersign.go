@@ -45,8 +45,9 @@ var withheldBundleMembers = []string{"bundle_version", "bundle_kind", "root", "r
 // it, and the countersigner sees it (evidencebook#998). evidence_time_marker
 // is the time marker (evidencebook#1335, timemarker.go): "rule":1, plus
 // placement, placed_records or reproduction where the header states one. A
-// record sealed before the marker existed has none, so the form requires no
-// presence, only that a member present is listed. It is inside the identity and
+// record the book's sealer did not mark (sealed before the marker existed, or
+// by the caller) has none, and its absence says nothing about the record's time,
+// so the form requires no presence, only that a member present is listed. It is inside the identity and
 // signature too, so the form cannot drop it, and it shows no header content.
 var withheldCapsuleMembers = []string{
 	"action_id", "action_type", "assurance", "canonicalization_id", "capsule_id", "developer",
