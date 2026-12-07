@@ -2,7 +2,8 @@
 
 - The store, shelf, book and request code now comes from capsule-evidence
   (`github.com/action-state-group/capsule-emit/go/store`). This module's root
-  and `adapter` packages re-export it, so import paths and APIs are unchanged;
+  and `adapter` packages re-export it, so import paths are unchanged (the API
+  changes are below);
   store changes are made in capsule-evidence (#1398).
 - `DefaultReceiveBounds` is no longer exported here: assigning a copy would
   have had no effect. Set `Receive.Bounds` instead.
