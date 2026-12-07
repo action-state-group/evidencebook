@@ -635,7 +635,7 @@ func TestBuildNamesThePageByItsPresentationTitle(t *testing.T) {
 	assert.Equal(t, "Q&amp;A &lt;/title&gt;&lt;script&gt;x&lt;/script&gt;", documentTitle(t, page))
 
 	carried := edited(t, raw, func(value map[string]interface{}) {
-		value["extensions"] = map[string]interface{}{presentation.PresentationExtension: map[string]interface{}{"title": name}}
+		value["extensions"].(map[string]interface{})[presentation.PresentationExtension] = map[string]interface{}{"title": name}
 	})
 	page, err = Build(carried, View{Card: "obligation"})
 	require.NoError(t, err)

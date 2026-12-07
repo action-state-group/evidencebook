@@ -142,9 +142,10 @@ type View struct {
 	// SURFACE `report`: base plus the pack's): its entries replace the
 	// base's for the same keys, and the entries the viewer locks stay
 	// locked. A host with words of its own combines them with the pack's
-	// into this one pack. The pack's page.title, if any, is the document
-	// <title>; without one the document <title> is the presentation title, and
-	// Presentation.Title is the header in the page either way.
+	// into this one pack. The document <title> is the first of: the diagnostic
+	// title on a diagnostic page, the pack's page.title, the presentation
+	// title when it is not blank, and the viewer's default. Presentation.Title
+	// is the header in the page whichever it is.
 	// The layer lives in the page, not in the bundle it embeds, so a page
 	// built with one gets no permalink: the permalink carries the bundle
 	// alone, and the viewer it opens in would show its own words.
