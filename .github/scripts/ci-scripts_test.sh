@@ -321,6 +321,32 @@ pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
 pp_check "pre-push run: ... and runs its tests" every_once Book
 pp_commit $'capsulectl/internal/book/two\nlines.json' '{}\n'
 pp_check "pre-push run: a path holding a newline is refused" failed_with 'holds a newline'
+# A scan that fails stops the check before any selection (evidencebook#1396).
+# The fake fails only the scan: the conversion's tr still works.
+pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
+mkdir -p "$pp/badtr"
+printf '#!/bin/sh\n[ "$1" != -cd ] || exit 1\nexec "%s" "$@"\n' "$(command -v tr)" > "$pp/badtr/tr"
+chmod +x "$pp/badtr/tr"
+pp_status() { # want, env...: the check exits with that status
+  local want=$1 st=0
+  shift
+  pp_run "$@" || st=$?
+  [[ $st == "$want" ]]
+}
+pp_check "pre-push run: a failed newline scan stops the check" pp_status 2 PATH="$pp/badtr:$PATH"
+pp_check "pre-push run: ... saying why" grep -q 'could not scan the changed paths' "$pp/out"
+pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
+# An empty diff hands the selectors nothing, not one blank line: a fake
+# selector logs the bytes it reads.
+pp_base=$(git -C "$pp/repo" rev-parse origin/main)
+(
+  cd "$pp/repo" && git reset -q --hard origin/main &&
+    printf '#!/usr/bin/env bash\nwc -c | tr -d " " >> "$RAN.selector"\n' > .github/scripts/race-packages.sh &&
+    git commit -qam 'fake selector' && git update-ref refs/remotes/origin/main HEAD
+) || { printf 'FAIL pre-push run: could not commit the fake selector\n'; fails=$((fails + 1)); }
+pp_check "pre-push run: an empty diff passes" pp_run
+pp_check "pre-push run: ... and the selectors read zero bytes" test "$(cat "$pp/ran.selector")" = $'0\n0'
+git -C "$pp/repo" reset -q --hard "$pp_base" && git -C "$pp/repo" update-ref refs/remotes/origin/main "$pp_base"
 # A TERM to the script stops the running step and what it started.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"

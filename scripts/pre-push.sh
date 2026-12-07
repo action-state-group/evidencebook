@@ -76,6 +76,7 @@ if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 changed=$(mktemp)
+changed_z=$(mktemp)
 # Each step runs in the background in its own process group and the script waits
 # for it with `wait`, which a signal interrupts; a stopped run stops the step and
 # everything it started before the script exits (evidencebook#1198).
@@ -86,7 +87,7 @@ cleanup() {
     kill -TERM -- "-$pid" 2> /dev/null
     wait "$pid" 2> /dev/null
   fi
-  rm -f "$changed"
+  rm -f "$changed" "$changed_z"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -99,11 +100,12 @@ else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
   # -z: git would otherwise quote a non-ASCII path, and no pattern here would
   # match it.
-  git diff --no-renames --name-only -z "$base" HEAD > "$changed" || { echo "git diff failed" >&2; exit 2; }
-  # The selection reads one path per line.
-  if [[ $(tr -cd '\n' < "$changed" | wc -c) -ne 0 ]]; then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
-  listed=$(tr '\0' '\n' < "$changed") || exit 2
-  printf '%s\n' "$listed" > "$changed"
+  git diff --no-renames --name-only -z "$base" HEAD > "$changed_z" || { echo "git diff failed" >&2; exit 2; }
+  # The selection reads one path per line. An empty diff stays empty: no blank
+  # path for an inverted selector to match (evidencebook#1396).
+  newlines=$(set -o pipefail; LC_ALL=C tr -cd '\n' < "$changed_z" | wc -c) || { echo "could not scan the changed paths" >&2; exit 2; }
+  if ((newlines != 0)); then echo "a changed path holds a newline; rename it" >&2; exit 2; fi
+  LC_ALL=C tr '\0' '\n' < "$changed_z" > "$changed" || exit 2
 fi
 
 # The CPU bound: the gate's, else half the CPUs.
