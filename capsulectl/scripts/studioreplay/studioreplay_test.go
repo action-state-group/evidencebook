@@ -11,9 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -95,6 +98,54 @@ func (r *replay) row(home, dealID, id string) map[string]any {
 	return nil
 }
 
+type historyCard struct {
+	InWindow struct {
+		Counted int `json:"counted"`
+	} `json:"in_window"`
+	Outcomes struct {
+		DidNotHold int `json:"did_not_hold"`
+		Undecided  int `json:"undecided"`
+	} `json:"outcomes"`
+	Disputes map[string]struct {
+		ByOutcome map[string]int `json:"by_outcome"`
+	} `json:"disputes"`
+}
+
+// historyCard writes one party's own History card (`standard-history card`, as of a checkpoint
+// cut after the declaration) and returns it with the deal entries its bundle holds beside it.
+func (r *replay) historyCard(home string) (historyCard, []standardhistory.Deal) {
+	r.t.Helper()
+	r.deal(home, "standard-history", "declare", "--holder-kind", "node")
+	r.deal(home, "tick", "--now")
+	out := filepath.Join(r.dir, filepath.Base(home)+"-card.json")
+	r.deal(home, "standard-history", "card", "--out", out)
+	raw, err := os.ReadFile(out)
+	require.NoError(r.t, err)
+	var bundle struct {
+		Disclosures map[string]struct {
+			AgentInput json.RawMessage `json:"agent_input"`
+		} `json:"disclosures"`
+		Extensions struct {
+			History struct {
+				Deals []standardhistory.Deal `json:"deals"`
+			} `json:"x-standard-history/v0"`
+		} `json:"extensions"`
+	}
+	require.NoError(r.t, json.Unmarshal(raw, &bundle))
+	for _, d := range bundle.Disclosures {
+		var head struct {
+			Derivation string `json:"derivation"`
+		}
+		if json.Unmarshal(d.AgentInput, &head) == nil && head.Derivation == standardhistory.Derivation3 {
+			var card historyCard
+			require.NoError(r.t, json.Unmarshal(d.AgentInput, &card))
+			return card, bundle.Extensions.History.Deals
+		}
+	}
+	require.Fail(r.t, "no History card in the bundle", string(raw))
+	return historyCard{}, nil
+}
+
 type trade struct {
 	Trade                              int    `json:"trade"`
 	Deal                               string `json:"deal_id"`
@@ -164,6 +215,16 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 			delivered := r.row(home, tr.Deal, "delivered")
 			assert.Equal(t, "met", delivered["value"], "trade %d delivered", tr.Trade)
 			assert.Equal(t, "agreed_so_far", delivered["status"], "trade %d delivered", tr.Trade)
+			charged := r.row(home, tr.Deal, "charged_as_agreed")
+			assert.Equal(t, "seller", charged["owed_by"], "trade %d", tr.Trade)
+			assert.Equal(t, map[string]any{"price_minor": float64(tr.OfferMinor), "currency": "USD"}, charged["owed"], "trade %d", tr.Trade)
+			assert.Equal(t, "not_recomputed", charged["check"], "trade %d", tr.Trade)
+			if i == 6 {
+				assert.Equal(t, "in_disagreement", charged["status"], "trade 7: the sides read the charge differently")
+			} else {
+				assert.Equal(t, "agreed_so_far", charged["status"], "trade %d", tr.Trade)
+				assert.Equal(t, "met", charged["value"], "trade %d", tr.Trade)
+			}
 			paid := r.row(home, tr.Deal, "paid_as_agreed")
 			owed := paid["owed"].(map[string]any)
 			assert.EqualValues(t, tr.OfferMinor, owed["amount_minor"], "trade %d owed", tr.Trade)
@@ -196,27 +257,61 @@ func TestTheStudioReplayOnXDealV1(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(ruled, &got), string(ruled))
 	assert.Equal(t, summary.Disputable, got.Ruled)
-	assert.Equal(t, "paid_as_agreed", got.Row)
+	assert.Equal(t, "charged_as_agreed", got.Row)
 	assert.Equal(t, "not_met", got.Value)
 	assert.Equal(t, "seller", got.Against)
 	require.Len(t, got.Ruling, 64)
 
 	for _, home := range []string{r.seller, r.buyer} {
-		paid := r.row(home, summary.Disputable, "paid_as_agreed")
-		ruling, ok := paid["ruling"].(map[string]any)
-		require.True(t, ok, "the ruling is on the row in %s's book: %v", filepath.Base(home), paid)
-		assert.Equal(t, "ruled", paid["status"], "the ruling settles the row")
-		assert.Equal(t, "not_met", paid["value"])
+		charged := r.row(home, summary.Disputable, "charged_as_agreed")
+		ruling, ok := charged["ruling"].(map[string]any)
+		require.True(t, ok, "the ruling is on the row in %s's book: %v", filepath.Base(home), charged)
+		assert.Equal(t, "ruled", charged["status"], "the ruling settles the row")
+		assert.Equal(t, "not_met", charged["value"])
 		assert.Equal(t, "not_met", ruling["value"])
 		assert.Equal(t, "seller", ruling["against"])
 		assert.Equal(t, true, ruling["final"])
 		disputes := r.deal(home, "report", "--deal", summary.Disputable)["report"].(map[string]any)["disputes"].([]any)
 		require.Len(t, disputes, 1, "one dispute, the buyer's")
-		assert.Equal(t, map[string]any{"row": "paid_as_agreed", "claimant": "buyer", "outcome": "for_claimant", "forum": "auto:twin"}, disputes[0])
+		assert.Equal(t, map[string]any{"row": "charged_as_agreed", "claimant": "buyer", "outcome": "for_claimant", "forum": "auto:twin"}, disputes[0])
+		// The payment evidence stays on the buyer's own row, which no ruling touches.
+		paid := r.row(home, summary.Disputable, "paid_as_agreed")
+		assert.Equal(t, "in_disagreement", paid["status"])
+		assert.Equal(t, "failed", paid["check"])
+		assert.Nil(t, paid["ruling"])
 	}
 	// The other nine are as the seed left them.
 	other := trades[0].Deal
 	assert.Equal(t, "agreed_so_far", r.row(r.buyer, other, "paid_as_agreed")["status"])
+
+	// A second rule on the ruled deal is refused: the guard reads the disputed row, not the
+	// payment row, which is still in disagreement.
+	out, err = r.run("rule", r.fixture, r.seller, r.buyer, r.ref, summary.Disputable)
+	require.ErrorAs(t, err, &ee, string(out))
+	assert.Equal(t, 2, ee.ExitCode(), string(out))
+	assert.Contains(t, string(out), "row charged_as_agreed is ruled")
+	assert.Len(t, r.deal(r.buyer, "report", "--deal", summary.Disputable)["report"].(map[string]any)["disputes"], 1)
+
+	// The History cards (evidencebook#1384): the disputed deal counts on both, it is not
+	// did_not_hold for the buyer who won it, and it is for the seller (ruling u603 (1)).
+	// A card's time is its checkpoint's, cut to the minute, and it counts only deals agreed by
+	// then: wait for the next minute, so the checkpoint is after every agreement above.
+	time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+	for _, c := range []struct {
+		home, outcome, disputes, found string
+		didNotHold                     int
+	}{{r.buyer, "undecided", "raised", "for", 0}, {r.seller, "did_not_hold", "received", "against", 1}} {
+		card, deals := r.historyCard(c.home)
+		assert.Equal(t, 10, card.InWindow.Counted, "%s: every deal counts", filepath.Base(c.home))
+		assert.Equal(t, c.didNotHold, card.Outcomes.DidNotHold, filepath.Base(c.home))
+		assert.Equal(t, 10-c.didNotHold, card.Outcomes.Undecided, filepath.Base(c.home))
+		assert.Equal(t, 1, card.Disputes[c.disputes].ByOutcome[c.found], filepath.Base(c.home))
+		// A card entry is named by its book, not its deal: the disputed deal is the one with a dispute.
+		i := slices.IndexFunc(deals, func(d standardhistory.Deal) bool { return len(d.Disputes) > 0 })
+		require.GreaterOrEqual(t, i, 0, "%s: the disputed deal is on the card", filepath.Base(c.home))
+		outcome, _ := standardhistory.Outcome(deals[i].Rows)
+		assert.Equal(t, c.outcome, outcome, filepath.Base(c.home))
+	}
 }
 
 func listDeals(r *replay, home string) (string, error) {
