@@ -253,6 +253,14 @@ func ran(t *testing.T) {
 	if _, err := f.WriteString(t.Name() + " " + pass + "\n"); err != nil {
 		t.Fatal(err)
 	}
+	env, err := os.OpenFile(os.Getenv("RAN")+".env", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer env.Close()
+	if _, err := env.WriteString("GOGC=" + os.Getenv("GOGC") + " BATCHES=" + os.Getenv("CAPSULE_TEST_BATCHES") + "\n"); err != nil {
+		t.Fatal(err)
+	}
 	if os.Getenv("FAIL_TEST") == t.Name() {
 		t.Fatal("the injected reason")
 	}
@@ -274,7 +282,8 @@ pp_commit() { # file, content: HEAD becomes origin/main plus this one change
 }
 pp_run() { # env...: runs the fixture's check; output in $pp/out, test log in $pp/ran
   : > "$pp/ran"
-  (cd "$pp/repo" && env -u GOFLAGS RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
+  rm -f "$pp/ran.env" "$pp/ran.selector"
+  (cd "$pp/repo" && env -u GOFLAGS -u GOGC -u CAPSULE_TEST_BATCHES RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
 }
 every_once() { # Deal or Book: each of its four tests ran once per pass
   local want
@@ -293,6 +302,8 @@ failed_with() { ! pp_run "${@:2}" && grep -qE "$1" "$pp/out"; }
 pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
 pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=plain
 pp_check "pre-push run: every internal/deal test ran once under race and once without" every_once Deal
+pp_env() { [[ "$(sort -u "$pp/ran.env")" == "$1" ]]; }
+pp_check "pre-push run: internal/deal runs with its GOGC and batch count" pp_env 'GOGC=400 BATCHES=12'
 pp_check "pre-push run: the default single shard passes" pp_run PRE_PUSH_DEAL_SHARDS=
 pp_check "pre-push run: ... and runs every internal/deal test once per pass" every_once Deal
 pp_check "pre-push run: a failed test fails the check and prints why" failed_with 'the injected reason' FAIL_TEST=TestDealA
@@ -301,6 +312,7 @@ pp_check "pre-push run: the summary names the failed shard" grep -qE '^internal/
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 pp_check "pre-push run: a book change passes" pp_run
 pp_check "pre-push run: a book change runs book's tests alone, both passes" every_once Book
+pp_check "pre-push run: ... without internal/deal's settings" pp_env 'GOGC= BATCHES='
 pp_commit capsulectl/internal/book/book.go 'package book\n\nfunc  F() {}\n'
 pp_check "pre-push run: unformatted code fails gofmt" failed_with '^capsulectl gofmt +FAIL'
 pp_check "pre-push run: the steps after a failed one still run" every_once Book
@@ -323,6 +335,16 @@ pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
 pp_check "pre-push run: ... and runs its tests" every_once Book
 pp_commit $'capsulectl/internal/book/two\nlines.json' '{}\n'
 pp_check "pre-push run: a path holding a newline is refused" failed_with 'holds a newline'
+# A fake selector logs the bytes each call reads, for the two cases below.
+pp_base=$(git -C "$pp/repo" rev-parse origin/main)
+(
+  cd "$pp/repo" && git reset -q --hard origin/main &&
+    printf '#!/usr/bin/env bash\nwc -c | tr -d " " >> "$RAN.selector"\n' > .github/scripts/race-packages.sh &&
+    git commit -qam 'fake selector' && git update-ref refs/remotes/origin/main HEAD
+) || { printf 'FAIL pre-push run: could not commit the fake selector\n'; fails=$((fails + 1)); }
+# An empty diff hands the selectors nothing, not one blank line (evidencebook#1396).
+pp_check "pre-push run: an empty diff passes" pp_run
+pp_check "pre-push run: ... and the selectors read zero bytes" test "$(cat "$pp/ran.selector")" = $'0\n0'
 # A scan that fails stops the check before any selection (evidencebook#1396).
 # The fake fails only the scan: the conversion's tr still works.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
@@ -338,16 +360,7 @@ pp_status() { # want, env...: the check exits with that status
 pp_check "pre-push run: a failed newline scan stops the check" pp_status 2 PATH="$pp/badtr:$PATH"
 pp_check "pre-push run: ... saying why" grep -q 'could not scan the changed paths' "$pp/out"
 pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
-# An empty diff hands the selectors nothing, not one blank line: a fake
-# selector logs the bytes it reads.
-pp_base=$(git -C "$pp/repo" rev-parse origin/main)
-(
-  cd "$pp/repo" && git reset -q --hard origin/main &&
-    printf '#!/usr/bin/env bash\nwc -c | tr -d " " >> "$RAN.selector"\n' > .github/scripts/race-packages.sh &&
-    git commit -qam 'fake selector' && git update-ref refs/remotes/origin/main HEAD
-) || { printf 'FAIL pre-push run: could not commit the fake selector\n'; fails=$((fails + 1)); }
-pp_check "pre-push run: an empty diff passes" pp_run
-pp_check "pre-push run: ... and the selectors read zero bytes" test "$(cat "$pp/ran.selector")" = $'0\n0'
+pp_check "pre-push run: ... and before any selector" test ! -e "$pp/ran.selector"
 git -C "$pp/repo" reset -q --hard "$pp_base" && git -C "$pp/repo" update-ref refs/remotes/origin/main "$pp_base"
 # A TERM to the script stops the running step and what it started.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'

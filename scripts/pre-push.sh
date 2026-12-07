@@ -77,8 +77,8 @@ if [[ ! "$deal_shards" =~ ^[1-9][0-9]*$ ]]; then
   exit 2
 fi
 
-changed=$(mktemp)
-changed_z=$(mktemp)
+tmp=$(mktemp -d) || exit 2
+changed=$tmp/changed changed_z=$tmp/changed.z
 # Each step runs in the background in its own process group and the script waits
 # for it with `wait`, which a signal interrupts; a stopped run stops the step and
 # everything it started before the script exits (evidencebook#1198).
@@ -89,7 +89,7 @@ cleanup() {
     kill -TERM -- "-$pid" 2> /dev/null
     wait "$pid" 2> /dev/null
   fi
-  rm -f "$changed" "$changed_z"
+  rm -rf "$tmp"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
