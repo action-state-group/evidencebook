@@ -64,7 +64,8 @@ WORK=$(mktemp -d) EB_DIR=$PWD test/cleanroom/run.sh
 
 # Shelf vectors (testdata/shelf) and the storage interlock (CI: shelf-interlock in ci.yml);
 # regenerate the vectors only for an intended change
-EB_WRITE_SHELF_VECTORS=1 go test -run 'TestShelfTreeVectors|TestShelfVectors|TestShelfCorrelationVectors|TestShelfFactVectors' . ./internal/shelfscript
+# The tree, correlation and facts vectors are written by capsule-evidence's go/store tests; copy them from there.
+EB_WRITE_SHELF_VECTORS=1 go test -run TestShelfVectors ./internal/shelfscript
 (cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \
   && go run ./test/interop/shelf dump "$dir/s" | cmp testdata/shelf/after-continue.json -
 # The migrate phase (evidencebook#461): any language migrates a shelf another wrote
@@ -93,8 +94,8 @@ EB_WRITE_TYPES_TABLE=1 go test -run TestTypesTable ./dealprofile/xdealv1
 # The subject convention v0 (subject.go, rust subject and subject_bundle; evidencebook#1012):
 # Go, Rust and Python verify the bundles of testdata/subject, unchanged and mutated, the same way
 # (CI: subject-diff in ci.yml), and the subject phase of the shelf script on a shelf
-# another language wrote (CI: shelf-interlock); regenerate the vectors only for an intended change
-EB_WRITE_SUBJECT_VECTORS=1 go test -run 'TestSubjectVectors|TestSubjectAdmissionVectors' .
+# another language wrote (CI: shelf-interlock). The vectors are written by capsule-evidence's go/store
+# tests (TestSubjectVectors, TestSubjectAdmissionVectors); copy them from there.
 go build -o /tmp/subject-go ./test/interop/subject && (cd rust && cargo build --locked -p evidencebook-interop --bin subject) \
   && python3 test/interop/subject/diff.py /tmp/subject-go --rust rust/target/debug/subject --python python/.venv/bin/python --n 4000 --seed 1
 (cd rust && cargo build --locked -p evidencebook-interop --bin shelf) && dir=$(mktemp -d) && go run ./test/interop/shelf write "$dir/s" && go run ./test/interop/shelf continue "$dir/s" \

@@ -4,6 +4,11 @@
   (`github.com/action-state-group/capsule-emit/go/store`). This module's root
   and `adapter` packages re-export it, so import paths and APIs are unchanged;
   store changes are made in capsule-evidence (#1398).
+- `DefaultReceiveBounds` is no longer exported here: assigning a copy would
+  have had no effect. Set `Receive.Bounds` instead.
+- The re-exported types now report the store's package path to reflection; a
+  program that stores `gob` type names registers the old ones with
+  `gob.RegisterName`.
 
 ### Fixed
 
