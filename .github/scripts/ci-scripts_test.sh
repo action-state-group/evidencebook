@@ -465,8 +465,8 @@ else printf 'ok   paths: a workflow without a one-line push paths list fails\n';
 
 # The listing step of each gated workflow, run as written over real commits
 # (evidencebook#1393): git quotes a non-ASCII path unless asked for -z, and a
-# quoted path matches no job selector. Each case changes one path, so that path
-# alone decides the selection.
+# quoted path matches no job selector. A one-path case isolates a selector; the
+# two-path case checks the conversion keeps every record.
 lp=$(mktemp -d)
 trap 'rm -rf "$fake" "$lp"' EXIT
 mkdir -p "$lp/repo" "$lp/tmp"
@@ -507,8 +507,13 @@ for name in 'é.json' 'é"q.json' 'é\b.json'; do
   listing "listing: report skips docs/$name" report changes 0 run=false "docs/$name"
 done
 listing "listing: ci races the package of a non-ASCII path" ci changes 0 ./rowstatus "rowstatus/testdata/é.json"
-listing "listing: capsulectl races cmd for a non-ASCII deal fixture" capsulectl plan 0 '"pass":"race","shard":"1/1","pkgs":"./cmd ' \
-  "capsulectl/internal/deal/testdata/é.json"
+listing "listing: capsulectl plans for a non-ASCII deal fixture" capsulectl plan 0 run=true "capsulectl/internal/deal/testdata/é.json"
+if sed -n 's/^matrix=//p' "$lp/output" | jq -e 'any(.[]; .pass == "race" and (.pkgs | split(" ") | index("./cmd")))' > /dev/null; then
+  printf 'ok   listing: capsulectl races cmd for a non-ASCII deal fixture\n'
+else
+  printf 'FAIL listing: capsulectl races cmd for a non-ASCII deal fixture\n%s\n' "$(cat "$lp/output")"
+  fails=$((fails + 1))
+fi
 # Two paths, each deciding its own output: the conversion keeps every record.
 for want in goose=true ./rowstatus; do
   listing "listing: ci reads both of two paths ($want)" ci changes 0 "$want" "python/examples/goose/é.json" "rowstatus/testdata/é.json"
