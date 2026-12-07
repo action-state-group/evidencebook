@@ -47,9 +47,9 @@ profile, never the deal profile, and only after you have read
 | show | the user's History card, as a file the History page draws | `deal standard-history card` |
 
 To carry a request and its signed answer between parties with `capsulectl
-mailbox`, see the transport in the base [capsulectl
-skill](https://github.com/action-state-group/capsule-cli/blob/main/skills/capsulectl/SKILL.md);
-it lifts no rule here.
+mailbox`, see the ask rows in the base [capsulectl
+skill](https://github.com/action-state-group/capsule-cli/blob/main/skills/capsulectl/SKILL.md).
+That skill does not change any rule in this one.
 
 To ask another party's book over the profile's transport (`book remote
 request`), stop and ask a human. `book request` on a remote profile is its
