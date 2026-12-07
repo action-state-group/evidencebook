@@ -242,8 +242,9 @@ else is refused, and nothing is sealed. An adjudicator's copy does not list the
 rows, so --against buyer or seller, and --decided-by, need --offer FILE: the
 signed offer of the deal as deal offer --out wrote it, which either party
 holds. It must be the offer the agreement cites, signed by the deal's offerer
-to the other party. --against none needs no offer. An adjudicator given the offer sees all of it,
-every row and any contact ask, which the adjudicator copy withholds.
+to the other party. --against none needs no offer. An adjudicator given the
+offer sees all of it, every row and any contact ask, which the adjudicator copy
+withholds.
 
 With the parties' answers to your request for the deal (--answer, the file
 deal respond wrote), the case is read from up to four books: each side's own
