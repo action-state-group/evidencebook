@@ -156,7 +156,8 @@ text.
 | repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage); it imports no capsule-engine or deal package (evidencebook#1282, checked in CI) |
 | `agentact/` | Go package `agentact`: `RecordAct` and `EvaluatePack`, the book owner's agent acts and a capsule-engine rules pack over them (the front door), and the Examples that run capsule-engine |
 | `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py` |
-| `adapter/` | Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
+| `facade.go` | the root package: a re-export of capsule-evidence's store (`go/store`), where store changes are made; move the `go.mod` pin and add any new name here |
+| `adapter/` | re-exports of the Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
 | `report/` | the nested module `github.com/action-state-group/evidencebook/report`: package `report`, which renders a verified Result-rooted bundle into an offline page and seals the page's digest (what `capsulectl book report` runs); its own module so the root's graph gains no CLI (`report/v*` tags) |
 | `cmd/evidencebook/` | the `evidencebook` command, which runs the adapters |
 | `capsulectl/` | the nested module `github.com/action-state-group/evidencebook/capsulectl`: two capsulectl plugins, the launchers `capsulectl-book` (`cmd/capsulectl-book`, `internal/book`, over books) and `capsulectl-deal` (`cmd/capsulectl-deal`, `internal/deal`, over deals; moved from evidencebook-deal with its history, evidencebook#610); neither links the other's package; `skills/deal` is the one agent skill for both (evidencebook#995); its own CI workflow and one `capsulectl/v*` release for both |

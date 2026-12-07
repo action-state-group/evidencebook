@@ -215,8 +215,6 @@ corpus's own test. It does the same for a run that files each step under
   - `testdata/evidence-request/`: the request draft's spec-derived request,
     resolution and refusal vectors, vendored with their upstream SHA-256s
     (`TestRequestVectors`, `TestResolutionVectors`, `TestRefusalVectors`);
-  - `testdata/reconcile-parity/`: exchange halves and the Python correlator's
-    outcomes, which `ReconcileHalves` must match.
 - **Bundles** are Evidence Bundle v2: anything that verifies one (the Go and
   Python Agent Action Capsule bundle verifiers) checks a bundle from a book.
 

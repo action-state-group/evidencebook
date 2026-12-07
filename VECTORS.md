@@ -10,6 +10,10 @@ Vendored sets are byte for byte their upstream files; where a set carries a
 `SHA256SUMS`, a test fails if a copy drifts from it. A commit names the
 repository the set was taken from or written in.
 
+The store's Go code and its tests live in capsule-evidence
+([`go/store`](https://github.com/action-state-group/capsule-evidence/blob/85ee209df92fe596dbe6a251f4bd056dc1f121a7/go/store)). A Go test named below that is not in this
+repository runs there, over its own copy of the set.
+
 ## Root module (`testdata/`)
 
 | Path | What it is | Owning spec | Pinned commit | Read by |
@@ -18,7 +22,6 @@ repository the set was taken from or written in.
 | `testdata/deal-reconcile-v0/` | the Deal Reconcile Contract's conformance vectors, spec-derived, with upstream's `SHA256SUMS` | agent-action-capsule `spec/deal-reconcile-contract-v0.md` | agent-action-capsule `vectors/deal-reconcile-v0/` at main `2cf9037cdddac1e92953eb72053c7a1783e68a01` | `deal_reconcile_test.go`, `ExampleBook_SealResult` |
 | `testdata/derivation/` | definition-digest derivations: identifiers and reply octets from a Go book | agent-action-capsule `spec/interop-profile-v0.md` (derivations, P-14) | this repository at `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74`, written by `TestDerivationVectors` | `interop_derivation_vectors_test.go`, `ExampleBook_Respond`; the Rust crate's `tests/derivation.rs` |
 | `testdata/refusal-interop/` | a refusal first signed by capsule-emit's Python `capsule_emit.evidence_request`, now removed; `generate.py` signs with agent-action-capsule's `agent_action_capsule.evidence_request.sign_refusal` (same body) | `draft-mih-agent-evidence-request-00` (refusals) | this repository at `2d50ccc2462649e308fd4e45b33617f8d5652665`; `generate.py` now signs with agent-action-capsule 0.13.0; the committed `refusal.json` is still the original capsule-emit-signed file (same -00 refusal shape, verified by `request_test.go`) | `request_test.go`; the Rust crate's `tests/refusal_interop.rs` |
-| `testdata/reconcile-parity/` | exchange halves and the Python correlator's outcome for each pair | `draft-mih-agent-evidence-layer-00` §10 (Reconcile and Close) | capsule-emit-mesh `af1e969503d44f66b7598d5b26186e114cf8e760` (recorded in `fixture.json`), written by `generate.py` | `reconcile_test.go` |
 | `testdata/shelf/cadence/` | the cadence tree and a witnessed chain written by capsule-cli's code (moved from `testdata/cadence` unchanged) | evidencebook#36 §2 (the cadence tree) | capsule-cli `7a6b1014afb559eeff799c29c2743da22f320334` (`internal/cli/deal_cadence.go`) | `cadence_tree_test.go`, `cadence_chain_test.go` |
 | `testdata/shelf/` (`tree.json`, `correlation.json`, `script.json`, `after-write.json`, `after-continue.json`) | the shelf contract's byte vectors: the cadence's constructions and random draws, and a scripted shelf's dumps; see its README | evidencebook#254 §5 (`docs/design/254-shelf.md`) | this repository, written by `shelf_vectors_test.go` and `internal/shelfscript` (`EB_WRITE_SHELF_VECTORS=1`) | `TestShelfTreeVectors`, `TestShelfCorrelationVectors`, `TestShelfVectors`; the `shelf-interlock` CI job |
 | `testdata/row-status/` | term row status cases: each input (a row, its dates, both sides' statements, disputes, rulings, remedies) with the status written by hand from the rule, and inputs every reader refuses | evidencebook#461 acceptance 6 (the rule is stated in `rowstatus/rowstatus.go`) | this repository; the expected results are written by hand, never computed | `rowstatus` (`rowstatus_test.go`); the Rust crate's `tests/row_status_vectors.rs`; the Python package's `tests/test_row_status.py` |

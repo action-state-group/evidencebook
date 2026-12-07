@@ -1,0 +1,11 @@
+### Changed
+
+- The store, shelf, book and request code now comes from capsule-evidence
+  (`github.com/action-state-group/capsule-emit/go/store`). This module's root
+  and `adapter` packages re-export it, so import paths and APIs are unchanged;
+  store changes are made in capsule-evidence (#1398).
+
+### Fixed
+
+- A check an adapter reports more than once counts its weakest report, and a
+  Close whose counts exceed its window places no records (#1398).
