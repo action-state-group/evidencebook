@@ -228,6 +228,14 @@ counterparty with no earlier deal gets "First time dealing with …" on the
 card. A check seals only rule tokens from the memory (`first_disclosure`,
 `first_time_counterparty`, `repeat_disclosure`), never a name or a value.
 
+If you know the seller's full DNS-AID name, also set who.profile_id to it,
+in lowercase with no trailing dot, in the opening and in every check. Two
+sellers that share an email, phone or relay address still read as one party.
+A seller you dealt with before without profile_id reads as a new party in
+the first deal that sets it, unless the earlier deal shares its email, phone
+or relay address. Later deals match it, unless the deal that set it was
+cancelled with `offer cancel --unsent`.
+
 ## What leaves the machine
 
 Content never leaves the machine. By default, one thing does: a checkpoint of
