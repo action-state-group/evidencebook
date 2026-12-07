@@ -24,7 +24,7 @@ import (
 //
 // The gate seals the check's answer, then the store commits the send, then the
 // action record is sealed. A process that dies between the commit and the seal
-// leaves a paid send with no action record. So the gate freezes the record's
+// leaves a committed send with no action record. So the gate freezes the record's
 // seal request once, after the answer is sealed, and the store commits that
 // request in the send's own row, in the transaction that commits the send
 // (SendIn.Binding). The request names the answer the gate used, so the send and
@@ -284,7 +284,7 @@ func (s *dealSession) recoverAfterRerun(ctx context.Context, c *cobra.Command, s
 	// it is never read as the go to hand a payment to the rail.
 	return true, cli.Output(c, map[string]any{"deal_id": in.dealID, "check": in.check, "recovered": true, "record_capsule_id": rec.RecordID,
 		"amount_minor": send.AmountMinor, "currency": send.Currency, "payment_ref_type": send.RefType, "payment_ref": send.Ref,
-		"note": "this payment was sent earlier and nothing was sent again: only its check record was sealed now. If you do not know whether the rail has the payment, look it up there by its reference before handing it over"})
+		"note": "this send was committed earlier and nothing was sent again: only its check record was sealed now. Look the payment up on the rail by its reference; if the rail does not have it, do not hand it over on your own: tell the user it is counted as in flight but was not made, and ask how to go on"})
 }
 
 // recoveryErr is a recovery that could not seal: pending (exit 4), as the

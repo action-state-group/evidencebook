@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -437,4 +439,46 @@ func TestRecoveryFindsTheFrozenCapsuleAndComparesStrictly(t *testing.T) {
 	loose.req.Payload, err = json.Marshal(payload)
 	require.NoError(t, err)
 	assert.ErrorContains(t, matchSupplied(&loose.req, bound), "ran")
+}
+
+// (1, 2) The recovery runs in a new OS process: the built capsulectl and deal
+// plugin, over the store the crashed run left, both ways.
+func TestRecoveryInANewProcess(t *testing.T) {
+	for name, argsOf := range map[string]func(h *handshakeV1, check string) []string{
+		"the same --sent again": func(h *handshakeV1, check string) []string { return sentArgs(h, check) },
+		"the manual flag":       func(h *handshakeV1, check string) []string { return finishArgs(h, check) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, check, mark, _ := crashed(t)
+			dir, err := buildInstalled()
+			require.NoError(t, err, installed.out)
+			out, err := exec.CommandContext(t.Context(), filepath.Join(dir, "capsulectl"), argsOf(h, check)...).Output()
+			require.NoError(t, err, "%s", out)
+			got := decodeOut(t, string(out))
+			assert.Equal(t, true, got["recovered"])
+			rec := assertOneRecordOfTheStoredAnswer(t, h, check, mark)
+			assert.Equal(t, rec.ID, got["record_capsule_id"])
+		})
+	}
+}
+
+// A sealed record whose payload was purged is still reported, not sealed
+// again: recovery finds the frozen request's own capsule.
+func TestRecoveryAfterTheRecordsPayloadWasPurged(t *testing.T) {
+	h, check, _, _ := crashed(t)
+	out, err := invoke(t, "", finishArgs(h, check)...)
+	require.NoError(t, err, out)
+	sealedID, _ := decodeOut(t, out)["record_capsule_id"].(string)
+	withSession(t, func(s *dealSession) {
+		host, err := s.shelf.HostLog(t.Context(), checkLogID, true)
+		require.NoError(t, err)
+		require.NoError(t, host.Write(t.Context(), func(st evidencebook.HostLogStores) error {
+			return st.Originals.Purge(t.Context(), sealedID)
+		}))
+	})
+	out, err = invoke(t, "", finishArgs(h, check)...)
+	require.NoError(t, err, out)
+	got := decodeOut(t, out)
+	assert.Equal(t, true, got["already_sealed"])
+	assert.Equal(t, sealedID, got["record_capsule_id"])
 }

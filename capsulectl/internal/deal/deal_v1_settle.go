@@ -235,8 +235,8 @@ defined yet, and the report says so.
 deal perform. Run again with the same flags, --status rewrites the same file and
 seals nothing new; a second --sent on a check is refused.
 
-On a profile that pins a check plugin, a --sent whose payment went through but
-whose check record was not sealed exits 4; run the same --sent again, or
+On a profile that pins a check plugin, a --sent that was committed (the payment
+is counted as in flight) but whose check record was not sealed exits 4; run the same --sent again, or
 --finish-check-record with --deal and --check, to seal the record from the
 answer the send was committed with. Neither checks, sends or approves again, and
 neither is the go to hand a payment to the rail.`
@@ -301,7 +301,7 @@ func dealSettleCommand() *cobra.Command {
 			payer := in.check != ""
 			switch {
 			case in.finishRecord && (!payer || in.sent || in.status != "" || in.out != "" || in.approval != ""):
-				return cli.InputError("--finish-check-record goes with --deal and --check alone: it seals the check record of a payment already sent")
+				return cli.InputError("--finish-check-record goes with --deal and --check alone: it seals the check record of a committed --sent")
 			case in.checkRecordRequest != "" && !in.finishRecord:
 				return cli.InputError("--check-record-request goes with --finish-check-record")
 			case in.sent && !payer:
@@ -349,7 +349,7 @@ func dealSettleCommand() *cobra.Command {
 	f.StringSlice("counterparty-key", nil, "With --history: the same counterparty key the check used, from your deployment policy")
 	f.StringSlice("checkpoint-key", nil, "With a stapled history_card/2 in --history: the same checkpoint key the check used (its verdict binds it: any other is refused)")
 	f.String("approval", "", "With --sent, on a profile that pins a check plugin: the person's answer file (`capsulectl record answer --out`) to the check's ask_human, accepted once and only from a pinned approver key")
-	f.Bool("finish-check-record", false, "With --deal and --check, on a profile that pins a check plugin: seal the check record of a payment already sent whose record was not sealed (the run exited 4), from the answer the send was committed with; changes nothing when it is sealed, and never sends or checks again")
+	f.Bool("finish-check-record", false, "With --deal and --check, on a profile that pins a check plugin: seal the check record of a committed --sent whose record was not sealed (the run exited 4), from the answer the send was committed with; changes nothing when it is sealed, and never sends or checks again")
 	f.String("check-record-request", "", "With --finish-check-record: a request file (such as a copy of the one the send was committed with), checked against it: a different record refuses the recovery")
 	f.String("status", "", "settled or failed for a payment when the rail answers; pending, settled or failed for what you received")
 	f.String("row", "", "The payment row (default: the offer's only one)")
