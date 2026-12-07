@@ -1105,6 +1105,17 @@ At every check, after the `check` record is sealed:
     and its plan (`outcome_id`, `allowed_actions`, `preconditions`) is at `body`. It is the opening
     task authority, or the later version the user confirmed (`confirm_limits`, sealed as a
     task-authority record). Absent in a deal with no task-authority record.
+  - `offer` (x-deal-v1 deals only, on the check of a seller's `commit`): `{digest, record}`, the
+    offer this deal was opened on, as sealed. `record` is the whole sealed x-deal-v1 propose
+    record, exactly as sealed, and `digest` is its record digest; a checker recomputes `digest`
+    before reading `record.body.terms`, so it can compare the commit with the terms it was
+    offered. The digest is carried beside the record so the checker has the digest the deal
+    cites to compare with. The offer is the one the holder's own agreement cites, else the deal's
+    own offer (a counter-offer opens its own deal). Absent on an x-deal-v0 deal, on any other
+    check, and when the offer is not held on this device, so a rule that needs it reports
+    `not_evaluable`, never a pass, and the check still runs. A checker that validates its input
+    against `external-check-input-v0.schema.json` takes the schema that declares `offer`. See also
+    the x-deal-v1 profile's offer (propose) record.
   - `item_ref` (a sale's thread): the sale's item reference, 64 lowercase hex, the same on every
     thread of the sale (section 6, rule 10). Only this device's checker is given it; no record
     carries it. A rule that needs it and is given none reports `not_evaluable`, never a pass.

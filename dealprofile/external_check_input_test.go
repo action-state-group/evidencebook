@@ -113,3 +113,44 @@ func TestExternalCheckInputReceivedCards(t *testing.T) {
 		assert.Error(t, s.Validate(doc), name)
 	}
 }
+
+// TestExternalCheckInputOffer holds the optional offer member to a digest and
+// a record: an input without it stays valid.
+func TestExternalCheckInputOffer(t *testing.T) {
+	s := externalCheckInputSchema(t)
+	input := func(offer string) string {
+		in := `{"schema":"external-check-input/v0","party_role":"seller",` +
+			`"record":{"capsule_id":"c1","agent_input":{}},"history":[],` +
+			`"history_scope":{"days":31,"max_records":1000,"complete":true}`
+		if offer != "" {
+			in += `,"offer":` + offer
+		}
+		return in + `}`
+	}
+	digest := strings.Repeat("a", 64)
+	valid := map[string]string{
+		"absent": "",
+		"offer":  `{"digest":"` + digest + `","record":{"x-deal-v1":{},"body":{}}}`,
+	}
+	invalid := map[string]string{
+		"null":             `null`,
+		"empty":            `{}`,
+		"no record":        `{"digest":"` + digest + `"}`,
+		"no digest":        `{"record":{"x-deal-v1":{},"body":{}}}`,
+		"record no body":   `{"digest":"` + digest + `","record":{"x-deal-v1":{}}}`,
+		"short digest":     `{"digest":"abc","record":{}}`,
+		"uppercase digest": `{"digest":"` + strings.Repeat("A", 64) + `","record":{}}`,
+		"record a string":  `{"digest":"` + digest + `","record":"x"}`,
+		"extra member":     `{"digest":"` + digest + `","record":{},"accepted":true}`,
+	}
+	for name, offer := range valid {
+		doc, err := jsonschema.UnmarshalJSON(strings.NewReader(input(offer)))
+		require.NoError(t, err, name)
+		assert.NoError(t, s.Validate(doc), name)
+	}
+	for name, offer := range invalid {
+		doc, err := jsonschema.UnmarshalJSON(strings.NewReader(input(offer)))
+		require.NoError(t, err, name)
+		assert.Error(t, s.Validate(doc), name)
+	}
+}
