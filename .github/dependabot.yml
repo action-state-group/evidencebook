@@ -2,8 +2,11 @@
 #
 # Version updates for the ASG libraries this repository pins by exact version
 # (agent-action-capsule, capsule-*, checkpointed-local-log, evidencebook).
-# Dependabot opens one grouped pull request per run; nothing else is watched,
-# so a third-party bump stays a deliberate change.
+# Dependabot opens one grouped pull request per run for the root module, Rust
+# and Python. In /capsulectl and /report, capsule-viewer/go gets its own pull
+# request, and so does capsule-cli in /capsulectl, so a release can take one
+# pin alone. Nothing else is watched, so a third-party bump stays a deliberate
+# change.
 version: 2
 multi-ecosystem-groups:
   asg-libraries:
@@ -13,10 +16,7 @@ multi-ecosystem-groups:
       prefix: "chore(deps)"
 updates:
   - package-ecosystem: "gomod"
-    directories:
-      - "/"
-      - "/capsulectl"
-      - "/report"
+    directory: "/"
     multi-ecosystem-group: "asg-libraries"
     patterns:
       - "github.com/action-state-group/*"
@@ -48,3 +48,41 @@ updates:
       - dependency-name: "evidencebook*"
       - dependency-name: "capsule-*"
       - dependency-name: "checkpointed-local-log"
+  - package-ecosystem: "gomod"
+    directory: "/capsulectl"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    allow:
+      - dependency-name: "github.com/action-state-group/*"
+    groups:
+      capsule-viewer:
+        patterns:
+          - "github.com/action-state-group/capsule-viewer/go"
+      capsule-cli:
+        patterns:
+          - "github.com/action-state-group/capsule-cli"
+      asg-libraries:
+        patterns:
+          - "github.com/action-state-group/*"
+        exclude-patterns:
+          - "github.com/action-state-group/capsule-viewer/go"
+          - "github.com/action-state-group/capsule-cli"
+  - package-ecosystem: "gomod"
+    directory: "/report"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    allow:
+      - dependency-name: "github.com/action-state-group/*"
+    groups:
+      capsule-viewer:
+        patterns:
+          - "github.com/action-state-group/capsule-viewer/go"
+      asg-libraries:
+        patterns:
+          - "github.com/action-state-group/*"
+        exclude-patterns:
+          - "github.com/action-state-group/capsule-viewer/go"
