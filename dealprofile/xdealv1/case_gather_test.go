@@ -828,14 +828,14 @@ func TestGatherCaseFindsAForkInTheOtherSidesOpeningCopy(t *testing.T) {
 	assert.Equal(t, uint64(3), g.Seller.ForkAt)
 	assert.Contains(t, recordIDs(g.Seller.Forked), otherID)
 	assert.Equal(t, int64(3), g.Sources.Seller.ForkAt, "the ruling's sources name the fork")
-	d := DecideCase(g, RoleSeller, Null[string]{})
+	d := DecideCase(g, Null[string]{})
 	assert.Nil(t, d.Decisive)
 	assert.Equal(t, "the seller's book has two versions from record 3", d.NeedsPerson)
 
 	// Without the opening copy, the same answers decide on the seller's own not_met.
 	g, err = GatherCase(f.dispute, nil, []CaseAnswer{buyer, seller}, f.adjudicator.key(), dir)
 	require.NoError(t, err)
-	d = DecideCase(g, RoleSeller, Null[string]{})
+	d = DecideCase(g, Null[string]{})
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, s3, d.Decisive.RecordID)
 }
