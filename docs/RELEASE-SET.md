@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # The release set
 
-One file names the exact versions of our shared components that belong together. A product pins that one file's version
-instead of pinning each part, and its CI fails when what it pins or installs is not what the set says.
+One file names the exact versions of our shared components that belong together. A product pins that one file's version, which is
+its one pin: the `capsulectl` entry is the release the product installs, and the other entries are what that release and its
+checks contain. The places where a product's own files repeat a component's version are not separate choices; the check below
+compares each with the set and exits 1 when one differs. A product's CI fails on drift only if it runs the check.
 
 The set is [`release-set/release-set.json`](../release-set/release-set.json); its format is
 [`release-set/schema.json`](../release-set/schema.json); the check is
-[`scripts/release_set_drift.py`](../scripts/release_set_drift.py), which needs only Python 3.
+[`scripts/release_set_drift.py`](../scripts/release_set_drift.py), a CI tool (not a product decision path) that needs only
+Python 3. It lives in this repository; other products run the same script against their own pin file.
 
 ## What a set carries
 
@@ -14,21 +17,21 @@ A set has an integer version `release_set`, its `components`, and `packs`.
 
 | Component | What it is |
 |---|---|
-| `capsule-cli` | the capsule-cli release (`vX.Y.Z`) |
-| `capsulectl` | this repository's `capsulectl/vX.Y.Z` release and the assets it ships (capsulectl, the book and deal plugins, the skill and module archives), each with its sha256 |
+| `capsule-cli` | the neutral core's release (`vX.Y.Z`), owned by capsule-cli |
+| `capsulectl` | the release this repository builds (`capsulectl/vX.Y.Z`) with the plugins, and the assets it ships (capsulectl, the book and deal plugins, the skill and module archives), each with its sha256: the one release a product installs |
 | `capsule-engine` | the capsule-engine Go module release |
 | `capsule-viewer-go`, `capsule-viewer-ts` | the capsule-viewer Go module and the TypeScript page runtime |
 | `capsule-emit-go`, `checkpointed-local-log-go` | the Go modules the products link |
 | `gate` | the agent-action-capsule Go module that holds the one Result gate (`evidenceresult`), as a commit on its `main` |
-| `packs` | the `evidencebook-skills` commit, the sha256 of its `packs/catalog.json`, and each pack's `definition_digest` from that catalog |
+| `packs` | this product's catalog, not a shared component: the `evidencebook-skills` commit, the sha256 of its `packs/catalog.json`, and each pack's `definition_digest` from that catalog |
 
-An entry is one of two things, never a branch head:
+An entry is one of two things, always an exact commit and never a moving reference:
 
 - a released `tag` and the full `commit` it names. `"release": true` says the tag must also be a published, non-draft GitHub
   release, and `assets` lists its files with their sha256; `npm` lists files of a published npm package version, whose
   `gitHead` must be the commit (the viewer's page script is checked this way); or
-- no tag, for a component that has none: the full `commit` and `"branch": "main"`, and the commit must be the head of that
-  repository's `main` or an ancestor of it.
+- no tag, for a component that has none: the full `commit` and `"branch": "main"`, which only names where the commit must be
+  reachable from (it must be the head of that repository's `main` or an ancestor of it); the manifest never follows the branch.
 
 Entries that a Go binary links name `go_module` and `go_version`, so the binary's own build information can be compared with
 them. The version is bound to the source: a tag entry's is its tag's version (`go/v0.9.0` carries `v0.9.0`), and a no-tag
@@ -50,8 +53,7 @@ the repository, the copy a release carries and a resolved copy.
 
 A release-set pull request in this repository edits `release-set.json` to released tags (and the commits of components with no
 tag), and the check below passes in its CI. The tag `release-set/vN` and its GitHub release (carrying `release-set.json`) are
-cut once per batch, after the combined flow passes from the set, and only on the coordinator's explicit go for that tag and
-commit. A set already cut is never edited: the next version is the next number.
+cut once per batch, after the combined flow passes from the set and the change has been reviewed. A set already cut is never edited: the next version is the next number.
 
 Set 1 in the repository is a candidate built from the releases that exist today and is not tagged: see
 [What the first set shows](#what-the-first-set-shows).
@@ -72,12 +74,12 @@ invalid. Exit 2: something could not be read, so a check never passes without co
 
 ### The two ways a run resolves
 
-Internal runs and CI test checkouts follow `main`; installs for people outside follow the latest published release; published
-artifacts keep exact pins (asg-rules standing rule 3). Each way resolves the set **once**, writes the result to one file, and
+Our own CI runs follow `main` (a product never builds our components from checkouts; it installs a release); installs for people
+outside follow the latest published release; published artifacts keep exact pins. Each way resolves the set **once**, writes the result to one file, and
 every later step (checkout, build, install, verify) reads that file, so the parts cannot drift apart inside a run:
 
 - outside installs: `resolve --release`, then fetch assets and sources at the commits and digests in that file;
-- internal runs: `resolve --main` before any matrix job expands, with its output passed to every job.
+- our own CI runs: `resolve --main` before any matrix job expands, with its output passed to every job.
 
 Then `artifacts` and `pins` run on the resolved file, comparing what was actually built or installed, not what was asked for.
 Committed pins (release workflows, `go.mod`) are compared with the tagged set.
@@ -102,7 +104,7 @@ A product keeps one JSON file for `pins`:
 - `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file
   name); a file matching any of them is a vendored copy of a component and fails, unless it is listed in `allowed_copies` with
   its `source_commit` and its `sha256` (a spec or fixture copy, such as capsule-cli's contract cases) and still has that
-  content. A copy that is renamed, edited and carries no marker is not found: that limit is stated here, not hidden.
+  content. A copy that is renamed, edited and carries no marker is not found by this check.
 
 ## What the first set shows
 
