@@ -96,7 +96,7 @@ A product keeps one JSON file for `pins`:
 - `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
   listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
   whatever it pins, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
-  `/archive/main`; and `latest` or a `git clone`/`checkout` of `main` on a line that names one of our components; plus the
+  `/archive/main`; and `latest` on a line that names one of our components, or a `git checkout`/`switch` of `main` anywhere in a file that names one; plus the
   product's own `moving_patterns`). These patterns are a
   best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
 - `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file

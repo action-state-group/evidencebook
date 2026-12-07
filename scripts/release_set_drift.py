@@ -41,7 +41,9 @@ FLOATING = re.compile(r"^(latest|main|master|head|refs/heads/.*|origin/.*)$", re
 # another line that follows `latest` or a branch. A product may add its own in `moving_patterns`.
 MOVING_PATTERNS = [r"releases/latest", r"@(main|master)\b", r"refs/heads/", r"/archive/(main|master)\b"]
 # These two are only moving when the line is about one of our components (`docker run postgres:latest` is not ours).
-COMPONENT_MOVING = [r"\blatest\b", r"git\s+(clone|checkout)\b.*\b(main|master)\b"]
+COMPONENT_MOVING = [r"\blatest\b"]
+# A branch checkout is moving in a file that installs any of our components, even with clone, cd and checkout on separate lines.
+FILE_MOVING = [r"\bgit\s+(checkout|switch)\b.*\b(main|master)\b", r"\bgit\s+clone\b.*\s(-b|--branch)\s+(main|master)\b"]
 MAX_DIGEST_BYTES = 256_000_000
 OWNER = "github.com/action-state-group"
 # What each component must carry, so a manifest cannot be made to pass by leaving a check out of an entry: a Go module path
@@ -59,7 +61,8 @@ PAGE_SCRIPT = "dist/history-view.iife.js"
 def is_pseudo(version: str, commit: str) -> bool:
     """A Go pseudo-version of the commit: vX.Y.Z-TIMESTAMP-COMMIT12 (no earlier tag), vX.Y.Z-pre.0.TIMESTAMP-COMMIT12 or
     vX.Y.Z-0.TIMESTAMP-COMMIT12 (golang.org/x/mod/module/pseudo.go)."""
-    return bool(re.fullmatch(r"v\d+\.\d+\.\d+-(?:(?:[0-9A-Za-z-]+\.)*0\.)?\d{14}-" + commit[:12], version))
+    # vX.0.0-TIMESTAMP-C (no earlier version), vX.Y.Z-PRE.0.TIMESTAMP-C (after a prerelease), vX.Y.Z-0.TIMESTAMP-C (after a release)
+    return bool(re.fullmatch(r"(?:v\d+\.0\.0-|v\d+\.\d+\.\d+-(?:[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*\.)?0\.)\d{14}-" + commit[:12], version))
 
 
 class Cannot(Exception):
@@ -413,15 +416,28 @@ def read_pin(root: Path, pin: dict) -> str:
     path = root / pin["file"]
     text = read_text(path)
     if pin["kind"] == "gomod":
-        got = None
-        for line in text.splitlines():
-            m = re.match(r'^\s*(?:(replace|require)\s+)?("(?:[^"\\]|\\.)*"|[^\s=]+)(?:\s+(\S+))?\s*(=>)?', line)
-            if not m or _go_token(m.group(2)) != pin["module"]:
+        got, block = None, None
+        for raw in text.splitlines():
+            line = re.sub(r"\s*//.*$", "", raw).strip()
+            if not line:
                 continue
-            if m.group(4) or "=>" in line:
+            if line == ")":
+                block = None
+                continue
+            m = re.match(r"^(module|go|toolchain|require|replace|exclude|retract)\s*(\(?)\s*(.*)$", line)
+            if m and m.group(2):
+                block = m.group(1)
+                continue
+            verb, rest = (m.group(1), m.group(3)) if m else (block, line)
+            if verb not in ("require", "replace"):
+                continue  # `exclude` and `retract` name versions that are not the pin
+            t = re.match(r'^("(?:[^"\\]|\\.)*"|[^\s=]+)(?:\s+(\S+))?', rest)
+            if not t or _go_token(t.group(1)) != pin["module"]:
+                continue
+            if verb == "replace":
                 return "(replaced by a replace directive)"
-            if m.group(3) and m.group(1) != "replace":
-                got = _go_token(m.group(3))
+            if t.group(2):
+                got = _go_token(t.group(2))
         if got is None:
             raise Cannot(f"{path} requires no {pin['module']}")
         return got
@@ -456,13 +472,16 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[s
     errs += [f"ignore {i.get('path')}: an ignore needs its reason" for i in cfg.get("ignore", []) if not i.get("reason")]
     moving = [re.compile(p) for p in MOVING_PATTERNS + cfg.get("moving_patterns", [])]
     comp_moving = [re.compile(p) for p in COMPONENT_MOVING]
+    file_moving = [re.compile(p) for p in FILE_MOVING]
+    names = cfg.get("component_names", [])
     for rel in sorted(_files(root, cfg.get("install_globs", []))):
         if rel in ignored:
             continue
         text = read_text(root / rel)
+        file_ours = any(n in text for n in names)
         for lineno, line in enumerate(text.splitlines(), 1):
-            ours = any(n in line for n in cfg.get("component_names", []))
-            if not line.lstrip().startswith(("#", "//")) and (any(rx.search(line) for rx in moving) or (ours and any(rx.search(line) for rx in comp_moving))):
+            ours = any(n in line for n in names)
+            if not line.lstrip().startswith(("#", "//")) and (any(rx.search(line) for rx in moving) or (ours and any(rx.search(line) for rx in comp_moving)) or (file_ours and any(rx.search(line) for rx in file_moving))):
                 errs.append(f"{rel}:{lineno}: a moving reference in an install file ({line.strip()[:80]})")
         if rel not in covered and any(n in text for n in cfg.get("component_names", [])):
             errs.append(f"{rel}: installs or names one of our components, but no pin reads it and it is not ignored with a reason")

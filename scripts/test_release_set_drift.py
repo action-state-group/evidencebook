@@ -657,7 +657,8 @@ def test_an_allowed_copy_needs_a_full_source_commit(tmp_path):
 # ---- the third round -------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("version,ok", [
     ("v0.26.1-0.20261203053514-44756b774920", True),
-    ("v0.26.1-20261203053514-44756b774920", True),  # vX.Y.Z-TIMESTAMP: no earlier tag
+    ("v0.26.1-20261203053514-44756b774920", False),  # without ".0." only vX.0.0 is a pseudo-version
+    ("v1.0.0-20261203053514-44756b774920", True),
     ("v0.26.1-rc.0.20261203053514-44756b774920", True),
     ("v0.26.1-bogus-44756b774920", False),
     ("v0.26.1-0.20261203053514-aaaaaaaaaaaa", False),
@@ -724,3 +725,24 @@ def test_a_third_party_reference_in_an_install_file_is_not_drift(tmp_path):
     cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ndocker run postgres:latest\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert _check(tmp_path, cfg) == []
+
+
+# ---- round 3 findings ------------------------------------------------------------------------------------------------------
+def test_an_excluded_version_is_not_the_pin(tmp_path):
+    cfg = _product(tmp_path)
+    g = tmp_path / "go.mod"
+    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.31.0", f"{VIEWER_MOD} v0.29.0") + f"\nexclude (\n\t{VIEWER_MOD} v0.31.0\n)\n")
+    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is v0.29.0, the set carries v0.31.0"]
+
+
+def test_a_comment_mentioning_an_arrow_is_not_a_replace(tmp_path):
+    cfg = _product(tmp_path)
+    g = tmp_path / "go.mod"
+    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.31.0", f"{VIEWER_MOD} v0.31.0 // old => new after the upgrade"))
+    assert _check(tmp_path, cfg) == []
+
+
+def test_a_branch_checkout_on_its_own_line_is_moving_in_a_file_that_installs_a_component(tmp_path):
+    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ngit clone https://x/capsule-viewer\ncd capsule-viewer\ngit checkout main\n"})
+    cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
+    assert any("install.sh:4: a moving reference" in e for e in _check(tmp_path, cfg))
