@@ -10,7 +10,8 @@ installed. It is the light check: for what HEAD changes against `origin/main`,
 format, module files, vet and lint, and the tests of what the change touches
 (for Go, `go test` and `go test -race` on the touched packages, not on the
 packages that import them). `capsulectl/internal/deal` runs only when the change
-touches it, as `PRE_PUSH_DEAL_SHARDS` shards (default 4, evidencebook#1079).
+touches it, as one queue per pass (`PRE_PUSH_DEAL_SHARDS`, default 1,
+evidencebook#1079 and #1395).
 `--plan` prints the steps. It prints each step's time and exits nonzero if any
 failed; push only when it passes. Do not run the full suite before a push: the
 pull request's CI runs it and its required checks hold the merge. A check that

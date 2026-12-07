@@ -179,8 +179,8 @@ check_plan() { # description, fixed string the plan holds, paths...
 }
 cc='capsulectl gofmt|capsulectl go mod tidy|capsulectl go vet'
 rs='rust vocabulary|rust fmt|rust clippy|rust tests'
-prepush_plan "pre-push: a deal change runs the module checks and internal/deal in shards" \
-  "$cc|internal/deal 1/4|internal/deal 2/4|internal/deal 3/4|internal/deal 4/4" capsulectl/internal/deal/deal.go
+prepush_plan "pre-push: a deal change runs the module checks and internal/deal" \
+  "$cc|internal/deal 1/1" capsulectl/internal/deal/deal.go
 prepush_plan "pre-push: a change that only reaches internal/deal does not run it" \
   "$cc|capsulectl tests" capsulectl/internal/packfile/packfile.go
 prepush_plan "pre-push: capsulectl's go.mod runs the module checks" "$cc" capsulectl/go.mod
@@ -293,6 +293,8 @@ failed_with() { ! pp_run "${@:2}" && grep -qE "$1" "$pp/out"; }
 pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
 pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=plain
 pp_check "pre-push run: every internal/deal test ran once under race and once without" every_once Deal
+pp_check "pre-push run: the default single shard passes" pp_run PRE_PUSH_DEAL_SHARDS=
+pp_check "pre-push run: ... and runs every internal/deal test once per pass" every_once Deal
 pp_check "pre-push run: a failed test fails the check and prints why" failed_with 'the injected reason' FAIL_TEST=TestDealA
 pp_check "pre-push run: the other shard still runs after a failed one" grep -q '^TestDealB ' "$pp/ran"
 pp_check "pre-push run: the summary names the failed shard" grep -qE '^internal/deal 1/2 +FAIL' "$pp/out"
