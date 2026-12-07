@@ -146,8 +146,12 @@ jobs:
         run: |
           plain=$(jq -cn '[range(1;4) | {pass:"plain",shard:"\(.)/3",pkgs:"./..."}]')
           if [[ "$EVENT" == pull_request ]]; then
-            git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
-            cat "$RUNNER_TEMP/changed.txt"
+            # -z: git would otherwise quote a non-ASCII path, and no pattern would
+            # match it. The matchers read one path per line.
+            git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/changed.z"
+            newlines=$(set -o pipefail; LC_ALL=C tr -cd '\n' < "$RUNNER_TEMP/changed.z" | wc -c)
+            if ((newlines != 0)); then echo "a changed path holds a newline; rename it" >&2; exit 1; fi
+            LC_ALL=C tr '\0' '\n' < "$RUNNER_TEMP/changed.z" > "$RUNNER_TEMP/changed.txt"
             # Checked assignments: a script error fails the plan, never skips the jobs.
             run=$(bash .github/scripts/paths-changed.sh .github/workflows/capsulectl.yml < "$RUNNER_TEMP/changed.txt")
             [[ "$run" == true || "$run" == false ]]

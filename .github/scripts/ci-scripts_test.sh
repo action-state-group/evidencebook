@@ -463,6 +463,68 @@ if printf 'a\n' | bash "$here/paths-changed.sh" "$here/../workflows/ci.yml" > /d
   fails=$((fails + 1))
 else printf 'ok   paths: a workflow without a one-line push paths list fails\n'; fi
 
+# The listing step of each gated workflow, run as written over real commits
+# (evidencebook#1393): git quotes a non-ASCII path unless asked for -z, and a
+# quoted path matches no job selector. A one-path case isolates a selector; the
+# two-path case checks the conversion keeps every record.
+lp=$(mktemp -d)
+trap 'rm -rf "$fake" "$lp"' EXIT
+mkdir -p "$lp/repo" "$lp/tmp"
+(cd "$here/../.." && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$lp/repo"
+(cd "$lp/repo" && git init -q && git ls-files -z --others | xargs -0 git add -- &&
+  git -c user.name=t -c user.email=t@t commit -qm base && git tag base)
+step() { # workflow, step id: the step's run block
+  awk -v id="$2" '$0 == "        id: " id {f=1} f && /^        run: \|$/ {r=1; next}
+    r && /^          / {print substr($0, 11); next} r && /^$/ {print; next} r {exit}' "$here/../workflows/$1.yml"
+}
+listing() { # description, workflow, step id, want exit, text in the outputs (or in the log of a failure), changed paths...
+  local what=$1 wf=$2 id=$3 want=$4 line=$5 change st=0
+  shift 5
+  (cd "$lp/repo" && git checkout -q -B t base &&
+    for change; do mkdir -p "$(dirname "./$change")" && echo x >> "./$change" && git add -- "./$change" || exit 1; done &&
+    git -c user.name=t -c user.email=t@t commit -q --allow-empty -m change)
+  step "$wf" "$id" > "$lp/step.sh"
+  : > "$lp/output"
+  (cd "$lp/repo" && EVENT=pull_request RUNNER_TEMP="$lp/tmp" GITHUB_OUTPUT="$lp/output" GITHUB_STEP_SUMMARY="$lp/summary" \
+    bash -e "$lp/step.sh") > "$lp/log" 2>&1 || st=$?
+  if [[ -s "$lp/step.sh" ]] && ((st == want)) &&
+    if ((want)); then grep -qF -- "$line" "$lp/log"; else grep -qF -- "$line" "$lp/output"; fi; then
+    printf 'ok   %s\n' "$what"
+  else
+    printf 'FAIL %s: exit %d, want %d and %s\n%s\n' "$what" "$st" "$want" "$line" "$(cat "$lp/output"; tail -5 "$lp/log")"
+    fails=$((fails + 1))
+  fi
+}
+for name in 'é.json' 'é"q.json' 'é\b.json'; do
+  listing "listing: ci root jobs for $name" ci changes 0 root=true "docs/$name"
+  listing "listing: ci skips root jobs for capsulectl/$name" ci changes 0 root=false "capsulectl/$name"
+  listing "listing: ci Goose loop for $name" ci changes 0 goose=true "python/examples/goose/$name"
+  listing "listing: capsulectl runs for $name" capsulectl plan 0 run=true "capsulectl/internal/deal/testdata/$name"
+  listing "listing: capsulectl skips docs/$name" capsulectl plan 0 run=false "docs/$name"
+  listing "listing: rust runs for $name" rust changes 0 run=true "testdata/shelf/$name"
+  listing "listing: rust skips docs/$name" rust changes 0 run=false "docs/$name"
+  listing "listing: report runs for $name" report changes 0 run=true "report/testdata/$name"
+  listing "listing: report skips docs/$name" report changes 0 run=false "docs/$name"
+done
+listing "listing: ci races the package of a non-ASCII path" ci changes 0 ./rowstatus "rowstatus/testdata/é.json"
+listing "listing: capsulectl plans for a non-ASCII deal fixture" capsulectl plan 0 run=true "capsulectl/internal/deal/testdata/é.json"
+if sed -n 's/^matrix=//p' "$lp/output" | jq -e 'any(.[]; .pass == "race" and (.pkgs | split(" ") | index("./cmd")))' > /dev/null; then
+  printf 'ok   listing: capsulectl races cmd for a non-ASCII deal fixture\n'
+else
+  printf 'FAIL listing: capsulectl races cmd for a non-ASCII deal fixture\n%s\n' "$(cat "$lp/output")"
+  fails=$((fails + 1))
+fi
+# Two paths, each deciding its own output: the conversion keeps every record.
+for want in goose=true ./rowstatus; do
+  listing "listing: ci reads both of two paths ($want)" ci changes 0 "$want" "python/examples/goose/é.json" "rowstatus/testdata/é.json"
+done
+listing "listing: ci selects no root job for an empty change" ci changes 0 root=false
+for w in "ci changes" "capsulectl plan" "rust changes" "report changes"; do
+  read -r wf id <<< "$w"
+  listing "listing: $wf fails on a newline in a path" "$wf" "$id" 1 "holds a newline" $'docs/a\nb'
+done
+rm -rf "$lp"
+
 # Every job of a gated workflow is in its aggregate's and its reporter's needs,
 # so a job added later is neither ungated nor unreported on main.
 for wf in ci capsulectl rust report; do
@@ -893,6 +955,18 @@ if cl_run "ci-local: a change outside docs/" 0 README.md CI_LOCAL_JOBS=3 LEAK_LI
   check "ci-local: a remote action reaches act as a directory fetched before it starts" \
     grep -qF "example/act@$act_sha=$cl/cache/actions/example/act@$act_sha " "$cl/act.log"
   check "ci-local: the fetched directory holds the action at that sha" test -f "$cl/cache/actions/example/act@$act_sha/index.js"
+fi
+# A non-ASCII path reaches a paths list unquoted (evidencebook#1393).
+for name in 'é.md' 'é"q.md' 'é\b.md'; do
+  if cl_run "ci-local: docs/$name" 0 "docs/$name"; then
+    check "ci-local: docs/$name triggers the docs paths lists" grep -qx 'given=always.yml docs.yml flow.yml' "$cl/act.log"
+  fi
+  if cl_run "ci-local: $name outside docs/" 0 "$name"; then
+    check "ci-local: $name triggers no docs paths list" grep -qx 'given=always.yml' "$cl/act.log"
+  fi
+done
+if cl_run "ci-local: a newline in a changed path" 2 $'docs/a\nb'; then
+  check "ci-local: the newline is named" grep -q 'holds a newline' "$cl/out"
 fi
 # A signal stops ci-local at once, with act, which runs under timeout in a
 # process group of its own (evidencebook#1198).
