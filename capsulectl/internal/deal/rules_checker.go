@@ -24,6 +24,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -687,6 +688,14 @@ func (s *dealSession) rulesInput(ctx context.Context, capsuleID string, events [
 	if pin := rulesPin(s.p.RulesChecker, dealRole(events)); pin != nil {
 		input["rules_pin"] = pin
 	}
+	// offer: on a v1 seller's commit check, the offer the deal was opened on
+	// (v1OfferInput). Left out when the deal's offer is not held, so the rule
+	// reads not_evaluable and the check still runs.
+	if offer, err := s.v1OfferInput(ctx, capsuleID, events); err != nil {
+		return nil, nil, err
+	} else if offer != nil {
+		input["offer"] = offer
+	}
 	if task := taskAuthorityAt(events, ""); task != "" {
 		for _, se := range events {
 			if se.Digest == task && (se.Event.Kind == "task_authority" || se.Event.Approval != nil) {
@@ -715,6 +724,71 @@ func (s *dealSession) rulesInput(ctx context.Context, capsuleID string, events [
 	}
 	raw, err := json.Marshal(input)
 	return raw, scope, err
+}
+
+// v1OfferInput is the external-check input's `offer` on the check of an
+// x-deal-v1 seller's commit: {"digest", "record"}, the offer this deal was
+// opened on, as sealed. The record is the whole sealed propose record, and
+// digest is its record digest (xdealv1.Digest), so a checker recomputes the
+// digest before it reads the terms at record.body.terms and compares the
+// commit with them.
+//
+// A v1 deal's events hold no offer snapshot (an offer on v1 is `deal offer`,
+// a journal record), so offerAccepted does not apply: the offer is the one
+// the holder's own agreement cites, else the deal's offer_digest. A deal id
+// can hold two received offers (deal_v1 keeps the first, deal_v1_offers
+// both), and `deal agree` may cite the second, so the agreement decides.
+// nil on an x-deal-v0 deal, a buyer's deal, any other action, and when the
+// offer is not held (the rule then reads not_evaluable).
+func (s *dealSession) v1OfferInput(ctx context.Context, checked string, events []sealedEvent) (map[string]interface{}, error) {
+	if !s.v1 || dealRole(events) != dealRoleSeller {
+		return nil, nil
+	}
+	dealID := ""
+	for _, se := range events {
+		if se.CapsuleID == checked && se.Event.Snapshot != nil && se.Event.Snapshot.Action == "commit" {
+			dealID = se.Event.DealID
+		}
+	}
+	if dealID == "" {
+		return nil, nil
+	}
+	d, err := s.v1DealOf(ctx, dealID)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	digest := d.OfferDigest
+	book, err := s.ownBookV1(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range book {
+		if ag, ok := agreeOf(r); ok && ag.Kind == xdealv1.KindAgreement && ag.Offer.Digest != "" {
+			if ag.Role != xdealv1.RoleSeller {
+				// The agreement made the holder the buyer: the deal opened
+				// as a seller's is not the one this agreement is to.
+				return nil, nil
+			}
+			digest = ag.Offer.Digest
+			break
+		}
+	}
+	if digest == "" {
+		return nil, nil
+	}
+	held, err := s.offerByDigest(ctx, digest)
+	if err != nil || held == nil {
+		return nil, err
+	}
+	if held.Record.Block.DealID != dealID {
+		return nil, nil
+	}
+	if got, err := xdealv1.Digest(held.Record); err != nil {
+		return nil, err
+	} else if got != digest {
+		return nil, fmt.Errorf("%w: the held offer %s does not hash to its digest", evidencebook.ErrCorrupt, digest)
+	}
+	return map[string]interface{}{"digest": digest, "record": held.Record}, nil
 }
 
 // rulesPin is the external-check input's rules_pin for the role the check
