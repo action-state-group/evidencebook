@@ -38,6 +38,13 @@ pins them separately.
 The pack digests come from the one existing catalog; the set records them only so the check can compare, and the catalog stays
 the single source.
 
+A set must carry what each check needs, so a manifest cannot pass by leaving one out: every component a Go binary links names its
+exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`, and `capsulectl` lists its assets; `capsule-viewer-ts` names
+its npm package and the page script's digest. The committed manifest never has a `resolved` member; only a resolution writes one.
+
+The set's **digest** is the sha256 of its canonical JSON (sorted keys, no spacing, without `resolved`), the same for the file in
+the repository, the copy a release carries and a resolved copy.
+
 ## Cutting a set
 
 A release-set pull request in this repository edits `release-set.json` to released tags (and the commits of components with no
@@ -56,7 +63,7 @@ invalid. Exit 2: something could not be read, so a check never passes without co
 | Command | Does |
 |---|---|
 | `manifest [FILE]` | validates against the schema and its rules; `--online` also reads every entry live: the tag exists and names the commit; a `release` entry is a published release whose assets are present with the sha256 GitHub computed from their bytes (the release's `SHA256SUMS` only where GitHub gives none); an npm file equals the published package's; a no-tag commit is on `main`; and the packs equal the catalog at the set's commit (its sha256 and every listed `id` to `definition_digest`) |
-| `resolve --release OUT` | reads the numerically greatest published `release-set/vN` (across every page of releases) once, refuses a manifest that does not say that number, and writes it to `OUT` with the tag's commit and the manifest's sha256 |
+| `resolve --release OUT` | reads the numerically greatest published `release-set/vN` (across every page of releases) once, refuses a manifest that does not say that number or is invalid, and writes it to `OUT` with the tag's commit and the manifest's sha256 |
 | `resolve --main SET OUT` | reads each repository's `main` once (two components of one repository get one commit) and writes the same shape: each entry a full commit on `main`, `go_module` kept, the packs read from the catalog at the new commit |
 | `pins SET PINS [--root DIR]` | compares a product's own files with the set (see below) |
 | `artifacts SET FILE...` | compares installed assets and npm files by sha256, and Go binaries by their module versions (`go version -m`): a binary must link at least one module the set names and every one it links must match (a resolved `main` set accepts any pseudo-version of the commit); a replaced module fails; a file that is neither a listed asset nor a Go binary exits 2 |
@@ -78,7 +85,8 @@ Committed pins (release workflows, `go.mod`) are compared with the tagged set.
 
 A product keeps one JSON file for `pins`:
 
-- `set_pin`: the one file that names the set version (and the sha256 of its `release-set.json`), with the patterns that read them;
+- `set_pin`: the one file that names the set version and the set's digest, with the patterns that read both (`pattern`, and
+  `digest_pattern`, which is required);
 - `pins`: each place a component's version lives, read from a `go.mod` (`kind: gomod`, `module`; a `replace` of that module fails)
   or by a regex in any file (`kind: regex`, `pattern` with one group), each equal to the set's entry (`field` defaults to the Go
   version or the tag). A floating value (`latest`, `main`, a branch name) is not equal to a tag, so it fails; a moving reference
@@ -86,8 +94,9 @@ A product keeps one JSON file for `pins`:
   is read by `artifacts` on the built binaries, not by `go.mod`;
 - `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
   listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
-  whatever it pins, may carry a moving reference (`releases/latest`, `@main`, `refs/heads/`, `/archive/main`, plus the product's
-  own `moving_patterns`); a file that cannot be read exits 2;
+  whatever it pins, may carry a moving reference on a line that is not a comment (`latest`, `@main`, `refs/heads/`,
+  `/archive/main`, a `git clone` or `checkout` of `main`, plus the product's own `moving_patterns`). These patterns are a
+  best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
 - `vendored`: name globs and package markers, plus the sha256 of every file the set itself ships (assets and npm files, any file
   name); a file matching any of them is a vendored copy of a component and fails, unless it is listed in `allowed_copies` with
   its `source_commit` and its `sha256` (a spec or fixture copy, such as capsule-cli's contract cases) and still has that

@@ -39,8 +39,17 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 FLOATING = re.compile(r"^(latest|main|master|head|refs/heads/.*|origin/.*)$", re.I)
 # A reference to a moving thing anywhere in an install file, whatever else the file pins: a pin on one line does not excuse
 # another line that follows `latest` or a branch. A product may add its own in `moving_patterns`.
-MOVING_PATTERNS = [r"releases/latest", r"@(main|master)\b", r"refs/heads/", r"/archive/(main|master)\b"]
+MOVING_PATTERNS = [r"\blatest\b", r"@(main|master)\b", r"refs/heads/", r"/archive/(main|master)\b",
+                   r"git\s+(clone|checkout)\b.*\b(main|master)\b"]
 MAX_DIGEST_BYTES = 256_000_000
+OWNER = "github.com/action-state-group"
+# What each component must carry, so a manifest cannot be made to pass by leaving a check out of an entry: a Go module path
+# for every component a Go binary links, a published release for the two release artifacts (capsulectl with assets), and the
+# npm package for the viewer script.
+GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}/capsule-engine/go",
+              "capsule-viewer-go": f"{OWNER}/capsule-viewer/go", "capsule-emit-go": f"{OWNER}/capsule-emit/go",
+              "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
+RELEASED = {"capsule-cli", "capsulectl"}
 
 
 class Cannot(Exception):
@@ -91,6 +100,13 @@ def load_set(path: Path) -> dict:
         raise Cannot(f"cannot read the release set {path}: {exc}") from exc
 
 
+def manifest_digest(doc: dict) -> str:
+    """The set's digest: sha256 of its canonical JSON (sorted keys, no spacing) without the `resolved` member, so it is the same
+    for the file in the repository, the copy a release carries and a resolved copy, and a resolved copy that was edited differs."""
+    body = {k: v for k, v in doc.items() if k != "resolved"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def check_set(doc) -> list[str]:
     """Structure from schema.json, then the rules a schema cannot say. A Go version is bound to the source: a tag entry's is
     its tag's version, a no-tag entry's is a pseudo-version ending in its commit, so a version cannot be edited to `main` or to
@@ -102,8 +118,17 @@ def check_set(doc) -> list[str]:
     errs = validate(doc, schema)
     if errs:
         return errs
+    from_main = doc.get("resolved", {}).get("from") == "main"  # a set resolved from main has no tags, releases or npm files
     for name, c in doc["components"].items():
         at = f"components.{name}"
+        if name in GO_MODULES and c.get("go_module") != GO_MODULES[name]:
+            errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
+        if name in RELEASED and not c.get("release") and not from_main:
+            errs.append(f"{at}: must be a published release (release: true)")
+        if name == "capsulectl" and not c.get("assets") and not from_main:
+            errs.append(f"{at}: lists no asset")
+        if name == "capsule-viewer-ts" and "npm" not in c and not from_main:
+            errs.append(f"{at}: must name its npm package and the page script's digest")
         if ("tag" in c) == ("branch" in c):
             errs.append(f"{at}: exactly one of tag (a released tag) or branch (main, for a commit with no tag)")
         if "tag" not in c:
@@ -117,7 +142,7 @@ def check_set(doc) -> list[str]:
         if "go_module" in c:
             if "tag" in c and c.get("go_version") != c["tag"].rsplit("/", 1)[-1]:
                 errs.append(f"{at}: go_version {c.get('go_version')} is not the tag's version {c['tag'].rsplit('/', 1)[-1]}")
-            if "branch" in c and "go_version" in c and not c["go_version"].endswith("-" + c["commit"][:12]):
+            if "branch" in c and "go_version" in c and not re.fullmatch(r"v\d+\.\d+\.\d+-(?:[0-9A-Za-z]+\.)*\d{14}-" + c["commit"][:12], c["go_version"]):
                 errs.append(f"{at}: go_version {c['go_version']} is not a pseudo-version of commit {c['commit'][:12]}")
         if "npm" in c and not c["npm"].get("files"):
             errs.append(f"{at}: npm lists no file")
@@ -212,19 +237,10 @@ class Remote:
             raise Cannot(f"cannot read {url}: {exc}") from exc
 
 
-def parse_sums(text: str) -> dict[str, str]:
-    out = {}
-    for line in text.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and SHA256.match(parts[0]):
-            out[parts[1].lstrip("*")] = parts[0]
-    return out
-
-
 def verify_online(doc: dict, remote: Remote) -> list[str]:
     """Every entry is read live. A tag exists and names its commit; a `release` entry is also a published, non-draft release
-    whose listed assets are present with the digest GitHub computed from the asset's bytes (the release's SHA256SUMS is the
-    fallback only where GitHub gives none); an npm file equals the published package's, whose gitHead is the commit; a no-tag
+    whose listed assets are present with the digest GitHub computed from the asset's bytes (downloaded and hashed where GitHub
+    gives none); an npm file equals the published package's, whose gitHead is the commit; a no-tag
     commit is the head of main or an ancestor of it; and the packs are what the catalog holds at the set's commit."""
     errs: list[str] = []
     for name, c in doc["components"].items():
@@ -250,17 +266,12 @@ def _entry_online(name: str, c: dict, remote: Remote) -> list[str]:
         missing = [a for a in c.get("assets", {}) if a not in rel["assets"]]
         if missing:
             return [f"{name}: the release {c['tag']} lacks assets {', '.join(sorted(missing))}"]
-        sums: dict[str, str] | None = None
         for a, want in c.get("assets", {}).items():
-            have = rel["assets"][a]["digest"]
-            if not have:
-                if sums is None:
-                    if "SHA256SUMS" not in rel["assets"]:
-                        return [f"{name}: the release {c['tag']} gives no digest for {a} and has no SHA256SUMS"]
-                    sums = parse_sums(remote.download(rel["assets"]["SHA256SUMS"]["url"]).decode())
-                have = sums.get(a, "")
+            # GitHub's own digest of the asset's bytes; where it gives none, the bytes are downloaded and hashed (a
+            # SHA256SUMS the release also carries could have been left unchanged when an asset was replaced).
+            have = rel["assets"][a]["digest"] or hashlib.sha256(remote.download(rel["assets"][a]["url"])).hexdigest()
             if have != want:
-                errs.append(f"{name}: {a} is {have or 'unlisted'} in the release, the set says {want}")
+                errs.append(f"{name}: {a} is {have} in the release, the set says {want}")
     if "npm" in c:
         n = c["npm"]
         got_npm = remote.npm(n["package"], n["version"], list(n["files"]))
@@ -283,9 +294,9 @@ def _packs_online(p: dict, remote: Remote) -> list[str]:
         catalog = {x["id"]: x["definition_digest"] for x in json.loads(raw)["packs"]}
     except (ValueError, KeyError, TypeError) as exc:
         raise Cannot(f"{p['catalog']} at {p['commit'][:12]} is not a pack catalog: {exc}") from exc
-    for pid, digest in p["packs"].items():
-        if catalog.get(pid) != digest:
-            errs.append(f"packs: {pid} is {catalog.get(pid) or 'absent'} in the catalog, the set says {digest}")
+    for pid in sorted(set(catalog) | set(p["packs"])):
+        if catalog.get(pid) != p["packs"].get(pid):
+            errs.append(f"packs: {pid} is {catalog.get(pid) or 'absent'} in the catalog, the set says {p['packs'].get(pid) or 'nothing'}")
     return errs
 
 
@@ -312,7 +323,9 @@ def resolve_release(remote: Remote, repo: str) -> dict:
         raise Cannot(f"release-set/v{n}'s release-set.json is not JSON: {exc}") from exc
     if not isinstance(doc, dict) or doc.get("release_set") != n:
         raise Cannot(f"release-set/v{n} carries a manifest that says release set {doc.get('release_set') if isinstance(doc, dict) else doc!r}")
-    doc["resolved"] = {"from": f"release-set/v{n}", "repo": repo, "commit": commit, "manifest_sha256": hashlib.sha256(raw).hexdigest()}
+    if errs := check_set(doc):
+        raise Cannot(f"release-set/v{n} carries an invalid manifest: {errs[0]}")
+    doc["resolved"] = {"from": f"release-set/v{n}", "repo": repo, "commit": commit, "manifest_sha256": manifest_digest(doc)}
     return doc
 
 
@@ -348,12 +361,18 @@ def resolve_main(remote: Remote, doc: dict) -> dict:
 
 
 # ---- pins: what a product's own files say, against the set ----------------------------------------------------------------
-def want_value(doc: dict, pin: dict) -> str:
+def want_value(doc: dict, pin: dict, got: str) -> str:
+    """What the product's value must be. A set resolved from main has no tags: a Go pin then matches any pseudo-version of the
+    commit (that is what the module system makes of it) and any other pin is the commit itself."""
     c = doc["components"][pin["component"]]
-    field = pin.get("field", "go_version" if "go_version" in c else "tag")
-    if field not in c:
-        raise Cannot(f"the set's {pin['component']} has no {field}")
-    return c[field]
+    field = pin.get("field", "go_version" if "go_module" in c else "tag")
+    if field in c:
+        return c[field]
+    if field == "go_version" and got.endswith("-" + c["commit"][:12]):
+        return got
+    if field in ("go_version", "tag"):
+        return c["commit"] if field == "tag" else f"a pseudo-version of {c['commit'][:12]}"
+    raise Cannot(f"the set's {pin['component']} has no {field}")
 
 
 def read_text(path: Path) -> str:
@@ -367,13 +386,13 @@ def read_pin(root: Path, pin: dict) -> str:
     path = root / pin["file"]
     text = read_text(path)
     if pin["kind"] == "gomod":
-        mod = re.escape(pin["module"])
+        mod = '"?' + re.escape(pin["module"]) + '"?'
         if re.search(r"^\s*(?:replace\s+)?" + mod + r"(\s+\S+)?\s*=>", text, re.M):
             return "(replaced by a replace directive)"
         m = re.search(r"^\s*(?:require\s+)?" + mod + r"\s+(\S+)", text, re.M)
         if not m:
             raise Cannot(f"{path} requires no {pin['module']}")
-        return m.group(1)
+        return m.group(1).strip('"')
     m = re.search(pin["pattern"], text, re.M)
     if not m:
         raise Cannot(f"{path} has nothing matching {pin['pattern']}")
@@ -385,19 +404,19 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[s
     digest; every file matching the install globs is either read by a pin or ignored with a reason, and no install file may
     carry a moving reference whatever else it pins; vendored copies of a component fail. A file that cannot be read is exit 2."""
     errs: list[str] = []
-    if not cfg.get("set_pin") or not cfg.get("pins"):
-        raise Cannot("the pin file names no set_pin or no pins, so it would compare nothing")
+    if not cfg.get("set_pin") or not cfg.get("pins") or not cfg["set_pin"].get("digest_pattern"):
+        raise Cannot("the pin file names no set_pin (with its digest_pattern) or no pins, so it would compare nothing")
     sp = cfg["set_pin"]
     got = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["pattern"]})
     if got != str(doc["release_set"]):
         errs.append(f"{sp['file']} pins release set {got}, the set is {doc['release_set']}")
-    if sp.get("digest_pattern"):
-        dgot = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["digest_pattern"]})
-        if dgot != set_sha256:
-            errs.append(f"{sp['file']} pins manifest digest {dgot}, the set's file is {set_sha256}")
+    dgot = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["digest_pattern"]})
+    if dgot != set_sha256:
+        errs.append(f"{sp['file']} pins manifest digest {dgot}, the set's digest is {set_sha256}")
     covered = {p["file"] for p in cfg["pins"]}
     for pin in cfg["pins"]:
-        got, want = read_pin(root, pin), want_value(doc, pin)
+        got = read_pin(root, pin)
+        want = want_value(doc, pin, got)
         if got != want:
             kind = " (a moving reference)" if FLOATING.match(got) else ""
             errs.append(f"{pin['file']}: {pin['component']} is {got}{kind}, the set carries {want}")
@@ -409,7 +428,7 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[s
             continue
         text = read_text(root / rel)
         for lineno, line in enumerate(text.splitlines(), 1):
-            if any(rx.search(line) for rx in moving):
+            if not line.lstrip().startswith(("#", "//")) and any(rx.search(line) for rx in moving):
                 errs.append(f"{rel}:{lineno}: a moving reference in an install file ({line.strip()[:80]})")
         if rel not in covered and any(n in text for n in cfg.get("component_names", [])):
             errs.append(f"{rel}: installs or names one of our components, but no pin reads it and it is not ignored with a reason")
@@ -443,7 +462,7 @@ def check_vendored(doc: dict, cfg: dict, root: Path) -> list[str]:
     copy held to a source commit) is bound to its content: it must have the digest listed. A copy that is renamed, edited and
     carries no marker is not found."""
     errs: list[str] = []
-    allowed = {a["path"]: a for a in cfg.get("allowed_copies", []) if a.get("source_commit") and a.get("path") and a.get("sha256")}
+    allowed = {a["path"]: a for a in cfg.get("allowed_copies", []) if re.fullmatch(r"[0-9a-f]{40}", a.get("source_commit", "")) and a.get("path") and a.get("sha256")}
     digests = shipped_digests(doc) | set(cfg.get("component_file_digests", []))
     markers = cfg.get("markers", [])
     for rel in sorted(_files(root, ["*"])):
@@ -480,7 +499,8 @@ def parse_build_info(text: str) -> dict[str, str]:
     for line in text.splitlines():
         parts = line.split("\t")
         if len(parts) >= 4 and parts[1] in ("dep", "mod") and parts[3] != "(devel)":
-            mods[last := parts[2]] = parts[3]
+            last = parts[2]
+            mods[last] = parts[3]
         elif len(parts) >= 3 and parts[1] == "=>" and last:
             mods[last] = "(replaced)"
     return mods
@@ -577,6 +597,8 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
         if ns.cmd == "manifest":
             doc = load_set(Path(ns.file))
             errs = check_set(doc)
+            if not errs and "resolved" in doc:
+                errs = ["the committed manifest carries a resolved member: only a resolution writes one"]
             if not errs and ns.online:
                 errs = verify_online(doc, remote)
             what = "every entry verified live" if ns.online else "valid (offline)"
@@ -597,13 +619,14 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
         doc = load_set(Path(ns.set))
         if errs := check_set(doc):
             return report(errs, "")
+        digest = manifest_digest(doc)
+        if (rec := doc.get("resolved", {}).get("manifest_sha256")) and rec != digest:
+            return report([f"the resolved set was edited after it was resolved: it digests to {digest}, resolution recorded {rec}"], "")
         if ns.cmd == "pins":
             try:
                 cfg = json.loads(Path(ns.pins).read_text())
             except (OSError, ValueError) as exc:
                 raise Cannot(f"cannot read the pin file {ns.pins}: {exc}") from exc
-            # A resolved release set is the manifest plus a `resolved` member, so its digest is the one recorded at resolution.
-            digest = doc.get("resolved", {}).get("manifest_sha256") or hashlib.sha256(Path(ns.set).read_bytes()).hexdigest()
             return report(check_pins(doc, cfg, Path(ns.root), digest), f"every pin equals release set {doc['release_set']}")
         if ns.cmd == "artifacts":
             return report(check_artifacts(doc, [Path(f) for f in ns.files]), f"every artifact equals release set {doc['release_set']}")
