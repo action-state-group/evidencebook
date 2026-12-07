@@ -10,8 +10,8 @@ github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261203053514-4
 github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261203053514-44756b774920/go.mod h1:RENcdbZODNLaxDuPUeEeGjqCg+CdebARCA3ORaG8mZc=
 github.com/action-state-group/capsule-cli v0.1.6-0.20261206170036-9acb91c6644a h1:TYoW7AShKz95fefVCBzsOWQwigHAHnoKfDnxM2y7yxM=
 github.com/action-state-group/capsule-cli v0.1.6-0.20261206170036-9acb91c6644a/go.mod h1:BjfGNxnW8/4m0Ue5Ax1TkeFmTfD8qHFfZ737ZHWSUoE=
-github.com/action-state-group/capsule-emit/go v0.5.0 h1:A3Bgr1bsuD+aurx6jxbIhtx16BYM0eqAvjbQiFwK7Ck=
-github.com/action-state-group/capsule-emit/go v0.5.0/go.mod h1:FAsglSW9riMyYRQ61YtJWdNHC2iBZWSeOmNkuAgGl2k=
+github.com/action-state-group/capsule-emit/go v0.6.0 h1:XH9DSLzkQR8eHNdRmIDc63EyGWW0FiC1AlnNE8v/+LE=
+github.com/action-state-group/capsule-emit/go v0.6.0/go.mod h1:FAsglSW9riMyYRQ61YtJWdNHC2iBZWSeOmNkuAgGl2k=
 github.com/action-state-group/capsule-engine/go v0.8.1-0.20261126043346-4a490697ff01 h1:t2ry10RGNGAZk8T8gwMVTJ/CMzQ5O30hbVhz+rzAVOk=
 github.com/action-state-group/capsule-engine/go v0.8.1-0.20261126043346-4a490697ff01/go.mod h1:31hBPRuqgoXMFtNb76nEs7X4ZegyNCWnyZmldbUax/w=
 github.com/action-state-group/capsule-viewer/go v0.31.0 h1:40f+M2q8DU18yr8SwmE6inuqUU2N+rsLqzgHUlvNGvk=
