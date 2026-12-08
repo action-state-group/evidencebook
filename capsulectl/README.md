@@ -107,8 +107,7 @@ in its handshake. The release's `standard-history-VERSION.tar.gz` holds the
 module's files; unpack it beside the launcher, and a standard_history/1, /3, /4
 or /5 bundle resolves to the module (`deal standard-history card` builds a `/5`
 card by default). Where the files came from is in
-`internal/book/assets/standard-history/SOURCE.txt` (the module vendored here is built from
-capsule-viewer commit `6027e3a2`, which is not yet in a capsule-viewer release); a release of capsule-viewer
+`internal/book/assets/standard-history/SOURCE.txt`; a release of capsule-viewer
 is re-vendored by copying its `standard-history-module` bundle there.
 
 ## Conduct packs
