@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,8 +55,14 @@ type RulesInputFile struct {
 // LimitsFlag is the one flag of a supported invocation that names a file.
 const LimitsFlag = "--limits"
 
+// hex64 is 32 bytes in lowercase hex: a nonce or a SHA-256 digest.
+var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // Encode is r in the canonical (JCS) form a record holds.
 func (r RulesInput) Encode() ([]byte, error) {
+	if !hex64.MatchString(r.Nonce) {
+		return nil, fmt.Errorf("the %s nonce is not 32 bytes in lowercase hex", RulesInputRecordType)
+	}
 	if r.Arguments == nil {
 		r.Arguments = []string{}
 	}
@@ -83,7 +90,10 @@ func DecodeRulesInput(payload []byte) (RulesInput, error) {
 		return RulesInput{}, fmt.Errorf("the %s payload cannot be read: %w", RulesInputRecordType, err)
 	}
 	again, err := r.Encode()
-	if err != nil || !bytes.Equal(again, payload) {
+	if err != nil {
+		return RulesInput{}, err
+	}
+	if !bytes.Equal(again, payload) {
 		return RulesInput{}, fmt.Errorf("the %s payload is not in its canonical form", RulesInputRecordType)
 	}
 	return r, nil
@@ -128,10 +138,11 @@ func ParseGuardCheck(arguments []string) (CheckInvocation, error) {
 // SealedFinding is a finding as a verdict seals it: the members a replay is
 // held to.
 type SealedFinding struct {
-	ID          string          `json:"id"`
-	Check       string          `json:"check,omitempty"`
+	ID string `json:"id"`
+	// Check and Disposition are nil when the verdict has no such member.
+	Check       *string         `json:"check,omitempty"`
 	Verdict     string          `json:"verdict"`
-	Disposition string          `json:"disposition,omitempty"`
+	Disposition *string         `json:"disposition,omitempty"`
 	Limit       json.RawMessage `json:"limit,omitempty"`
 	Value       json.RawMessage `json:"value,omitempty"`
 }
@@ -144,9 +155,11 @@ type RulesReplay struct {
 	RulesetID        string
 	DefinitionDigest string
 	Findings         []SealedFinding
-	// Evidence are the digests every claim cites.
-	Evidence    []string
-	GeneratedAt time.Time
+	// InputRecordID and VerdictDigest are the two digests every claim cites:
+	// the rules_check_input record, and the verdict that names it.
+	InputRecordID string
+	VerdictDigest string
+	GeneratedAt   time.Time
 }
 
 var (
@@ -172,6 +185,9 @@ var (
 // It refuses with ErrUnsupportedInvocation, ErrUnknownPack or
 // ErrReplayDiffers; ErrNoRuleApplies is not a refusal of the input.
 func RulesResult(r RulesReplay) (json.RawMessage, string, error) {
+	if !hex64.MatchString(r.InputRecordID) || !hex64.MatchString(r.VerdictDigest) {
+		return nil, "", errors.New("agentact: a rules replay cites the input record and the verdict, each by its SHA-256 digest")
+	}
 	invocation, err := ParseGuardCheck(r.Input.Arguments)
 	if err != nil {
 		return nil, "", err
@@ -193,7 +209,12 @@ func RulesResult(r RulesReplay) (json.RawMessage, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	replayed, rows, err := external.CheckRules(r.Input.Input, invocation.Pack, limits, invocation.Unchecked)
+	if invocation.Pack != "" && invocation.Pack != r.RulesetID {
+		return nil, "", fmt.Errorf("%w: the arguments name %s", ErrReplayDiffers, invocation.Pack)
+	}
+	// The sealed pack is named, so a later change of the checker's default
+	// pack does not change what an earlier check is replayed with.
+	replayed, rows, err := external.CheckRules(r.Input.Input, r.RulesetID, limits, invocation.Unchecked)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: %v", ErrReplayDiffers, err)
 	}
@@ -204,7 +225,7 @@ func RulesResult(r RulesReplay) (json.RawMessage, string, error) {
 		return nil, "", ErrReplayDiffers
 	}
 
-	result, err := resultOfRows(p, contract, rows, r.Evidence, r.GeneratedAt)
+	result, err := resultOfRows(p, contract, rows, []string{r.InputRecordID, r.VerdictDigest}, r.GeneratedAt)
 	if err != nil {
 		return nil, "", err
 	}
@@ -276,8 +297,15 @@ func sameFinding(replayed external.Finding, sealed SealedFinding) bool {
 		}
 		return strconv.FormatInt(*n, 10)
 	}
-	return replayed.ID == sealed.ID && replayed.Check == sealed.Check && replayed.Verdict == sealed.Verdict &&
-		replayed.Disposition == sealed.Disposition && number(replayed.Limit) == string(sealed.Limit) && number(replayed.Value) == string(sealed.Value)
+	// The checker leaves an empty member out, so a sealed empty one differs.
+	text := func(s string, sealed *string) bool {
+		if sealed == nil {
+			return s == ""
+		}
+		return s != "" && s == *sealed
+	}
+	return replayed.ID == sealed.ID && text(replayed.Check, sealed.Check) && replayed.Verdict == sealed.Verdict &&
+		text(replayed.Disposition, sealed.Disposition) && number(replayed.Limit) == string(sealed.Limit) && number(replayed.Value) == string(sealed.Value)
 }
 
 // requirementRef is one entry of aggregate.coverage.requirements_covered.

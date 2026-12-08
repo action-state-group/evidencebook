@@ -41,7 +41,7 @@ func sealedAs(t *testing.T, result []byte) RulesReplay {
 	}
 	require.NoError(t, json.Unmarshal(result, &res))
 	return RulesReplay{RulesetID: res.RulesetID, DefinitionDigest: res.DefinitionDigest, Findings: res.Findings,
-		Evidence: []string{inputRecord, verdictID}, GeneratedAt: time.Date(2026, 12, 7, 9, 15, 4, 5, time.UTC)}
+		InputRecordID: inputRecord, VerdictDigest: verdictID, GeneratedAt: time.Date(2026, 12, 7, 9, 15, 4, 5, time.UTC)}
 }
 
 // recordedHold is the recorded ARD hold: a payment of 2,000 over a per-order
@@ -74,7 +74,7 @@ func checked(t *testing.T, input, limits []byte, unchecked string) RulesReplay {
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
 	r := sealedAs(t, raw)
-	r.Input = RulesInput{DealID: "deal-1", Input: input, Arguments: arguments, Files: files}
+	r.Input = RulesInput{DealID: "deal-1", Nonce: strings.Repeat("c", 64), Input: input, Arguments: arguments, Files: files}
 	return r
 }
 
@@ -186,7 +186,16 @@ func TestRulesResultRefuses(t *testing.T) {
 		"findings reordered":     {differing(func(f []SealedFinding) []SealedFinding { f[0], f[1] = f[1], f[0]; return f }), ErrReplayDiffers},
 		"another value":          {differing(func(f []SealedFinding) []SealedFinding { f[capsAt(f)].Value = json.RawMessage("1999"); return f }), ErrReplayDiffers},
 		"a limit absent":         {differing(func(f []SealedFinding) []SealedFinding { f[capsAt(f)].Limit = nil; return f }), ErrReplayDiffers},
-		"a disposition absent":   {differing(func(f []SealedFinding) []SealedFinding { f[capsAt(f)].Disposition = ""; return f }), ErrReplayDiffers},
+		"an empty check where none was sealed": {differing(func(f []SealedFinding) []SealedFinding {
+			for i := range f {
+				if f[i].Check == nil {
+					f[i].Check = new(string)
+					return f
+				}
+			}
+			panic("every finding names a check")
+		}), ErrReplayDiffers},
+		"a disposition absent": {differing(func(f []SealedFinding) []SealedFinding { f[capsAt(f)].Disposition = nil; return f }), ErrReplayDiffers},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := recordedHold(t)
@@ -195,6 +204,33 @@ func TestRulesResultRefuses(t *testing.T) {
 			assert.ErrorIs(t, err, c.want)
 			assert.Nil(t, raw)
 		})
+	}
+}
+
+// A check made with no --pack is replayed with the pack its verdict sealed,
+// whatever the checker's default is by then.
+func TestRulesResultRunsTheSealedPack(t *testing.T) {
+	input := readFile(t, "testdata/emit/pay-history-under.json")
+	res, err := external.Check(input, "asg/everyday/0.3.9", nil, nil)
+	require.NoError(t, err)
+	raw, err := json.Marshal(res)
+	require.NoError(t, err)
+	r := sealedAs(t, raw)
+	r.Input = RulesInput{DealID: "deal-1", Nonce: strings.Repeat("c", 64), Input: input, Arguments: []string{"guard", "check"}}
+	_, contract := replay(t, r)
+	assert.Equal(t, "asg/everyday@0.3.9", contract)
+}
+
+func TestRulesResultNeedsBothDigests(t *testing.T) {
+	for _, drop := range []func(*RulesReplay){
+		func(r *RulesReplay) { r.InputRecordID = "" },
+		func(r *RulesReplay) { r.VerdictDigest = "" },
+	} {
+		r := recordedHold(t)
+		drop(&r)
+		raw, _, err := RulesResult(r)
+		assert.Error(t, err)
+		assert.Nil(t, raw)
 	}
 }
 
@@ -233,8 +269,12 @@ func TestRulesInputRoundTripsInOneForm(t *testing.T) {
 		"a member twice":    strings.Replace(string(payload), `{"arguments"`, `{"deal_id":"deal-1","arguments"`, 1),
 		"not canonical":     " " + string(payload),
 		"not JSON":          "{",
+		"no nonce":          strings.Replace(string(payload), `"nonce":"`+in.Nonce+`"`, `"nonce":""`, 1),
 	} {
 		_, err := DecodeRulesInput([]byte(bad))
 		assert.Error(t, err, name)
 	}
+	in.Nonce = "short"
+	_, err = in.Encode()
+	assert.Error(t, err)
 }
