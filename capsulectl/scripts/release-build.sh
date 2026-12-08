@@ -81,8 +81,10 @@ for launcher in "${LAUNCHERS[@]}"; do
       -ldflags "$ldflags" -o "$OUT/$launcher-$VERSION-$os-$arch" "./cmd/$launcher"
   done
 done
+engines=()
 for target in "${TARGETS[@]}"; do
   os=${target%/*} arch=${target#*/}
+  engines+=("capsule-engine-$VERSION-$os-$arch")
   GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -buildvcs=false \
     -ldflags "-s -w -buildid=" -o "$OUT/capsule-engine-$VERSION-$os-$arch" "$ENGINE"
 done
@@ -121,7 +123,7 @@ go run ./scripts/dealviewfiles "$tmp/capsulectl-deal.d"
   gzip -n -9 >"$OUT/deal-view-$VERSION.tar.gz"
 
 cd "$OUT"
-assets=(capsulectl-book-"$VERSION"-* capsulectl-deal-"$VERSION"-* capsule-engine-"$VERSION"-* standard-history-"$VERSION".tar.gz deal-skill-"$VERSION".tar.gz deal-view-"$VERSION".tar.gz)
+assets=(capsulectl-book-"$VERSION"-* capsulectl-deal-"$VERSION"-* "${engines[@]}" standard-history-"$VERSION".tar.gz deal-skill-"$VERSION".tar.gz deal-view-"$VERSION".tar.gz)
 if command -v sha256sum >/dev/null; then
   sha256sum "${assets[@]}" > SHA256SUMS
 else
