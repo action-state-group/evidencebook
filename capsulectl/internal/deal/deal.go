@@ -984,7 +984,7 @@ const (
 
 func dealCommands() *cobra.Command {
 	deal := &cobra.Command{Use: "deal", Short: "Seal a deal's baseline and check every point of no return against it", Long: "Seal a deal's baseline and check every point of no return against it.\n\nNew deals are x-deal-v1, which start with `deal offer`. `deal close` and `deal terms-result` are for x-deal-v0 deals opened before; no new x-deal-v0 deal can be started."}
-	deal.AddCommand(dealInitCommand(), dealNoteCommand(), dealCheckCommand(), dealCloseCommand(), dealReportCommand(), dealCountersignCommand(), dealExportCommand(), dealAuditHostCommand(), dealReconcileAlias(), dealTickCommand(), dealVerifyEmailCommand(), dealVerifyObjectCommand(), dealVerifierStatementCommand(), dealVerifyStatementCommand(), dealDeadlinesCommand(), dealCheckpointCommands(), dealDisclosuresCommand(), dealListCommand(), dealSettlementCommand(), dealTermsLegCommand(), dealHistoryCommand(), dealStandardHistoryCommand(), dealTermsResultCommand(), dealRulesVerdictCommand(), dealSetVersionCommand(), dealOfferCommand(), dealAdmitCommand(), dealAgreeCommand(), dealReceiveCommand(), dealDisputeCommand(), dealRulingCommand(), dealPerformCommand(), dealStatementCommand(), dealSettleCommand(), dealNodeCommands(), dealWindowCommands(), dealHostCommands())
+	deal.AddCommand(dealInitCommand(), dealNoteCommand(), dealCheckCommand(), dealCloseCommand(), dealReportCommand(), dealCountersignCommand(), dealExportCommand(), dealAuditHostCommand(), dealReconcileAlias(), dealTickCommand(), dealVerifyEmailCommand(), dealVerifyObjectCommand(), dealVerifierStatementCommand(), dealVerifyStatementCommand(), dealDeadlinesCommand(), dealCheckpointCommands(), dealDisclosuresCommand(), dealListCommand(), dealSettlementCommand(), dealTermsLegCommand(), dealHistoryCommand(), dealStandardHistoryCommand(), dealTermsResultCommand(), dealRulesResultCommand(), dealRulesVerdictCommand(), dealSetVersionCommand(), dealOfferCommand(), dealAdmitCommand(), dealAgreeCommand(), dealReceiveCommand(), dealDisputeCommand(), dealRulingCommand(), dealPerformCommand(), dealStatementCommand(), dealSettleCommand(), dealNodeCommands(), dealWindowCommands(), dealHostCommands())
 	// A deal profile's copies: asked for, answered, composed.
 	deal.AddCommand(dealEvidenceCommands()...)
 	// A scheduled demo deal and the watcher that alarms when it stops.
@@ -2385,11 +2385,11 @@ func dealCheckCommand() *cobra.Command {
 				// counterparty's verified History (D1 (a)); the cards' notice
 				// run below reads the input without it, as before.
 				if receivedHist != nil {
-					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist); err != nil {
+					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist, s.v1); err != nil {
 						return err
 					}
 				} else {
-					rules = runRulesChecker(ctx, s.p, dealRole(events), input, history)
+					rules = runRulesChecker(ctx, s.p, dealRole(events), input, history, s.v1)
 				}
 				rules.Notice = ""
 				if len(received) > 0 {
@@ -2406,6 +2406,10 @@ func dealCheckCommand() *cobra.Command {
 				// cutoff the checker's history was read from.
 				state.historySince = history.Since
 				rules = sealableRules(rules, dealLocalValues(events, dealEvent{}))
+				if rules.Input != nil {
+					rules.InputID = s.sealRulesInput(ctx, dealID, *rules.Input)
+					rules.Input = nil
+				}
 			}
 			result.Rules = &rules
 			result.Differences = append(result.Differences, rulesDifferences(&rules)...)

@@ -169,8 +169,9 @@ func (s *dealSession) cadenceOf(ctx context.Context) (*evidencebook.Cadence, cli
 // book deal from bookEnded, read before a receipt is reported (settleEnded).
 func (s *dealSession) ended(ctx context.Context, logID string) (bool, error) {
 	// A results book has ended exactly when its deal has (note §2.10 v7,
-	// 7.1). Only book deals have one, and settleEnded settled its deal.
-	if dealID, ok := dealOfResultsBook(logID); ok {
+	// 7.1), and so has a rules book. Only book deals have one, and
+	// settleEnded settled its deal.
+	if dealID, ok := dealOfSideBook(logID); ok {
 		return s.bookEnded[dealID], nil
 	}
 	// A closed journal window of a windowed store (evidencebook#797).

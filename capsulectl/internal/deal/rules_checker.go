@@ -25,6 +25,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/agentact"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -92,6 +93,11 @@ type dealRules struct {
 	// cards is read for it (receivedNotice); json:"-" keeps it out of every
 	// marshalled form of the rules block.
 	Notice string `json:"-"`
+	// Input is what the sealed run read, until it is sealed as a
+	// rules_check_input record (rules_input.go).
+	Input *agentact.RulesInput `json:"-"`
+	// InputID is that record's id, the verdict's rules_input.
+	InputID string `json:"rules_input,omitempty"`
 }
 
 // dealRulesHistory states the history a checker was given: how many earlier
@@ -188,7 +194,10 @@ func parseExternalCheck(out []byte) (externalCheckResult, error) {
 // role is the side the check acts as: the answer is held to that role's
 // pinned definition digests (cli.ProfileRulesChecker.ForRole), so swapping one
 // role's pin changes only that role's check.
-func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory) dealRules {
+//
+// keep asks for what the run read (dealRules.Input): the files its arguments
+// name are then handed to it as private copies (keptArguments).
+func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, keep bool) dealRules {
 	pin := p.RulesChecker
 	if len(pin.Command) == 0 {
 		return dealRules{Status: "not_configured"}
@@ -211,7 +220,12 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, copied, pin.Command[1:]...)
+	arguments := pin.Command[1:]
+	var kept *agentact.RulesInput
+	if keep {
+		arguments, kept = keptArguments(arguments, filepath.Dir(copied), input)
+	}
+	cmd := exec.CommandContext(ctx, copied, arguments...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 	cmd.Stdin = bytes.NewReader(input)
 	var stdout, stderr bytes.Buffer
@@ -237,7 +251,7 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 		return notEvaluated("ruleset_changed", "the ruleset changed since it was pinned ("+result.RulesetID+" reports another definition digest)"+rePinHint)
 	}
 	rules := dealRules{Status: "evaluated", RulesetID: result.RulesetID, Kind: pin.Kind, DefinitionDigest: result.DefinitionDigest, CheckerSHA256: pin.SHA256,
-		Verdict: result.Verdict, Tier: result.Tier, Grade: result.Grade, Findings: result.Findings, History: history}
+		Verdict: result.Verdict, Tier: result.Tier, Grade: result.Grade, Findings: result.Findings, History: history, Input: kept}
 	// The notice is read only from the run that was given cards (receivedNotice).
 	if result.Notice != nil {
 		rules.Notice = result.Notice.Line
@@ -1370,7 +1384,7 @@ func receivedNotice(ctx context.Context, p cli.Profile, role string, input []byt
 	if err != nil {
 		return "", "the cards could not be handed to the rules checker"
 	}
-	run := runRulesChecker(ctx, p, role, extended, nil)
+	run := runRulesChecker(ctx, p, role, extended, nil, false)
 	switch {
 	case run.Status != "evaluated":
 		// The cause, never the run's own words: its stderr may carry a card.
