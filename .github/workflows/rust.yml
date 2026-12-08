@@ -200,7 +200,8 @@ jobs:
           sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
           echo "action-state-group/agent-action-capsule at $sha"
           echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
-      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
+      - id: rust
+        uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -212,8 +213,29 @@ jobs:
           python-version: "3.12"
       - name: Install the verifiers' dependencies
         run: python -m pip install "cryptography>=42" pytest
+      - name: The runner image, for the Rust cache key
+        id: image
+        run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build
+        id: rust-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            evidencebook/rust/target
+          key: exp1431-interop-all-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('evidencebook/rust/Cargo.lock') }}
       - name: Build the interop programs
         run: cargo build --locked --manifest-path evidencebook/rust/Cargo.toml -p evidencebook-interop
+      - name: Save the Rust build
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            evidencebook/rust/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Reproduce the History responder run byte for byte, rebuild the corpus from it, and match Go's -correlated run
         shell: bash
         env:
