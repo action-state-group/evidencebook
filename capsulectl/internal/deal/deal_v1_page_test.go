@@ -163,7 +163,7 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 		Errors []any `json:"errors"`
 	}
 	page.eval(t, `(() => ({
-  rung7: [...document.querySelectorAll('tr[data-rung="7"]')].map((r) => ({ status: r.getAttribute("data-rung-status"), text: r.textContent })),
+  rung7: [...document.querySelectorAll('li[data-rung="7"]')].map((r) => ({ status: r.getAttribute("data-rung-status"), text: r.textContent })),
   module: document.querySelectorAll('[data-receipt-module="capsuleviewer.receipt.deal/v1"]').length,
   cannot: document.querySelectorAll('[data-cannot-check-reason]').length,
   verify: (document.querySelector("[data-verify]") || {}).getAttribute?.("data-verify") || "",
@@ -465,11 +465,11 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 	// (capsule-viewer#598); it names the file it saves.
 	assert.Contains(t, got.Action, "Save proof")
 	assert.Regexp(t, `^deal-[0-9a-f]+\.bundle\.json$`, got.Download)
-	// For checkers: every sealed record once, and the producer's lines.
-	assert.Contains(t, got.L1, "For checkers: every sealed record")
+	// The sealed records: every one once, and the producer's lines.
+	assert.Contains(t, got.L1, "Every sealed record")
 	assert.Equal(t, 3, got.Records)
 	assert.Contains(t, got.L1, "Producer version")
-	assert.Contains(t, got.L1, "Profile checked against")
+	assert.Contains(t, got.L1, "Checked against")
 	// Technical details: the ladder, and nowhere above it.
 	assert.Contains(t, got.L2, "Technical details")
 	// The witness line is the page core's, not a rung of the module's ladder
