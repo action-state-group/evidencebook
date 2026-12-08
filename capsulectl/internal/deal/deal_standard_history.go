@@ -379,7 +379,7 @@ func shCardCommand() *cobra.Command {
 			return cli.InputError("--out is required")
 		}
 		if !slices.Contains(shCardDerivations, derivation) {
-			return cli.InputError("--derivation is " + standardhistory.Derivation5 + " (the default; as /4, plus shop purchases paid up front), " + standardhistory.Derivation4 + " (counts a deal with no witnessed time) or " + standardhistory.Derivation3 + " for x-deal-v1 deals, or " + standardhistory.Derivation + " for x-deal-v0 deals")
+			return cli.InputError("--derivation is " + standardhistory.Derivation5 + " (the default; as /4, plus shop purchases paid up front), " + standardhistory.Derivation4 + " (counts a deal with no witnessed time) or " + standardhistory.Derivation3 + " (leaves out a deal with no witnessed time) for x-deal-v1 deals, or " + standardhistory.Derivation + " for x-deal-v0 deals")
 		}
 		p, err := cli.Selected(c)
 		if err != nil {
