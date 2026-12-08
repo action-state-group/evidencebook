@@ -3095,6 +3095,11 @@
     "omitzero": true
    },
    {
+    "name": "rules_input",
+    "type": "string",
+    "omitzero": true
+   },
+   {
     "name": "nonce",
     "type": "string"
    }

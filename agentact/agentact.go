@@ -234,6 +234,8 @@ type actAggregate struct {
 		EvaluatedPopulation   int `json:"evaluated_population"`
 		ExcludedNotApplicable int `json:"excluded_not_applicable"`
 		UnknownCount          int `json:"unknown_count"`
+		// RequirementsCovered is RulesResult's alone; EvaluatePack omits it.
+		RequirementsCovered []requirementRef `json:"requirements_covered,omitempty"`
 	} `json:"coverage"`
 	Buckets struct {
 		Met          []string `json:"met"`
@@ -256,10 +258,7 @@ type rulesEngine interface {
 // they are no requirement of the pack's contract, so they are neither
 // claims nor exclusions.
 func evaluateActs(engine rulesEngine, rules map[string]bool, contract string, acts []evidencebook.Record) (json.RawMessage, error) {
-	var out actResult
-	out.ResultVersion = "evidence-result-v0"
-	out.Claims = []actClaim{}
-	out.Aggregate.Buckets.Met, out.Aggregate.Buckets.NotMet, out.Aggregate.Buckets.NotEvaluable = []string{}, []string{}, []string{}
+	out := newResult()
 	var history guard.MemoryHistory
 	for _, record := range acts {
 		action, err := guard.DecodeAction(bytes.NewReader(record.Header.Statement))
@@ -275,31 +274,9 @@ func evaluateActs(engine rulesEngine, rules map[string]bool, contract string, ac
 			if !rules[rule.Rule] {
 				continue
 			}
-			claim := actClaim{
-				ID:          "act-" + strconv.FormatUint(record.Seq, 10) + "/" + rule.Rule,
-				ContractRef: contract, RequirementRef: rule.Rule,
-				Tier: "recomputed", Grade: "self-attested",
-				Evidence: cited, Proofs: []actDigest{},
+			if err := out.add("act-"+strconv.FormatUint(record.Seq, 10)+"/"+rule.Rule, contract, rule, cited); err != nil {
+				return nil, err
 			}
-			switch rule.Verdict {
-			case guard.VerdictNotApplicable:
-				out.Aggregate.Coverage.ExcludedNotApplicable++
-				continue
-			case guard.VerdictPass:
-				claim.Sufficiency, claim.Verdict = "SATISFIED", "met"
-				out.Aggregate.Buckets.Met = append(out.Aggregate.Buckets.Met, claim.ID)
-			case guard.VerdictFail:
-				claim.Sufficiency, claim.Verdict = "SATISFIED", "not_met"
-				out.Aggregate.Buckets.NotMet = append(out.Aggregate.Buckets.NotMet, claim.ID)
-			case guard.VerdictNotEvaluable:
-				claim.Sufficiency, claim.Verdict = "INSUFFICIENT", "not_evaluable"
-				out.Aggregate.Buckets.NotEvaluable = append(out.Aggregate.Buckets.NotEvaluable, claim.ID)
-			default:
-				return nil, fmt.Errorf("agentact: the rules engine gave rule %s the verdict %q, which no Result verdict maps", rule.Rule, rule.Verdict)
-			}
-			claim.Presentation = actCarrier{Kind: "disclosure", Status: claim.Sufficiency, Evidence: cited}
-			out.Claims = append(out.Claims, claim)
-			out.Aggregate.Coverage.EvaluatedPopulation++
 		}
 		history = append(history, guard.RecordFor(action, decision))
 	}

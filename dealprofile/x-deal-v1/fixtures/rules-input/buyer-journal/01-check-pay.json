@@ -1,0 +1,24 @@
+{
+  "fixture": "rules-input/buyer-journal/01-check-pay.json",
+  "expect": "valid",
+  "appendix_a_line": "none (evidencebook#1379)",
+  "story": "A pay check whose rules checker's input is kept in the holder's rules book.",
+  "placement": "journal",
+  "record": {
+    "x-deal-v1": {
+      "profile": "x-deal-v1",
+      "canonicalization": "jcs",
+      "deal_id": "deal-6a1f0c93b27d4e58",
+      "record_type": "check",
+      "at": "2026-11-01T10:30:00Z"
+    },
+    "body": {
+      "action": "pay",
+      "amount_minor": 6000,
+      "currency": "USD",
+      "payment_ref": "pay-ref-7734",
+      "nonce": "cd2a4df5aa0a98b94069c6a76f5b6439989fd635f7f94b605e785414d2b60749"
+    }
+  },
+  "expected_digest": "8e80263cd66d90f32b99eddcf3f2a3bdb61385033185750bbf6971eb9d87a6b2"
+}

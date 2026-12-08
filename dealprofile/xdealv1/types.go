@@ -390,7 +390,12 @@ type VerdictBody struct {
 	// design §5.4; absent when it read none). It is v1's own member, beside
 	// nonce, since v0's body_verdict is closed and frozen (PROFILE §5).
 	ReceivedHistory *ReceivedHistoryDigests `json:"received_history,omitzero"`
-	Nonce           string                  `json:"nonce"`
+	// RulesInput is the record id of the rules_check_input record that holds
+	// what the rules checker read for this verdict (evidencebook#1379;
+	// absent when none was sealed). It is v1's own member, as
+	// ReceivedHistory is.
+	RulesInput string `json:"rules_input,omitzero"`
+	Nonce      string `json:"nonce"`
 }
 
 // ReceivedHistoryDigests is a verdict's received_history: each History

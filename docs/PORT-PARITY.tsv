@@ -365,9 +365,21 @@ package	kind	symbol	feature	rust	python
 .	var	RefusalReasons	request-reply-respond	frozen #131	frozen #131
 .	var	SettingsFields	disclosure-policy	frozen #633	frozen #632
 .	var	SubjectForms	request-reply-respond	frozen #131	frozen #131
+agentact	func	DecodeRulesInput	front-door	frozen #903	frozen #904
 agentact	func	EvaluatePack	front-door	frozen #903	frozen #904
+agentact	func	ParseGuardCheck	front-door	frozen #903	frozen #904
 agentact	func	RecordAct	front-door	frozen #903	frozen #904
+agentact	func	RulesResult	front-door	frozen #903	frozen #904
+agentact	type	CheckInvocation	front-door	frozen #903	frozen #904
 agentact	type	Options	front-door	frozen #903	frozen #904
+agentact	type	RulesInput	front-door	frozen #903	frozen #904
+agentact	type	RulesInputFile	front-door	frozen #903	frozen #904
+agentact	type	RulesReplay	front-door	frozen #903	frozen #904
+agentact	type	SealedFinding	front-door	frozen #903	frozen #904
+agentact	var	ErrNoRuleApplies	front-door	not needed	not needed
+agentact	var	ErrReplayDiffers	front-door	not needed	not needed
+agentact	var	ErrUnknownPack	front-door	not needed	not needed
+agentact	var	ErrUnsupportedInvocation	front-door	not needed	not needed
 dealprofile	func	AssetScale	x-deal-v0	frozen #652	frozen #651
 dealprofile	func	Check	x-deal-v0	ported	ported
 dealprofile	func	CheckChain	x-deal-v0	ported	frozen #651

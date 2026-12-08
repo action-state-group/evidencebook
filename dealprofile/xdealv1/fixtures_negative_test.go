@@ -35,27 +35,28 @@ type negative struct {
 }
 
 const (
-	nOffer    = "appendix-a/buyer-journal/05-offer.json"
-	nIntent   = "appendix-a/buyer-journal/01-intent.json"
-	nSeller   = "seller-name/buyer-journal/01-intent-seller.json"
-	nAsk      = "appendix-a/buyer-journal/03-ask.json"
-	nCheck    = "appendix-a/buyer-journal/06-check-pay.json"
-	nAdmit    = "appendix-a/buyer-journal/04-admit-go.json"
-	nVerdict  = "appendix-a/buyer-journal/07-verdict-pass.json"
-	nHistory  = "received-history/buyer-journal/02-verdict-pass.json"
-	nAlone    = "received-history/buyer-journal/04-verdict-pause.json"
-	nApproval = "appendix-a/buyer-journal/08-approval-proceed.json"
-	nSellerAg = "appendix-a/seller-book/01-agreement.json"
-	nBuyerAg  = "appendix-a/buyer-book/01-agreement.json"
-	nPayment  = "appendix-a/buyer-book/02-payment.json"
-	nReceipt  = "appendix-a/buyer-book/03-receipt.json"
-	nDelivery = "appendix-a/seller-book/03-delivery.json"
-	nDispute  = "appendix-a/buyer-book/05-dispute.json"
-	nNames    = "appendix-a/buyer-book/06-ruling-received.json"
-	nRuling   = "appendix-a/case-book/01-ruling.json"
-	nRefund   = "appendix-a/seller-book/07-refund.json"
-	nDecline  = "not-started/seller-journal/01-decline.json"
-	nCancel   = "not-started/buyer-journal/01-cancellation.json"
+	nOffer      = "appendix-a/buyer-journal/05-offer.json"
+	nIntent     = "appendix-a/buyer-journal/01-intent.json"
+	nSeller     = "seller-name/buyer-journal/01-intent-seller.json"
+	nAsk        = "appendix-a/buyer-journal/03-ask.json"
+	nCheck      = "appendix-a/buyer-journal/06-check-pay.json"
+	nAdmit      = "appendix-a/buyer-journal/04-admit-go.json"
+	nVerdict    = "appendix-a/buyer-journal/07-verdict-pass.json"
+	nHistory    = "received-history/buyer-journal/02-verdict-pass.json"
+	nAlone      = "received-history/buyer-journal/04-verdict-pause.json"
+	nRulesInput = "rules-input/buyer-journal/02-verdict-pause.json"
+	nApproval   = "appendix-a/buyer-journal/08-approval-proceed.json"
+	nSellerAg   = "appendix-a/seller-book/01-agreement.json"
+	nBuyerAg    = "appendix-a/buyer-book/01-agreement.json"
+	nPayment    = "appendix-a/buyer-book/02-payment.json"
+	nReceipt    = "appendix-a/buyer-book/03-receipt.json"
+	nDelivery   = "appendix-a/seller-book/03-delivery.json"
+	nDispute    = "appendix-a/buyer-book/05-dispute.json"
+	nNames      = "appendix-a/buyer-book/06-ruling-received.json"
+	nRuling     = "appendix-a/case-book/01-ruling.json"
+	nRefund     = "appendix-a/seller-book/07-refund.json"
+	nDecline    = "not-started/seller-journal/01-decline.json"
+	nCancel     = "not-started/buyer-journal/01-cancellation.json"
 )
 
 func negatives() []negative {
@@ -103,6 +104,17 @@ func negatives() []negative {
 			stage: StageSchema, contains: "",
 			edit: func(_, b map[string]any) { b["received_history"].(map[string]any)["alone_deny"] = false }},
 		{name: "neg-received-history-rules-not-run", description: "a verdict that binds a History its rules checker never started on", base: nHistory, check: "record",
+			stage: StageSchema, contains: "",
+			edit: func(_, b map[string]any) {
+				b["rules"] = map[string]any{"status": "not_evaluated", "cause": "checker_changed", "checker_sha256": strings.Repeat("ab", 32)}
+			}},
+		{name: "neg-rules-input-not-digest", description: "a verdict's rules_input that is not a record id", base: nRulesInput, check: "record",
+			stage: StageSchema, contains: "",
+			edit: func(_, b map[string]any) { b["rules_input"] = "the input" }},
+		{name: "neg-rules-input-without-rules", description: "a verdict that names the input of no rules run", base: nRulesInput, check: "record",
+			stage: StageSchema, contains: "",
+			edit: func(_, b map[string]any) { del(b, "rules") }},
+		{name: "neg-rules-input-rules-not-run", description: "a verdict that names the input of a checker never started", base: nRulesInput, check: "record",
 			stage: StageSchema, contains: "",
 			edit: func(_, b map[string]any) {
 				b["rules"] = map[string]any{"status": "not_evaluated", "cause": "checker_changed", "checker_sha256": strings.Repeat("ab", 32)}

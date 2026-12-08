@@ -1785,6 +1785,10 @@
         "received_history": {
           "$ref": "#/$defs/received_history"
         },
+        "rules_input": {
+          "$ref": "#/$defs/hex64",
+          "description": "The record id of the rules_check_input record, on the holder's private rules book, that holds what the rules checker read for this verdict (evidencebook#1379). Absent when none was sealed."
+        },
         "nonce": {
           "$ref": "#/$defs/nonce"
         }
@@ -1793,6 +1797,38 @@
         "nonce"
       ],
       "allOf": [
+        {
+          "if": {
+            "required": [
+              "rules_input"
+            ]
+          },
+          "then": {
+            "required": [
+              "rules"
+            ],
+            "properties": {
+              "rules": {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "evaluated",
+                      "not_evaluated"
+                    ]
+                  },
+                  "cause": {
+                    "not": {
+                      "enum": [
+                        "checker_unavailable",
+                        "checker_changed"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "required": [
@@ -1892,7 +1928,7 @@
           }
         }
       ],
-      "description": "v0's body_verdict, received_history when the rules checker read the counterparty's History, and nonce. The record checks validate the body without received_history and nonce against v0's body_verdict, which is closed, so they are not merged here. A verdict with received_history has rules a checker was started on: evaluated, or not evaluated for a cause other than checker_unavailable and checker_changed, where no run read the History. A verdict whose rules deny asks (result pause) only when received_history says the deny was the History's alone (alone_deny)."
+      "description": "v0's body_verdict, received_history when the rules checker read the counterparty's History, rules_input when what the checker read is held in a rules_check_input record, and nonce. The record checks validate the body without received_history, rules_input and nonce against v0's body_verdict, which is closed, so they are not merged here. A verdict with received_history or rules_input has rules a checker was started on: evaluated, or not evaluated for a cause other than checker_unavailable and checker_changed, where no run read anything. A verdict whose rules deny asks (result pause) only when received_history says the deny was the History's alone (alone_deny)."
     },
     "received_history": {
       "type": "object",
