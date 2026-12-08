@@ -945,7 +945,20 @@ jobs:
           GOOSE_CAPSULE_ENGINE: ${{ runner.temp }}/bin/capsule-engine
           GOOSE_LOOP_SCRIPTS: loop-checkout/scripts
           GOOSE_GO_CHECK: "1"
-        run: python -m pytest -q python/examples/goose/tests
+        # Two processes at once: the mailbox tests spend most of their time on a
+        # 90 s deadline, beside the six-minute scripted run (evidencebook#1431).
+        # The second collects the directory, so a new test file runs there.
+        run: |
+          t=python/examples/goose/tests
+          python -m pytest -q -rs "$t/test_mailbox.py" > "$RUNNER_TEMP/mailbox.log" 2>&1 &
+          mailbox=$!
+          rest=0
+          python -m pytest -q -rs "$t" --ignore="$t/test_mailbox.py" || rest=$?
+          st=0
+          wait "$mailbox" || st=$?
+          cat "$RUNNER_TEMP/mailbox.log"
+          echo "mailbox tests: $st; the rest: $rest"
+          ((st == 0 && rest == 0))
 
   registry-conformance:
     name: Registry conformance (every registry-governed value the book seals is registered on its axis)
