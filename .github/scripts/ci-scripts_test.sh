@@ -877,6 +877,27 @@ if qrun "queue: a batch under the budget" 0 "$rec" -- --budget 600 --jobs 1 --ba
   else printf 'ok   queue: a batch under the budget is not warned about\n'; fi
 fi
 rm "$qmod/a/slow_test.go"
+# Under GitHub Actions a one-package pass lists every result, subtests by their
+# full name; with several packages it lists none, as a name would not say whose
+# it is (evidencebook#1404).
+printf 'package a\n\nimport "testing"\n\nfunc TestSub(t *testing.T) { t.Run("case", func(t *testing.T) { t.Skip("x") }) }\n' > "$qmod/a/sub_test.go"
+rec="$qmod/rec-q8"
+if qrun "queue: results of one package" 0 "$rec" GITHUB_ACTIONS=true -- --jobs 2 -- ./a; then
+  if grep -qx 'SKIP: TestSub/case' "$rec.out" && grep -qx 'PASS: TestSub' "$rec.out"; then
+    printf 'ok   queue: a one-package pass lists each result, a skipped subtest too\n'
+  else
+    printf 'FAIL queue: results not listed\n%s\n' "$(tail -20 "$rec.out")"
+    fails=$((fails + 1))
+  fi
+fi
+rm "$qmod/a/sub_test.go"
+rec="$qmod/rec-q9"
+if qrun "queue: results of two packages" 0 "$rec" GITHUB_ACTIONS=true -- --jobs 2 -- ./a ./b; then
+  if grep -qE 'every result|^PASS: Test' "$rec.out"; then
+    printf 'FAIL queue: a two-package pass listed results\n'
+    fails=$((fails + 1))
+  else printf 'ok   queue: a two-package pass lists no result\n'; fi
+fi
 # A shard's names file that is missing or empty fails the pass instead of
 # selecting nothing.
 if qrun "queue: a missing names file" 1 "$qmod/rec-q9" -- --names "$qmod/no-such-names" --jobs 2 -- ./a; then
