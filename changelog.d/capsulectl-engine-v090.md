@@ -1,0 +1,1 @@
+- **capsulectl is built on capsule-engine v0.9.0 and capsule-emit v0.6.0.** The engine pin is a tagged release.
