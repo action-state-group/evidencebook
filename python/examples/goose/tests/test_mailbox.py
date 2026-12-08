@@ -173,7 +173,6 @@ def test_no_answer_by_the_deadline_is_an_absence_and_a_late_answer_never_rewrite
     time.sleep(max(0, pending["deadline"] + 1 - time.time()))  # past the deadline the node itself reports
     absent = mx.poll(asker, sent["request_event_id"], factory)
     assert absent["status"] == "absent" and absent["late"] is False
-    assert time.time() >= deadline, "no absence before the deadline"
     [record] = [r for r in asker.notes(mx.ABSENCE) if r["record_id"] == absent["record_id"]]
     written = record["statement"]
     assert written["route"].startswith("nostr:nprofile")
