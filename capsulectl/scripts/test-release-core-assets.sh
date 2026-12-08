@@ -59,6 +59,11 @@ check() {  # check NAME WANT-EXIT WANT-OUTPUT-SUBSTRING
   fi
 }
 check unlisted-extra-binary 0 "added capsulectl $v"
+cp "$work/release/SHA256SUMS" "$work/sums"
+# One line twice and another missing: the count alone would still be right.
+{ grep -v "capsulectl-$v-linux-amd64\$" "$work/sums"; grep "capsulectl-$v-darwin-arm64\$" "$work/sums" | grep -v presentation; } > "$work/release/SHA256SUMS"
+check duplicate-line-refused 1 'does not list each binary'
+cp "$work/sums" "$work/release/SHA256SUMS"
 echo changed >> "$work/release/capsulectl-$v-linux-arm64"
 check changed-core-refused  1 'do not match its SHA256SUMS'
 [ "$fails" = 0 ]

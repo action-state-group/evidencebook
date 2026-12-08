@@ -56,9 +56,11 @@ done
 test -f "$core_dir/$bundle" || { echo "capsule-cli $core_version has no $bundle" >&2; exit 1; }
 # Check the files taken here: the release also lists other binaries (such as
 # capsulectl-presentation) that are not downloaded.
-awk -v core="capsulectl-$core_version-" -v bundle="$bundle" \
-  'index($2, core) == 1 || $2 == bundle' "$core_dir/SHA256SUMS" > "$core_dir/core.sums"
-test "$(wc -l < "$core_dir/core.sums")" -eq $((${#TARGETS[@]} + 1)) \
+awk -v names="${TARGETS[*]/#/capsulectl-$core_version-} $bundle" '
+  BEGIN { n = split(names, list, " "); for (i = 1; i <= n; i++) want[list[i]] = 0 }
+  $2 in want { want[$2]++; print }
+  END { for (name in want) if (want[name] != 1) exit 1 }
+' "$core_dir/SHA256SUMS" > "$core_dir/core.sums" \
   || { echo "capsule-cli $core_version's SHA256SUMS does not list each binary and $bundle once" >&2; exit 1; }
 (cd "$core_dir" && sha256 -c core.sums) \
   || { echo "capsule-cli $core_version's files do not match its SHA256SUMS" >&2; exit 1; }
