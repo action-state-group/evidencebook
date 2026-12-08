@@ -19,14 +19,14 @@ classifiers = [
     "Topic :: Security :: Cryptography",
     "Development Status :: 2 - Pre-Alpha",
 ]
-# The request map, reply envelope, signed refusal, RFC 8785 and capsule ids
-# are agent-action-capsule's; the MMR, its proofs, the checkpoint claims map,
-# the SQLite log and the checkpoint runner are checkpointed-local-log's; a
-# shelf's artifact store is capsule-emit's. Nothing here reimplements them.
+# The store is capsule-emit-store (capsule-evidence), pinned by commit until it
+# is on PyPI (capsule-evidence#537); this package re-exports it. A distribution
+# with a direct reference cannot be uploaded to PyPI.
 dependencies = [
+    "capsule-emit-store @ git+https://github.com/action-state-group/capsule-evidence@923eea573dc65f934f872aa5a35beb902002db8a#subdirectory=python-store",
     "agent-action-capsule>=0.17.0,<0.18",
     "checkpointed-local-log>=0.9.0,<0.10",
-    "capsule-emit>=0.17.0,<0.18",
+    "capsule-emit>=0.18.0,<0.20",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
     # pinned to the minor version that list was taken from.

@@ -30,7 +30,7 @@ from evidencebook.signer import Ed25519Signer
 from evidencebook._gojson import Ordered
 from evidencebook._random import deterministic_stream
 
-from test_shelf_stamp import script
+from shelf_support import script
 
 TRANSCRIPTS = Path(__file__).resolve().parents[3] / "testdata" / "deal-v1" / "holder" / "transcripts.json"
 CASES = json.loads(TRANSCRIPTS.read_text())["transcripts"]
