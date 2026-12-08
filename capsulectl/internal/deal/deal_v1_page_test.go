@@ -469,7 +469,7 @@ func TestPresentationV1ReceiptDesign(t *testing.T) {
 	assert.Contains(t, got.L1, "Every sealed record")
 	assert.Equal(t, 3, got.Records)
 	assert.Contains(t, got.L1, "Producer version")
-	assert.Contains(t, got.L1, "Profile checked against")
+	assert.Contains(t, got.L1, "Checked against")
 	// Technical details: the ladder, and nowhere above it.
 	assert.Contains(t, got.L2, "Technical details")
 	// The witness line is the page core's, not a rung of the module's ladder
