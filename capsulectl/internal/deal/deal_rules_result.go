@@ -28,6 +28,8 @@ The Result is sealed on the deal's private rules book, which no copy of the deal
 the command again returns the Result already sealed. A check whose rules were not evaluated, to which no rule applies,
 or that kept no input has no Result, and the command says which; that is not an error.
 
+--check takes the check_id that ` + "`deal check`" + ` printed.
+
 For x-deal-v1 deals only.`
 
 // The statuses `deal rules-result` reports.
@@ -174,7 +176,7 @@ func (s *dealSession) readRulesCheck(ctx context.Context, dealID, check string) 
 	case body.Rules == nil || body.Rules.Status != "evaluated":
 		return noRulesResult("the rules were not evaluated at this check"), nil, nil
 	case body.RulesInput == "":
-		return noRulesResult("this check kept no input to replay"), nil, nil
+		return noRulesResult("this check did not keep what the rules checker read; checks made before this version keep none"), nil, nil
 	}
 	missing := fmt.Errorf("%w: deal %s's rules book does not hold the input this check's verdict names", cli.ErrConflict, dealID)
 	if book == nil {
