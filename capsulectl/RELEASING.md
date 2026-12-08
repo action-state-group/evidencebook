@@ -70,6 +70,17 @@ in a fixed shape, so the workflow refuses any other version:
 `v<n>.<n>.<n>` with at most four digits each, optionally followed by `-rc`,
 `-alpha`, `-beta` or `-dev` and up to three digits.
 
+## capsule-engine
+
+The release also carries capsule-engine's command, one binary per platform:
+`capsule-engine-vX.Y.Z-{os-arch}`. The name has the release's version; the
+code is the `capsule-engine/go` module version that `capsulectl/go.mod` pins for
+its `tool` line, which `go version -m FILE` prints on the binary's `mod` line.
+[`scripts/release-build.sh`](scripts/release-build.sh) builds it,
+[`scripts/check-engine-assets.sh`](scripts/check-engine-assets.sh) checks it in
+the release and in CI's dry run, and it is verified like a launcher: its
+`SHA256SUMS` line and the attestation built here (step 4 below).
+
 ## The cut
 
 1. Merge a pull request that sets `capsulectl/go.mod`'s capsule-cli
@@ -101,7 +112,7 @@ in a fixed shape, so the workflow refuses any other version:
      `gh attestation verify` each with
      `--bundle capsulectl-vX.Y.Z.sigstore.json --repo action-state-group/capsule-cli
      --signer-workflow action-state-group/capsule-cli/.github/workflows/release.yml`.
-   - Each launcher and each archive was built here:
+   - Each launcher, each `capsule-engine` binary and each archive was built here:
      `gh attestation verify` with
      `--bundle capsulectl-book-vX.Y.Z.sigstore.json --repo action-state-group/evidencebook
      --signer-workflow action-state-group/evidencebook/.github/workflows/release.yml`.

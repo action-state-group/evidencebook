@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # release-build.sh VERSION COMMIT OUTDIR -- the one build command for the
-# release assets of both launchers, capsulectl-book and capsulectl-deal, used
+# release assets of both launchers, capsulectl-book and capsulectl-deal, and of
+# capsule-engine, used
 # by release.yml, CI's dry run and local rebuilds. VERSION is the module
 # version (v1.2.3), the tag without its capsulectl/ prefix.
 #
@@ -16,6 +17,9 @@
 #
 # Assets:
 #   capsulectl-book-VERSION-OS-ARCH, capsulectl-deal-VERSION-OS-ARCH, one per target;
+#   capsule-engine-VERSION-OS-ARCH, one per target: capsule-engine's command at
+#     the module version go.mod's tool line resolves to, named with this
+#     release's VERSION (evidencebook-skills#939);
 #   standard-history-VERSION.tar.gz, the History card module's files, to unpack
 #     beside the book launcher;
 #   deal-skill-VERSION.tar.gz, the skills/deal tree;
@@ -37,6 +41,7 @@ CORE=github.com/action-state-group/capsule-cli
 PKG=$CORE/cli
 TARGETS=(linux/amd64 linux/arm64 darwin/arm64)
 LAUNCHERS=(capsulectl-book capsulectl-deal)
+ENGINE=github.com/action-state-group/capsule-engine/go/cmd/capsule-engine
 
 # The archives need GNU tar's --format=gnu, --mode and --mtime options; macOS's
 # tar is bsdtar, which refuses them at the first archive.
@@ -76,6 +81,11 @@ for launcher in "${LAUNCHERS[@]}"; do
       -ldflags "$ldflags" -o "$OUT/$launcher-$VERSION-$os-$arch" "./cmd/$launcher"
   done
 done
+for target in "${TARGETS[@]}"; do
+  os=${target%/*} arch=${target#*/}
+  GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+    -ldflags "-s -w -buildid=" -o "$OUT/capsule-engine-$VERSION-$os-$arch" "$ENGINE"
+done
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -111,7 +121,7 @@ go run ./scripts/dealviewfiles "$tmp/capsulectl-deal.d"
   gzip -n -9 >"$OUT/deal-view-$VERSION.tar.gz"
 
 cd "$OUT"
-assets=(capsulectl-book-"$VERSION"-* capsulectl-deal-"$VERSION"-* standard-history-"$VERSION".tar.gz deal-skill-"$VERSION".tar.gz deal-view-"$VERSION".tar.gz)
+assets=(capsulectl-book-"$VERSION"-* capsulectl-deal-"$VERSION"-* capsule-engine-"$VERSION"-* standard-history-"$VERSION".tar.gz deal-skill-"$VERSION".tar.gz deal-view-"$VERSION".tar.gz)
 if command -v sha256sum >/dev/null; then
   sha256sum "${assets[@]}" > SHA256SUMS
 else
