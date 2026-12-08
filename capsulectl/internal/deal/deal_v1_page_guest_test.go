@@ -27,12 +27,15 @@ func TestV1ReportPageGuestRun(t *testing.T) {
 	}
 	usual, usualPage := write("usual.html")
 	guest, guestPage := write("guest.html", "--guest-run")
+	_, offPage := write("off.html", "--guest-run=false")
 
 	// The viewer's runtime names guestRun itself, so only this page's own
 	// bootstrap is checked.
 	const option = "guestRun: capsulectlDealPage.guest_run });"
 	assert.NotContains(t, string(usualPage), option)
 	assert.NotContains(t, string(pageBootstrapData(t, usualPage)), "guest_run")
+	assert.NotContains(t, string(offPage), option)
+	assert.NotContains(t, string(pageBootstrapData(t, offPage)), "guest_run")
 	assert.Contains(t, string(guestPage), option)
 	assert.Contains(t, string(pageBootstrapData(t, guestPage)), `"guest_run":true`)
 
@@ -45,6 +48,7 @@ func TestV1ReportPageGuestRun(t *testing.T) {
 		Text      string `json:"text"`
 		Problem   int    `json:"problem"`
 		NoDispute int    `json:"noDispute"`
+		Window    int    `json:"window"`
 		Errors    []any  `json:"errors"`
 	}) {
 		chrome.open(t, "file://"+file, presentationViews[1]).eval(t, `(() => {
@@ -53,6 +57,7 @@ func TestV1ReportPageGuestRun(t *testing.T) {
     text: root.textContent,
     problem: root.querySelectorAll('[data-surface="problem"]').length,
     noDispute: root.querySelectorAll("[data-no-dispute]").length,
+    window: root.querySelectorAll('[data-tile="challenge"]').length,
     errors: window.__renderErrors || [],
   };
 })()`, &got)
@@ -62,10 +67,12 @@ func TestV1ReportPageGuestRun(t *testing.T) {
 	got := read(usual)
 	assert.Positive(t, got.Problem, got.Text)
 	assert.Zero(t, got.NoDispute)
+	assert.Equal(t, 1, got.Window, got.Text)
 	assert.Contains(t, got.Text, "raise a problem")
 
 	got = read(guest)
 	assert.Zero(t, got.Problem, got.Text)
+	assert.Zero(t, got.Window, got.Text)
 	assert.Equal(t, 1, got.NoDispute)
 	assert.Contains(t, got.Text, "You cannot dispute a deal in the guest run.")
 	for _, offer := range []string{"raise a problem", "Raise a problem", "can dispute until", "can challenge until"} {
@@ -93,6 +100,6 @@ func TestAV0ReportRefusesGuestRun(t *testing.T) {
 	id := openJetSki(t)
 	file := filepath.Join(t.TempDir(), "receipt.html")
 	err := dealRunErr(t, "report", "--deal", id, "--html", file, "--guest-run")
-	require.ErrorContains(t, err, "this deal is x-deal-v0")
+	require.ErrorContains(t, err, "names no x-deal-v1 deal")
 	assert.NoFileExists(t, file)
 }

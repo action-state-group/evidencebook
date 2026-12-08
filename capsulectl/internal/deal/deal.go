@@ -2673,7 +2673,7 @@ func dealReportCommand() *cobra.Command {
 			}
 		}
 		if c.Flags().Changed("guest-run") {
-			return cli.InputError("--guest-run goes with --html on an x-deal-v1 deal; this deal is x-deal-v0")
+			return cli.InputError("--guest-run goes with --html on an x-deal-v1 deal; --deal names no x-deal-v1 deal of this profile")
 		}
 		if c.Flags().Changed("out") {
 			return cli.InputError("--out writes an x-deal-v1 deal's sealed report; an x-deal-v0 deal's report goes to --html or --bundle")
