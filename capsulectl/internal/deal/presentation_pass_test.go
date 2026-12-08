@@ -144,10 +144,6 @@ func passWithoutCard(t *testing.T, dir string, value map[string]interface{}, met
 	require.Contains(t, words, withCard, "the golden shows the carded bundle's digest")
 	require.Equal(t, 1, strings.Count(words, passVerifierHint), "the golden shows the re-check command once")
 	words = strings.Replace(words, passVerifierHint+" ", "", 1)
-	// With the hint, For checkers also says which tool the command belongs
-	// to (capsule-viewer#562, #612); a page built with no hint says neither.
-	require.Equal(t, 1, strings.Count(words, passVerifierSentence), "the golden names the verifier once")
-	words = strings.Replace(words, passVerifierSentence+" ", "", 1)
 	words = strings.ReplaceAll(strings.Replace(words, passCardRow+" ", "", 1), withCard, own)
 	// What report build says of a sent copy, and the 24-hour named-UTC time
 	// it prints (the report module since #1170; `presentation build` runs
@@ -357,14 +353,11 @@ func passChrome(t *testing.T) *headlessChrome {
 	return nil
 }
 
-// passCardRow is the extension row the card block adds to a report build
-// page: an extension the viewer does not interpret.
-// passVerifierHint is the command `report build` names in For checkers for a page
-// written to page.html (the goldens' file name).
-const passVerifierHint = "capsulectl verify --bundle page.html"
+// passVerifierHint is the line `report build` adds for a page written to
+// page.html (the goldens' file name): the re-check command it passes the
+// viewer. A page built with no hint has no such line.
+const passVerifierHint = "Re-check this file: capsulectl verify --bundle page.html"
 
-// passVerifierSentence is what For checkers says of the tool when the page is
-// given a re-check command (capsule-viewer#562, #612).
 // passSentCopyLine is the sentence a report build page adds to its checked
 // line for a copy shared with another reader (#1170), and namedUTCTime the
 // 24-hour time it prints.
@@ -372,9 +365,9 @@ const passSentCopyLine = "This copy leaves out names, payees and contact."
 
 var namedUTCTime = regexp.MustCompile(`, (\d{2}):(\d{2}) UTC`)
 
-const passVerifierSentence = "The verifier is capsulectl, the command that checks this file."
-
-const passCardRow = presentation.CardExtension + " covered Covered by the file's fingerprint; not interpreted by this page's checks"
+// passCardRow is the extension row the card block adds to a report build
+// page: an extension the viewer does not interpret.
+const passCardRow = presentation.CardExtension + " · Covered by the file's fingerprint; not interpreted by this page's checks"
 
 // With no plugin module installed, a deal bundle resolves through the
 // generic path: list selects the fallback and build's page carries no module.

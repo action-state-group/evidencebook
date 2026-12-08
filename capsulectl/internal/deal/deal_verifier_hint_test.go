@@ -59,14 +59,17 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		require.Empty(t, got.Errors)
 		return got
 	}
-	assertHint := func(t *testing.T, got hintView, page string) {
+	assertHint := func(t *testing.T, got hintView, page string, titles ...string) {
 		t.Helper()
 		want := dealVerifyCommand(page)
 		require.Equal(t, []string{want}, got.Hints, "the page names its re-check command once")
 		require.Len(t, got.Holders, 1)
 		assert.Equal(t, "verification", got.Holders[0].Page, "in the core's Verification page, the one that tells a checker what to run")
 		assert.True(t, got.Holders[0].Checked, "inside its checked-by block")
-		assert.Contains(t, []string{"summary", "h4"}, got.Holders[0].Title, "under that block's own title")
+		if len(titles) == 0 {
+			titles = []string{"summary", "h4"}
+		}
+		assert.Contains(t, titles, got.Holders[0].Title, "under that block's own title")
 	}
 
 	t.Run("x-deal-v0 copy", func(t *testing.T) {
@@ -83,7 +86,9 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		h.buyer.act(t)
 		page := filepath.Join(t.TempDir(), "receipt.html")
 		dealRun(t, "report", "--deal", h.dealID, "--html", page)
-		assertHint(t, read(t, page), page)
+		// The x-deal-v1 receipt's section has no title of its own: Technical
+		// details is the disclosure around it (capsule-viewer 0.32.0).
+		assertHint(t, read(t, page), page, "")
 	})
 
 	t.Run("composed receipt", func(t *testing.T) {
