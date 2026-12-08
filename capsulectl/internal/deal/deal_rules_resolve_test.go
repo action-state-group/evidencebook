@@ -64,9 +64,10 @@ func TestADeclinedHoldWithNoAgreementIsSupported(t *testing.T) {
 	assertSupported(t, rulesResultOf(t, dealID, check))
 }
 
-// citing seals a Result by hand on the deal's rules book: one good claim,
-// which the lookup finds it by, and one citing the two digests given.
-func citing(t *testing.T, dealID, input, verdict string, bad ...string) {
+// citing resolves a Result written by hand: one good claim and one citing the
+// two digests given. The verb returns only a Result it checked, so none is
+// sealed.
+func citing(t *testing.T, dealID, input, verdict string, bad ...string) (answer map[string]any) {
 	t.Helper()
 	claim := func(requirement string, digests ...string) map[string]any {
 		var evidence []map[string]string
@@ -77,13 +78,12 @@ func citing(t *testing.T, dealID, input, verdict string, bad ...string) {
 	}
 	statement, err := json.Marshal(map[string]any{"claims": []any{claim("good", input, verdict), claim("bad", bad...)}})
 	require.NoError(t, err)
-	withSession(t, func(s *dealSession) {
-		book, err := s.shelf.Open(t.Context(), dealRulesLogID(dealID))
-		require.NoError(t, err)
-		_, err = book.Append(t.Context(), evidencebook.Entry{RecordType: evidencebook.RecordTypeEvidenceResult, EpistemicType: evidencebook.DerivedMetric,
-			SubjectRef: "by-hand", Statement: statement})
-		require.NoError(t, err)
-	})
+	out := map[string]any{"result": json.RawMessage(statement)}
+	require.NoError(t, addRulesResolution(t.Context(), dealProfile(t), dealID, out))
+	text, err := json.Marshal(out)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(text, &answer))
+	return answer
 }
 
 // citationsOf are the input record id and verdict digest of a check.
@@ -122,14 +122,12 @@ func TestACitationThatDoesNotResolveIsUnsupported(t *testing.T) {
 	t.Run("a tampered input digest", func(t *testing.T) {
 		h, check, _ := heldPay(t)
 		input, verdict := citationsOf(t, h.dealID, check)
-		citing(t, h.dealID, input, verdict, strings.Repeat("0", 64), verdict)
-		assertBadClaim(t, rulesResultOf(t, h.dealID, check), false, false, "not found")
+		assertBadClaim(t, citing(t, h.dealID, input, verdict, strings.Repeat("0", 64), verdict), false, false, "not found")
 	})
 	t.Run("a tampered verdict digest", func(t *testing.T) {
 		h, check, _ := heldPay(t)
 		input, verdict := citationsOf(t, h.dealID, check)
-		citing(t, h.dealID, input, verdict, input, strings.Repeat("0", 64))
-		assertBadClaim(t, rulesResultOf(t, h.dealID, check), true, false, "journal does not hold")
+		assertBadClaim(t, citing(t, h.dealID, input, verdict, input, strings.Repeat("0", 64)), true, false, "journal does not hold")
 	})
 	t.Run("a verdict of another deal", func(t *testing.T) {
 		h, check, _ := heldPay(t)
@@ -137,16 +135,14 @@ func TestACitationThatDoesNotResolveIsUnsupported(t *testing.T) {
 		g := againWith(t, h)
 		other := everydayPayCheck(t, g.dealID, 6000, strings.Repeat("c", 64))
 		_, otherVerdict := citationsOf(t, g.dealID, other)
-		citing(t, h.dealID, input, verdict, input, otherVerdict)
-		assertBadClaim(t, rulesResultOf(t, h.dealID, check), true, false, "another deal")
+		assertBadClaim(t, citing(t, h.dealID, input, verdict, input, otherVerdict), true, false, "another deal")
 	})
 	t.Run("a verdict naming another input", func(t *testing.T) {
 		h, check, _ := heldPay(t)
 		input, verdict := citationsOf(t, h.dealID, check)
 		second := everydayPayCheck(t, h.dealID, 4000, strings.Repeat("d", 64))
 		_, secondVerdict := citationsOf(t, h.dealID, second)
-		citing(t, h.dealID, input, verdict, input, secondVerdict)
-		assertBadClaim(t, rulesResultOf(t, h.dealID, check), true, false, "rules_input")
+		assertBadClaim(t, citing(t, h.dealID, input, verdict, input, secondVerdict), true, false, "rules_input")
 	})
 	t.Run("a cited record that is not a verdict", func(t *testing.T) {
 		h, check, _ := heldPay(t)
@@ -162,8 +158,7 @@ func TestACitationThatDoesNotResolveIsUnsupported(t *testing.T) {
 			}
 		})
 		require.NotEmpty(t, checkRecord)
-		citing(t, h.dealID, input, verdict, input, checkRecord)
-		assertBadClaim(t, rulesResultOf(t, h.dealID, check), true, false, "not a verdict")
+		assertBadClaim(t, citing(t, h.dealID, input, verdict, input, checkRecord), true, false, "not a verdict")
 	})
 	t.Run("a withheld input", func(t *testing.T) {
 		h, check, _ := heldPay(t)
