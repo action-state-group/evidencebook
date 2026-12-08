@@ -10,8 +10,9 @@ installed. It is the light check: for what HEAD changes against `origin/main`,
 format, module files, vet and lint, and the tests of what the change touches
 (for Go, `go test` and `go test -race` on the touched packages, not on the
 packages that import them). `capsulectl/internal/deal` runs only when the change
-touches it, as one queue per pass (`PRE_PUSH_DEAL_SHARDS`, default 1,
-evidencebook#1079 and #1395).
+touches it, its plain pass alone as one queue (`PRE_PUSH_DEAL_SHARDS`, default 1,
+evidencebook#1079 and #1395); its race pass is the pull request's eight
+`capsulectl test (race i/8)` jobs (evidencebook#1404).
 `--plan` prints the steps. It prints each step's time and exits nonzero if any
 failed; push only when it passes. Do not run the full suite before a push: the
 pull request's CI runs it and its required checks hold the merge. A check that
@@ -141,10 +142,11 @@ the heavy race passes: each workflow runs on every pull request and skips the jo
 ends in one aggregate job that passes when every job passed or was skipped:
 `CI result`, `capsulectl result`, `Rust result` and `report result`. Those four,
 `leak-lint` and `fragments` are the checks to require. On a pull request the race detector runs only over the packages
-the change reaches (`.github/scripts/race-packages.sh`), never over
-`capsulectl/internal/deal`; the Goose loop runs only when its own files
-change. Push to main and the nightly (ci.yml and capsulectl.yml) run
-everything, `capsulectl/internal/deal`'s race pass included, and a red run there opens or comments on one `ci-red` issue per
+the change reaches (`.github/scripts/race-packages.sh`);
+`capsulectl/internal/deal` is raced, in eight shards, only when the change touches
+it or what shards it (evidencebook#1404); the Goose loop runs only when its own
+files change. Push to main and the nightly (ci.yml and capsulectl.yml) run
+everything, and a red run there opens or comments on one `ci-red` issue per
 workflow (`.github/scripts/report-failure.sh`), which the coordinator's
 watchdog routes the same day. `bash .github/scripts/ci-scripts_test.sh` tests
 the planning scripts.
