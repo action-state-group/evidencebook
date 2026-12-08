@@ -258,6 +258,18 @@ func TestRulesResultAfterTheOfferIsCancelled(t *testing.T) {
 	assert.Equal(t, rulesResultSealed, rulesResultOf(t, h.dealID, check)["status"])
 }
 
+func TestRulesResultOnAnOfferNoOneAgreedTo(t *testing.T) {
+	seller, buyer := newV1Side(t), newV1Side(t)
+	offered := dealRun(t, "offer", "--input", writeJSON(t, everydayOffer(seller.party.signer)), "--out", filepath.Join(t.TempDir(), "offer.json"))
+	buyer.act(t)
+	dealID := offered["deal_id"].(string)
+	dealRun(t, "note", "--deal", dealID, "--kind", "intent", "--input", writeJSON(t, everydayIntent), "--opening", writeJSON(t, v1Opening))
+	pinEverydayLimits(t, 5000, 100000)
+	check := everydayPayCheck(t, dealID, 6000, v1LnHash)
+	dealRun(t, "offer", "cancel", offered["offer"].(string), "--out", filepath.Join(t.TempDir(), "cancel.json"))
+	assert.Equal(t, rulesResultSealed, rulesResultOf(t, dealID, check)["status"])
+}
+
 // A Result committed without its checkpoint is found by the verdict it cites,
 // is not replayed, and gets the checkpoint.
 func TestAnExistingResultIsReturnedAndCheckpointed(t *testing.T) {
