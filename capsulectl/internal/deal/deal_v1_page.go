@@ -43,7 +43,11 @@ const v1PageVerifyTimeout = 2 * time.Minute
 // countersigned copy behind the report's countersign rung and the directory
 // rows that named its signers; the page fills its COUNTERSIGNED stamp only
 // from its own check of that copy (capsule-viewer#456, evidencebook#1015).
-func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proof *entryProof, dirPath string, countersigned *v1PageCountersignedCopy) ([]byte, error) {
+//
+// With guestRun (deal report --guest-run), the page is told it shows a guest
+// run, which takes no dispute, so the receipt offers and announces none
+// (capsule-viewer#1110, evidencebook-skills#990). The bundle is the same.
+func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proof *entryProof, dirPath string, countersigned *v1PageCountersignedCopy, guestRun bool) ([]byte, error) {
 	report, err := selfVerifyReport(ctx, bundle, proof, dirPath, nil)
 	if err != nil {
 		return nil, err
@@ -63,13 +67,18 @@ func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proo
 	if countersigned != nil {
 		boot["countersigned_copy"] = countersigned
 	}
+	// Added only for a guest run, so every other page is written as before.
+	guestOption := ""
+	if guestRun {
+		boot["guest_run"], guestOption = true, ", guestRun: capsulectlDealPage.guest_run"
+	}
 	// json.Marshal escapes <, > and &, so the data cannot close its element.
 	data, err := json.Marshal(boot)
 	if err != nil {
 		return nil, err
 	}
 	bootstrap := `globalThis.capsulectlDealPage = Object.freeze(` + string(data) + `);
-renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command, countersignedCopy: capsulectlDealPage.countersigned_copy });`
+renderEvidenceGraph(window.__BUNDLE__, document.getElementById("app"), undefined, { verifierReport: capsulectlDealPage.verifier_report, verifyCommand: capsulectlDealPage.verify_command, verifierHint: capsulectlDealPage.verify_command, countersignedCopy: capsulectlDealPage.countersigned_copy` + guestOption + ` });`
 	page, err := emitter.EmitEvidenceGraphHTMLWithOptions(b, pageruntime.IIFE, emitter.Options{
 		Title:             "Deal report",
 		CoreRuntimeSHA256: pageruntime.SHA256,

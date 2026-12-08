@@ -49,6 +49,8 @@ func v1ReportFlagRefusal(c *cobra.Command) error {
 	switch {
 	case f.Changed("html") && (f.Changed("out") || f.Changed("bundle") || f.Changed("withheld")):
 		return cli.InputError("--html writes your own copy's receipt page; it does not take --out, --bundle or --withheld")
+	case f.Changed("guest-run") && !f.Changed("html"):
+		return cli.InputError("--guest-run says what your --html page offers; use it with --html")
 	case f.Changed("witness-directory") && !f.Changed("html"):
 		return cli.InputError("--witness-directory checks the witness time your --html page says; use it with --html")
 	case f.Changed("html") && f.Changed("share") && f.Lookup("share").Value.String() != dealprofile.AudienceKeep:
@@ -287,7 +289,8 @@ func runV1Report(c *cobra.Command) (err error) {
 				if share == dealprofile.AudienceKeep {
 					countersigned = v1CountersignedCopy(countersign)
 				}
-				page, err := v1ReportPage(ctx, bundle, dealVerifyCommand(out), proof, dirPath, countersigned)
+				guestRun, _ := c.Flags().GetBool("guest-run")
+				page, err := v1ReportPage(ctx, bundle, dealVerifyCommand(out), proof, dirPath, countersigned, guestRun)
 				if err != nil {
 					return err
 				}
