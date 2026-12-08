@@ -192,6 +192,15 @@ def test_a_price_the_pack_does_not_admit_is_refused_with_the_engines_verdict(nod
         node.open_deal("b" * 64, "item", 50000, "USD", "lightning", "buy", False, str(tmp_path / "offer.json"))
 
 
+def test_the_engine_asks_for_one_history_card_2_where_the_pack_needs_a_card(node):
+    """Five dollars is T1, where the pack needs the peer's card and nothing was read: the engine's one ask is
+    ``history_card/2`` (evidencebook#996: the pack asked ``history_card/1`` before)."""
+    node.note(gn.ADMITTED, {"peer": "b" * 64, "decision": "GO"}, once="peer")
+    decision = node._decision("b" * 64, {"price_minor": 500, "currency": "USD"})
+    assert decision["verdict"] == "ASK"
+    assert [(a["row"], a["derivation"]) for a in decision["asks"]] == [("card-verified", "history_card/2")]
+
+
 def test_a_file_that_is_not_an_offer_is_refused_on_receive(node, tmp_path):
     bad = tmp_path / "bad.json"
     bad.write_text('{"not": "an offer"}')

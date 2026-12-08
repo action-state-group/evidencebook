@@ -6,8 +6,8 @@ A Goose node hosts no server. The commitment it signs names a Nostr mailbox
 
 * the **answering** side polls: :func:`answer_round` reads the evidence requests addressed to its
   mailbox key on those relays and answers each from its own node book with ``deal node respond``,
-  under the node key. A request outside the node's disclosure policy gets a signed refusal, never
-  silence. An answered request is sealed in the node book, so a restart does not answer it again;
+  under the node key. A request outside the node's disclosure policy, or for ``history_card/1`` (this node serves
+  ``history_card/2`` only), gets a signed refusal, never silence. An answered request is sealed in the node book, so a restart does not answer it again;
 * the **asking** side seals the request before sending (:func:`ask`), publishes it to the asked
   node's advertised mailbox with a ``deadline`` of the commitment's ``answers_within``, and polls
   for the reply (:func:`poll`): an answer in time is verified under the node's listed keys and
@@ -23,6 +23,7 @@ The events are not encrypted (binding §8, N-3): use a relay that authenticates 
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
@@ -47,6 +48,10 @@ MINIMUM_ABSENCE_WINDOW = timedelta(minutes=1)
 #: from, and the book refuses a window that ends less than the minimum after the request was recorded.
 SEAL_MARGIN = timedelta(seconds=30)
 HISTORY_CARD_2 = "history_card/2"
+#: The card form this node no longer answers: its `/2` is the one History card a Goose node serves (evidencebook#996).
+HISTORY_CARD_1 = "history_card/1"
+#: The token of a refusal for a derivation a host does not serve.
+UNSUPPORTED = "derivation_unsupported"
 
 __all__ = ["MEDIA", "ANSWERED", "ASKED", "LATE", "answer_round", "route", "ask", "poll"]
 
@@ -59,6 +64,35 @@ def _time(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def _refusal(node: gn.Node, octets: bytes, reason: str, at: float) -> bytes:
+    """A refusal of the request ``octets`` for ``reason``, signed by the node key as the library signs its own
+    (evidence request §4.2: the signature covers the JCS of ``issued_at``, ``reason`` and ``request_digest``)."""
+    body = {"issued_at": datetime.fromtimestamp(int(at), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "reason": reason, "request_digest": hashlib.sha256(octets).hexdigest()}
+    return json.dumps({**body, "key_id": node.key_id, "sig": node.sign(cm.jcs(body)).hex()}, sort_keys=True,
+                      separators=(",", ":")).encode()
+
+
+def respond(node: gn.Node, octets: bytes, now: Callable[[], float] | None = None) -> bytes:
+    """The reply to one request: ``deal node respond``'s, except that this node serves ``history_card/2`` only
+    (evidencebook#996). The request is never read here: the library reads it by its own rules and refuses what it
+    cannot answer with the token that earns, and an answer it built for ``history_card/1`` (its envelope names the
+    derivation, signed) is not sent: the node signs ``derivation_unsupported`` over the digest of the request it was
+    sent instead. The discarded answer is the public checkpoint commitments, and the mailbox passes no requester, so
+    the book seals no record of it. Raises :class:`Refused` for a request the library gives no reply (binding §5.2)."""
+    out = node._out("reply.bin")
+    node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", octets), "--output", out)
+    reply = open(out, "rb").read()
+    os.unlink(out)
+    try:
+        answered_card_1 = json.loads(reply).get("derivation") == HISTORY_CARD_1
+    except ValueError:  # not JSON: nothing this node can sign a reply over
+        raise Refused("deal node respond wrote a reply that is not JSON") from None
+    if not answered_card_1:
+        return reply
+    return _refusal(node, octets, UNSUPPORTED, (now or time_now)())
+
+
 def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
                  now: Callable[[], float] | None = None) -> list[str]:
     """One poll of the node's own mailbox: answer the requests addressed to it that this node has
@@ -69,15 +103,10 @@ def answer_round(node: gn.Node, relays: list[str], relay_factory: Any = None,
     answered = {r["statement"]["request_event_id"] for r in node.notes(ANSWERED)}
 
     def answer(octets: bytes, media: str) -> bytes | None:
-        out = node._out("reply.bin")
         try:
-            node._run("node", "respond", "--book", gn.NODE_BOOK, "--request", node._file("request.bin", octets),
-                         "--output", out)
+            return respond(node, octets, now)
         except Refused:
             return None  # not a well-formed request: no reply (binding §5.2)
-        reply = open(out, "rb").read()
-        os.unlink(out)
-        return reply
 
     done = mb.serve_round([factory(u) for u in relays], node.mailbox_secret, answer, answered,
                           now or time_now, with_media=True)

@@ -21,8 +21,9 @@ The node's profile holds:
 - **the cadence**: `deal tick` commits every log's checkpoint in one checkpoint, the one a witness sees
   and the anchor of the node's cards.
 
-The node answers `history_card/2` (its cadence checkpoints, no deal counts) and `standard_history/3`
-(its x-deal-v1 deals, counted) as of its newest checkpoint.
+The node answers `history_card/2` (its cadence checkpoints, no deal counts) to anyone who asks over
+its mailbox (anything else is left to the node's default policy), and `loop_standard_history` writes its
+`standard_history/5` card (its x-deal-v1 deals, counted) as of its newest checkpoint.
 
 ## Run it
 
@@ -118,7 +119,7 @@ with your public key, and it is also sealed in your node book. The tool publishe
 
 A deal is admitted by `capsule-engine admission evaluate` over the pack in `admission-pack.json` (capsule-engine's
 `ladder` conformance pack, `asg/admission_test/0.1.0`: **a test pack, not a policy for real deals**: its trust roots are placeholders (`ctl-trusted`, `judge-a`, `witness-a`), so a node that deals for real gives its own pack), for this price and currency. The node seals the decision (`deal admit`) and the agreement
-cites it. With this pack a deal under one USD is a GO; a larger price asks for more (from one USD the peer's `history_card/1` and a settled exchange with you, from ten USD also two vouches) and the tool refuses
+cites it. With this pack a deal under one USD is a GO; a larger price asks for more (from one USD the peer's `history_card/2` and a settled exchange with you, from ten USD also two vouches) and the tool refuses
 (answer the asks in capsule-engine, or give the node a pack of your own). `loop_admit` is the node's own GO or NO on
 a peer, sealed in the node book before any deal: a NO stops every deal with it.
 
@@ -151,7 +152,7 @@ shorter than `poll_interval`, nor than 90 seconds (a book records no absence win
 Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange is `evidence-interop/1`'s, carried unchanged):
 
 - **Answering.** `loop_mailbox_poll` reads the evidence requests addressed to the node's mailbox key on its relays and answers
-  each from the node book under the node key (`deal node respond`): `history_card/1` and `history_card/2` to anyone, and for
+  each from the node book under the node key (`deal node respond`): `history_card/2` to anyone (a `history_card/1` request gets a signed `derivation_unsupported` refusal: this node serves `/2` only), and for
   anything else the node's default policy decides, with a signed refusal (never silence) for a request outside it. An answered
   request is sealed in the node book (`goose_mailbox_answered`), so a restart does not answer it again. Call it at least as often
   as `poll_interval`.

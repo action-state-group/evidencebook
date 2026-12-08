@@ -6,7 +6,10 @@ Two nodes share one in-memory relay. The asked node advertises ``ask.nostr``; th
 signed commitment, seals the request, publishes it, and records what comes back."""
 from __future__ import annotations
 
+import hashlib
+import json
 import time
+from pathlib import Path
 
 import pytest
 from conftest import needs_binaries
@@ -77,6 +80,64 @@ def test_a_request_outside_the_disclosure_policy_gets_a_signed_refusal_never_sil
     [record] = [r for r in asker.notes(mx.RESPONSE) if r["record_id"] == got["record_id"]]
     assert record["statement"]["key_id"] == asked.key_id
     assert record["statement"]["reason"] in ("policy_declined", "not_authorized")
+
+
+def _reply(node, request: dict | bytes) -> dict:
+    octets = request if isinstance(request, bytes) else json.dumps(request).encode()
+    reply = json.loads(mx.respond(node, octets, lambda: 1_800_000_000))
+    digest = hashlib.sha256(octets).hexdigest()
+    checked = node._run("node", "reply-check", "--reply", node._file("reply.json", json.dumps(reply)),
+                        "--request-digest", digest, "--signer", node.key_id)
+    assert (checked["signed"], checked["kind"]) == (True, "refusal")
+    assert reply["request_digest"] == digest and reply["key_id"] == node.key_id
+    return reply
+
+
+CARD_1 = {"profile": "evidence-interop/0", "nonce": "00", "subject": {"checkpoints": None}, "derivation": "history_card/1", "coverage": {"min_freshness": 0}}
+
+
+def test_a_history_card_1_ask_gets_a_signed_refusal_and_a_history_card_2_ask_is_answered(nodes, factory):
+    """The node serves ``history_card/2`` only (evidencebook#996): the refusal is the node key's, recorded by the
+    asker's real ``deal node request --response`` path as a refusal for this request with the registered token."""
+    asker, asked = nodes
+    one = mx.ask(asker, advertise(asked), "checkpoints", derivation="history_card/1", min_freshness=0,
+                 relay_factory=factory)
+    two = mx.ask(asker, advertise(asked), "checkpoints", derivation="history_card/2", min_freshness=0,
+                 relay_factory=factory)
+    assert sorted(mx.answer_round(asked, [WSS], factory)) == sorted([one["request_event_id"], two["request_event_id"]])
+    refused = mx.poll(asker, one["request_event_id"], factory)
+    assert refused["status"] == "answered" and refused["outcome"] == "refusal"
+    [record] = [r for r in asker.notes(mx.RESPONSE) if r["record_id"] == refused["record_id"]]
+    assert record["statement"]["key_id"] == asked.key_id
+    assert record["statement"]["reason"] == mx.UNSUPPORTED
+    answered = mx.poll(asker, two["request_event_id"], factory)
+    assert answered["status"] == "answered" and answered["outcome"] == "artifact"
+
+
+def test_a_history_card_1_ask_is_refused_whatever_its_spelling_and_the_library_keeps_its_own_refusals(nodes):
+    """The request is not read here, so no spelling of it (a JSON escape, a long integer in an extension member,
+    a duplicate-looking extension key) gets a ``history_card/1`` answer; a request the library refuses
+    keeps its token; each reply is signed over the request sent."""
+    _, node = nodes
+    advertise(node)  # cuts the checkpoint the library answers a card from
+    assert _reply(node, CARD_1)["reason"] == mx.UNSUPPORTED
+    escaped = json.dumps(CARD_1).replace("history_card/1", "history_card\\u002f1").encode()
+    assert b"u002f" in escaped and _reply(node, escaped)["reason"] == mx.UNSUPPORTED
+    digits = b"9" * 5000  # past Python's 4300-digit int limit, within the request size limit
+    big = json.dumps(CARD_1)[:-1].encode() + b',"extension":' + digits + b"}"
+    assert _reply(node, big)["reason"] == mx.UNSUPPORTED
+    twin = {**CARD_1, "extension": {"history_card/1": 1, "history_card/0": 2}}
+    assert _reply(node, twin)["reason"] == mx.UNSUPPORTED
+    assert _reply(node, {**CARD_1, "subject": {"checkpoints": True}})["reason"] == "request_malformed"
+    assert _reply(node, {**CARD_1, "deadline": "2020-01-01T00:00:00Z"})["reason"] == "deadline_unmet"
+    deep = b"[" * 100_000 + b"]" * 100_000
+    assert "reason" in json.loads(mx.respond(node, deep)), "the library's own refusal, not an exception"
+
+
+def test_the_sample_pack_asks_history_card_2_only():
+    pack = json.loads((Path(__file__).resolve().parents[1] / "admission-pack.json").read_text())
+    asked = {row["ask"]["derivation"] for row in pack["rows"] if "ask" in row}
+    assert asked == {"history_card/2"}
 
 
 def test_a_commitment_that_does_not_verify_is_not_asked_through(nodes, factory):
