@@ -349,7 +349,7 @@ the digest could try each likely content against it.
   from the same release (evidencebook#666).
   `rules_input` (evidencebook#1379): optional lowercase hex, the record id of the
   `rules_check_input` record that holds what the rules checker read for this verdict. A verdict
-  that carries it has `rules` a checker was started on, under the same condition as
+  carries it only when a checker was started on its `rules`, under the same condition as
   `received_history`. It is read beside v0's closed `body_verdict`, never inside it, and like
   every verdict member it is in no copy of the deal. A reader that predates the member refuses a
   verdict that carries it: Go, Rust and Python read it from the same release.
@@ -361,10 +361,16 @@ the digest could try each likely content against it.
   - `deal_id`: the deal;
   - `nonce`: 32 fresh random bytes in lowercase hex, so that the record's digest, which the
     verdict carries, cannot be used to test a guess of the limits or History inside;
-  - `input`: base64 of the exact bytes the checker read on its input;
-  - `arguments`: the pinned arguments after the executable, as the profile states them;
+  - `input`: base64 of the exact bytes the checker read on its input, in the run whose findings
+    the verdict seals;
+  - `arguments`: the arguments after the executable, as the holder's rules-checker setting pins
+    them (`profile update --rules-checker`);
   - `files`: for each file those arguments name, `{"flag", "bytes"}`: the flag that names it and
-    base64 of the bytes the checker was given. Only `--limits` names a file.
+    base64 of the bytes the checker was given.
+
+  The format is defined for capsule-engine's `guard check` with no flags but `--pack`, `--limits`
+  and `--unchecked-caps`. With these arguments, only `--limits` names a file. A holder seals no
+  record for any other pin, and a reader refuses to replay one.
 - An `intent` carries the required `verbatim_commitment`, a `sha256-jcs-nonce256` commitment.
 - A buyer's intent MAY carry `seller` (evidencebook#1031): `key`, the seller's record key as the
   agreement that cites the intent names it in `counterparty_key`, or `null` for a seller with no
