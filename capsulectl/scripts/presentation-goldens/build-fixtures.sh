@@ -17,7 +17,7 @@
 # temp directory.
 set -euo pipefail
 # The core refuses a plugin, or a plugin root, that others can write.
-umask 022
+umask go-w
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # The x-deal-v0 profile's example materiality predicate, as EvidenceBook
