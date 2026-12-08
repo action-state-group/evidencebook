@@ -147,14 +147,32 @@ fi
 
 # A sharded pass takes its names from a listing built without race
 # (capsulectl/scripts/test.sh), so a test compiled only under it would be in no
-# shard of internal/deal's race jobs.
-race_only=$(cd "$here/../.." && git ls-files 'capsulectl/*_test.go' | while read -r f; do
-  if grep -qE '^//go:build (.*[^!a-z])?race([^a-z]|$)' "$f" && grep -qE '^func (Test|Fuzz|Example)' "$f"; then echo "$f"; fi
-done)
-if [[ -z "$race_only" ]]; then printf 'ok   capsulectl shards: no test is compiled only under race\n'; else
-  printf 'FAIL capsulectl shards: no shard lists the tests of these race-only files:\n%s\n' "$race_only"
+# shard of internal/deal's race jobs. The one race-only file may hold the
+# raceDetector constant and nothing else.
+race_only() { # root: every line of a race-only Go file that is not that constant
+  (cd "$1" && grep -rlE '^//go:build .*race' --include='*.go' capsulectl | while read -r f; do
+    grep -qxF '//go:build !race' "$f" && continue
+    [[ "$f" == capsulectl/internal/deal/race_on_test.go ]] || { echo "$f"; continue; }
+    { grep -vE '^(//.*|package deal|const raceDetector = true)?$' "$f" || (($? == 1)); } | sed "s#^#$f: #"
+  done)
+}
+got=$(race_only "$here/../..")
+if [[ -z "$got" ]]; then printf 'ok   capsulectl shards: nothing but the raceDetector constant is compiled only under race\n'; else
+  printf 'FAIL capsulectl shards: no shard lists a test compiled only under race:\n%s\n' "$got"
   fails=$((fails + 1))
 fi
+ro=$(mktemp -d)
+mkdir -p "$ro/capsulectl/internal/deal"
+printf '//go:build race\n\npackage deal\n\nfunc /* c */ TestRaceOnly(t *testing.T) {}\n' > "$ro/capsulectl/internal/deal/race_on_test.go"
+printf '//go:build race && linux\n\npackage deal\n' > "$ro/capsulectl/internal/deal/other_test.go"
+got=$(race_only "$ro")
+if grep -q 'race_on_test.go: func' <<<"$got" && grep -qx 'capsulectl/internal/deal/other_test.go' <<<"$got"; then
+  printf 'ok   capsulectl shards: a race-only test, or another race-only file, is reported\n'
+else
+  printf 'FAIL capsulectl shards: the race-only check missed:\n%s\n' "$got"
+  fails=$((fails + 1))
+fi
+rm -rf "$ro"
 
 # scripts/pre-push.sh --plan: the steps each change selects (evidencebook#1392).
 plan_of() { # paths...
