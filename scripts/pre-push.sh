@@ -12,11 +12,12 @@
 #     go vet; then go test and go test -race on the packages the change touches
 #     (.github/scripts/race-packages.sh with RACE_PACKAGES_TOUCHED=1: not the
 #     packages that only import them, which the pull request runs);
-#     capsulectl/internal/deal only when the change touches that package, as one
-#     queue per pass with more, smaller batches and GOGC=400 (evidencebook#1395);
+#     capsulectl/internal/deal only when the change touches that package, its
+#     plain pass alone, as one queue with more, smaller batches and GOGC=400
+#     (evidencebook#1395). Its race pass is the pull request's eight
+#     `capsulectl test (race i/8)` jobs (evidencebook#1404);
 #     PRE_PUSH_DEAL_SHARDS splits it into that many steps run one after another
-#     (default 1, evidencebook#1079). Its race pass has no pull_request job:
-#     push to main and the nightly run it;
+#     (default 1, evidencebook#1079);
 #   - rust/: the vocabulary gate, rustfmt, Clippy, the touched crates' tests;
 #   - python/ (not the Goose loop, which CI's goose job owns): the touched
 #     distribution's tests, in a throwaway clone of HEAD so nothing is written
@@ -150,8 +151,8 @@ fi
 # capsulectl's tests through its own scripts/test.sh, which runs both passes
 # (race and plain) as CI's jobs do. Every variable it reads is set here, so a
 # caller's shard or pass cannot narrow the run.
-capsulectl_test() { # packages, shard i/n
-  printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=all CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= GO_TEST_QUEUE= bash scripts/test.sh"
+capsulectl_test() { # packages, shard i/n, pass (default all)
+  printf '%s' "cd capsulectl && CAPSULE_TEST_PASS=${3:-all} CAPSULE_TEST_SHARD=$2 CAPSULE_TEST_JOBS=$cpus CAPSULE_TEST_PKGS='$1' CAPSULE_TEST_RACE_TIMEOUT=60m CAPSULE_TEST_RACE_FULL= GO_TEST_QUEUE= bash scripts/test.sh"
 }
 # internal/deal's own settings (evidencebook#1395): shards run one after another
 # and each waits for its slowest batch, so one queue per pass with 12 batches per
@@ -165,7 +166,7 @@ done
 [[ -z "$others" ]] || step "capsulectl tests" "$(capsulectl_test "$others" 1/1)"
 if ((deal)); then
   for ((i = 1; i <= deal_shards; i++)); do
-    step "internal/deal $i/$deal_shards" "$deal_env$(capsulectl_test ./internal/deal "$i/$deal_shards")"
+    step "internal/deal $i/$deal_shards" "$deal_env$(capsulectl_test ./internal/deal "$i/$deal_shards" plain)"
   done
 fi
 if touches '^report/' '\.md$'; then

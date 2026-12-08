@@ -18,9 +18,9 @@
 #   ignore  a path matching it changes nothing here (nested modules, prose)
 #   also    GLOB=PKG: a path matching it also marks PKG changed (a package
 #           whose tests read another package's files)
-#   exclude never raced on a pull request: internal/deal's race pass is ten
-#           shards of about twelve minutes; it runs on push to main and the
-#           nightly
+#   exclude left out of a pull request's one race job: internal/deal, whose
+#           race pass the capsulectl plan job shards on its own
+#           (evidencebook#1404)
 # RACE_PACKAGES_TOUCHED=1 (scripts/pre-push.sh, evidencebook#1392) prints only
 # the packages the change touches: a Go file's own directory's package (none for
 # a deleted package), another path's deepest package; no full, also or exclude,

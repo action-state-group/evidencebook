@@ -137,7 +137,7 @@ if [[ -z "$race_aware" ]]; then printf 'ok   ci.yml unit/race split: no root-mod
   fails=$((fails + 1))
 fi
 # capsulectl.yml's plain shards likewise leave the race job's packages to it:
-# only internal/deal (never raced on a pull request) may change under race.
+# only internal/deal (kept in the plain shards) may change under race.
 race_aware=$(cd "$here/../.." && git ls-files 'capsulectl/*.go' | grep -v '^capsulectl/internal/deal/' |
   xargs grep -lE '^//go:build.*race|race\.Enabled|raceDetector|raceSample|raceRounds|raceSkip' 2> /dev/null || true)
 if [[ -z "$race_aware" ]]; then printf 'ok   capsulectl.yml plain/race split: only internal/deal changes under the race detector\n'; else
@@ -290,6 +290,11 @@ every_once() { # Deal or Book: each of its four tests ran once per pass
   want=$(for n in A B C D; do printf 'Test%s%s plain\nTest%s%s race\n' "$1" "$n" "$1" "$n"; done | sort)
   [[ "$(sort "$pp/ran")" == "$want" ]]
 }
+every_once_plain() { # Deal: each of its four tests ran once, without race
+  local want
+  want=$(for n in A B C D; do printf 'Test%s%s plain\n' "$1" "$n"; done | sort)
+  [[ "$(sort "$pp/ran")" == "$want" ]]
+}
 pp_check() { # description, command...
   local what=$1
   shift
@@ -301,11 +306,11 @@ pp_check() { # description, command...
 failed_with() { ! pp_run "${@:2}" && grep -qE "$1" "$pp/out"; }
 pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
 pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=plain
-pp_check "pre-push run: every internal/deal test ran once under race and once without" every_once Deal
+pp_check "pre-push run: every internal/deal test ran once, without race" every_once_plain Deal
 pp_env() { [[ "$(sort -u "$pp/ran.env")" == "$1" ]]; }
 pp_check "pre-push run: internal/deal runs with its GOGC and batch count" pp_env 'GOGC=400 BATCHES=12'
 pp_check "pre-push run: the default single shard passes" pp_run PRE_PUSH_DEAL_SHARDS=
-pp_check "pre-push run: ... and runs every internal/deal test once per pass" every_once Deal
+pp_check "pre-push run: ... and runs every internal/deal test once, without race" every_once_plain Deal
 pp_check "pre-push run: a failed test fails the check and prints why" failed_with 'the injected reason' FAIL_TEST=TestDealA
 pp_check "pre-push run: the other shard still runs after a failed one" grep -q '^TestDealB ' "$pp/ran"
 pp_check "pre-push run: the summary names the failed shard" grep -qE '^internal/deal 1/2 +FAIL' "$pp/out"
@@ -522,7 +527,7 @@ listing() { # description, workflow, step id, want exit, text in the outputs (or
   local what=$1 wf=$2 id=$3 want=$4 line=$5 change st=0
   shift 5
   (cd "$lp/repo" && git checkout -q -B t base &&
-    for change; do mkdir -p "$(dirname "./$change")" && echo x >> "./$change" && git add -- "./$change" || exit 1; done &&
+    for change; do mkdir -p "$(dirname "./$change")" && echo "${APPEND:-x}" >> "./$change" && git add -- "./$change" || exit 1; done &&
     git -c user.name=t -c user.email=t@t commit -q --allow-empty -m change)
   step "$wf" "$id" > "$lp/step.sh"
   : > "$lp/output"
@@ -555,6 +560,43 @@ else
   printf 'FAIL listing: capsulectl races cmd for a non-ASCII deal fixture\n%s\n' "$(cat "$lp/output")"
   fails=$((fails + 1))
 fi
+# capsulectl.yml's plan step for internal/deal's race shards (evidencebook#1404):
+# scripts/pre-push.sh no longer races the package, so a change that touches it
+# must yield all eight, each over it alone, with it still in the plain shards.
+deal_shards() { # description, want (0 or 8 race jobs over internal/deal), changed paths...
+  local what=$1 want=$2
+  shift 2
+  listing "$what: plans" capsulectl plan 0 run=true "$@"
+  if sed -n 's/^matrix=//p' "$lp/output" | jq -e --argjson n "$want" '
+      def deal: .pkgs | split(" ") | index("./internal/deal");
+      ([.[] | select(.pass == "race" and deal)] as $d
+        | ($d | length) == $n
+        and ($d | all(.pkgs == "./internal/deal"))
+        and ($d | map(.shard)) == [range(1; $n + 1) | "\(.)/\($n)"])
+      and ([.[] | select(.pass == "plain")] | length == 3 and all(.pkgs == "./..." or (deal != null)))' > /dev/null; then
+    printf 'ok   %s\n' "$what"
+  else
+    printf 'FAIL %s\n%s\n' "$what" "$(cat "$lp/output")"
+    fails=$((fails + 1))
+  fi
+}
+deal_shards "plan: a deal change races it in eight shards" 8 capsulectl/internal/deal/deal.go
+deal_shards "plan: a deal fixture races it too" 8 capsulectl/internal/deal/testdata/x.json
+deal_shards "plan: a change that only reaches it does not" 0 capsulectl/internal/packfile/packfile.go
+deal_shards "plan: a book change does not" 0 capsulectl/internal/book/report.go
+for f in .github/workflows/capsulectl.yml .github/scripts/go-test-queue.sh .github/scripts/race-packages.sh \
+  .github/scripts/paths-changed.sh capsulectl/scripts/test.sh; do
+  # A comment, not a command: the step runs the scripts it changes.
+  APPEND='# x' deal_shards "plan: $f alone races it" 8 "$f"
+done
+# A selector that fails fails the plan, never drops the shards. The fake fails
+# only the call that selects what the change touches.
+(cd "$lp/repo" && git checkout -q -B t base &&
+  printf '#!/usr/bin/env bash\n[[ -z "${RACE_PACKAGES_TOUCHED:-}" ]] || { echo "touched selector failed" >&2; exit 3; }\n' > .github/scripts/race-packages.sh &&
+  git -c user.name=t -c user.email=t@t commit -qam 'failing selector' && git tag -f broken > /dev/null && git tag -f good base > /dev/null && git tag -f base broken > /dev/null)
+listing "plan: a failing touched selector fails the plan" capsulectl plan 3 'touched selector failed' capsulectl/internal/deal/deal.go
+(cd "$lp/repo" && git tag -f base good > /dev/null)
+
 # Two paths, each deciding its own output: the conversion keeps every record.
 for want in goose=true ./rowstatus; do
   listing "listing: ci reads both of two paths ($want)" ci changes 0 "$want" "python/examples/goose/é.json" "rowstatus/testdata/é.json"

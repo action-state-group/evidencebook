@@ -11,10 +11,10 @@ name: capsulectl
 # are in the filters.
 #
 # A pull request runs the plain tests and the race detector only over the
-# packages it changes (.github/scripts/race-packages.sh), never internal/deal's
-# race pass (ten shards of about twelve minutes): scripts/pre-push.sh races it
-# locally before push only when the change touches that package
-# (evidencebook#1392). Push to main and the nightly run the full race suite
+# packages it changes (.github/scripts/race-packages.sh). internal/deal's race
+# pass runs in eight jobs of its own, only when the pull request touches that
+# package or what shards it; scripts/pre-push.sh runs its plain pass alone
+# (evidencebook#1404). Push to main and the nightly run the full race suite
 # (push ten jobs at a time, the nightly four, so pull requests keep runners),
 # and a red run there opens or comments on a ci-red issue (evidencebook#925).
 
@@ -121,7 +121,8 @@ jobs:
   plan:
     # Whether this run concerns capsulectl, and which test jobs run: on a pull
     # request one race job over race-packages.sh's packages (none when it lists
-    # none) and three plain shards over the other packages; otherwise ten race
+    # none), eight race shards of internal/deal when it is touched, and three
+    # plain shards over the other packages and internal/deal; otherwise ten race
     # shards and three plain shards over every package.
     name: capsulectl plan
     runs-on: ubuntu-latest
@@ -165,16 +166,26 @@ jobs:
             pkgs=$(bash .github/scripts/race-packages.sh capsulectl < "$RUNNER_TEMP/changed.txt")
             pkgs=${pkgs//$'\n'/ }
             echo "Race over: ${pkgs:-nothing}" >> "$GITHUB_STEP_SUMMARY"
+            # internal/deal is raced when the change touches it, by the same
+            # selection scripts/pre-push.sh makes (which therefore no longer
+            # races it), or when what shards or selects its tests changes
+            # (evidencebook#1404).
+            touched=$(RACE_PACKAGES_TOUCHED=1 bash .github/scripts/race-packages.sh capsulectl < "$RUNNER_TEMP/changed.txt")
+            machinery='^(\.github/workflows/capsulectl\.yml|\.github/scripts/(go-test-queue|race-packages|paths-changed)\.sh|capsulectl/scripts/test\.sh)$'
+            deal='[]'
+            if grep -qx ./internal/deal <<<"$touched" || grep -qE "$machinery" "$RUNNER_TEMP/changed.txt"; then
+              deal=$(jq -cn '[range(1;9) | {pass:"race",shard:"\(.)/8",pkgs:"./internal/deal"}]')
+            fi
             # The plain shards leave the race job's packages to it: it runs the
-            # same tests with the race detector, and only internal/deal, which a
-            # pull request never races, changes under it (evidencebook#1038;
+            # same tests with the race detector. internal/deal, which changes
+            # under it, stays in the plain shards (evidencebook#1038;
             # .github/scripts/ci-scripts_test.sh checks both).
             module=$(cd capsulectl && go list -m)
             all=$(cd capsulectl && go list ./... | sed "s#^$module\$#.#; s#^$module/#./#" | sort)
             rest=$(comm -23 <(printf '%s\n' "$all") <(printf '%s\n' $pkgs | sort) | paste -sd ' ' -)
             plain=$(jq -cn --arg p "$rest" '[range(1;4) | {pass:"plain",shard:"\(.)/3",pkgs:$p}]')
-            matrix=$(jq -cn --arg p "$pkgs" --argjson plain "$plain" \
-              '(if $p == "" then [] else [{pass:"race",shard:"1/1",pkgs:$p}] end) + $plain')
+            matrix=$(jq -cn --arg p "$pkgs" --argjson deal "$deal" --argjson plain "$plain" \
+              '(if $p == "" then [] else [{pass:"race",shard:"1/1",pkgs:$p}] end) + $deal + $plain')
           else
             matrix=$(jq -cn --argjson plain "$plain" '[range(1;11) | {pass:"race",shard:"\(.)/10",pkgs:"./..."}] + $plain')
           fi
