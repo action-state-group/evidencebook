@@ -27,7 +27,7 @@ equal testdata/shelf/after-write.json, after-continue.json, after-migrate.json
 or a recovery scenario's after-recover-*.json byte for byte, and every
 language's handover must equal testdata/shelf/handover.json and replay to
 handover-result.json. run_record_time runs testdata/shelf/record-time.json
-on the shelf after the migrate phase (python/tests/test_shelf_record_time.py).
+on the shelf after the migrate phase (CI job shelf-interlock).
 The keys are test keys. Never use them for anything else.
 """
 from __future__ import annotations
