@@ -212,6 +212,9 @@ func RulesResult(r RulesReplay) (json.RawMessage, string, error) {
 	if invocation.Pack != "" && invocation.Pack != r.RulesetID {
 		return nil, "", fmt.Errorf("%w: the arguments name %s", ErrReplayDiffers, invocation.Pack)
 	}
+	if invocation.Pack == "" && !pinAllows(r.Input.Input, r.RulesetID, r.DefinitionDigest) {
+		return nil, "", fmt.Errorf("%w: the input pins other rules than %s", ErrReplayDiffers, r.RulesetID)
+	}
 	// The sealed pack is named, so a later change of the checker's default
 	// pack does not change what an earlier check is replayed with.
 	replayed, rows, err := external.CheckRules(r.Input.Input, r.RulesetID, limits, invocation.Unchecked)
@@ -271,6 +274,23 @@ func resultOfRows(p pack.Pack, contract string, rows []guard.RuleResult, evidenc
 		return nil, fmt.Errorf("agentact: the Result over the recorded check is not a valid Evidence Result v0: %w", err)
 	}
 	return result, nil
+}
+
+// pinAllows says the input's rules_pin, which chooses the pack when no --pack
+// does, allows the sealed one. An input the checker would not read is refused
+// by the replay itself.
+func pinAllows(input []byte, id, digest string) bool {
+	var envelope struct {
+		RulesPin *struct {
+			Pack              string   `json:"pack"`
+			DefinitionDigests []string `json:"definition_digests"`
+		} `json:"rules_pin"`
+	}
+	if err := json.Unmarshal(input, &envelope); err != nil || envelope.RulesPin == nil {
+		return true
+	}
+	pin := envelope.RulesPin
+	return (pin.Pack == "" || pin.Pack == id) && (len(pin.DefinitionDigests) == 0 || slices.Contains(pin.DefinitionDigests, digest))
 }
 
 // embeddedPack is capsule-engine's embedded pack with that id and definition

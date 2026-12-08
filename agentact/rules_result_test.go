@@ -219,6 +219,16 @@ func TestRulesResultRunsTheSealedPack(t *testing.T) {
 	r.Input = RulesInput{DealID: "deal-1", Nonce: strings.Repeat("c", 64), Input: input, Arguments: []string{"guard", "check"}}
 	_, contract := replay(t, r)
 	assert.Equal(t, "asg/everyday@0.3.9", contract)
+
+	// The input's rules_pin chooses the pack where no --pack does, so a
+	// sealed pack it does not allow is refused.
+	for _, pin := range []string{`{"pack":"asg/everyday/0.3.10"}`, `{"definition_digests":["` + strings.Repeat("0", 64) + `"]}`} {
+		r.Input.Input = append([]byte(`{"rules_pin":`+pin+`,`), input[1:]...)
+		_, _, err = RulesResult(r)
+		assert.ErrorIs(t, err, ErrReplayDiffers, pin)
+	}
+	r.Input.Input = append([]byte(`{"rules_pin":{"pack":"asg/everyday/0.3.9"},`), input[1:]...)
+	replay(t, r)
 }
 
 func TestRulesResultNeedsBothDigests(t *testing.T) {
