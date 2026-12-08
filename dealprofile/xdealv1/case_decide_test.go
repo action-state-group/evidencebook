@@ -164,3 +164,37 @@ func TestDecideCaseThroughEdges(t *testing.T) {
 	require.NotNil(t, d.Decisive, d.NeedsPerson)
 	assert.Equal(t, "rec-02", d.Decisive.RecordID, "read whole, the latest not_met decides")
 }
+
+// Where the side that owes the row signed the dispute itself, a person rules,
+// although the other side said not_met in its own record; the deprecated
+// DecideCase still decides against that other side (evidencebook#1390).
+func TestDecideCaseOwedByNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
+	g := decideCase(CaseSide{Book: decideBook(&StatementBody{Statements: statements(item("delivered", ValueNotMet))})})
+	old := DecideCase(g, Null[string]{})
+	require.NotNil(t, old.Decisive, old.NeedsPerson)
+	assert.Equal(t, RoleSeller, old.Decisive.Against)
+	assert.Equal(t, Decision{Row: "delivered", Against: RoleBuyer,
+		NeedsPerson: "row delivered is owed by the buyer, which signed the dispute itself"},
+		DecideCaseOwedBy(g, RoleBuyer, Null[string]{}))
+
+	g.Dispute.KeyID = "seller-key"
+	assert.Equal(t, Decision{Row: "delivered", Against: RoleSeller,
+		NeedsPerson: "row delivered is owed by the seller, which signed the dispute itself"},
+		DecideCaseOwedBy(g, RoleSeller, Null[string]{}))
+}
+
+func TestDecideCaseOwedByDecidesAndRefusesAnUnnamedSide(t *testing.T) {
+	g := decideCase(CaseSide{Book: decideBook(shortDelivery(item("delivered", ValueNotMet)))})
+	d := DecideCaseOwedBy(g, RoleSeller, Null[string]{})
+	require.NotNil(t, d.Decisive, d.NeedsPerson)
+	assert.Equal(t, RoleSeller, d.Decisive.Against)
+	for _, owedBy := range []string{"", "none", "Seller"} {
+		assert.Equal(t, Decision{Row: "delivered",
+			NeedsPerson: fmt.Sprintf("the side that owes row delivered is given as %q, neither buyer nor seller", owedBy)},
+			DecideCaseOwedBy(g, owedBy, Null[string]{}))
+	}
+	g.Dispute.KeyID = "another-key"
+	stranger := Decision{Row: "delivered", NeedsPerson: "the dispute is signed by neither side's key, so it names no side it is raised against"}
+	assert.Equal(t, stranger, DecideCaseOwedBy(g, RoleSeller, Null[string]{}))
+	assert.Equal(t, stranger, DecideCase(g, Null[string]{}))
+}
