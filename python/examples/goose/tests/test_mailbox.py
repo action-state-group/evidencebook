@@ -163,17 +163,15 @@ def test_the_commitment_names_the_mailbox_and_the_poll_interval_bounds_answers_w
 
 
 def test_no_answer_by_the_deadline_is_an_absence_and_a_late_answer_never_rewrites_it(nodes, factory):
-    """The one test that waits: a book records no absence window shorter than a minute, and a request needs 30 seconds
-    more to be sealed."""
+    """The one test that waits: a book records no absence window shorter than a minute, and ``ask`` adds 30 seconds
+    for sealing the request, so 90 seconds is the shortest it accepts."""
     asker, asked = nodes
     sent = mx.ask(asker, advertise(asked, "PT90S"), "checkpoints", derivation="history_card/2", min_freshness=0,
                   relay_factory=factory)
+    pending = mx.poll(asker, sent["request_event_id"], factory)
+    assert pending["status"] == "pending"
+    time.sleep(max(0, pending["deadline"] + 1 - time.time()))  # past the deadline the node itself reports
     absent = mx.poll(asker, sent["request_event_id"], factory)
-    assert absent["status"] == "pending"
-    deadline = absent["deadline"]
-    while absent["status"] == "pending" and time.time() < deadline + 10:
-        time.sleep(1)
-        absent = mx.poll(asker, sent["request_event_id"], factory)
     assert absent["status"] == "absent" and absent["late"] is False
     assert time.time() >= deadline, "no absence before the deadline"
     [record] = [r for r in asker.notes(mx.ABSENCE) if r["record_id"] == absent["record_id"]]
