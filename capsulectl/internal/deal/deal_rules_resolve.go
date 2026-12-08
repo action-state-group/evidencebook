@@ -88,8 +88,10 @@ func addRulesResolution(ctx context.Context, p cli.Profile, dealID string, out m
 	rulesResolveStarts()
 	claims := make([]resolvedClaim, 0, len(result.Claims))
 	unsupported := 0
+	// The producer's claims all cite one pair, which is held to once.
+	held := map[[2]string][]citedEvidence{}
 	for _, c := range result.Claims {
-		resolved := cited.resolve(dealID, c)
+		resolved := cited.resolve(dealID, c, held)
 		if !resolved.Supported {
 			unsupported++
 		}
@@ -100,7 +102,7 @@ func addRulesResolution(ctx context.Context, p cli.Profile, dealID string, out m
 }
 
 // resolve holds one claim to the two records it cites.
-func (r citedRecords) resolve(dealID string, c rulesClaim) resolvedClaim {
+func (r citedRecords) resolve(dealID string, c rulesClaim, held map[[2]string][]citedEvidence) resolvedClaim {
 	out := resolvedClaim{RequirementRef: c.RequirementRef, Verdict: claimUnsupported, Evidence: []citedEvidence{}}
 	if len(c.Evidence) != 2 {
 		for _, e := range c.Evidence {
@@ -108,12 +110,17 @@ func (r citedRecords) resolve(dealID string, c rulesClaim) resolvedClaim {
 		}
 		return out
 	}
-	inputID, verdictDigest := c.Evidence[0].Digest, c.Evidence[1].Digest
-	input := citedEvidence{Record: citedRulesInput, Digest: inputID, Reason: r.checkInput(dealID, inputID)}
-	verdict := citedEvidence{Record: citedVerdict, Digest: verdictDigest, Reason: r.checkVerdict(dealID, verdictDigest, inputID)}
-	input.Resolved, verdict.Resolved = input.Reason == "", verdict.Reason == ""
-	out.Evidence = []citedEvidence{input, verdict}
-	if input.Resolved && verdict.Resolved {
+	pair := [2]string{c.Evidence[0].Digest, c.Evidence[1].Digest}
+	evidence, ok := held[pair]
+	if !ok {
+		input := citedEvidence{Record: citedRulesInput, Digest: pair[0], Reason: r.checkInput(dealID, pair[0])}
+		verdict := citedEvidence{Record: citedVerdict, Digest: pair[1], Reason: r.checkVerdict(dealID, pair[1], pair[0])}
+		input.Resolved, verdict.Resolved = input.Reason == "", verdict.Reason == ""
+		evidence = []citedEvidence{input, verdict}
+		held[pair] = evidence
+	}
+	out.Evidence = evidence
+	if evidence[0].Resolved && evidence[1].Resolved {
 		out.Supported, out.Verdict = true, c.Verdict
 	}
 	return out
