@@ -5,6 +5,12 @@ interaction (`draft-mih-agent-evidence-request-00`, profiles
 `evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
 `evidencebook`.
 
+The store is the package `capsule_emit_store` (distribution `capsule-emit-store`) in
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence/tree/main/python-store),
+which `evidencebook` re-exports, each module under `evidencebook.<module>`; store
+changes are made there. This package adds `evidencebook.evidence` and
+`evidencebook.row_status`. The store is pinned by commit until it is on PyPI.
+
 It implements the same semantics as the Go module in this repository: for
 the same calls it seals the same records, issues the same checkpoints and
 answers with the same reply octets.

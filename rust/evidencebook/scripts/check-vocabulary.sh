@@ -29,7 +29,9 @@ aac_mark='vocabulary-gate: AAC capsule member'
 hits="$(grep -RIniE "(^|[^[:alnum:]])($words)($|[^[:alnum:]])" "$crate_dir" \
   --exclude-dir=target --exclude=Cargo.lock --exclude="$(basename "$0")" || true)"
 
-violations="$(printf '%s\n' "$hits" | grep -v '^$' | while IFS= read -r line; do
+# `|| true` inside: with no hit at all, grep selects nothing and would fail the
+# pipeline under pipefail.
+violations="$(printf '%s\n' "$hits" | { grep -v '^$' || true; } | while IFS= read -r line; do
   if [[ "$line" == *"$mark"* && "$line" == *'"exchange"'* ]]; then
     continue
   fi

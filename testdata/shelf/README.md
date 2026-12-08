@@ -59,11 +59,12 @@ processes: Go's `test/interop/shelf`, Python's
 
 ## Readers
 
-- Python: `python/tests/test_shelf.py` reads every file here, `correlation.json` included.
-- Rust: `rust/evidencebook/src/shelf/tree.rs` reads `tree.json`.
-  `rust/interop/tests/shelf_vectors.rs` reads `correlation.json`, and runs
+The shelf itself is capsule-evidence's, whose tests read its own copies. Here:
+
+- `rust/interop/tests/shelf_vectors.rs` reads `correlation.json`, and runs
   `script.json` and compares the script's dumps with `after-write.json` and
   `after-continue.json`.
+- The interlock's three programs run the scripts and compare each dump.
 
 ## The migrate phase (evidencebook#461)
 

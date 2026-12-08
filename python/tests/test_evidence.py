@@ -16,7 +16,7 @@ import evidencebook as eb
 from evidencebook import evidence
 
 from evidencebook.signer import EvidenceSigner
-from test_book import Clock, PEERS, book, key, keys_of, resign
+from book_support import Clock, PEERS, book, key, keys_of, resign
 
 
 @pytest.fixture

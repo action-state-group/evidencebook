@@ -194,6 +194,9 @@ corpus's own test. It does the same for a run that files each step under
 
 ## Other implementations and parity
 
+- The Rust and Python stores are capsule-evidence's
+  ([`capsule-emit-store`](https://github.com/action-state-group/capsule-evidence)),
+  which the crate and the package below re-export.
 - **Rust:** the `evidencebook` crate in this repository
   ([`rust/evidencebook`](rust/evidencebook/), moved here from
   checkpointed-local-log with its history) implements the same evidence-layer

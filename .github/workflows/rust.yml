@@ -12,13 +12,16 @@ name: Rust CI
 on:
   push:
     branches: [main]
-    paths: ["rust/**", "testdata/refusal-interop/**", "testdata/evidence-request/**", "testdata/shelf/**", "testdata/card-registration/**", "testdata/staple/**", "testdata/history-card-2/**", "testdata/staple-3/**", "testdata/standard-history-respond/**", "testdata/mesh-history/**", "testdata/row-status/**", "testdata/deal-v1/**", "testdata/subject/**", "rowstatus/**", "test/interop/shelf/**", "test/interop/subject/**", "test/interop/personal-history/**", "test/interop/responder/**", "test/interop/python-profile/**", "test/interop/python-personal/**", "dealprofile/**", "*.go", "go.mod", "go.sum", ".github/workflows/rust.yml", ".github/scripts/check_crate_metadata.py"]
+    paths: ["rust/**", "testdata/refusal-interop/**", "testdata/evidence-request/**", "testdata/shelf/**", "testdata/card-registration/**", "testdata/staple/**", "testdata/history-card-2/**", "testdata/standard-history-respond/**", "testdata/mesh-history/**", "testdata/row-status/**", "testdata/deal-v1/**", "testdata/subject/**", "rowstatus/**", "test/interop/shelf/**", "test/interop/subject/**", "test/interop/personal-history/**", "test/interop/responder/**", "test/interop/python-profile/**", "test/interop/python-personal/**", "dealprofile/**", "*.go", "go.mod", "go.sum", ".github/workflows/rust.yml", ".github/scripts/check_crate_metadata.py"]
   # Every pull request, so `Rust result` can be a required check; the changes job
   # skips the rest when the pull request touches none of the push paths.
   pull_request:
 
 permissions:
   contents: read
+
+env:
+  DEPS_ON_CRATES_IO: "false"
 
 # A newer push cancels a pull request's run; main's runs queue instead, so a
 # started main run always finishes and reports.
@@ -126,7 +129,7 @@ jobs:
           toolchain: stable
 
       - name: The shelf's tests
-        run: cargo test --locked -p evidencebook --features shelf --test shelf
+        run: cargo test --locked -p evidencebook --features shelf --test shelf_lock
 
   package:
     name: crates.io package check (dry run)
@@ -162,7 +165,12 @@ jobs:
             echo "::error::evidencebook packages a deal profile source or schema"; exit 1
           fi
 
+      # `cargo publish --dry-run` resolves dependencies from the crates.io
+      # index only, and capsule-emit-store is not published yet
+      # (capsule-evidence#537): the pull request that gives it a published
+      # version sets DEPS_ON_CRATES_IO to "true".
       - name: Publish dry run (no upload)
+        if: env.DEPS_ON_CRATES_IO == 'true'
         run: cargo publish --locked --dry-run -p evidencebook --all-features
 
   interop:
