@@ -12,8 +12,9 @@
 # VERSION is the release's version (the launchers in DIST are named with it);
 # release.yml passes the tag's, which it has already checked equals the core's.
 # DIST holds release-build.sh's output. The script:
-#   1. downloads the core release into a folder of its own and checks it
-#      against the core's SHA256SUMS (the core's list never touches DIST's);
+#   1. downloads the core binaries and bundle into a folder of its own and
+#      checks them against their lines of the core's SHA256SUMS (the core's
+#      list never touches DIST's);
 #   2. verifies each binary's build attestation with the core's bundle,
 #      bound to capsule-cli's release workflow, the tag and the commit go.mod
 #      resolves;
@@ -53,7 +54,15 @@ for target in "${TARGETS[@]}"; do
     || { echo "capsule-cli $core_version has no capsulectl-$core_version-$target" >&2; exit 1; }
 done
 test -f "$core_dir/$bundle" || { echo "capsule-cli $core_version has no $bundle" >&2; exit 1; }
-(cd "$core_dir" && sha256 -c SHA256SUMS) \
+# Check the files taken here: the release also lists other binaries (such as
+# capsulectl-presentation) that are not downloaded.
+awk -v names="${TARGETS[*]/#/capsulectl-$core_version-} $bundle" '
+  BEGIN { n = split(names, list, " "); for (i = 1; i <= n; i++) want[list[i]] = 0 }
+  $2 in want { want[$2]++; print }
+  END { for (name in want) if (want[name] != 1) exit 1 }
+' "$core_dir/SHA256SUMS" > "$core_dir/core.sums" \
+  || { echo "capsule-cli $core_version's SHA256SUMS does not list each binary and $bundle once" >&2; exit 1; }
+(cd "$core_dir" && sha256 -c core.sums) \
   || { echo "capsule-cli $core_version's files do not match its SHA256SUMS" >&2; exit 1; }
 
 for target in "${TARGETS[@]}"; do
