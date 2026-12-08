@@ -21,8 +21,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const dealRulesResultLong = `Report one check's rules as an Evidence Result: for each rule of the pack the check ran, whether it was met, on
-what the checker read at the time.
+const dealRulesResultLong = `Report one check's rules as an Evidence Result: for each rule of the pack that applies to the action, whether it was
+met, on what the checker read at the time.
 
 The Result is sealed on the deal's private rules book, which no copy of the deal carries and no verb shares. Running
 the command again returns the Result already sealed. A check whose rules were not evaluated, to which no rule applies,
@@ -39,7 +39,7 @@ const (
 
 // rulesReplayStarts is a test hook: the replay is about to run, with the deal
 // store closed.
-var rulesReplayStarts = func() {}
+var rulesReplayStarts = func(*agentact.RulesReplay) {}
 
 func dealRulesResultCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "rules-result", Short: "Report one check's rules as an Evidence Result, rule by rule", Long: dealRulesResultLong, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -85,7 +85,7 @@ func rulesResult(ctx context.Context, p cli.Profile, dealID, check string) (map[
 	if err != nil || pending == nil {
 		return out, err
 	}
-	rulesReplayStarts()
+	rulesReplayStarts(&pending.replay)
 	result, contract, err := agentact.RulesResult(pending.replay)
 	if errors.Is(err, agentact.ErrNoRuleApplies) {
 		return noRulesResult("no rule of the pack applies to this action"), nil
@@ -252,14 +252,30 @@ func (s *dealSession) verdictOf(ctx context.Context, dealID, digest string) (xde
 	return xdealv1.Record{}, time.Time{}, fmt.Errorf("%w: the journal does not hold the verdict %s", cli.ErrConflict, digest)
 }
 
-// existingRulesResult is the Result on the rules book whose claims cite the
-// verdict, with a checkpoint cut if none covers it, or nil.
+// citesInput reports whether the record links to an input record of the book.
+func citesInput(ctx context.Context, book *evidencebook.Book, r evidencebook.Record) bool {
+	for _, l := range r.Header.Links {
+		if l.Type != evidencebook.Cites {
+			continue
+		}
+		if in, err := book.Get(ctx, l.Target); err == nil && in.Header.RecordType == agentact.RulesInputRecordType {
+			return true
+		}
+	}
+	return false
+}
+
+// existingRulesResult is the Result on the rules book, linked to an input
+// record, whose claims cite the verdict, with a checkpoint cut if none covers it, or nil.
 func existingRulesResult(ctx context.Context, book *evidencebook.Book, verdict string) (map[string]any, error) {
 	results, err := book.QueryCommitted(ctx, evidencebook.Filter{RecordType: evidencebook.RecordTypeEvidenceResult})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range results {
+		if !citesInput(ctx, book, r) {
+			continue
+		}
 		var doc struct {
 			Claims []struct {
 				Evidence []struct {

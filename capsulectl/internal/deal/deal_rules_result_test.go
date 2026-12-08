@@ -16,6 +16,7 @@ import (
 
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/agentact"
+	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -69,7 +70,8 @@ func TestRulesResultOfAHeldPayment(t *testing.T) {
 	h, check, limits := heldPay(t)
 	inputs := rulesBookRecords(t, h.dealID, agentact.RulesInputRecordType)
 	require.Len(t, inputs, 1)
-	assert.Equal(t, inputs[0].RecordID, check["rules"].(map[string]any)["rules_input"])
+	assert.NotContains(t, check["rules"].(map[string]any), "rules_input", "the check's output is unchanged")
+	assert.Equal(t, inputs[0].RecordID, sealedRulesInput(t, h.dealID, check))
 
 	// The limits change after the check: the replay reads what the check read.
 	require.NoError(t, os.WriteFile(limits, []byte(everydayLimits(900000, 900000)), 0o600))
@@ -95,11 +97,9 @@ func TestACheckWithNoInputHasNoResult(t *testing.T) {
 		assert.Equal(t, rulesResultNone, out["status"], "%v", out)
 	})
 	t.Run("the input could not be sealed", func(t *testing.T) {
-		old := rulesInputAppendFails
-		rulesInputAppendFails = func() error { return errors.New("disk full") }
-		t.Cleanup(func() { rulesInputAppendFails = old })
+		sealingInput(t, func(*agentact.RulesInput) error { return errors.New("disk full") })
 		h, check, _ := heldPay(t)
-		assert.NotContains(t, check["rules"].(map[string]any), "rules_input")
+		assert.Empty(t, sealedRulesInput(t, h.dealID, check))
 		out := rulesResultOf(t, h.dealID, check)
 		assert.Equal(t, rulesResultNone, out["status"], "%v", out)
 	})
@@ -109,14 +109,74 @@ func TestACheckWithNoInputHasNoResult(t *testing.T) {
 	})
 }
 
+// A refusal seals nothing.
 func TestRulesResultRefusesWhatDoesNotReplay(t *testing.T) {
 	h, check, _ := heldPay(t)
+	for name, c := range map[string]struct {
+		change func(*agentact.RulesReplay)
+		want   error
+	}{
+		"an unsupported invocation": {func(r *agentact.RulesReplay) { r.Input.Arguments = []string{"serve"} }, agentact.ErrUnsupportedInvocation},
+		"an unknown pack":           {func(r *agentact.RulesReplay) { r.RulesetID = "asg/none/1.0.0" }, agentact.ErrUnknownPack},
+		"another definition":        {func(r *agentact.RulesReplay) { r.DefinitionDigest = strings.Repeat("0", 64) }, agentact.ErrUnknownPack},
+		"findings that differ":      {func(r *agentact.RulesReplay) { r.Findings = r.Findings[1:] }, agentact.ErrReplayDiffers},
+	} {
+		replaying(t, c.change)
+		err := dealRunErr(t, "rules-result", "--deal", h.dealID, "--check", check["check_id"].(string))
+		require.Error(t, err, name)
+		assert.ErrorContains(t, err, c.want.Error(), name)
+		assert.Empty(t, rulesBookRecords(t, h.dealID, evidencebook.RecordTypeEvidenceResult), name)
+	}
+}
+
+func TestAnInputOfAnotherDealIsRefused(t *testing.T) {
+	sealingInput(t, func(in *agentact.RulesInput) error { in.DealID = "deal-0000000000000000"; return nil })
+	h, check, _ := heldPay(t)
+	assert.ErrorContains(t, dealRunErr(t, "rules-result", "--deal", h.dealID, "--check", check["check_id"].(string)), "of another deal")
+	assert.Empty(t, rulesBookRecords(t, h.dealID, evidencebook.RecordTypeEvidenceResult))
+}
+
+// A later deal's payment changes what the rules read as history; the earlier
+// check's Result is of what that check read.
+func TestRulesResultAfterLaterHistory(t *testing.T) {
+	h, check, _ := heldPay(t)
+	payOn(t, h.dealID, check)
 	g := againWith(t, h)
-	other := everydayPayCheck(t, g.dealID, 6000, strings.Repeat("c", 64))
-	// Each deal has only its own checks and inputs.
-	assert.Error(t, dealRunErr(t, "rules-result", "--deal", g.dealID, "--check", check["check_id"].(string)+"x"))
-	assert.Equal(t, rulesResultSealed, rulesResultOf(t, g.dealID, other)["status"])
-	assert.Equal(t, rulesResultSealed, rulesResultOf(t, h.dealID, check)["status"])
+	payOn(t, g.dealID, everydayPayCheck(t, g.dealID, 4000, strings.Repeat("c", 64)))
+	out := rulesResultOf(t, h.dealID, check)
+	assert.Equal(t, rulesResultSealed, out["status"])
+	assert.Equal(t, "not_met", claimOf(t, out, capsRuleID)["verdict"])
+}
+
+func sealingInput(t *testing.T, hook func(*agentact.RulesInput) error) {
+	t.Helper()
+	old := rulesInputSealing
+	rulesInputSealing = hook
+	t.Cleanup(func() { rulesInputSealing = old })
+}
+
+func replaying(t *testing.T, hook func(*agentact.RulesReplay)) {
+	t.Helper()
+	old := rulesReplayStarts
+	rulesReplayStarts = hook
+	t.Cleanup(func() { rulesReplayStarts = old })
+}
+
+// sealedRulesInput is the rules_input of the check's verdict record.
+func sealedRulesInput(t *testing.T, dealID string, check map[string]any) (id string) {
+	t.Helper()
+	withSession(t, func(s *dealSession) {
+		events, err := s.v1StoredEvents(t.Context(), dealID)
+		require.NoError(t, err)
+		for _, se := range events {
+			if se.CapsuleID == check["check_id"] {
+				record, _, err := s.verdictOf(t.Context(), dealID, se.Digest)
+				require.NoError(t, err)
+				id = record.Body.(*xdealv1.VerdictBody).RulesInput
+			}
+		}
+	})
+	return id
 }
 
 // A check, the person's answer, the send and an offer's cancel all complete
@@ -125,9 +185,7 @@ func TestRulesResultRefusesWhatDoesNotReplay(t *testing.T) {
 func TestThePaymentPathDoesNotWaitOnARulesResult(t *testing.T) {
 	h, check, _ := heldPay(t)
 	paused, release := make(chan struct{}), make(chan struct{})
-	old := rulesReplayStarts
-	rulesReplayStarts = func() { close(paused); <-release }
-	t.Cleanup(func() { rulesReplayStarts = old })
+	replaying(t, func(*agentact.RulesReplay) { close(paused); <-release })
 	p := dealProfile(t)
 	done := make(chan error, 1)
 	var out map[string]any
@@ -167,8 +225,7 @@ func TestKeptArguments(t *testing.T) {
 
 	got, kept = keptArguments([]string{"guard", "check", "--limits=" + limits}, dir, input)
 	require.NotNil(t, kept)
-	assert.NotContains(t, got[2], limits+"\x00")
-	assert.True(t, strings.HasSuffix(got[2], "named-limits.json"), got[2])
+	assert.True(t, strings.HasSuffix(got[2], ".json") && got[2] != "--limits="+limits, got[2])
 
 	fifo := filepath.Join(dir, "fifo")
 	require.NoError(t, syscall.Mkfifo(fifo, 0o600))
@@ -205,6 +262,7 @@ func TestRulesResultAfterTheOfferIsCancelled(t *testing.T) {
 // is not replayed, and gets the checkpoint.
 func TestAnExistingResultIsReturnedAndCheckpointed(t *testing.T) {
 	h, check, _ := heldPay(t)
+	sealedInput := sealedRulesInput(t, h.dealID, check)
 	var left evidencebook.Record
 	withSession(t, func(s *dealSession) {
 		events, err := s.v1StoredEvents(t.Context(), h.dealID)
@@ -218,15 +276,13 @@ func TestAnExistingResultIsReturnedAndCheckpointed(t *testing.T) {
 		book, err := s.shelf.Open(t.Context(), dealRulesLogID(h.dealID))
 		require.NoError(t, err)
 		left, err = book.Append(t.Context(), evidencebook.Entry{RecordType: evidencebook.RecordTypeEvidenceResult, EpistemicType: evidencebook.DerivedMetric,
-			SubjectRef: "left-behind", Statement: []byte(fmt.Sprintf(`{"claims":[{"evidence":[{"digest":%q}]}]}`, verdict))})
+			SubjectRef: "left-behind", Links: []evidencebook.Link{{Type: evidencebook.Cites, Target: sealedInput}}, Statement: []byte(fmt.Sprintf(`{"claims":[{"evidence":[{"digest":%q}]}]}`, verdict))})
 		require.NoError(t, err)
 		covered, err := book.CheckpointCovers(t.Context(), left.Seq)
 		require.NoError(t, err)
 		require.False(t, covered)
 	})
-	old := rulesReplayStarts
-	rulesReplayStarts = func() { t.Error("an existing Result is not replayed") }
-	t.Cleanup(func() { rulesReplayStarts = old })
+	replaying(t, func(*agentact.RulesReplay) { t.Error("an existing Result is not replayed") })
 	out := rulesResultOf(t, h.dealID, check)
 	assert.Equal(t, rulesResultExisting, out["status"])
 	assert.Equal(t, left.RecordID, out["record_id"])
@@ -334,4 +390,16 @@ func disclosedStrings(t *testing.T, raw []byte) string {
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	walk(doc, 0)
 	return out.String()
+}
+
+// A checker whose file has the name a limits copy might take still runs.
+func TestTheLimitsCopyNeverReplacesTheChecker(t *testing.T) {
+	dir := t.TempDir()
+	checker := filepath.Join(dir, "limits-1.json")
+	require.NoError(t, os.WriteFile(checker, []byte("checker"), 0o700))
+	limits := writeJSON(t, "{}")
+	got, kept := keptArguments([]string{"guard", "check", "--limits", limits}, dir, nil)
+	require.NotNil(t, kept)
+	assert.NotEqual(t, checker, got[3])
+	assert.Equal(t, "checker", string(mustRead(t, checker)))
 }

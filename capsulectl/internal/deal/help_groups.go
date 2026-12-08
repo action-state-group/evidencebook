@@ -39,6 +39,7 @@ var dealHelpGroup = map[string]string{
 	"close":              "record",
 	"terms-leg":          "record",
 	"terms-result":       "record",
+	"rules-result":       "record",
 	"verifier-statement": "record",
 
 	"request": "ask",

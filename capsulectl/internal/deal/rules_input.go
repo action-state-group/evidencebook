@@ -14,7 +14,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -44,12 +43,22 @@ func keptArguments(arguments []string, dir string, input []byte) ([]string, *age
 	if err != nil {
 		return arguments, nil
 	}
-	copied := filepath.Join(dir, "named-limits.json")
-	if err := os.WriteFile(copied, content, 0o600); err != nil {
+	// A new name: dir also holds the copy of the checker that is about to run.
+	copied, err := writeTempCopy(dir, content)
+	if err != nil {
 		return arguments, nil
 	}
 	kept.Files = []agentact.RulesInputFile{{Flag: agentact.LimitsFlag, Bytes: content}}
 	return withLimitsPath(arguments, copied), kept
+}
+
+func writeTempCopy(dir string, content []byte) (string, error) {
+	f, err := os.CreateTemp(dir, "limits-*.json")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(content)
+	return f.Name(), errors.Join(err, f.Close())
 }
 
 // withLimitsPath is a parsed `guard check`'s arguments with every value of
@@ -104,8 +113,11 @@ func (s *dealSession) sealRulesInput(ctx context.Context, dealID string, in agen
 		return ""
 	}
 	in.DealID, in.Nonce = dealID, hex.EncodeToString(nonce[:])
+	if rulesInputSealing(&in) != nil {
+		return ""
+	}
 	payload, err := in.Encode()
-	if err != nil || rulesInputAppendFails() != nil {
+	if err != nil {
 		return ""
 	}
 	book, err := s.shelf.Open(ctx, dealRulesLogID(dealID))
@@ -119,5 +131,6 @@ func (s *dealSession) sealRulesInput(ctx context.Context, dealID string, in agen
 	return record.RecordID
 }
 
-// rulesInputAppendFails is a test hook: an input record that cannot be sealed.
-var rulesInputAppendFails = func() error { return nil }
+// rulesInputSealing is a test hook: the input about to be sealed, or an error
+// for one that cannot be.
+var rulesInputSealing = func(*agentact.RulesInput) error { return nil }

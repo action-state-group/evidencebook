@@ -97,7 +97,7 @@ type dealRules struct {
 	// rules_check_input record (rules_input.go).
 	Input *agentact.RulesInput `json:"-"`
 	// InputID is that record's id, the verdict's rules_input.
-	InputID string `json:"rules_input,omitempty"`
+	InputID string `json:"-"`
 }
 
 // dealRulesHistory states the history a checker was given: how many earlier
