@@ -248,3 +248,4 @@ evidence-result-v0 §4.1, with the `head` and `counts_by_kind` reading above)
 has not landed (`spec/evidence-result-v0.md:8-10` at `b4df957` still says
 PROPOSED). Both PRs can be reviewed now; they merge after it, per the How
 ack's order.
+
