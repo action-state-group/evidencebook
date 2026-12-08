@@ -66,7 +66,9 @@ jobs:
           # grep exits 0 on a match, 1 on none and 2 on an error, which fails the job.
           matched() { local st=0; grep "$@" "$RUNNER_TEMP/changed.txt" > /dev/null || st=$?; ((st < 2)) || exit 1; ((st == 0)); }
           root=false
-          if matched -vE '^(capsulectl/|report/|changelog\.d/|\.github/workflows/(capsulectl|capsulectl-core-main|rust|report|leak-lint|changelog-fragments|publish-rust|release|prepare-release|tag-release)\.yml$)'; then
+          # Nothing reads the design notes (docs/design*.md), so they alone reach no
+          # root job (evidencebook#1431).
+          if matched -vE '^(capsulectl/|report/|changelog\.d/|docs/design\.md$|docs/design/.*\.md$|\.github/workflows/(capsulectl|capsulectl-core-main|rust|report|leak-lint|changelog-fragments|publish-rust|release|prepare-release|tag-release)\.yml$)'; then
             root=true
           fi
           goose=false
@@ -82,7 +84,8 @@ jobs:
   ci-scripts:
     # The CI planning and reporting scripts' tests (.github/scripts), on every
     # pull request: they also check every job of the four gated workflows is in
-    # its aggregate's and reporter's needs.
+    # its aggregate's and reporter's needs. The private chat link scan runs here
+    # too, since a design note alone skips the root jobs (evidencebook#1431).
     name: CI scripts
     needs: [changes]
     runs-on: ubuntu-latest
@@ -90,6 +93,18 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A chat link opens only inside the private chat community, so a public file cites the
+      # issue or PR comment that records the message instead (evidencebook#861). The pattern
+      # is split so this file does not match itself.
+      - name: No private chat links in tracked files
+        run: |
+          # git grep exits 1 on no match; 0 is a link and anything else an error.
+          st=0
+          git grep -nI -e 'buzz:/''/' || st=$?
+          if ((st == 0)); then
+            echo "::error::cite the issue or PR comment that records the message, not a chat link"
+          fi
+          ((st == 1))
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -107,15 +122,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A chat link opens only inside the private chat community, so a public file cites the
-      # issue or PR comment that records the message instead (evidencebook#861). The pattern
-      # is split so this file does not match itself.
-      - name: No private chat links in tracked files
-        run: |
-          if git grep -nI -e 'buzz:/''/'; then
-            echo "::error::cite the issue or PR comment that records the message, not a chat link"
-            exit 1
-          fi
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
