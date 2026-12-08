@@ -218,13 +218,15 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 	if err != nil {
 		return notEvaluated("checker_unavailable", cli.SafeError(err))
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	// The files are read before the checker's own time starts, so a slow read
+	// never leaves the checker none.
 	arguments := pin.Command[1:]
 	var kept *agentact.RulesInput
 	if keep {
 		arguments, kept = keptArguments(arguments, filepath.Dir(copied), input)
 	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, copied, arguments...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 	cmd.Stdin = bytes.NewReader(input)

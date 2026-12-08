@@ -95,7 +95,7 @@ func readRulesFile(path string) ([]byte, error) {
 	}
 	done := make(chan read, 1)
 	go func() {
-		content, err := readRegularFile(path)
+		content, err := readNamedFile(path)
 		done <- read{content, err}
 	}()
 	select {
@@ -105,6 +105,9 @@ func readRulesFile(path string) ([]byte, error) {
 		return nil, errors.New("the file did not read in time")
 	}
 }
+
+// readNamedFile is a test hook: a read that is slow to answer.
+var readNamedFile = readRegularFile
 
 // readRegularFile reads a file of at most rulesFileMax bytes. It never waits:
 // a pipe or a device is refused, so only the checker, under its timeout, can

@@ -419,3 +419,17 @@ func TestTheLimitsCopyNeverReplacesTheChecker(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 }
+
+// A pre-read that times out leaves the checker its whole time and its own
+// arguments, whatever the pin's timeout.
+func TestASlowPreReadStillRunsTheChecker(t *testing.T) {
+	old := readNamedFile
+	release := make(chan struct{})
+	readNamedFile = func(string) ([]byte, error) { <-release; return nil, errors.New("released") }
+	t.Cleanup(func() { close(release); readNamedFile = old })
+	h := everydayBuyer(t)
+	pinChecker(t, map[string]any{"command": []string{everydayEngine(t), "guard", "check", "--limits", writeJSON(t, everydayLimits(5000, 100000))}, "timeout": "1s"})
+	check := everydayPayCheck(t, h.dealID, 6000, v1LnHash)
+	assertCaps(t, check, "per_purchase", "fail", 5000, 6000)
+	assert.Empty(t, sealedRulesInput(t, h.dealID, check))
+}
