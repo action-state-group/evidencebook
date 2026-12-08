@@ -1,0 +1,61 @@
+{
+  "fixture": "rules-input/buyer-journal/02-verdict-pause.json",
+  "expect": "valid",
+  "appendix_a_line": "none (evidencebook#1379)",
+  "story": "The verdict: a spending limit asks, and rules_input names the rules_check_input record, by id, never by content.",
+  "placement": "journal",
+  "record": {
+    "x-deal-v1": {
+      "profile": "x-deal-v1",
+      "canonicalization": "jcs",
+      "deal_id": "deal-6a1f0c93b27d4e58",
+      "record_type": "verdict",
+      "at": "2026-11-01T10:31:00Z",
+      "refs": [
+        {
+          "rel": "checks",
+          "type": "deal-record",
+          "digest_alg": "SHA-256",
+          "digest": "8e80263cd66d90f32b99eddcf3f2a3bdb61385033185750bbf6971eb9d87a6b2"
+        }
+      ]
+    },
+    "body": {
+      "result": "pause",
+      "rules": {
+        "status": "evaluated",
+        "ruleset_id": "example-rules/1.0.0",
+        "definition_digest": "ab2b8bb769970f96daa8aa6f4042df6a9feaaa53b44f7148af67b1afda99a954",
+        "checker_sha256": "2e56bdbe9d64bc822095e8b8f55e7178c738a9d558f144e2c7c961a30575800b",
+        "verdict": "escalate",
+        "tier": "recomputed",
+        "history": {
+          "days": 30,
+          "acts": 0,
+          "complete": true
+        },
+        "findings": [
+          {
+            "id": "spending-limits#per_purchase",
+            "check": "caps/1",
+            "verdict": "fail"
+          }
+        ]
+      },
+      "differences": [
+        {
+          "question": "safety",
+          "rule": "rules_escalate"
+        }
+      ],
+      "options": [
+        "hold",
+        "proceed"
+      ],
+      "card_commitment": "ab8c9eb5b6b7b3477f9c526d04cd4c1be01e2a2d8511231bd4d092dbc938a7a0",
+      "rules_input": "b49b6caaf9bdc7b5c0b3b429f32b76b4f259c1011f6cb6612f07f7904ad59073",
+      "nonce": "b0149448efaddcd957d49c85de1bdd52c52c2dd5ae86e1c47490dd79c56f31b0"
+    }
+  },
+  "expected_digest": "44d16fed8371b3dcd8c87569dc8caaaa14b8ed62cb6d0da496e95403e2333148"
+}

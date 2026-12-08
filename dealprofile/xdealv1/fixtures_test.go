@@ -388,6 +388,23 @@ func buildAppendixA(t *testing.T) *appendixA {
 			ReceivedHistory: &ReceivedHistoryDigests{HistorySHA256: []string{label("seller's History")}, InputSHA256: label("received_history input of " + rcheck2.Digest), AloneDeny: true},
 			Nonce:           label("VerdictBody nonce 2 " + rh)}}})
 
+	// Outside Appendix A: a buyer's pay check whose verdict names the record
+	// that holds what the rules checker read (evidencebook#1379).
+	const ri = "rules-input/buyer-journal"
+	icb := &CheckBody{CheckBody: dealprofile.CheckBody{Action: "pay", AmountMinor: amount(6000), Currency: fxCurrency}, PaymentRef: "pay-ref-7734", Nonce: label("check nonce " + ri)}
+	icheck := a.add(fixture{Path: ri + "/01-check-pay.json", Line: "none (evidencebook#1379)", Story: "A pay check whose rules checker's input is kept in the holder's rules book.",
+		Record: Record{Block: journalBlock(TypeCheck, "2026-11-01T10:30:00Z", true), Body: icb}})
+	ivb := journalBlock(TypeVerdict, "2026-11-01T10:31:00Z", true)
+	ivb.Refs = []RelRef{rel("checks", icheck)}
+	caps := "caps/1"
+	a.add(fixture{Path: ri + "/02-verdict-pause.json", Line: "none (evidencebook#1379)", Story: "The verdict: a spending limit asks, and rules_input names the rules_check_input record, by id, never by content.",
+		Record: Record{Block: ivb, Body: &VerdictBody{VerdictBody: dealprofile.VerdictBody{Result: "pause", Differences: []dealprofile.Difference{{Question: "safety", Rule: "rules_escalate"}}, Options: []string{"hold", "proceed"}, CardCommitment: label("card of " + icheck.Digest),
+			Rules: &dealprofile.VerdictBodyRules{Status: "evaluated", RulesetID: "example-rules/1.0.0", DefinitionDigest: label("ruleset definition"), CheckerSHA256: label("rules checker"),
+				Verdict: "escalate", Tier: "recomputed", History: &dealprofile.VerdictBodyRulesHistory{Days: 30, Acts: 0, Complete: true},
+				Findings: []dealprofile.VerdictBodyRulesFindingsItem{{ID: "spending-limits#per_purchase", Check: &caps, Verdict: "fail"}}}},
+			RulesInput: label("rules_check_input record of " + icheck.Digest),
+			Nonce:      label("VerdictBody nonce " + ri)}}})
+
 	// Outside Appendix A: a buyer's opening intent that names the seller by
 	// commitment, under the key its agreement names (evidencebook#1031), and
 	// one whose seller keeps no signed records (key null).

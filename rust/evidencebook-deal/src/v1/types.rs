@@ -576,13 +576,16 @@ impl<'de> Deserialize<'de> for IntentBody {
 }
 
 /// The journal overlay's verdict: v0's body, `received_history` when the
-/// rules checker read the counterparty's History (capsule-cli#327), and a
-/// nonce (u528).
+/// rules checker read the counterparty's History (capsule-cli#327),
+/// `rules_input` when what the checker read is kept (evidencebook#1379), and
+/// a nonce (u528).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct VerdictBody {
     pub v0: V0VerdictBody,
     /// `None` when absent.
     pub received_history: Option<ReceivedHistoryDigests>,
+    /// The record id of the `rules_check_input` record; empty when absent.
+    pub rules_input: String,
     pub nonce: String,
 }
 
@@ -613,6 +616,10 @@ impl Serialize for VerdictBody {
             &self.v0,
             vec![
                 ("received_history", rh),
+                (
+                    "rules_input",
+                    (!self.rules_input.is_empty()).then(|| Value::String(self.rules_input.clone())),
+                ),
                 ("nonce", Some(Value::String(self.nonce.clone()))),
             ],
         )
@@ -621,7 +628,8 @@ impl Serialize for VerdictBody {
 
 impl<'de> Deserialize<'de> for VerdictBody {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<VerdictBody, D::Error> {
-        let (v0, mut m) = split_v0::<D, V0VerdictBody>(d, &["received_history", "nonce"])?;
+        let (v0, mut m) =
+            split_v0::<D, V0VerdictBody>(d, &["received_history", "rules_input", "nonce"])?;
         let received_history = match m.remove("received_history") {
             Some(v) => Some(serde_json::from_value(v).map_err(D::Error::custom)?),
             None => None,
@@ -629,6 +637,7 @@ impl<'de> Deserialize<'de> for VerdictBody {
         Ok(VerdictBody {
             v0,
             received_history,
+            rules_input: string_member::<D::Error>(&mut m, "rules_input", false)?,
             nonce: string_member::<D::Error>(&mut m, "nonce", true)?,
         })
     }

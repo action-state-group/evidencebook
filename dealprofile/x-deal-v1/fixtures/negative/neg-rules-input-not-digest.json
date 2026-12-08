@@ -1,0 +1,62 @@
+{
+  "fixture": "neg-rules-input-not-digest",
+  "expect": "invalid",
+  "description": "a verdict's rules_input that is not a record id",
+  "base": "rules-input/buyer-journal/02-verdict-pause.json",
+  "check": "record",
+  "expected_stage": "schema",
+  "expected_error_contains": "",
+  "record": {
+    "body": {
+      "card_commitment": "ab8c9eb5b6b7b3477f9c526d04cd4c1be01e2a2d8511231bd4d092dbc938a7a0",
+      "differences": [
+        {
+          "question": "safety",
+          "rule": "rules_escalate"
+        }
+      ],
+      "nonce": "b0149448efaddcd957d49c85de1bdd52c52c2dd5ae86e1c47490dd79c56f31b0",
+      "options": [
+        "hold",
+        "proceed"
+      ],
+      "result": "pause",
+      "rules": {
+        "checker_sha256": "2e56bdbe9d64bc822095e8b8f55e7178c738a9d558f144e2c7c961a30575800b",
+        "definition_digest": "ab2b8bb769970f96daa8aa6f4042df6a9feaaa53b44f7148af67b1afda99a954",
+        "findings": [
+          {
+            "check": "caps/1",
+            "id": "spending-limits#per_purchase",
+            "verdict": "fail"
+          }
+        ],
+        "history": {
+          "acts": 0,
+          "complete": true,
+          "days": 30
+        },
+        "ruleset_id": "example-rules/1.0.0",
+        "status": "evaluated",
+        "tier": "recomputed",
+        "verdict": "escalate"
+      },
+      "rules_input": "the input"
+    },
+    "x-deal-v1": {
+      "at": "2026-11-01T10:31:00Z",
+      "canonicalization": "jcs",
+      "deal_id": "deal-6a1f0c93b27d4e58",
+      "profile": "x-deal-v1",
+      "record_type": "verdict",
+      "refs": [
+        {
+          "digest": "8e80263cd66d90f32b99eddcf3f2a3bdb61385033185750bbf6971eb9d87a6b2",
+          "digest_alg": "SHA-256",
+          "rel": "checks",
+          "type": "deal-record"
+        }
+      ]
+    }
+  }
+}

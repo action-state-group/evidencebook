@@ -282,7 +282,7 @@ def check_body(rec):
         v = _validators().get("body_" + t)
         if v is not None:
             own = {"intent": ("seller",), "check": ("payment_ref", "nonce"),
-                   "verdict": ("received_history", "nonce")}.get(t, ("nonce",))
+                   "verdict": ("received_history", "rules_input", "nonce")}.get(t, ("nonce",))
             errs = list(v.iter_errors({k: x for k, x in body.items() if k not in own}))
             if errs:
                 raise bad("schema", f"the {t} body is not v0's body_{t}: {errs[0].message}")
