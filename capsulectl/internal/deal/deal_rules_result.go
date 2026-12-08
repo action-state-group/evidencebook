@@ -25,7 +25,11 @@ const dealRulesResultLong = `Report one check's rules as an Evidence Result: for
 met, on what the checker read at the time.
 
 The Result is sealed on the deal's private rules book, which no copy of the deal carries and no verb shares. Running
-the command again returns the Result already sealed. A check whose rules were not evaluated, to which no rule applies,
+the command again returns the Result already sealed.
+
+With a Result, the answer lists each claim with the two records it cites, the input on the rules book and the
+verdict in your journal, and counts the claims whose records do not both resolve: such a claim reads unsupported,
+never met. A check whose rules were not evaluated, to which no rule applies,
 or that kept no input has no Result, and the command says which; that is not an error.
 
 --check takes the check_id that ` + "`deal check`" + ` printed.
@@ -75,9 +79,19 @@ type pendingRulesResult struct {
 	inputRecord string
 }
 
-// rulesResult reads the check, replays it with the store closed, so no check
-// or payment waits on the replay, and seals the Result.
+// rulesResult is the check's Result, sealed now or before, with how each of
+// its claims' citations resolves.
 func rulesResult(ctx context.Context, p cli.Profile, dealID, check string) (map[string]any, error) {
+	out, err := sealedRulesCheck(ctx, p, dealID, check)
+	if err != nil {
+		return nil, err
+	}
+	return out, addRulesResolution(ctx, p, dealID, out)
+}
+
+// sealedRulesCheck reads the check, replays it with the store closed, so no
+// check or payment waits on the replay, and seals the Result.
+func sealedRulesCheck(ctx context.Context, p cli.Profile, dealID, check string) (map[string]any, error) {
 	var pending *pendingRulesResult
 	var out map[string]any
 	err := withDealSession(ctx, p, func(s *dealSession) (err error) {
