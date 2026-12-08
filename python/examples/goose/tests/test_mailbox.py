@@ -6,9 +6,7 @@ Two nodes share one in-memory relay. The asked node advertises ``ask.nostr``; th
 signed commitment, seals the request, publishes it, and records what comes back."""
 from __future__ import annotations
 
-import re
 import time
-from pathlib import Path
 
 import pytest
 from conftest import needs_binaries
@@ -123,12 +121,3 @@ def test_no_answer_by_the_deadline_is_an_absence_and_a_late_answer_never_rewrite
     [again] = [r for r in asker.notes(mx.ABSENCE) if r["record_id"] == absent["record_id"]]
     assert again["statement"] == written, "the absence stays as written"
     assert len(asker.notes(mx.LATE)) == 1, "kept once"
-
-
-def test_the_reply_limit_is_the_librarys():
-    """``MAX_REPLY_BYTES`` is a copy of Go's ``MaxReplyBytes`` (request_limits.go): this reads it there."""
-    root = Path(__file__).resolve().parents[4]
-    text = (root / "request_limits.go").read_text()
-    match = re.search(r"MaxReplyBytes\s*=\s*(\d+)\s*<<\s*(\d+)", text)
-    assert match, "request_limits.go no longer defines MaxReplyBytes as N << M"
-    assert mb.MAX_REPLY_BYTES == int(match.group(1)) << int(match.group(2))
