@@ -16,6 +16,8 @@
 # Needs bash, go, jq, perl and python3. Writes only the fixtures' directory and its own
 # temp directory.
 set -euo pipefail
+# The core refuses a plugin, or a plugin root, that others can write.
+umask 022
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # The x-deal-v0 profile's example materiality predicate, as EvidenceBook
@@ -32,7 +34,10 @@ trap 'rm -rf "$work"' EXIT
 # The deal and book commands are the capsulectl-deal and capsulectl-book
 # plugins', found on a plugin root of this run's own. capsulectl-book is
 # evidencebook's (its capsulectl/ module), at BOOK_REF (default: main).
+# `disclose --html` and `presentation build` are the capsulectl-presentation
+# plugin's (capsule-cli#719), built at the core's version.
 mkdir -p "$work/plugins"
+(cd "$root" && go build -o "$work/plugins/capsulectl-presentation" github.com/action-state-group/capsule-cli/cmd/capsulectl-presentation)
 (cd "$root" && go build -o "$work/plugins/capsulectl-deal" ./cmd/capsulectl-deal)
 GOBIN="$work/plugins" GOFLAGS= go install "github.com/action-state-group/evidencebook/capsulectl/cmd/capsulectl-book@${BOOK_REF:-main}"
 export CAPSULECTL_PLUGIN_ROOTS="$work/plugins"
@@ -313,11 +318,11 @@ ask seller "$seller_key" "$seller_checkpoint"
 theirs=$record
 side buyer
 capsulectl --profile deal deal compose --deal "$id" --member "$own" --member "$theirs" --output bundle.json >/dev/null
-# The page as anyone renders it: no plugin installed, no profile.
-# An empty CAPSULECTL_PLUGIN_ROOTS would mean the default roots, so it names
-# an empty directory.
-mkdir -p "$work/3-bilateral-composed/no-plugins"
-CAPSULECTL_PLUGIN_ROOTS="$work/3-bilateral-composed/no-plugins" XDG_CONFIG_HOME="$work/3-bilateral-composed/none" capsulectl presentation build --bundle bundle.json --out page.html >/dev/null
+# The page as anyone renders it: no deal or book plugin, no profile; only the
+# presentation plugin, on a root of its own.
+mkdir -p "$work/3-bilateral-composed/presentation-only"
+cp -p "$work/plugins/capsulectl-presentation" "$work/3-bilateral-composed/presentation-only/"
+CAPSULECTL_PLUGIN_ROOTS="$work/3-bilateral-composed/presentation-only" XDG_CONFIG_HOME="$work/3-bilateral-composed/none" capsulectl presentation build --bundle bundle.json --out page.html >/dev/null
 cp bundle.json page.html "$out/3-bilateral-composed/"
 meta 3-bilateral-composed "$(jq -n --arg v "$(verdict bundle.json)" '{kind: "bilateral-composed", emitted_by: "capsulectl deal compose --deal ID --member BUYER_REQUEST --member SELLER_REQUEST --output bundle.json, then capsulectl presentation build --bundle bundle.json --out page.html", rerender: "presentation-build", page: "written", verify: $v}')"
 
