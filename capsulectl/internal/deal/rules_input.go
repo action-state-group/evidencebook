@@ -94,8 +94,10 @@ func readRulesFile(path string) ([]byte, error) {
 		err     error
 	}
 	done := make(chan read, 1)
+	// Taken here: an abandoned read outlives the call.
+	readFile := readNamedFile
 	go func() {
-		content, err := readNamedFile(path)
+		content, err := readFile(path)
 		done <- read{content, err}
 	}()
 	select {
