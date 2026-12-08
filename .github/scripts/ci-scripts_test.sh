@@ -622,6 +622,10 @@ scan() { # description, want (pass or fail), directory
 scan "chat link scan: a clean tree passes" pass "$lp/repo"
 (cd "$lp/repo" && printf 'see buzz:/%s\n' /x > link.md && git add link.md)
 scan "chat link scan: a link fails" fail "$lp/repo"
+if grep -qF -- 'see buzz' "$lp/log"; then
+  printf 'FAIL chat link scan: the log prints the link\n'
+  fails=$((fails + 1))
+else printf 'ok   chat link scan: the log does not print the link\n'; fi
 (cd "$lp/repo" && git rm -qf link.md)
 scan "chat link scan: a git grep error fails" fail "$lp/tmp"
 # ci.yml's Goose test step, run as written with a stand-in python: either of its

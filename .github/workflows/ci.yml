@@ -99,8 +99,9 @@ jobs:
       - name: No private chat links in tracked files
         run: |
           # git grep exits 1 on no match; 0 is a link and anything else an error.
+          # -l: a public log names the file, never the line holding the link.
           st=0
-          git grep -nI -e 'buzz:/''/' || st=$?
+          git grep -lI -e 'buzz:/''/' || st=$?
           if ((st == 0)); then
             echo "::error::cite the issue or PR comment that records the message, not a chat link"
           fi
