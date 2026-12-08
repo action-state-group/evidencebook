@@ -86,7 +86,7 @@ func withLimitsPath(arguments []string, path string) []string {
 // rulesFileWait is the most time the pre-read is given: the check holds the
 // deal's lock while it waits, and a file system that does not answer must not
 // hold it. The checker then reads the file itself, under its own timeout.
-const rulesFileWait = 2 * time.Second
+var rulesFileWait = 2 * time.Second // a test lengthens it
 
 func readRulesFile(path string) ([]byte, error) {
 	type read struct {

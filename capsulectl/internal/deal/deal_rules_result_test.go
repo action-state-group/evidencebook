@@ -421,14 +421,16 @@ func TestTheLimitsCopyNeverReplacesTheChecker(t *testing.T) {
 }
 
 // A pre-read that times out leaves the checker its whole time and its own
-// arguments, whatever the pin's timeout.
+// arguments, even when the pre-read waited longer than the pin's timeout. The
+// two times leave a busy machine room to start the checker.
 func TestASlowPreReadStillRunsTheChecker(t *testing.T) {
-	old := readNamedFile
+	old, wait := readNamedFile, rulesFileWait
+	rulesFileWait = 6 * time.Second
 	release := make(chan struct{})
 	readNamedFile = func(string) ([]byte, error) { <-release; return nil, errors.New("released") }
-	t.Cleanup(func() { close(release); readNamedFile = old })
+	t.Cleanup(func() { close(release); readNamedFile, rulesFileWait = old, wait })
 	h := everydayBuyer(t)
-	pinChecker(t, map[string]any{"command": []string{everydayEngine(t), "guard", "check", "--limits", writeJSON(t, everydayLimits(5000, 100000))}, "timeout": "1s"})
+	pinChecker(t, map[string]any{"command": []string{everydayEngine(t), "guard", "check", "--limits", writeJSON(t, everydayLimits(5000, 100000))}, "timeout": "5s"})
 	check := everydayPayCheck(t, h.dealID, 6000, v1LnHash)
 	assertCaps(t, check, "per_purchase", "fail", 5000, 6000)
 	assert.Empty(t, sealedRulesInput(t, h.dealID, check))
