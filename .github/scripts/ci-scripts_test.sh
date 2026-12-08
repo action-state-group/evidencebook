@@ -145,6 +145,17 @@ if [[ -z "$race_aware" ]]; then printf 'ok   capsulectl.yml plain/race split: on
   fails=$((fails + 1))
 fi
 
+# A sharded pass takes its names from a listing built without race
+# (capsulectl/scripts/test.sh), so a test compiled only under it would be in no
+# shard of internal/deal's race jobs.
+race_only=$(cd "$here/../.." && git ls-files 'capsulectl/*_test.go' | while read -r f; do
+  if grep -qE '^//go:build (.*[^!a-z])?race([^a-z]|$)' "$f" && grep -qE '^func (Test|Fuzz|Example)' "$f"; then echo "$f"; fi
+done)
+if [[ -z "$race_only" ]]; then printf 'ok   capsulectl shards: no test is compiled only under race\n'; else
+  printf 'FAIL capsulectl shards: no shard lists the tests of these race-only files:\n%s\n' "$race_only"
+  fails=$((fails + 1))
+fi
+
 # scripts/pre-push.sh --plan: the steps each change selects (evidencebook#1392).
 plan_of() { # paths...
   local ch
@@ -283,7 +294,7 @@ pp_commit() { # file, content: HEAD becomes origin/main plus this one change
 pp_run() { # env...: runs the fixture's check; output in $pp/out, test log in $pp/ran
   : > "$pp/ran"
   rm -f "$pp/ran.env" "$pp/ran.selector"
-  (cd "$pp/repo" && env -u GOFLAGS -u GOGC -u CAPSULE_TEST_BATCHES RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
+  (cd "$pp/repo" && env -u GITHUB_ACTIONS -u GOFLAGS -u GOGC -u CAPSULE_TEST_BATCHES RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
 }
 every_once() { # Deal or Book: each of its four tests ran once per pass
   local want
@@ -305,11 +316,13 @@ pp_check() { # description, command...
 }
 failed_with() { ! pp_run "${@:2}" && grep -qE "$1" "$pp/out"; }
 pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
-pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=plain
+pp_check "pre-push run: a deal change passes, a caller's shard and pass ignored" pp_run CAPSULE_TEST_SHARD=1/9 CAPSULE_TEST_PASS=race
 pp_check "pre-push run: every internal/deal test ran once, without race" every_once_plain Deal
+pp_check "pre-push run: outside GitHub Actions the queue prints no result list" bash -c '! grep -q "^PASS: TestDealA" "$1"' _ "$pp/out"
 pp_env() { [[ "$(sort -u "$pp/ran.env")" == "$1" ]]; }
 pp_check "pre-push run: internal/deal runs with its GOGC and batch count" pp_env 'GOGC=400 BATCHES=12'
-pp_check "pre-push run: the default single shard passes" pp_run PRE_PUSH_DEAL_SHARDS=
+pp_check "pre-push run: the default single shard passes" pp_run PRE_PUSH_DEAL_SHARDS= GITHUB_ACTIONS=true
+pp_check "pre-push run: ... and under GitHub Actions lists each test's result" grep -qx 'PASS: TestDealA' "$pp/out"
 pp_check "pre-push run: ... and runs every internal/deal test once, without race" every_once_plain Deal
 pp_check "pre-push run: a failed test fails the check and prints why" failed_with 'the injected reason' FAIL_TEST=TestDealA
 pp_check "pre-push run: the other shard still runs after a failed one" grep -q '^TestDealB ' "$pp/ran"

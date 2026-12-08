@@ -143,9 +143,10 @@ WORKER
   # (one of another package, say) would otherwise pass unnoticed.
   local ran
   ran=$(grep -cE '^--- (PASS|FAIL|SKIP): ' "$dir/all.log" || true)
-  # A job's log keeps every test's and subtest's result, so a sharded pass can
-  # be compared by name with another run (evidencebook#1404).
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  # A one-package job's log keeps every test's and subtest's result, so a
+  # sharded pass can be compared by name with another run (evidencebook#1404).
+  # With several packages a name alone would not say whose it is.
+  if [[ -n "${GITHUB_ACTIONS:-}" ]] && ((n == 1)); then
     printf '::group::%s: every result\n' "$label"
     awk '$1 == "---" && $2 ~ /^(PASS|FAIL|SKIP):$/ { print $2, $3 }' "$dir/all.log"
     printf '::endgroup::\n'

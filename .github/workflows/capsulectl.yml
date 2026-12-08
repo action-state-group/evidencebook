@@ -165,7 +165,6 @@ jobs:
             fi
             pkgs=$(bash .github/scripts/race-packages.sh capsulectl < "$RUNNER_TEMP/changed.txt")
             pkgs=${pkgs//$'\n'/ }
-            echo "Race over: ${pkgs:-nothing}" >> "$GITHUB_STEP_SUMMARY"
             # internal/deal is raced when the change touches it, by the same
             # selection scripts/pre-push.sh makes (which therefore no longer
             # races it), or when what shards or selects its tests changes
@@ -176,6 +175,7 @@ jobs:
             if grep -qx ./internal/deal <<<"$touched" || grep -qE "$machinery" "$RUNNER_TEMP/changed.txt"; then
               deal=$(jq -cn '[range(1;9) | {pass:"race",shard:"\(.)/8",pkgs:"./internal/deal"}]')
             fi
+            echo "Race over: ${pkgs:-nothing}; internal/deal race shards: $(jq length <<<"$deal")" >> "$GITHUB_STEP_SUMMARY"
             # The plain shards leave the race job's packages to it: it runs the
             # same tests with the race detector. internal/deal, which changes
             # under it, stays in the plain shards (evidencebook#1038;
