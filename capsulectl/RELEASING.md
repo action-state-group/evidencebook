@@ -41,7 +41,7 @@ points a person only to this one.
 The core's binaries are not rebuilt.
 [`scripts/release-core-assets.sh`](scripts/release-core-assets.sh) does the following:
 - downloads capsule-cli `vX.Y.Z` into a folder of its own;
-- checks it against that release's `SHA256SUMS`;
+- checks the files it takes against that release's `SHA256SUMS`;
 - verifies each binary's attestation with the release's bundle, bound to
   capsule-cli's release workflow, `refs/tags/vX.Y.Z` and the commit `go.mod`
   resolves;
