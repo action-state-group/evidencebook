@@ -96,14 +96,7 @@ func rulesResult(ctx context.Context, p cli.Profile, dealID, check string) (map[
 	if err != nil {
 		return nil, err
 	}
-	// Numbers as written: the check's coverage counts compare exactly.
-	var doc map[string]any
-	dec := json.NewDecoder(bytes.NewReader(result))
-	dec.UseNumber()
-	if err := dec.Decode(&doc); err != nil {
-		return nil, err
-	}
-	if _, err := cli.CheckResult(doc, contract, nil); err != nil {
+	if err := checkRulesResult(result, contract); err != nil {
 		return nil, err
 	}
 	err = withDealSession(ctx, p, func(s *dealSession) error {
@@ -252,52 +245,78 @@ func (s *dealSession) verdictOf(ctx context.Context, dealID, digest string) (xde
 	return xdealv1.Record{}, time.Time{}, fmt.Errorf("%w: the journal does not hold the verdict %s", cli.ErrConflict, digest)
 }
 
-// citesInput reports whether the record links to an input record of the book.
-func citesInput(ctx context.Context, book *evidencebook.Book, r evidencebook.Record) bool {
+// resultOfVerdict reports whether the record is a Result of that verdict: an
+// Evidence Result that passes the check, with a claim whose evidence is the
+// verdict and the input record of this book the Result links to.
+func resultOfVerdict(ctx context.Context, book *evidencebook.Book, r evidencebook.Record, verdict string) (bool, error) {
+	inputs := map[string]bool{}
 	for _, l := range r.Header.Links {
 		if l.Type != evidencebook.Cites {
 			continue
 		}
-		if in, err := book.Get(ctx, l.Target); err == nil && in.Header.RecordType == agentact.RulesInputRecordType {
-			return true
+		in, err := book.Get(ctx, l.Target)
+		if errors.Is(err, evidencebook.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		inputs[l.Target] = in.Header.RecordType == agentact.RulesInputRecordType
+	}
+	var doc struct {
+		Claims []struct {
+			Evidence []struct {
+				Digest string `json:"digest"`
+			} `json:"evidence"`
+		} `json:"claims"`
+	}
+	if err := json.Unmarshal(r.Header.Statement, &doc); err != nil {
+		return false, nil
+	}
+	for _, claim := range doc.Claims {
+		var ofVerdict, ofInput bool
+		for _, e := range claim.Evidence {
+			ofVerdict = ofVerdict || e.Digest == verdict
+			ofInput = ofInput || inputs[e.Digest]
+		}
+		if ofVerdict && ofInput {
+			return checkRulesResult(r.Header.Statement, r.Header.SubjectRef) == nil, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
-// existingRulesResult is the Result on the rules book, linked to an input
-// record, whose claims cite the verdict, with a checkpoint cut if none covers it, or nil.
+// checkRulesResult is the Result gate over the document, its numbers as
+// written: the coverage counts compare exactly.
+func checkRulesResult(result []byte, contract string) error {
+	var doc map[string]any
+	dec := json.NewDecoder(bytes.NewReader(result))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return err
+	}
+	_, err := cli.CheckResult(doc, contract, nil)
+	return err
+}
+
+// existingRulesResult is the Result of the verdict already on the rules book,
+// with a checkpoint cut if none covers it, or nil.
 func existingRulesResult(ctx context.Context, book *evidencebook.Book, verdict string) (map[string]any, error) {
 	results, err := book.QueryCommitted(ctx, evidencebook.Filter{RecordType: evidencebook.RecordTypeEvidenceResult})
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range results {
-		if !citesInput(ctx, book, r) {
+		if ok, err := resultOfVerdict(ctx, book, r, verdict); err != nil {
+			return nil, err
+		} else if !ok {
 			continue
 		}
-		var doc struct {
-			Claims []struct {
-				Evidence []struct {
-					Digest string `json:"digest"`
-				} `json:"evidence"`
-			} `json:"claims"`
+		sealed, err := book.SealResultOnce(ctx, r.Header.Statement, r.Header.SubjectRef, r.Header.Links)
+		if err != nil {
+			return nil, bookError(err)
 		}
-		if err := json.Unmarshal(r.Header.Statement, &doc); err != nil {
-			return nil, fmt.Errorf("%w: Result %s does not read: %v", cli.ErrConflict, r.RecordID, err)
-		}
-		for _, claim := range doc.Claims {
-			for _, e := range claim.Evidence {
-				if e.Digest != verdict {
-					continue
-				}
-				sealed, err := book.SealResultOnce(ctx, r.Header.Statement, r.Header.SubjectRef, r.Header.Links)
-				if err != nil {
-					return nil, bookError(err)
-				}
-				return sealedRulesResult(rulesResultExisting, sealed), nil
-			}
-		}
+		return sealedRulesResult(rulesResultExisting, sealed), nil
 	}
 	return nil, nil
 }

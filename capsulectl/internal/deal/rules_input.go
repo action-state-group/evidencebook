@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/agentact"
@@ -24,6 +25,8 @@ import (
 
 // rulesFileMax is the most bytes of a named file that are kept.
 const rulesFileMax = 1 << 20
+
+var errRulesFileLarge = errors.New("the file is larger than 1 MiB")
 
 // keptArguments are the arguments a run is given and what it reads, when the
 // pin is a supported `guard check`: each file the arguments name is read once
@@ -39,7 +42,7 @@ func keptArguments(arguments []string, dir string, input []byte) ([]string, *age
 	if invocation.Limits == "" {
 		return arguments, kept
 	}
-	content, err := readRegularFile(invocation.Limits)
+	content, err := readRulesFile(invocation.Limits)
 	if err != nil {
 		return arguments, nil
 	}
@@ -80,6 +83,29 @@ func withLimitsPath(arguments []string, path string) []string {
 	return out
 }
 
+// rulesFileWait is the most time the pre-read is given: the check holds the
+// deal's lock while it waits, and a file system that does not answer must not
+// hold it. The checker then reads the file itself, under its own timeout.
+const rulesFileWait = 2 * time.Second
+
+func readRulesFile(path string) ([]byte, error) {
+	type read struct {
+		content []byte
+		err     error
+	}
+	done := make(chan read, 1)
+	go func() {
+		content, err := readRegularFile(path)
+		done <- read{content, err}
+	}()
+	select {
+	case r := <-done:
+		return r.content, r.err
+	case <-time.After(rulesFileWait):
+		return nil, errors.New("the file did not read in time")
+	}
+}
+
 // readRegularFile reads a file of at most rulesFileMax bytes. It never waits:
 // a pipe or a device is refused, so only the checker, under its timeout, can
 // block on one.
@@ -96,9 +122,12 @@ func readRegularFile(path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errors.New("not a regular file")
 	}
+	if info.Size() > rulesFileMax {
+		return nil, errRulesFileLarge
+	}
 	content, err := io.ReadAll(io.LimitReader(f, rulesFileMax+1))
 	if err == nil && len(content) > rulesFileMax {
-		err = errors.New("the file is larger than 1 MiB")
+		err = errRulesFileLarge // it grew
 	}
 	return content, err
 }

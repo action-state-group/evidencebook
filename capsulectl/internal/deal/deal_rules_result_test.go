@@ -180,8 +180,7 @@ func sealedRulesInput(t *testing.T, dealID string, check map[string]any) (id str
 }
 
 // A check, the person's answer, the send and an offer's cancel all complete
-// while a Result of the same deal is being replayed, and while another
-// writer holds the rules book's report lock.
+// while a Result of the same deal is being replayed.
 func TestThePaymentPathDoesNotWaitOnARulesResult(t *testing.T) {
 	h, check, _ := heldPay(t)
 	paused, release := make(chan struct{}), make(chan struct{})
@@ -271,25 +270,27 @@ func TestRulesResultOnAnOfferNoOneAgreedTo(t *testing.T) {
 }
 
 // A Result committed without its checkpoint is found by the verdict it cites,
-// is not replayed, and gets the checkpoint.
+// is not replayed, and gets the checkpoint. A record that only names the
+// verdict is no Result of it.
 func TestAnExistingResultIsReturnedAndCheckpointed(t *testing.T) {
 	h, check, _ := heldPay(t)
-	sealedInput := sealedRulesInput(t, h.dealID, check)
 	var left evidencebook.Record
 	withSession(t, func(s *dealSession) {
-		events, err := s.v1StoredEvents(t.Context(), h.dealID)
+		_, pending, err := s.readRulesCheck(t.Context(), h.dealID, check["check_id"].(string))
 		require.NoError(t, err)
-		var verdict string
-		for _, se := range events {
-			if se.CapsuleID == check["check_id"] {
-				verdict = se.Digest
-			}
-		}
+		result, contract, err := agentact.RulesResult(pending.replay)
+		require.NoError(t, err)
 		book, err := s.shelf.Open(t.Context(), dealRulesLogID(h.dealID))
 		require.NoError(t, err)
-		left, err = book.Append(t.Context(), evidencebook.Entry{RecordType: evidencebook.RecordTypeEvidenceResult, EpistemicType: evidencebook.DerivedMetric,
-			SubjectRef: "left-behind", Links: []evidencebook.Link{{Type: evidencebook.Cites, Target: sealedInput}}, Statement: []byte(fmt.Sprintf(`{"claims":[{"evidence":[{"digest":%q}]}]}`, verdict))})
-		require.NoError(t, err)
+		links := []evidencebook.Link{{Type: evidencebook.Cites, Target: pending.inputRecord}}
+		add := func(statement []byte) evidencebook.Record {
+			r, err := book.Append(t.Context(), evidencebook.Entry{RecordType: evidencebook.RecordTypeEvidenceResult, EpistemicType: evidencebook.DerivedMetric,
+				SubjectRef: contract, Links: links, Statement: statement})
+			require.NoError(t, err)
+			return r
+		}
+		add([]byte(fmt.Sprintf(`{"claims":[{"evidence":[{"digest":%q},{"digest":%q}]}]}`, pending.replay.VerdictDigest, pending.inputRecord)))
+		left = add(result)
 		covered, err := book.CheckpointCovers(t.Context(), left.Seq)
 		require.NoError(t, err)
 		require.False(t, covered)
@@ -407,11 +408,14 @@ func disclosedStrings(t *testing.T, raw []byte) string {
 // A checker whose file has the name a limits copy might take still runs.
 func TestTheLimitsCopyNeverReplacesTheChecker(t *testing.T) {
 	dir := t.TempDir()
-	checker := filepath.Join(dir, "limits-1.json")
+	checker := filepath.Join(dir, "named-limits.json")
 	require.NoError(t, os.WriteFile(checker, []byte("checker"), 0o700))
 	limits := writeJSON(t, "{}")
 	got, kept := keptArguments([]string{"guard", "check", "--limits", limits}, dir, nil)
 	require.NotNil(t, kept)
 	assert.NotEqual(t, checker, got[3])
 	assert.Equal(t, "checker", string(mustRead(t, checker)))
+	info, err := os.Stat(checker)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
 }
