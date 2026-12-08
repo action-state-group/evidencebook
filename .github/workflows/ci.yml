@@ -529,22 +529,25 @@ jobs:
           toolchain: stable
       - name: The runner image, for the Rust cache key
         id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
         run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore the Rust build
         id: rust-cache
+        if: env.ACT != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: exp1431-interop-shelf-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: interop-shelf-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
       - name: Build the Rust side
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin shelf
           cp rust/target/debug/shelf "$RUNNER_TEMP/shelf-rs"
       - name: Save the Rust build
-        if: steps.rust-cache.outputs.cache-hit != 'true'
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -809,22 +812,25 @@ jobs:
           toolchain: stable
       - name: The runner image, for the Rust cache key
         id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
         run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore the Rust build
         id: rust-cache
+        if: env.ACT != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: exp1431-interop-row-status-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: interop-row-status-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
       - name: Build the Rust side
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin row-status
           cp rust/target/debug/row-status "$RUNNER_TEMP/row-status-rs"
       - name: Save the Rust build
-        if: steps.rust-cache.outputs.cache-hit != 'true'
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -872,22 +878,25 @@ jobs:
           toolchain: stable
       - name: The runner image, for the Rust cache key
         id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
         run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore the Rust build
         id: rust-cache
+        if: env.ACT != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: exp1431-interop-deal-v1-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: interop-deal-v1-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
       - name: Build the Rust side
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin deal-v1
           cp rust/target/debug/deal-v1 "$RUNNER_TEMP/deal-v1-rs"
       - name: Save the Rust build
-        if: steps.rust-cache.outputs.cache-hit != 'true'
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -937,22 +946,25 @@ jobs:
           toolchain: stable
       - name: The runner image, for the Rust cache key
         id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
         run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore the Rust build
         id: rust-cache
+        if: env.ACT != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: exp1431-interop-subject-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+          key: interop-subject-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
       - name: Build the Rust side
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin subject
           cp rust/target/debug/subject "$RUNNER_TEMP/subject-rs"
       - name: Save the Rust build
-        if: steps.rust-cache.outputs.cache-hit != 'true'
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
