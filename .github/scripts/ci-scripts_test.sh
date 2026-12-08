@@ -624,6 +624,24 @@ scan "chat link scan: a clean tree passes" pass "$lp/repo"
 scan "chat link scan: a link fails" fail "$lp/repo"
 (cd "$lp/repo" && git rm -qf link.md)
 scan "chat link scan: a git grep error fails" fail "$lp/tmp"
+# ci.yml's Goose test step, run as written with a stand-in python: either of its
+# two processes failing fails it.
+awk '$0 == "      - name: Test the reference, run it, and have Go and the loop\047s checker check what it wrote" {f=1; next}
+  f && /^        run: \|$/ {r=1; next} r && /^          / {print substr($0, 11); next} r {exit}' "$here/../workflows/ci.yml" > "$lp/goose.sh"
+mkdir -p "$lp/py"
+printf '#!/usr/bin/env bash\ncase "$*" in *--ignore=*) exit "$REST" ;; *) exit "$MAILBOX" ;; esac\n' > "$lp/py/python"
+chmod +x "$lp/py/python"
+goose() { # description, want (pass or fail), mailbox exit, rest exit
+  local got=pass
+  PATH="$lp/py:$PATH" MAILBOX=$3 REST=$4 RUNNER_TEMP="$lp/tmp" bash -e "$lp/goose.sh" > "$lp/log" 2>&1 || got=fail
+  if [[ -s "$lp/goose.sh" && "$got" == "$2" ]]; then printf 'ok   %s\n' "$1"; else
+    printf 'FAIL %s: want %s, got %s\n%s\n' "$1" "$2" "$got" "$(tail -5 "$lp/log")"
+    fails=$((fails + 1))
+  fi
+}
+goose "goose step: both processes pass" pass 0 0
+goose "goose step: the mailbox tests failing fails it" fail 1 0
+goose "goose step: the other tests failing fails it" fail 0 1
 # capsulectl.yml's plan step for internal/deal's race shards (evidencebook#1404):
 # scripts/pre-push.sh no longer races the package, so a change that touches it
 # must yield all eight, each over it alone, with it still in the plain shards.
