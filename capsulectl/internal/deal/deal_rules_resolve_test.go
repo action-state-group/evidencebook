@@ -242,3 +242,12 @@ func TestAChangedJournalLeavesTheClaimsUnsupported(t *testing.T) {
 		})
 	}
 }
+
+// With no Result there is nothing to resolve: the answer is as it was.
+func TestAnAnswerWithNoResultHasNoResolution(t *testing.T) {
+	h := everydayBuyer(t)
+	out := rulesResultOf(t, h.dealID, everydayPayCheck(t, h.dealID, 6000, v1LnHash))
+	assert.Equal(t, rulesResultNone, out["status"], "%v", out)
+	assert.NotContains(t, out, "claims")
+	assert.NotContains(t, out, "unsupported")
+}
