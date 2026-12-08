@@ -98,7 +98,7 @@ func citationsOf(t *testing.T, dealID string, check map[string]any) (input, verd
 			}
 		}
 	})
-	return check["rules"].(map[string]any)["rules_input"].(string), verdict
+	return sealedRulesInput(t, dealID, check), verdict
 }
 
 func assertBadClaim(t *testing.T, out map[string]any, inputResolved, verdictResolved bool, reason string) {
