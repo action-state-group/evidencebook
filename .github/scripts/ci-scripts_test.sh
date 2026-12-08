@@ -583,6 +583,9 @@ for name in 'é.json' 'é"q.json' 'é\b.json'; do
   listing "listing: report runs for $name" report changes 0 run=true "report/testdata/$name"
   listing "listing: report skips docs/$name" report changes 0 run=false "docs/$name"
 done
+listing "listing: ci skips root jobs for design notes" ci changes 0 root=false docs/design.md docs/design/é.md capsulectl/a.go
+listing "listing: ci root jobs for a document a test reads" ci changes 0 root=true docs/design.md docs/THIRD-PARTY-VERIFIER.md
+listing "listing: ci root jobs for a non-Markdown file beside the design notes" ci changes 0 root=true docs/design/a.json
 listing "listing: ci races the package of a non-ASCII path" ci changes 0 ./rowstatus "rowstatus/testdata/é.json"
 listing "listing: capsulectl plans for a non-ASCII deal fixture" capsulectl plan 0 run=true "capsulectl/internal/deal/testdata/é.json"
 if sed -n 's/^matrix=//p' "$lp/output" | jq -e 'any(.[]; .pass == "race" and (.pkgs | split(" ") | index("./cmd")))' > /dev/null; then
@@ -591,6 +594,24 @@ else
   printf 'FAIL listing: capsulectl races cmd for a non-ASCII deal fixture\n%s\n' "$(cat "$lp/output")"
   fails=$((fails + 1))
 fi
+# ci.yml's private chat link scan, run as written: it passes on no match and
+# fails on a link and on a git grep error.
+awk '$0 == "      - name: No private chat links in tracked files" {f=1; next} f && /^        run: \|$/ {r=1; next}
+  r && /^          / {print substr($0, 11); next} r {exit}' "$here/../workflows/ci.yml" > "$lp/scan.sh"
+scan() { # description, want (pass or fail), directory
+  local got=pass
+  (cd "$3" && GIT_CEILING_DIRECTORIES="$lp" bash -e "$lp/scan.sh") > "$lp/log" 2>&1 || got=fail
+  if [[ -s "$lp/scan.sh" && "$got" == "$2" ]]; then printf 'ok   %s\n' "$1"; else
+    printf 'FAIL %s: want %s, got %s\n%s\n' "$1" "$2" "$got" "$(tail -5 "$lp/log")"
+    fails=$((fails + 1))
+  fi
+}
+(cd "$lp/repo" && git checkout -q -B t base)
+scan "chat link scan: a clean tree passes" pass "$lp/repo"
+(cd "$lp/repo" && printf 'see buzz:/%s\n' /x > link.md && git add link.md)
+scan "chat link scan: a link fails" fail "$lp/repo"
+(cd "$lp/repo" && git rm -qf link.md)
+scan "chat link scan: a git grep error fails" fail "$lp/tmp"
 # capsulectl.yml's plan step for internal/deal's race shards (evidencebook#1404):
 # scripts/pre-push.sh no longer races the package, so a change that touches it
 # must yield all eight, each over it alone, with it still in the plain shards.
