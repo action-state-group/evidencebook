@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261203053514-44756b774920
-	github.com/action-state-group/capsule-cli v0.1.6-0.20261206170036-9acb91c6644a
+	github.com/action-state-group/capsule-cli v0.1.6
 	github.com/action-state-group/capsule-emit/go v0.5.0
 	github.com/action-state-group/capsule-viewer/go v0.32.0
 	github.com/action-state-group/checkpointed-local-log/go v0.4.0
