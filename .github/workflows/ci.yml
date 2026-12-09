@@ -1316,6 +1316,7 @@ jobs:
           # imports come from the checkout, not the pinned package.
           PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/python/scripts:${{ github.workspace }}/agent-action-capsule/python/tests
           AAC_ROOT: ${{ github.workspace }}/agent-action-capsule
+          HISTORY_FRAME_DOCS: ${{ github.workspace }}/evidencebook/spec/history-frame
         run: |
           junit=$(mktemp)
           python -m pytest -q -p no:cacheprovider --junitxml="$junit" evidencebook/python/tests/test_*_vectors.py
