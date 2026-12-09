@@ -1500,8 +1500,31 @@ func dealShareStepLine(e dealEvent, audience string, p dealPrivate, currency str
 			line = "⚠️ " + line + ", without your approval"
 		}
 		return line
+	case "sale":
+		return "Began a sale (details withheld)"
+	case "thread":
+		return "A buyer conversation was registered for the sale (details withheld)"
+	case "thread_opened":
+		return "A registered buyer conversation was opened (details withheld)"
+	case "sale_cut":
+		return "The sale's buyer conversations were recorded as of this point"
+	case "sale_unpost":
+		return "Took down a listing (details withheld)"
+	case "sale_close":
+		return "The sale ended"
+	case "agent_move":
+		return "The agent took a step on the task (details withheld)"
+	case "claim_authority":
+		return "The agent's claim was judged against what was approved (details withheld)"
+	case "task_authority":
+		return "The task this agent was given"
+	case "platform_approval":
+		return "A platform showed its own approval step (recorded as observed)"
+	case "acceptance":
+		return "The offer was accepted"
 	}
-	return e.Kind
+	// Never the kind: it is an internal name (#1446).
+	return "A step this copy has no description for"
 }
 
 // dealShareAct is an action as amount and rail only: no payee, no reference.

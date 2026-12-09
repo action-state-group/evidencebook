@@ -6,10 +6,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +22,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/pageruntime"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -559,5 +564,124 @@ func TestDealShareOneWordNameFloorIsThreeLetters(t *testing.T) {
 		assert.Contains(t, p.scrub(in), "[withheld]", in)
 		assert.NotContains(t, strings.ToLower(p.scrub(in)), "amy", in)
 		assert.Error(t, dealPageGate(gatePage(t, in), events), in)
+	}
+}
+
+// shareStepLineWords are the line a shared copy gives a step of each kind
+// buildDealRecord can seal that has no wording drawn from its record (#1446).
+// The kinds with such wording are listed with "", their lines tested where
+// the wording is.
+var shareStepLineWords = map[string]string{
+	"sale":              "Began a sale (details withheld)",
+	"thread":            "A buyer conversation was registered for the sale (details withheld)",
+	"thread_opened":     "A registered buyer conversation was opened (details withheld)",
+	"sale_cut":          "The sale's buyer conversations were recorded as of this point",
+	"sale_unpost":       "Took down a listing (details withheld)",
+	"sale_close":        "The sale ended",
+	"agent_move":        "The agent took a step on the task (details withheld)",
+	"claim_authority":   "The agent's claim was judged against what was approved (details withheld)",
+	"task_authority":    "The task this agent was given",
+	"platform_approval": "A platform showed its own approval step (recorded as observed)",
+	"acceptance":        "The offer was accepted",
+
+	"open": "", "intent": "", "message": "", "claim": "", "evidence": "", "change": "", "snapshot": "",
+	"check": "", "approval": "", "act": "", "outcome": "", "close": "", "disclosure": "",
+	// dealShareExtension words these itself.
+	"outcome_note": "", "rules_verdict": "", "counterparty_profile": "",
+}
+
+// sealedKinds are the kinds buildDealRecord has a case for, read from its
+// source so that a new kind cannot arrive without a line of its own.
+func sealedKinds(t *testing.T) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "deal_profile.go", nil, 0)
+	require.NoError(t, err)
+	var kinds []string
+	switches := 0
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "buildDealRecord" {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			sw, ok := n.(*ast.SwitchStmt)
+			if !ok {
+				return true
+			}
+			tag, ok := sw.Tag.(*ast.SelectorExpr)
+			if !ok || tag.Sel.Name != "Kind" {
+				return true
+			}
+			if x, ok := tag.X.(*ast.Ident); !ok || x.Name != "ev" {
+				return true
+			}
+			switches++
+			for _, stmt := range sw.Body.List {
+				for _, expr := range stmt.(*ast.CaseClause).List {
+					lit, ok := expr.(*ast.BasicLit)
+					require.True(t, ok, "a case of buildDealRecord's kind switch is not a literal")
+					kind, err := strconv.Unquote(lit.Value)
+					require.NoError(t, err)
+					kinds = append(kinds, kind)
+				}
+			}
+			return false
+		})
+	}
+	require.Equal(t, 1, switches, "buildDealRecord's switch on ev.Kind")
+	require.NotEmpty(t, kinds)
+	return kinds
+}
+
+func shareStep(kind string, i int) sealedEvent {
+	return sealedEvent{Event: dealEvent{Kind: kind, N: int64(i), DealID: "d1"}, CapsuleID: "c" + strconv.Itoa(i)}
+}
+
+func shareSteps(ext map[string]interface{}) []map[string]interface{} {
+	var out []map[string]interface{}
+	for _, s := range ext["steps"].([]interface{}) {
+		out = append(out, s.(map[string]interface{}))
+	}
+	return out
+}
+
+func TestDealShareStepLineSaysEveryKindInWords(t *testing.T) {
+	for _, kind := range sealedKinds(t) {
+		assert.Contains(t, shareStepLineWords, kind, "kind %s has no expected step line", kind)
+	}
+	open := shareStep("open", 0)
+	open.Event.Open = &dealOpen{Type: "purchase"}
+	events := []sealedEvent{open}
+	var kinds []string
+	for kind, words := range shareStepLineWords {
+		if words != "" {
+			kinds = append(kinds, kind)
+			events = append(events, shareStep(kind, len(events)))
+		}
+	}
+	events = append(events, shareStep("a_later_kind", len(events)))
+
+	steps := shareSteps(dealShareExtension(events, dealReport{}, dealprofile.AudienceKeep, dealPrivate{}, nil, false))
+	require.Len(t, steps, len(events))
+	for i, kind := range kinds {
+		assert.Equal(t, shareStepLineWords[kind], steps[i+1]["line"], kind)
+		assert.Equal(t, kind, steps[i+1]["kind"], kind)
+	}
+	assert.Equal(t, "A step this copy has no description for", steps[len(steps)-1]["line"])
+}
+
+// A step the copy hides stays "private" and says nothing of what it is.
+func TestDealShareStepLineOfAHiddenStep(t *testing.T) {
+	open := shareStep("open", 0)
+	open.Event.Open = &dealOpen{Type: "sale", Intent: dealIntent{PartyRole: dealRoleSeller, OrderedRepresentations: &[]string{}}}
+	events := []sealedEvent{open, shareStep("claim_authority", 1), shareStep("rules_verdict", 2)}
+	withhold := map[string]bool{"c1": true, "c2": true}
+
+	steps := shareSteps(dealShareExtension(events, dealReport{}, dealprofile.AudienceCounterparty, dealPrivate{}, withhold, false))
+	require.Len(t, steps, 3)
+	for _, step := range steps[1:] {
+		assert.Equal(t, dealSharePrivateKind, step["kind"])
+		assert.Equal(t, true, step["withheld"])
+		assert.Equal(t, "A record kept for the user only (withheld)", step["line"])
 	}
 }
