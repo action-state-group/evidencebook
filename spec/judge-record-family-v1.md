@@ -306,7 +306,7 @@ This table maps every field capsule-judge and capsule-emit-mesh's existing judge
 record builders carry today onto this family, so capsule-judge's pin/drift port is mechanical.
 Where two systems already agreed on a name (capsule-judge's `EVENT_JUDGMENT = "judge_judgment"` and
 capsule-compiler's `judge_agent/satellite.py` sealing under the same event name and
-`judge_pin_digest` computation — the runtime convergence already happened before this task), this
+`judge_pin_digest` computation — the runtime convergence already happened before this document), this
 table is the schema-level unification that convergence did not itself produce.
 
 | Old field (source) | New field (this family) | Note |
@@ -331,10 +331,10 @@ table is the schema-level unification that convergence did not itself produce.
 | mesh `ack.detail.adjudication_capsule_id` / `verdict` | `adjudication-response/v1 adjudication` / `verdict` (`kind: ack`) | same fields, unified schema |
 | mesh `rebuttal.detail.adjudication_capsule_id` / `verdict` / `basis` | `adjudication-response/v1 adjudication` / `verdict` / `basis` (`kind: rebuttal`) | same fields, unified schema; `basis`'s non-empty requirement is now structural (schema `minLength: 1` + kind-conditional `required`), not only a python call-site check |
 
-**On "tau2 fixtures" (this task's DONE line).** No judge-shaped tau2 fixture exists anywhere today
+**On "tau2 fixtures".** No judge-shaped tau2 fixture exists anywhere today
 to validate against directly — capsule-compiler's `examples/data/tau2_airline/` holds raw
 conversation transcripts and a separate `hand_labels.json` (`{sim_id, hand_label, predicted}`), not
-`judge_judgment`-shaped records, and that repo is outside this lane's scope. `evaluation-report/v1`'s
+`judge_judgment`-shaped records, and that repo is private. `evaluation-report/v1`'s
 positive fixture (`testdata/judge/evaluation-report/pos-example-org-evaluation-report.json`) is instead built
 from content shaped like that conversation family, with `hand_label: true` rewritten onto
 `verdict: "met"` — the one-line rewrite this family's schema requires — documented in
@@ -360,13 +360,11 @@ receipt time) is a backfilled Capsule: it carries `provenance_mode.mode = "backf
 profile already defines it (Provenance mode section; `REGISTRY.md` §12). This family does not
 redefine that mode.
 
-## 11. Open follow-ups (not this task's DONE)
+## 11. Open follow-ups
 
 - **`capsule-registry` Home-2 registration.** The item header notes profile ids for this family are
-  registered in `capsule-registry` Home-2. No registry PR is part of this task's DONE line (schemas
-  + parity test only) — filing it is follow-up work once these eight `record_version` strings are
-  reviewed.
+  registered in `capsule-registry` Home-2. Filing it is follow-up work once these eight
+  `record_version` strings are reviewed.
 - **capsule-judge / capsule-compiler port.** §9's table is the mechanical map; the port itself
   (capsule-judge emitting `evaluation-report/v1`/`adjudication/v1` instead of its own
-  `judge_judgment`/`judge_adjudication` shapes) is a separate implementation task in a private repo
-  outside this lane.
+  `judge_judgment`/`judge_adjudication` shapes) is a separate implementation task in a private repo.
