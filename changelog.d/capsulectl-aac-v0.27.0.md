@@ -1,0 +1,3 @@
+### Changed: capsulectl requires agent-action-capsule go v0.27.0 (#1451)
+
+- `capsulectl/` requires `github.com/action-state-group/agent-action-capsule/go` v0.27.0 (was the pseudo-version `44756b774920`, which v0.27.0 contains), the first Go tag that holds that gate commit. The binary's build selects v0.27.0 for the gate; the capsule-cli core the module requires (v0.1.7) still names an older AAC pseudo-version, and a later pin to the next capsule-cli release (capsule-cli#782 is on v0.27.0) puts core and plugins on one gate version. The book plugin's tests give the same results on both versions (609 PASS lines, 0 failures).
