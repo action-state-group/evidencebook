@@ -597,6 +597,7 @@ func sealedKinds(t *testing.T) []string {
 	f, err := parser.ParseFile(token.NewFileSet(), "deal_profile.go", nil, 0)
 	require.NoError(t, err)
 	var kinds []string
+	switches := 0
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
 		if !ok || fn.Name.Name != "buildDealRecord" {
@@ -607,9 +608,14 @@ func sealedKinds(t *testing.T) []string {
 			if !ok {
 				return true
 			}
-			if tag, ok := sw.Tag.(*ast.SelectorExpr); !ok || tag.Sel.Name != "Kind" {
+			tag, ok := sw.Tag.(*ast.SelectorExpr)
+			if !ok || tag.Sel.Name != "Kind" {
 				return true
 			}
+			if x, ok := tag.X.(*ast.Ident); !ok || x.Name != "ev" {
+				return true
+			}
+			switches++
 			for _, stmt := range sw.Body.List {
 				for _, expr := range stmt.(*ast.CaseClause).List {
 					lit, ok := expr.(*ast.BasicLit)
@@ -622,7 +628,8 @@ func sealedKinds(t *testing.T) []string {
 			return false
 		})
 	}
-	require.NotEmpty(t, kinds, "buildDealRecord's kind switch was not found")
+	require.Equal(t, 1, switches, "buildDealRecord's switch on ev.Kind")
+	require.NotEmpty(t, kinds)
 	return kinds
 }
 

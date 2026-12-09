@@ -65,6 +65,14 @@ func TestACounterpartyCopyOfASaleCarriesTheAcceptedOffer(t *testing.T) {
 	assert.Equal(t, "example bicycle", ext["item"])
 	assert.Equal(t, map[string]any{"minor": json.Number("175000"), "currency": "USD", "kind": "agreed"}, ext["amount"])
 	assert.NotContains(t, ext, "order_id")
+	// The sealed copy says these steps in words, never by their kind (#1446).
+	lines := map[string]any{}
+	for _, s := range ext["steps"].([]any) {
+		step := s.(map[string]any)
+		lines[step["kind"].(string)] = step["line"]
+	}
+	assert.Equal(t, "The task this agent was given", lines["task_authority"])
+	assert.Equal(t, "The offer was accepted", lines["acceptance"])
 }
 
 func TestACounterpartyCopyOfAnUnacceptedSaleNamesNoAmount(t *testing.T) {
