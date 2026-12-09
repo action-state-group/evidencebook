@@ -372,7 +372,7 @@ type recordRowsFailed struct {
 // rowsCommand is `book record append rows`: many rows in one call, for a
 // caller that would run one append per row.
 func rowsCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "rows", Short: "Append many daily-run, case and adjudication rows from JSON Lines (a repeat adds nothing)", Long: "`record append rows` takes `record append daily-run`, `case` and `adjudication` for many rows at once: one JSON object per line of --file (or of standard input), with `type` (daily-run, case or adjudication), `at`, and that row's flags by name: `pack`, `judgment` (daily-run), `verdict`, `requirement`, `case_id` (case), `report_digest`, `rating_capsule_id` (adjudication). Each row is checked and sealed exactly as its single-row verb would, and the same row again adds nothing. Every line is checked before the first row is written, so a refused line writes nothing and the error names its line. The result is one JSON object, `rows`, with the receipt of each row in input order (record_id, seq, book_id, already_recorded). If a row fails after others were written, the exit is non-zero and the result lists the rows written and the line that failed; run the same input again to finish.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "rows", Short: "Append many daily-run, case and adjudication rows from JSON Lines (a repeat adds nothing)", Long: "`record append rows` appends many daily-run, case and adjudication rows in one call: one JSON object per line of --file (or of standard input), with `type` (daily-run, case or adjudication), `at`, and the row's flags by name, underscores for hyphens (`case_id` for --case-id). daily-run: `pack`, `judgment`; case: `pack`, `verdict`, `requirement`, `case_id`; adjudication: `pack`, `report_digest`, `rating_capsule_id`. Each row is checked and sealed exactly as its single-row verb would, and the same row again adds nothing. Every line is checked before the first row is written, so a refused line writes nothing and the error names its line. The result is one JSON object, `rows`, with the receipt of each row in input order (record_id, seq, book_id, already_recorded). If a row fails after others were written, the exit is non-zero and the result lists the rows written and the line that failed; run the same input again to finish.", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		path, _ := c.Flags().GetString("file")
 		var in io.Reader = c.InOrStdin()
 		if path != "" && path != "-" {
@@ -415,6 +415,6 @@ func rowsCommand() *cobra.Command {
 		}
 		return cli.Output(c, recordRowsResult{Rows: results})
 	}}
-	cmd.Flags().String("file", "", "The rows, JSON Lines, one row per line (default or -: standard input)")
+	cmd.Flags().String("file", "", "The rows, JSON Lines, one row per line (omit, or give -, to read standard input)")
 	return cmd
 }
