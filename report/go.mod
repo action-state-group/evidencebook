@@ -3,12 +3,12 @@ module github.com/action-state-group/evidencebook/report
 go 1.27.0
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.26.1-0.20261203053514-44756b774920
-	github.com/action-state-group/capsule-cli v0.1.4-0.20261201194814-c8cbbdbd2583
-	github.com/action-state-group/capsule-emit/go v0.5.0
-	github.com/action-state-group/capsule-engine/go v0.3.0
+	github.com/action-state-group/agent-action-capsule/go v0.27.0
+	github.com/action-state-group/capsule-cli v0.1.7
+	github.com/action-state-group/capsule-emit/go v0.6.1-0.20261208130320-436481442c37
+	github.com/action-state-group/capsule-engine/go v0.9.0
 	github.com/action-state-group/capsule-viewer/go v0.33.0
-	github.com/action-state-group/checkpointed-local-log/go v0.4.0
+	github.com/action-state-group/checkpointed-local-log/go v0.4.1-0.20261208130915-57c1bd1d26ab
 	github.com/action-state-group/evidencebook v0.26.1-0.20261205085256-f714872240e7
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.59.0
@@ -28,6 +28,10 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/pgx/v5 v5.13.0 // indirect
+	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
@@ -44,6 +48,7 @@ require (
 	github.com/veraison/go-cose v1.3.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	golang.org/x/sync v0.23.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
