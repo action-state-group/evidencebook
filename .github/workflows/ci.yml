@@ -1194,7 +1194,8 @@ jobs:
         env:
           CAPSULE_ENGINE: ${{ runner.temp }}/capsule-engine
           CAPSULE_ENGINE_VECTORS: ${{ github.workspace }}/capsule-engine/conformance-vectors/admission/v0
-        run: python -m pytest -q evidencebook/python/tests
+        # The moved sets' tests (`*_vectors.py`) run in company-specs, beside the checkout of the donated code they import.
+        run: python -m pytest -q evidencebook/python/tests --ignore-glob='*_vectors.py'
       # jsonschema 4.23.0 is the reference checker's, whose wording the
       # profile's negative fixtures quote (the deal-profile job pins it too).
       - name: Install the deal profiles' distribution (capsule-evidencebook-deal)
@@ -1261,12 +1262,102 @@ jobs:
           rm -rf "$work"
           done
 
+  company-specs:
+    name: Company specs and vector sets (the sets moved from agent-action-capsule)
+    # The company's specs (spec/) and their vector sets (testdata/), moved from
+    # agent-action-capsule (agent-action-capsule#853): each set's checksums and
+    # case count, the Python tests, the schema checkers and the TS tests. The Go
+    # tests run in `unit` and `race`, the Rust tests with the evidencebook-deal
+    # crate (rust.yml). The verifier libraries stay in agent-action-capsule, and so do
+    # the History helpers and the Basic level's files the moved tests read: this job
+    # reads them from AAC's default branch head at run time (standing rule 3).
+    needs: [changes]
+    if: needs.changes.outputs.root == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out evidencebook
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: evidencebook
+      - name: Check out agent-action-capsule (the donated code the moved tests import)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: action-state-group/agent-action-capsule
+          path: agent-action-capsule
+      - name: Record the resolved action-state-group/agent-action-capsule commit (the default branch head)
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/agent-action-capsule" rev-parse HEAD)
+          echo "action-state-group/agent-action-capsule at $sha"
+          echo "- action-state-group/agent-action-capsule at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: agent-action-capsule/ts/package-lock.json
+      - name: Install the dependencies
+        run: python -m pip install "./evidencebook/python[test]" "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.19.0" "cbor2==6.1.5" rfc8785 jsonschema
+      - name: Every set's checksums, case count and VECTORS.md row
+        shell: bash
+        run: |
+          set -o pipefail
+          python evidencebook/scripts/check_vector_index.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python -m pytest -q -p no:cacheprovider evidencebook/scripts/test_check_vector_index.py
+      - name: The specs' terms
+        run: python evidencebook/spec/check-verification-display-terms.py
+      - name: The Python tests of the moved sets (no unexpected skip)
+        env:
+          # The library code, the generator helpers and the Basic test the Outcome test
+          # imports come from the checkout, not the pinned package.
+          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/python/scripts:${{ github.workspace }}/agent-action-capsule/python/tests
+          AAC_ROOT: ${{ github.workspace }}/agent-action-capsule
+        run: |
+          junit=$(mktemp)
+          python -m pytest -q -p no:cacheprovider --junitxml="$junit" evidencebook/python/tests/test_*_vectors.py
+          python - "$junit" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          suite = root if root.tag == "testsuite" else root[0]
+          tests, skipped = int(suite.get("tests")), int(suite.get("skipped"))
+          print(f"{tests} tests, {skipped} skipped")
+          # One test skips by design: capacity_exceeded is unregistered under evidence-interop/0.
+          assert tests > 650 and skipped == 1, (tests, skipped)
+          PY
+      - name: The schema checkers of the moved specs
+        env:
+          # schemas/evidence_dataset.py stays in agent-action-capsule.
+          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/schemas
+        run: |
+          for c in check_judgment_extension_examples check_evidence_dataset_examples; do
+            echo "== $c"
+            python "evidencebook/schemas/$c.py"
+          done
+      - name: The TS tests of the moved sets (run in the checkout, over this repository's corpora)
+        run: |
+          aac=agent-action-capsule
+          for s in standard-history-v0 standard-history-reader card-registration-v0 viewer-core-text; do
+            rm -rf "$aac/vectors/$s"
+            cp -R "evidencebook/testdata/$s" "$aac/vectors/$s"
+          done
+          mkdir -p "$aac/ts/test/helpers"
+          cp evidencebook/ts/test/*.test.ts "$aac/ts/test/"
+          cp evidencebook/ts/test/helpers/viewer-core-text-vectors.ts "$aac/ts/test/helpers/"
+          cd "$aac/ts"
+          npm ci
+          npx vitest run test/standard-history-reader.test.ts test/card-registration-vectors.test.ts test/verification-states.test.ts
+
   result:
     # One result to require in branch protection: the changes job succeeded and
     # no job failed or was cancelled (a job the changes skipped counts as passed).
     name: CI result
     if: always()
-    needs: [changes, ci-scripts, quality, unit, race, verifier-pack, release-helper, deal-profile, python-cll-interop, interop-profile, personal-history, shelf-interlock, row-status-diff, deal-v1-diff, subject-diff, goose, registry-conformance, python]
+    needs: [changes, ci-scripts, quality, unit, race, verifier-pack, release-helper, deal-profile, python-cll-interop, interop-profile, personal-history, shelf-interlock, row-status-diff, deal-v1-diff, subject-diff, goose, registry-conformance, python, company-specs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1284,7 +1375,7 @@ jobs:
     # or comments on one issue. A cancelled run is not reported.
     name: report a red main or nightly run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
-    needs: [changes, ci-scripts, quality, unit, race, verifier-pack, release-helper, deal-profile, python-cll-interop, interop-profile, personal-history, shelf-interlock, row-status-diff, deal-v1-diff, subject-diff, goose, registry-conformance, python]
+    needs: [changes, ci-scripts, quality, unit, race, verifier-pack, release-helper, deal-profile, python-cll-interop, interop-profile, personal-history, shelf-interlock, row-status-diff, deal-v1-diff, subject-diff, goose, registry-conformance, python, company-specs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

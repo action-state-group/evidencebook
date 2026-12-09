@@ -19,7 +19,6 @@ repository runs there, over its own copy of the set.
 | Path | What it is | Owning spec | Pinned commit | Read by |
 |---|---|---|---|---|
 | `testdata/evidence-request/` | the request draft's request, resolution and refusal vectors, spec-derived; `SHA256SUMS` is upstream's lines for the four files | `draft-mih-agent-evidence-request-00` (agent-action-capsule `spec/`) | agent-action-capsule `vectors/evidence-request/`, last changed at `ee83efa5d0bc2096fc084ea232dfb62fc5cb03ee`, read at main `6cae247f0d9a82ee88a53d02022ed04a55aaabfa` | `interop_vectors_test.go`, `Example_joinTheLoop`, `ExampleBook_Respond` |
-| `testdata/deal-reconcile-v0/` | the Deal Reconcile Contract's conformance vectors, spec-derived, with upstream's `SHA256SUMS` | agent-action-capsule `spec/deal-reconcile-contract-v0.md` | agent-action-capsule `vectors/deal-reconcile-v0/` at main `2cf9037cdddac1e92953eb72053c7a1783e68a01` | `deal_reconcile_test.go`, `ExampleBook_SealResult` |
 | `testdata/derivation/` | definition-digest derivations: identifiers and reply octets from a Go book | agent-action-capsule `spec/interop-profile-v0.md` (derivations, P-14) | this repository at `f509823c7ed34e8dc52dc2dedee7fdae9ec06d74`, written by `TestDerivationVectors` | `interop_derivation_vectors_test.go`, `ExampleBook_Respond` |
 | `testdata/refusal-interop/` | a refusal first signed by capsule-emit's Python `capsule_emit.evidence_request`, now removed; `generate.py` signs with agent-action-capsule's `agent_action_capsule.evidence_request.sign_refusal` (same body) | `draft-mih-agent-evidence-request-00` (refusals) | this repository at `2d50ccc2462649e308fd4e45b33617f8d5652665`; `generate.py` now signs with agent-action-capsule 0.13.0; the committed `refusal.json` is still the original capsule-emit-signed file (same -00 refusal shape, verified by `request_test.go`) | `request_test.go` |
 | `testdata/shelf/cadence/` | the cadence tree and a witnessed chain written by capsule-cli's code (moved from `testdata/cadence` unchanged) | evidencebook#36 §2 (the cadence tree) | capsule-cli `7a6b1014afb559eeff799c29c2743da22f320334` (`internal/cli/deal_cadence.go`) | `cadence_tree_test.go`, `cadence_chain_test.go` |
@@ -44,3 +43,29 @@ CI also runs sets it does not vendor, at the agent-action-capsule commits pinned
 in `.github/workflows/ci.yml`: the interop profile's conformance vectors, the
 Personal-Agent History vectors (rebuilt byte for byte from this responder's run),
 and registry conformance. The workflow names each pin.
+
+## Company-side sets (`testdata/`, moved from agent-action-capsule)
+
+The company's specs (`spec/`) and their vector sets, moved here from agent-action-capsule
+([agent-action-capsule#853](https://github.com/action-state-group/agent-action-capsule/issues/853)): byte for byte agent-action-capsule `vectors/<set>/` at
+`8fc903a2719bd2ef2c39d7690021994dd8d38040`, each with its own `SHA256SUMS`. `scripts/check_vector_index.py` checks every set's
+checksums and case count (15 sets, 422 cases) and that this table lists it; the `company-specs` job of `ci.yml` runs it with the tests. The verifier libraries (`go/`, `python/agent_action_capsule`, `rust/agent-action-capsule`, `ts/src`) stay in agent-action-capsule; the tests and generators here import them.
+
+| Path | What it is (cases) | Owning spec | Read by |
+|---|---|---|---|
+| `testdata/judgment/` | `x-judgment-v1` extension (provisional), 5 | `spec/judgment-extension-v1.md` | `schemas/check_judgment_extension_examples.py`, `python/tests/test_judgment_extension_vectors.py` |
+| `testdata/deal-reconcile-v0/` | Deal Reconcile Contract (`ec:deal-reconcile@1`), 14 | `spec/deal-reconcile-contract-v0.md` | `python/tests/test_deal_reconcile_v0_vectors.py`, `example_guide_test.go` |
+| `testdata/evidence-dataset/` | dataset plans and datasets, 32 | `spec/evidence-plan-ir-v0.md` §5.1, §6.2 | `evidenceplan/`, `schemas/check_evidence_dataset_examples.py` |
+| `testdata/viewer-core-text/` | the verification display's fixed text, 25 | `spec/verification-display-v0.md` §6.1, §6.2 | `ts/test/verification-states.test.ts` |
+| `testdata/history-frame-v0/` | history frame counting tables and wording packs, 15 | `spec/history-frame-v0.md` | `python/tests/test_history_frame_v0_vectors.py` |
+| `testdata/standard-history-v0/` | `standard_history/1` to `/5` cards, 88 | `spec/standard-history-v0.md` | `standardhistory/`, `python/tests/test_standard_history_v0_vectors.py`, `ts/test/standard-history-reader.test.ts` |
+| `testdata/standard-history-reader/` | the reference checks' input handling, 26 | `spec/standard-history-v0.md` §6 | `standardhistory/`, `python/tests/test_standard_history_reader_vectors.py`, `ts/test/standard-history-reader.test.ts` |
+| `testdata/card-registration-v0/` | card registration, 49 | `spec/standard-history-v0.md` §13 | `python/tests/test_card_registration_v0_vectors.py`, `ts/test/card-registration-vectors.test.ts`, `capsulectl/internal/book/card_test.go`, `witness/card_vectors_test.go`, `rust/evidencebook-deal/tests/card_registration_vectors.rs` |
+| `testdata/personal-history-outcome-v0/` | Personal Agent History, Outcome, 29 | `spec/personal-agent-history-outcome-v0.md` | `personalhistoryoutcome/`, `python/tests/test_personal_history_outcome_v0_vectors.py` |
+| `testdata/inference-service-history-v0/` | inference-service history profile, 27 | `spec/inference-service-history-profile-v0.md` | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v0_vectors.py` |
+| `testdata/inference-service-history-v0-interop-v1/` | the profile over `evidence-interop/1`, 28 | `spec/inference-service-history-profile-v0.md` | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v0_interop_v1_vectors.py` |
+| `testdata/inference-service-history-verdicts-v0/` | the `verdict_counts` member, 15 | `spec/inference-service-history-profile-v0.md` §5.3 | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_verdicts_v0_vectors.py` |
+| `testdata/inference-service-history-v1/` | `inference-service-history/1`, 13 | `spec/inference-service-history-profile-v0.md` §6.2 | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v1_vectors.py` |
+| `testdata/inference-service-history-v2/` | `inference-service-history/2`, 28 | `spec/inference-service-history-profile-v0.md` §6.2 | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v2_vectors.py` |
+| `testdata/inference-service-history-v2-base/` | the `evidence-interop/1` base cases under `/2`, 28 | `spec/inference-service-history-profile-v0.md` §9.6 | `inferencehistory/`, `rust/evidencebook-deal` |
+| `testdata/adapters-x402/` | the x402 adapter corpus the Outcome test reads, a byte copy of agent-action-capsule `vectors/adapters/x402/` (which stays there); not one of the moved sets | `spec/personal-agent-history-outcome-v0.md` | `personalhistoryoutcome/vectors_test.go` |
