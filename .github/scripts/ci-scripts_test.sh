@@ -228,7 +228,7 @@ prepush_plan "pre-push: a rust change runs no Go step" "$rs" rust/evidencebook-d
 check_plan "pre-push: a rust crate change tests that crate" "cargo test --locked --all-features -p evidencebook-deal" rust/evidencebook-deal/src/lib.rs
 check_plan "pre-push: a rust workspace file tests the workspace" "cargo test --locked --all-features --workspace" rust/Cargo.lock
 prepush_plan "pre-push: a core Python change runs the Python tests" "python tests" python/evidencebook/evidence.py
-check_plan "pre-push: a core Python change tests both distributions" "pytest -q python/tests && cd python/deal" python/evidencebook/evidence.py
+check_plan "pre-push: a core Python change tests both distributions" "pytest -q python/tests --ignore-glob=\"*_vectors.py\" && cd python/deal" python/evidencebook/evidence.py
 prepush_plan "pre-push: the Goose loop is CI's goose job's" "" python/examples/goose/loop.py
 prepush_plan "pre-push: a doc change has no local step" "" docs/GUIDE.md
 prepush_plan "pre-push: a CI script change runs these tests" "CI scripts tests" scripts/ci-local.sh
