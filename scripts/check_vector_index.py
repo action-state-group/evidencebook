@@ -46,6 +46,23 @@ def count(name, d):
     return sum(f["count"] for f in load(d / "manifest.json")["files"])
 
 
+def check_manifest_counts(d):
+    """A manifest's count for a JSON file that lists its cases must equal the cases."""
+    problems = []
+    manifest = d / "manifest.json"
+    if not manifest.is_file():
+        return problems
+    for entry in load(manifest).get("files", []):
+        path = d / entry["path"]
+        if path.suffix != ".json" or not path.is_file():
+            continue
+        doc = load(path)
+        cases = doc.get("cases") if isinstance(doc, dict) else doc if isinstance(doc, list) else None
+        if isinstance(cases, list) and len(cases) != entry["count"]:
+            problems.append(f"{entry['path']} lists {len(cases)} cases, its manifest says {entry['count']}")
+    return problems
+
+
 def check_sums(d):
     sums = d / "SHA256SUMS"
     if not sums.is_file():
@@ -80,6 +97,7 @@ def main():
         else:
             got = count(name, d)
             problems += check_sums(d)
+            problems += check_manifest_counts(d)
         if got == 0 or got != want:
             problems.append(f"case count {got}, recorded {want}")
         if f"`testdata/{name}/`" not in index:

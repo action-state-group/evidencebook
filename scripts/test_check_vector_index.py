@@ -50,5 +50,15 @@ def test_count_reads_the_manifest(tmp_path):
     assert c.count("any", d) == 7
 
 
+def test_manifest_count_must_match_the_cases(tmp_path):
+    d = tmp_path / "set"
+    d.mkdir()
+    (d / "vectors.json").write_text(json.dumps({"cases": [{}, {}]}))
+    (d / "manifest.json").write_text(json.dumps({"files": [{"path": "vectors.json", "count": 3}]}))
+    assert c.check_manifest_counts(d) == ["vectors.json lists 2 cases, its manifest says 3"]
+    (d / "manifest.json").write_text(json.dumps({"files": [{"path": "vectors.json", "count": 2}]}))
+    assert c.check_manifest_counts(d) == []
+
+
 def test_the_real_sets_pass():
     assert c.main() == 0
