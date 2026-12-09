@@ -46,6 +46,7 @@ def test_python_publisher_checks_the_tag_and_package() -> None:
     assert 'release.py check python "$RELEASE_TAG"' in text
     assert "python -m build python" in text
     assert "path: python/dist/" in text  # the build step writes here and the artifact carries it
+    assert "skip-existing: true" in text  # a re-run completes a partial upload
     assert "packages-dir: dist/" in text  # the upload job reads the downloaded artifact
     jobs = text.split("  publish:")
     assert "id-token: write" not in jobs[0] and "id-token: write" in jobs[1]  # only the upload job holds OIDC

@@ -85,7 +85,7 @@ from the `pypi` environment.
 4. **Confirm.** `pip install capsule-evidencebook==<version>` in a clean venv,
    then `python -c "import evidencebook"`.
 
-PyPI holds a version forever: a bad release is fixed by a new version.
+PyPI holds a version forever: a bad release is fixed by a new version. Re-running a failed publish completes a partial upload: files PyPI already holds are skipped.
 
 ## Go
 
