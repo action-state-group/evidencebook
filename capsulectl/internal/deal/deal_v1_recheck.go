@@ -125,11 +125,11 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 		if !slices.Equal(h.historySHA256(), sealed.HistorySHA256) || inputSHA256 != sealed.InputSHA256 {
 			return cli.InputError("--history is not the History check " + checkDigest + " read: its digests differ from the ones its verdict sealed. Nothing was sent")
 		}
-		if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, h); err != nil {
+		if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, h, false); err != nil {
 			return err
 		}
 	} else {
-		rules = runRulesChecker(ctx, s.p, dealRole(events), input, history)
+		rules = runRulesChecker(ctx, s.p, dealRole(events), input, history, false)
 	}
 	checked := orig.Rules != nil && orig.Rules.Status == "evaluated"
 	if rules.Status != "evaluated" {

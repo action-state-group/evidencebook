@@ -316,6 +316,25 @@ func dealOfResultsBook(bookID string) (string, bool) {
 	return id, ok && dealIDPattern.MatchString(id)
 }
 
+// dealRulesLogID names a deal's rules book (evidencebook#1379): the
+// rules_check_input records of its checks and `deal rules-result`'s Results.
+// It is private: no copy of the deal carries it and no verb shares it.
+func dealRulesLogID(dealID string) string { return dealLogID(dealID) + "/rules" }
+
+// dealOfSideBook is the deal a results book or a rules book belongs to, from
+// its id deal/<id>/results or deal/<id>/rules.
+func dealOfSideBook(bookID string) (string, bool) {
+	if id, ok := dealOfResultsBook(bookID); ok {
+		return id, true
+	}
+	rest, ok := strings.CutPrefix(bookID, "deal/")
+	if !ok {
+		return "", false
+	}
+	id, ok := strings.CutSuffix(rest, "/rules")
+	return id, ok && dealIDPattern.MatchString(id)
+}
+
 // dealOfBook is the deal or sale a book holds, from its id deal/<id>.
 func dealOfBook(bookID string) (string, bool) {
 	id, ok := strings.CutPrefix(bookID, "deal/")
@@ -945,7 +964,7 @@ func (s *dealSession) settleEnded(ctx context.Context, c *evidencebook.Cadence) 
 		// set.
 		id, ok := dealOfBook(logID)
 		if !ok {
-			id, ok = dealOfResultsBook(logID)
+			id, ok = dealOfSideBook(logID)
 		}
 		if _, done := ended[id]; !ok || done || !(dealIDPattern.MatchString(id) || saleIDPattern.MatchString(id)) {
 			continue

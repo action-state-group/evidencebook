@@ -188,7 +188,7 @@ func TestDealHelpGroups(t *testing.T) {
 	checkHelp(t, bin, nil, []helpSection{
 		{"Check", []string{"admit", "check"}},
 		// `result` is the core's.
-		{"Record", with([][]string{coreRecord, {"result", "agree", "close", "dispute", "note", "offer", "perform", "receive", "ruling", "settle", "statement", "terms-leg", "terms-result", "verifier-statement"}})},
+		{"Record", with([][]string{coreRecord, {"result", "agree", "close", "dispute", "note", "offer", "perform", "receive", "rules-result", "ruling", "settle", "statement", "terms-leg", "terms-result", "verifier-statement"}})},
 		{"Ask", []string{"decline", "held", "request", "respond"}},
 		// deal's `countersign` replaces the core's (Expert); `verify` is the
 		// core's, extended in place.

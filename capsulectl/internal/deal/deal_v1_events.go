@@ -292,6 +292,11 @@ func (s *dealSession) v1Record(events []sealedEvent, ev dealEvent) (*dealapi.Jou
 	if rtype == "verdict" && ev.Check != nil && ev.Check.Rules != nil && ev.Check.Rules.ReceivedHistory != nil {
 		nb["received_history"] = ev.Check.Rules.ReceivedHistory
 	}
+	// What the rules checker read, by the id of the record that holds it
+	// (evidencebook#1379): v1's own member, as received_history is.
+	if rtype == "verdict" && ev.Check != nil && ev.Check.Rules != nil && ev.Check.Rules.InputID != "" {
+		nb["rules_input"] = ev.Check.Rules.InputID
+	}
 	// The seller a buyer's opening intent names, by commitment only: v1's
 	// own member beside v0's closed body_intent (evidencebook#1031).
 	if rtype == "intent" && ev.Seller != nil {
