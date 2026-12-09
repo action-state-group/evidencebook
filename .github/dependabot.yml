@@ -8,7 +8,8 @@
 # pin alone. Nothing else is watched, so a third-party bump stays a deliberate
 # change.
 # The ASG Go modules skip Dependabot's default cooldown: a release pins the
-# version it has just published.
+# version it has just published, so /capsulectl and /report check every weekday: a
+# weekly schedule could delay the first update check by up to a week.
 version: 2
 multi-ecosystem-groups:
   asg-libraries:
@@ -56,7 +57,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/capsulectl"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     commit-message:
       prefix: "chore(deps)"
     cooldown:
@@ -80,7 +81,7 @@ updates:
   - package-ecosystem: "gomod"
     directory: "/report"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     commit-message:
       prefix: "chore(deps)"
     cooldown:
