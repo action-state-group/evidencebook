@@ -8,15 +8,19 @@ and by the loop's own commitment checker; and the refusals a tool makes before i
 ``GOOSE_LOOP_SCRIPTS`` is the loop checkout's ``scripts/`` (the commitment checker); each skips when unset."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from conftest import needs_binaries
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 import commitment as cm
 import goose_node as gn
@@ -266,6 +270,36 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
     buyer.bundle(gn.NODE_BOOK, buyer.context(deal)["record_id"], str(bundle), disclose=True)
     assert "buy tokens" not in bundle.read_text()
     assert json.loads(bundle.read_text())["disclosures"], "the context and the decision it cites are disclosed"
+
+
+def test_settings_given_as_arguments_reach_the_node_when_the_provider_passes_no_envs(tmp_path):
+    """Claude Code ACP starts the extension without the config block's ``envs``: the node's settings are the
+    server's arguments, and two nodes keep two homes (evidencebook#624)."""
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GOOSE_")}
+
+    async def join(name: str) -> dict:
+        args = [str(HERE / "loop_server.py"), f"GOOSE_HOME={tmp_path / name}", f"GOOSE_OPERATOR=goose-{name}",
+                "GOOSE_NO_WITNESS=1"]
+        args += [f"{var}={shutil.which(os.environ.get(var, default))}" for var, default in
+                 (("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), ("GOOSE_CAPSULE_ENGINE", "capsule-engine"))]
+        async with stdio_client(StdioServerParameters(command=sys.executable, args=args, env=clean)) as (r, w):
+            async with ClientSession(r, w) as session:
+                await session.initialize()
+                done = await session.call_tool("loop_join", {})
+                return json.loads(done.content[0].text)
+
+    buyer, seller = asyncio.run(join("buyer")), asyncio.run(join("seller"))
+    assert buyer["ok"] and seller["ok"], (buyer, seller)
+    assert buyer["key_id"] != seller["key_id"]
+    assert Path(buyer["home"]).is_relative_to(tmp_path / "buyer")
+    assert Path(seller["home"]).is_relative_to(tmp_path / "seller")
+
+
+@pytest.mark.parametrize("arg", ["--home=x", "PATH=/tmp", "GOOSE_HOME"])
+def test_an_argument_that_is_not_a_goose_setting_is_refused(arg):
+    done = subprocess.run([sys.executable, str(HERE / "loop_server.py"), arg], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, timeout=60)
+    assert done.returncode != 0 and "GOOSE_NAME=VALUE" in done.stderr
 
 
 def _agreed(pair):
