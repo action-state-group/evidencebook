@@ -1501,13 +1501,13 @@ func dealShareStepLine(e dealEvent, audience string, p dealPrivate, currency str
 		}
 		return line
 	case "sale":
-		return "Started a sale (details withheld)"
+		return "Began a sale (details withheld)"
 	case "thread":
-		return "A buyer conversation was added to the sale (details withheld)"
+		return "A buyer conversation was registered for the sale (details withheld)"
 	case "thread_opened":
-		return "A buyer conversation in the sale opened (details withheld)"
+		return "A registered buyer conversation was opened (details withheld)"
 	case "sale_cut":
-		return "The sale's records were gathered up to this point"
+		return "The sale's buyer conversations were recorded as of this point"
 	case "sale_unpost":
 		return "Took down a listing (details withheld)"
 	case "sale_close":
@@ -1515,7 +1515,7 @@ func dealShareStepLine(e dealEvent, audience string, p dealPrivate, currency str
 	case "agent_move":
 		return "The agent took a step on the task (details withheld)"
 	case "claim_authority":
-		return "The agent's claim was checked against what was approved (details withheld)"
+		return "The agent's claim was judged against what was approved (details withheld)"
 	case "task_authority":
 		return "The task this agent was given"
 	case "platform_approval":

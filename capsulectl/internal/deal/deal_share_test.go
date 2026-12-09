@@ -572,14 +572,14 @@ func TestDealShareOneWordNameFloorIsThreeLetters(t *testing.T) {
 // The kinds with such wording are listed with "", their lines tested where
 // the wording is.
 var shareStepLineWords = map[string]string{
-	"sale":              "Started a sale (details withheld)",
-	"thread":            "A buyer conversation was added to the sale (details withheld)",
-	"thread_opened":     "A buyer conversation in the sale opened (details withheld)",
-	"sale_cut":          "The sale's records were gathered up to this point",
+	"sale":              "Began a sale (details withheld)",
+	"thread":            "A buyer conversation was registered for the sale (details withheld)",
+	"thread_opened":     "A registered buyer conversation was opened (details withheld)",
+	"sale_cut":          "The sale's buyer conversations were recorded as of this point",
 	"sale_unpost":       "Took down a listing (details withheld)",
 	"sale_close":        "The sale ended",
 	"agent_move":        "The agent took a step on the task (details withheld)",
-	"claim_authority":   "The agent's claim was checked against what was approved (details withheld)",
+	"claim_authority":   "The agent's claim was judged against what was approved (details withheld)",
 	"task_authority":    "The task this agent was given",
 	"platform_approval": "A platform showed its own approval step (recorded as observed)",
 	"acceptance":        "The offer was accepted",
