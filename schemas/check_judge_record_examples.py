@@ -27,11 +27,12 @@ mechanical half):
      fixture MUST validate clean, proving the check above can actually fail.
      The rule is then restored in memory (the committed schema file is never
      modified) and re-verified red.
-  3c. DERIVED: constraints no committed negative isolates (close/v1's second
-     `cites` link; adjudication-response/v1's delivery_receipt `basis` ban and
-     each ack and rebuttal condition) are tested on instances built in memory
-     from a committed positive: the schema rejects each one, and accepts it
-     with only that constraint removed.
+  3c. DERIVED: constraints no committed negative isolates (close/v1's `cites`
+     count, adjudication-response/v1's kind conditions, evaluation-report/v1's
+     report-level `judge_pin` and closed `Case`) are tested on instances built
+     in memory from a committed positive: the schema rejects each one, and
+     accepts it with only that constraint removed. Derived records the schema
+     must accept are checked too.
   3a. FROZEN: a superseded vector kept byte-for-byte (released vectors are
      never rewritten) is pinned by SHA-256 and MUST be rejected by the
      current schema -- see FROZEN_FIXTURES below.
@@ -66,7 +67,7 @@ import hashlib
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, Set, Tuple, TypedDict
+from typing import Callable, Dict, List, Set, Tuple, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -242,6 +243,13 @@ def _kind_rule(schema: dict, kind: str) -> dict:
 # `schema` is an arbitrary JSON Schema document -- justified above
 # _load_schema/_validator_for. A constraint already missing is left missing, so
 # the check reports it instead of raising.
+def _apply(strip: Callable[[dict], dict], schema: dict) -> dict:
+    try:
+        return strip(schema)
+    except (KeyError, StopIteration):
+        return schema
+
+
 def _without(rules: list, rule: object) -> list:
     return [r for r in rules if r != rule]
 
@@ -448,7 +456,7 @@ def main() -> int:
               f"({len(neg_errors)} error(s), e.g. {neg_errors[0].message!r})")
 
         mutant_fn, mutant_label = MUTANTS[record_version]
-        _mutant_check(f"{record_version}/{neg_name}", schema, mutant_fn(schema), neg_instance)
+        _mutant_check(f"{record_version}/{neg_name}", schema, _apply(mutant_fn, schema), neg_instance)
 
         # 3b: PINNED VALID -- bytes pinned, and the current schema accepts them.
         for pinned_subdir, pinned_file, pinned_sha, why in PINNED_VALID_FIXTURES.get(record_version, []):
@@ -516,6 +524,27 @@ def main() -> int:
         then["allOf"] = _without(then["allOf"], {"not": {"required": ["basis"]}})
         return mutant
 
+    def _strip_close_min(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["Close"]["allOf"][0]["then"]["properties"]["x-evidence-links"]["minContains"] = 0
+        return mutant
+
+    def _strip_basis_length(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["AdjudicationResponse"]["properties"]["basis"].pop("minLength", None)
+        return mutant
+
+    def _strip_judge_pin(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        report = mutant["$defs"]["EvaluationReport"]
+        report["required"] = _without(report["required"], "judge_pin")
+        return mutant
+
+    def _open_case(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        mutant["$defs"]["Case"]["additionalProperties"] = True
+        return mutant
+
     def _strip_ack_verdict(schema: dict) -> dict:
         mutant = copy.deepcopy(schema)
         _kind_rule(mutant, "ack").pop("required", None)
@@ -539,6 +568,17 @@ def main() -> int:
     two_cites = copy.deepcopy(close)
     two_cites["x-evidence-links"].append({"type": "cites", "target": "0" * 64})
 
+    no_cites = copy.deepcopy(close)
+    no_cites["x-evidence-links"] = [{"type": "closes", "target": "0" * 64}]
+    single_store = {k: v for k, v in close.items() if k not in ("reconcile", "x-evidence-links")}
+
+    report_version = "evaluation-report/v1"
+    report = _positive(report_version)
+    case_with_basis = copy.deepcopy(report)
+    case_with_basis["cases"][0]["basis"] = report["judge_pin"]
+    pin_with_weights = copy.deepcopy(report)
+    pin_with_weights["judge_pin"]["weights_digest"] = report["judge_pin"]["prompt_digest"]
+
     response = "adjudication-response/v1"
     delivery = _positive(response)
     ack = {**delivery, "kind": "ack", "verdict": "corroborated"}
@@ -547,9 +587,34 @@ def main() -> int:
     def _drop(instance: JudgeRecordDoc, member: str) -> JudgeRecordDoc:
         return {k: v for k, v in instance.items() if k != member}
 
+    # (label, record_version, record the schema must accept)
+    accepted = [
+        ("single-store close without reconcile", "close/v1", single_store),
+        ("judge_pin with weights_digest", report_version, pin_with_weights),
+    ]
+    present = {
+        record_version
+        for record_version, (schema_file, _def, _etype) in SCHEMA_EPISTEMIC_TYPES.items()
+        if (JUDGE_SCHEMAS_DIR / schema_file).exists()
+    }
+    for label, record_version, instance in accepted:
+        if record_version not in present:
+            continue
+        errors = list(_validator_for(_schema_for(record_version)).iter_errors(instance))
+        if errors:
+            findings.append(f"DERIVED-REJECTED {record_version}/{label}: {errors[0].message}")
+        else:
+            print(f"OK  DERIVED       {record_version}/{label} -- accepted")
+
     # (label, record_version, the valid record it is built from, instance, strip)
     derived = [
         ("second `cites` link", "close/v1", close, two_cites, _strip_close_max),
+        ("reconcile with no `cites` link", "close/v1", close, no_cites, _strip_close_min),
+        ("report without judge_pin", report_version, report,
+         {k: v for k, v in report.items() if k != "judge_pin"}, _strip_judge_pin),
+        ("case with basis", report_version, report, case_with_basis, _open_case),
+        ("rebuttal with empty basis", response, rebuttal, {**rebuttal, "basis": ""},
+         _strip_basis_length),
         ("delivery_receipt with basis", response, delivery,
          {**delivery, "basis": "EXAMPLE-ORG grounds"}, _strip_delivery_basis),
         ("ack without verdict", response, ack, _drop(ack, "verdict"), _strip_ack_verdict),
@@ -560,6 +625,8 @@ def main() -> int:
          _strip_rebuttal("basis")),
     ]
     for label, record_version, base, instance, strip in derived:
+        if record_version not in present:
+            continue
         schema = _schema_for(record_version)
         base_errors = list(_validator_for(schema).iter_errors(base))
         if base_errors:
@@ -567,7 +634,7 @@ def main() -> int:
                 f"DERIVED-BASE-REJECTED {record_version}/{label}: {base_errors[0].message}"
             )
             continue
-        _mutant_check(f"{record_version}/{label}", schema, strip(schema), instance)
+        _mutant_check(f"{record_version}/{label}", schema, _apply(strip, schema), instance)
 
     # --- 4: EPISTEMIC TYPE PARITY, three-way + its own mutant check --------
     if not VENDOR_PATH.exists():

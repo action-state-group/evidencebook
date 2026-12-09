@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://agentactioncapsule.org/schemas/judge/adjudication-v1.json",
   "title": "Adjudication v1",
-  "description": "Companion schema for spec/judge-record-family-v1.md section 6. The root schema validates an Adjudication record: a ruling, reached by a named basis, over one or two cited parties -- the two-party case is capsule-emit-mesh's twin adjudication (cites two halves, chain.relation: adjudicates); the one-party case is evaluation-report/v1, whose report-level judge_pin has the same fields as this schema's basis (model_id, prompt_digest, sampling) and whose cases each cite a method. epistemic_type is fixed to adjudication -- a ruling on a matter that was disputed or required judgment.",
+  "description": "Companion schema for spec/judge-record-family-v1.md section 6. The root schema validates an Adjudication record: a ruling, reached by a named basis, over one or two cited parties -- the two-party case is capsule-emit-mesh's twin adjudication (cites two halves, chain.relation: adjudicates); the one-party case is evaluation-report/v1, whose report-level judge_pin has the same fields as this schema's basis (model_id, prompt_digest, sampling, and the optional axes_digest and weights_digest) and whose cases each cite a method. epistemic_type is fixed to adjudication -- a ruling on a matter that was disputed or required judgment.",
   "$ref": "#/$defs/Adjudication",
   "$defs": {
     "HexDigest": {

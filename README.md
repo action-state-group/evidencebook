@@ -238,3 +238,7 @@ says BSD-3-Clause, which are under that license
 
 The `capsule-evidencebook` source distribution ships some of them, so it is
 `Apache-2.0 AND BSD-3-Clause` and carries both texts.
+
+Third-party data keeps its own license, beside it:
+[`rust/evidencebook-deal/vendor/x-net-publicsuffix/LICENSE`](rust/evidencebook-deal/vendor/x-net-publicsuffix/LICENSE),
+[`python/deal/evidencebook_deal/_data/publicsuffix/LICENSE`](python/deal/evidencebook_deal/_data/publicsuffix/LICENSE).
