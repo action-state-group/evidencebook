@@ -74,6 +74,12 @@ def _leg(done: dict) -> dict:
     return {k: done[k] for k in ("leg", "digest", "person_signature", "person_signs", "first_act_gate") if k in done}
 
 
+def _counterparty(name: str) -> dict:
+    """The other side of a deal as the final review knows it (``the buyer`` or ``the seller``). The intent and each
+    later check name it the same way: a difference reads to the user as a changed payee or contact."""
+    return {"name": name, "domain": name.replace(" ", "-") + ".invalid"}
+
+
 class Node:
     """One Goose node: a directory (``home``) that is its capsulectl-deal profile's ``HOME``."""
 
@@ -358,7 +364,7 @@ class Node:
         said = {"verbatim": asked, "allowed": allowed}
         if limit is not None:
             said["max_total_minor"] = limit
-        opening = {"type": kind, "who": {"name": who, "domain": f"{who[:12]}.invalid"},
+        opening = {"type": kind, "who": _counterparty(who),
                    "recourse": {"rail": rail, "refundable": refundable}}
         try:
             intent = self._run("note", "--deal", deal_id, "--kind", "intent", "--input", self._file("intent.json", said),
@@ -472,7 +478,7 @@ class Node:
         paused, check_id = self._gate(deal_id, "pay", {
             "amount_minor": ctx["price_minor"],
             "terms": {"item": ctx["item"], "price_minor": ctx["price_minor"], "currency": ctx["currency"]},
-            "who": {"name": "the seller", "domain": "the-seller.invalid"},
+            "who": _counterparty("the seller"),
             "recourse": {"rail": ctx["rail"], "refundable": ctx["refundable"]}, "payment_ref": payment_ref}, check_id)
         if paused:
             return paused
@@ -496,7 +502,7 @@ class Node:
         ctx = self.context(deal_id)
         paused, check_id = self._gate(deal_id, "commit", {
             "terms": {"item": ctx["item"], "price_minor": ctx["price_minor"], "currency": ctx["currency"]},
-            "who": {"name": "the buyer", "domain": "the-buyer.invalid"},
+            "who": _counterparty("the buyer"),
             "recourse": {"rail": ctx["rail"], "refundable": ctx["refundable"]}}, check_id)
         if paused:
             return paused

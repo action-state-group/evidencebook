@@ -268,6 +268,21 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
     assert json.loads(bundle.read_text())["disclosures"], "the context and the decision it cites are disclosed"
 
 
+def test_a_deal_with_the_same_counterparty_throughout_shows_no_payee_change(pair):
+    """The counterparty the user first named is the one the final review compares with, so neither the buyer's
+    payment card nor the seller's delivery card says the payee or contact changed (evidencebook#624)."""
+    buyer, seller, deal, offer, tmp = pair
+    seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
+    buyer.receive(str(tmp / "s.json"))
+    buyer.agree(deal, str(tmp / "b.json"))
+    seller.receive(str(tmp / "b.json"))
+    paid = buyer.pay(deal, "reference-a", str(tmp / "leg.json"))
+    delivered = seller.deliver(deal, str(tmp / "delivery.json"))
+    for node, paused in ((buyer, paid), (seller, delivered)):
+        card = (node.home / "cards" / f"{paused['check_id']}.txt").read_text()
+        assert "payee or contact changed" not in card + paused["say"], card
+
+
 def test_a_payment_resumed_with_another_reference_is_refused(pair):
     buyer, seller, deal, offer, tmp = pair
     seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
