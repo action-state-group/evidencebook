@@ -9,6 +9,11 @@
 //   AAC_WRITE_VECTORS=1 npx vitest run test/verification-states.test.ts
 //
 // rewrites the corpus (and its SHA256SUMS) instead of comparing it.
+//
+// Copied from agent-action-capsule 8fc903a (agent-action-capsule#853) without its
+// test that the corpus is listed in AAC's root vectors/SHA256SUMS and manifest.json:
+// that index no longer lists the set. This repository's index is VECTORS.md,
+// checked by scripts/check_vector_index.py.
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
@@ -53,25 +58,6 @@ describe("vectors/viewer-core-text", () => {
       checksums(),
     );
   });
-
-  // Skipped while writing: generate_all_vectors.py rewrites the top-level
-  // list after every generator has run.
-  it.skipIf(process.env.AAC_WRITE_VECTORS === "1")(
-    "the top-level index lists the corpus",
-    () => {
-      const top = readFileSync(resolvePath(VECTORS, "SHA256SUMS"), "utf8");
-      for (const name of readdirSync(DIR).filter((n) => n !== "SHA256SUMS"))
-        expect(top).toContain(
-          `${sha256(readFileSync(resolvePath(DIR, name)))}  viewer-core-text/${name}`,
-        );
-      const index = JSON.parse(
-        readFileSync(resolvePath(VECTORS, "manifest.json"), "utf8"),
-      ) as { corpora: Record<string, string> };
-      expect(index.corpora.viewer_core_text).toBe(
-        "viewer-core-text/manifest.json",
-      );
-    },
-  );
 
   it("no banner line names an internal token or says passed", () => {
     for (const state of BANNER_STATES) {
