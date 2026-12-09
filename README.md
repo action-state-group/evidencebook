@@ -211,9 +211,6 @@ corpus's own test. It does the same for a run that files each step under
 - **Parity vectors** shared across implementations, all checked in CI:
   - `schemas/vendor/epistemic-types.json`: the epistemic type value set
     (`TestEpistemicTypeThreeWayParity`);
-  - `schemas/vendor/close-v1.json`: agent-action-capsule's `close/v1` schema
-    at `201f4df`, pinned by SHA-256, which every Close `Book.Close` seals
-    validates against (`TestCloseSealsTheCloseV1Body`);
   - `testdata/refusal-interop/`: a refusal signed in Python, verified here;
     a refusal signed here is verified in Python;
   - `testdata/evidence-request/`: the request draft's spec-derived request,
@@ -226,4 +223,18 @@ corpus's own test. It does the same for a run that files each step under
 
 ## License
 
-Apache-2.0.
+Apache-2.0 ([LICENSE](LICENSE)), except the files whose SPDX header
+says BSD-3-Clause, which are under that license
+([LICENSE-BSD-3-Clause](LICENSE-BSD-3-Clause)):
+
+- `.github/workflows/prepare-release.yml`, `.github/workflows/tag-release.yml`
+- `evidenceplan/vectors_test.go`, `witness/card_vectors_test.go`, `test/interop/personal-history/main.go`
+- `python/scripts/generate_*_vectors.py`, `python/tests/test_*_vectors.py`
+- `rust/evidencebook-deal/tests/card_registration_vectors.rs`
+- `schemas/_judge_types.py`, `schemas/check_evidence_dataset_examples.py`,
+  `schemas/check_judge_record_examples.py`, `schemas/check_judgment_extension_examples.py`,
+  `schemas/generate_dataset_examples.py`, `schemas/generate_judge_examples.py`
+- `spec/check-verification-display-terms.py`
+
+The `capsule-evidencebook` source distribution ships some of them, so it is
+`Apache-2.0 AND BSD-3-Clause` and carries both texts.

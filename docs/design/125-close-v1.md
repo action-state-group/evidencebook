@@ -110,8 +110,10 @@ The CLI still prints the live tallies it computed.
 
 **Validation.** `Book.Close` refuses inputs that would break the schema (no
 period, `start >= end`, a `PeerClose` that is not a record id). The tests
-validate every sealed v1 body against `schemas/vendor/close-v1.json`, vendored
-from agent-action-capsule at `5ce8c94` and pinned by its sha256.
+validate every sealed v1 body against capsule-evidence's
+[`go/store/schemas/vendor/close-v1.json`](https://github.com/action-state-group/capsule-evidence/blob/main/go/store/schemas/vendor/close-v1.json),
+vendored from agent-action-capsule and pinned by its sha256; the store, with that
+copy, moved there from this repository (evidencebook#1405).
 
 ## Root package API
 

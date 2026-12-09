@@ -106,7 +106,7 @@ evaluation-report:
   epistemic_type: "semantic_judgment"
   generated_at: date-time
   contract_ref: <contract_id>@<version>
-  judge_pin: basis                  # §6 — model_id, prompt_digest, axes_digest, sampling
+  judge_pin: basis                  # §6: model_id, prompt_digest, axes_digest?, weights_digest?, sampling
   cases:
     - case_id: string
       verdict: met | not_met | not_evaluable | out_of_scope   # owned by the Evidence Contract
@@ -135,13 +135,14 @@ case verdicts counts `out_of_scope` on its own: never as `met` or `not_evaluable
 not-applicable exclusion (Result v0 §3). (No reader
 in this repository counts case verdicts today: the presentation views take verdicts from claims.)
 
-**This is the single-party case of `adjudication/v1`'s shape, not a parallel family.** A `Case`'s
-`verdict`/`basis` fields are named identically to `adjudication/v1`'s — see §6 — because a
-single-party evaluation is an adjudication where the rubric stands in for a second party, not a
-structurally different act of judgment. The two schemas differ only in verdict vocabulary
-(the Evidence Contract's `met`/`not_met`/`not_evaluable`/`out_of_scope` vs.
-`corroborated`/`inconclusive`/`contradicted`, mesh's twin-comparison vocabulary) and in how many
-parties `basis` judges (a rubric citation via `method`, vs. one or two `parties` citations).
+**This is the single-party case of `adjudication/v1`'s shape, not a parallel family.** The report's
+`judge_pin` has the same fields as `adjudication/v1`'s `basis` (§6), stated once for all cases, and
+each `Case` carries its own `verdict` and `method`. A single-party evaluation is an adjudication
+where the rubric stands in for a second party, not a structurally different act of judgment. The two
+schemas differ in verdict vocabulary (the Evidence Contract's
+`met`/`not_met`/`not_evaluable`/`out_of_scope` vs. `corroborated`/`inconclusive`/`contradicted`,
+mesh's twin-comparison vocabulary) and in what is judged (the acts a `Case` cites, against the rubric
+its `method` cites, vs. one or two `parties` citations).
 
 ## 3. Close — `close/v1`
 
@@ -237,8 +238,8 @@ that read its ratings accept it.
 
 `epistemic_type: adjudication` — a ruling on a matter that was disputed or required judgment.
 Schemas capsule-emit-mesh's twin adjudication (`twin_adjudicator.py`: cites two halves,
-`chain.relation: adjudicates`) and supplies the `Basis` shape `evaluation-report/v1`'s `Case` reuses
-verbatim (§2).
+`chain.relation: adjudicates`) and supplies the `Basis` shape `evaluation-report/v1`'s report-level
+`judge_pin` reuses verbatim (§2).
 
 ```
 adjudication:
