@@ -40,7 +40,7 @@ case "${1:-}" in
     module_dir=capsulectl
     full_globs=(capsulectl/go.mod capsulectl/go.sum capsulectl/scripts/test.sh .github/scripts/race-packages.sh .github/scripts/go-test-queue.sh
       .github/workflows/capsulectl.yml 'capsulectl/testdata/*' 'capsulectl/third_party/*' 'report/testdata/*'
-      'testdata/card-registration/*' 'testdata/live16-ask/*')
+      'testdata/card-registration-v0/*' 'testdata/live16-ask/*')
     # cmd's tests build the launchers and read internal/deal/testdata.
     also=('capsulectl/internal/*=./cmd')
     exclude=(./internal/deal)

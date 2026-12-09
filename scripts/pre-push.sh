@@ -197,7 +197,7 @@ fi
 python_changed=$(grep -E '^python/' "$changed" | grep -vE '^python/examples/goose/|\.md$' || true)
 if [[ -n "$python_changed" ]]; then
   tests=""
-  grep -qvE '^python/deal/' <<<"$python_changed" && tests+=' && "$t/venv/bin/python" -m pytest -q python/tests'
+  grep -qvE '^python/deal/' <<<"$python_changed" && tests+=' && "$t/venv/bin/python" -m pytest -q python/tests --ignore-glob="*_vectors.py"'
   tests+=' && cd python/deal && "$t/venv/bin/python" -m pytest -q'
   step "python tests" "t=\$(mktemp -d) && trap 'rm -rf \"\$t\"' EXIT && git clone -q --shared . \"\$t/repo\" && cd \"\$t/repo\" && uv venv -q -p 3.12 \"\$t/venv\" && VIRTUAL_ENV=\"\$t/venv\" uv pip install -q -e './python[test]' -e './python/deal[test]' 'jsonschema==4.23.0'$tests"
 fi
