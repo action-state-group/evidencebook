@@ -147,8 +147,10 @@ portable_checks() {
     contains facts.txt "authorized=pay proposed=pay:627:USD:max627 evaluated=DO paid=out:pay:627:USD:card"
   # Both layers state the same thing: each line the page shows for a step
   # is the one the typed record of that step implies.
+  # Technical details names the count in section 2's own line, in place of the
+  # "Records in this bundle: N records" heading (capsule-viewer#1160, 0.33.0).
   check "the page lists as many records as were exported" \
-    contains page.html.dom "<h5>Records in this bundle: $(jq length records.json) records, by capsule id</h5>"
+    contains page.html.dom "<p class=\"td-lede\">$(jq length records.json) records. Open a row"
   # step_line_present DOM LINE: a step-line paragraph reads "The receipt's
   # line: LINE" once its sourced spans are stripped (capsule-viewer#589).
   step_line_present() {

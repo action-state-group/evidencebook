@@ -112,7 +112,9 @@ func TestPresentationPass(t *testing.T) {
 				}
 			}
 			if f.dir == "6-generic-fallback-unknown-extension" && seen != nil {
-				assert.Contains(t, strings.Join(seen.Text, " "), "x-example-unknown/v1 covered Covered by the file's fingerprint; not interpreted by this page's checks")
+				// An extension is a row of Technical details' "About this file"
+				// since the core pages end on that section (capsule-viewer#1151).
+				assert.Contains(t, strings.Join(seen.Text, " "), "x-example-unknown/v1 · Covered by the file's fingerprint; not interpreted by this page's checks")
 			}
 		})
 	}

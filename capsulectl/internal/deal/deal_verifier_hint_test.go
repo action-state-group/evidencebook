@@ -77,7 +77,10 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		id, _, _ := fawnDeal(t)
 		page := filepath.Join(t.TempDir(), "page.html")
 		dealRun(t, "report", "--deal", id, "--html", page)
-		assertHint(t, read(t, page), page)
+		// The v0 receipt ends on the shared Technical details section as the v1
+		// receipt does, so its section has no title of its own either
+		// (capsule-viewer#1160, 0.33.0).
+		assertHint(t, read(t, page), page, "")
 	})
 
 	t.Run("x-deal-v1 copy", func(t *testing.T) {
