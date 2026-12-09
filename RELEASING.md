@@ -57,6 +57,10 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already
   created on the same commit and dispatches the publisher again.
+- **Release · Tag dispatched one package but not another** (it ends red with
+  `could not dispatch`): do not re-run it, since a package that already
+  published would fail its own guard. Dispatch the missed workflow by hand on
+  its tag, for example `gh workflow run publish-python.yml --ref python/v<version>`.
 
 ## Cutting a Python release
 
