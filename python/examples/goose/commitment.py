@@ -12,6 +12,8 @@ Both the commitment and its ``disclosure-policy/0`` are signed with the node's
 own key (its ``key_id``, the profile's signing key) over their RFC 8785 (JCS) form
 without ``sig``. One ``history_card/2`` is stapled, the profile's own: a sampled chain
 of its cadence checkpoints with no deal counts (``deal standard-history staple``).
+The commitment's ``checkpoint`` is that card's last checkpoint (evidencebook#1462): the node's newest cadence
+checkpoint, the one ``deal tick`` commits every live log into, and not the node book's newest.
 Only the reply is stapled, because ``evidence-commitment/1`` has no member for the
 request: a verifier of the commitment sees ``request_binding`` as NOT_PRESENT.
 """
@@ -172,12 +174,15 @@ def build(node: gn.Node, node_id: str = "", settings: Settings | None = None,
     if s.relays:
         ask["nostr"] = {"mailbox_key": node.mailbox_key, "relays": list(s.relays)}
     # The card is the profile's history_card/2 reply (a staple's reply, the answer to the holder's own request over
-    # its cadence checkpoints); the checkpoint is the node book's newest, cut now.
+    # its cadence checkpoints), as of the newest tick. The commitment's checkpoint is taken from the card, not read
+    # again, so it is the card's anchor (``verify --history`` checks that) whatever ticks meanwhile.
     staple = node._run("standard-history", "staple")["staple"]
     card = json.dumps(staple["reply"], sort_keys=True, separators=(",", ":")).encode()
-    stream = json.loads(base64.urlsafe_b64decode(
-        staple["reply"]["artifact"] + "=" * (-len(staple["reply"]["artifact"]) % 4)))["evidence_stream"]
-    statement = node.checkpoint_statement(gn.NODE_BOOK)
+    artifact = json.loads(base64.urlsafe_b64decode(
+        staple["reply"]["artifact"] + "=" * (-len(staple["reply"]["artifact"]) % 4)))
+    if not artifact["history"]:
+        raise gn.Refused("the History card lists no checkpoint, so there is no checkpoint to commit to")
+    stream, statement = artifact["evidence_stream"], bytes.fromhex(artifact["history"][-1]["checkpoint"])
     at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     doc = {
         "profile": PROFILE,
