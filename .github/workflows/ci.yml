@@ -1335,10 +1335,18 @@ jobs:
           # schemas/evidence_dataset.py stays in agent-action-capsule.
           PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/schemas
         run: |
-          for c in check_judgment_extension_examples check_evidence_dataset_examples; do
+          for c in check_judgment_extension_examples check_evidence_dataset_examples check_judge_record_examples; do
             echo "== $c"
             python "evidencebook/schemas/$c.py"
           done
+      - name: The judge fixtures are what their generator writes
+        env:
+          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python
+        run: |
+          out=$(mktemp -d)
+          python evidencebook/schemas/generate_judge_examples.py "$out"
+          test "$(find "$out" -type f | wc -l)" -eq 24
+          (cd "$out" && find . -type f) | while read -r f; do cmp "$out/$f" "evidencebook/testdata/judge/$f"; done
       - name: The TS tests of the moved sets (run in the checkout, over this repository's corpora)
         run: |
           aac=agent-action-capsule

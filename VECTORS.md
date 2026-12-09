@@ -48,11 +48,12 @@ and registry conformance. The workflow names each pin.
 
 The company's specs (`spec/`) and their vector sets, moved here from agent-action-capsule
 ([agent-action-capsule#853](https://github.com/action-state-group/agent-action-capsule/issues/853)): byte for byte agent-action-capsule `vectors/<set>/` at
-`8fc903a2719bd2ef2c39d7690021994dd8d38040`, each with its own `SHA256SUMS`. `scripts/check_vector_index.py` checks every set's
-checksums and case count (15 sets, 422 cases) and that this table lists it; the `company-specs` job of `ci.yml` runs it with the tests. The verifier libraries (`go/`, `python/agent_action_capsule`, `rust/agent-action-capsule`, `ts/src`) stay in agent-action-capsule; the tests and generators here import them.
+`8fc903a2719bd2ef2c39d7690021994dd8d38040` (for `judge` the JSON; its README is rewritten for this repository), each with its own `SHA256SUMS`. `scripts/check_vector_index.py` checks every set's
+checksums and case count (16 sets, 447 cases) and that this table lists it; the `company-specs` job of `ci.yml` runs it with the tests. The verifier libraries (`go/`, `python/agent_action_capsule`, `rust/agent-action-capsule`, `ts/src`) stay in agent-action-capsule; the tests and generators here import them.
 
 | Path | What it is (cases) | Owning spec | Read by |
 |---|---|---|---|
+| `testdata/judge/` | judge record family fixtures, 25 | `spec/judge-record-family-v1.md` | `schemas/check_judge_record_examples.py`, `schemas/generate_judge_examples.py` |
 | `testdata/judgment/` | `x-judgment-v1` extension (provisional), 5 | `spec/judgment-extension-v1.md` | `schemas/check_judgment_extension_examples.py`, `python/tests/test_judgment_extension_vectors.py` |
 | `testdata/deal-reconcile-v0/` | Deal Reconcile Contract (`ec:deal-reconcile@1`), 14 | `spec/deal-reconcile-contract-v0.md` | `python/tests/test_deal_reconcile_v0_vectors.py`, `example_guide_test.go` |
 | `testdata/evidence-dataset/` | dataset plans and datasets, 32 | `spec/evidence-plan-ir-v0.md` §5.1, §6.2 | `evidenceplan/`, `schemas/check_evidence_dataset_examples.py` |
