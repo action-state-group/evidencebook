@@ -1,0 +1,1 @@
+- **report: ASG libraries bumped** (agent-action-capsule/go v0.27.0, capsule-cli v0.1.7, capsule-engine/go v0.9.0, capsule-emit/go and checkpointed-local-log/go at their 2026-12-08 commits). The Result check now accepts `applicability_as_of`; the page viewer bundled by capsule-viewer/go v0.33.0 does not read it yet (action-state-group/capsule-viewer#1022).
