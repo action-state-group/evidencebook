@@ -7,8 +7,8 @@ normative text these fixtures illustrate.
 Every digest in every file here is real: computed by `agent_action_capsule.canonical.json_digest`
 (lowercase-hex SHA-256 of `UTF8(JCS(value))`, agent-action-capsule's canonicalization) over the
 exact placeholder content object named next to it in `generate_judge_examples.py`, never
-hand-typed. Regenerate with `python3 ../../schemas/generate_judge_examples.py` from this
-directory's parent's parent to reproduce byte-identical output.
+hand-typed. Regenerate with `python3 schemas/generate_judge_examples.py` from the repository
+root (agent-action-capsule must be importable) to reproduce byte-identical output.
 
 `EXAMPLE-ORG` is the synthetic anchor/prospect placeholder throughout; no fixture here or in the generator
 names a company.
