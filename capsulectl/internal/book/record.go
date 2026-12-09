@@ -2,7 +2,6 @@ package book
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -99,17 +98,69 @@ type recordAppendResult struct {
 	AlreadyRecorded bool   `json:"already_recorded,omitempty"`
 }
 
-// requiredPack reads --pack of a daily-run or case append. A row without
-// statement.pack makes every pack-filtered plan over its day refuse
-// (evidencebook#1284), so a missing or blank pack is refused. The pack is
-// sealed as given, not trimmed, so a repeat of a row sealed before this
-// check still finds it.
+// requiredPack reads --pack of a daily-run or case append.
 func requiredPack(c *cobra.Command) (string, error) {
 	pack, _ := c.Flags().GetString("pack")
+	return requirePack(pack)
+}
+
+// requirePack refuses a missing or blank pack: a row without statement.pack
+// makes every pack-filtered plan over its day refuse (evidencebook#1284). The
+// pack is sealed as given, not trimmed, so a repeat of a row sealed before
+// this check still finds it.
+func requirePack(pack string) (string, error) {
 	if strings.TrimSpace(pack) == "" {
 		return "", cli.InputError("--pack is required: the pack the row belongs to; a pack-filtered dataset plan refuses a row without statement.pack")
 	}
 	return pack, nil
+}
+
+// newDailyRunRow is the one place a daily-run row is checked and stated, for
+// the flag verb and the batch alike.
+func newDailyRunRow(judgment, pack string) (rowSpec, error) {
+	pack, err := requirePack(pack)
+	if err != nil {
+		return rowSpec{}, err
+	}
+	return rowSpec{recordType: recordTypeDailyRun, stated: dailyRunStatement{Judgment: judgment, Pack: pack}}, nil
+}
+
+// newCaseRow is newDailyRunRow's counterpart for a case row.
+func newCaseRow(verdict, requirement, caseID, pack string) (rowSpec, error) {
+	if strings.TrimSpace(verdict) == "" {
+		return rowSpec{}, cli.InputError("--verdict is required: the case's verdict, such as met, not_met, out_of_scope or not_yet_in_force")
+	}
+	pack, err := requirePack(pack)
+	if err != nil {
+		return rowSpec{}, err
+	}
+	return rowSpec{recordType: recordTypeCaseRow, stated: caseRowStatement{Verdict: verdict, Requirement: requirement, Case: caseID, Pack: pack}}, nil
+}
+
+// newAdjudicationRow is newDailyRunRow's counterpart for an adjudication row.
+// A repeat is found by what the flags state: the agreement follows from the
+// two capsules, which a repeat names again, so the held row is returned
+// without reading them (they may be in an earlier window by then).
+func newAdjudicationRow(report, rating, pack string) (rowSpec, error) {
+	for _, flag := range []struct{ name, value, what string }{{"report-digest", report, "the judged report's capsule id"}, {"rating-capsule-id", rating, "the human-rating/v1 capsule's id"}} {
+		if strings.TrimSpace(flag.value) == "" {
+			return rowSpec{}, cli.InputError("--" + flag.name + " is required: " + flag.what + ", 64 lowercase hex characters")
+		}
+		if !capsuleIDPattern.MatchString(flag.value) {
+			return rowSpec{}, cli.InputError(fmt.Sprintf("--%s %q is not %s: 64 lowercase hex characters", flag.name, flag.value, flag.what))
+		}
+	}
+	if strings.TrimSpace(pack) == "" {
+		return rowSpec{}, cli.InputError("--pack is required: the pack the re-grade belongs to; a pack-filtered dataset plan refuses a row without statement.pack")
+	}
+	stated := map[string]string{"report_digest": report, "rating_capsule_id": rating, "pack": pack}
+	return rowSpec{recordType: recordTypeAdjudication, stated: stated, derived: "agreement", build: func(ctx context.Context, p cli.Profile, opened openedBook, at time.Time) (interface{}, error) {
+		agreement, err := regradeAgreement(ctx, p, opened, report, rating, at)
+		if err != nil {
+			return nil, err
+		}
+		return adjudicationStatement{ReportDigest: report, RatingCapsuleID: rating, Agreement: agreement, Pack: pack}, nil
+	}}, nil
 }
 
 // recordCommands is `book record`: the producers of the rows a report's
@@ -117,15 +168,16 @@ func requiredPack(c *cobra.Command) (string, error) {
 // purpose: an append of any record type would be a new public surface.
 func recordCommands() *cobra.Command {
 	group := &cobra.Command{Use: "record", Short: "Put the rows a report's calendar reads in this book: a daily run, a case row with its verdict, a blind re-grade", Long: "`book record append daily-run`, `book record append case` and `book record append adjudication` seal one record each, dated by --at (event_time_claim, the day the row is about; committed_at stays the time it was written), signed as a producer claim. The same row repeated adds nothing. `book result build --plan` over such a book gives the dataset a report's calendar reads, from the rows of the book's current window."}
-	appendCmd := &cobra.Command{Use: "append", Short: "Append one daily_run, case or adjudication row"}
+	appendCmd := &cobra.Command{Use: "append", Short: "Append one daily-run, case or adjudication row, or many with `rows`", Long: "`daily-run`, `case` and `adjudication` append one row each. To append many rows in one call, `rows` takes the same rows, with the same flags per row, as JSON Lines: `book record append rows --help`."}
 
 	daily := &cobra.Command{Use: "daily-run", Short: "Append a daily_run row: the time --at a run happened, with the --judgment it states, if any (signs; a repeat adds nothing)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		judgment, _ := c.Flags().GetString("judgment")
-		pack, err := requiredPack(c)
+		pack, _ := c.Flags().GetString("pack")
+		spec, err := newDailyRunRow(judgment, pack)
 		if err != nil {
 			return err
 		}
-		return appendRow(c, recordTypeDailyRun, dailyRunStatement{Judgment: judgment, Pack: pack}, "", nil)
+		return appendRow(c, spec)
 	}}
 	daily.Flags().String("at", "", "When the run happened, RFC 3339 (required; not later than now); the report puts the row on this UTC day")
 	daily.Flags().String("judgment", "", "What the run judged, sealed as statement.judgment; none states none")
@@ -135,14 +187,12 @@ func recordCommands() *cobra.Command {
 		verdict, _ := c.Flags().GetString("verdict")
 		requirement, _ := c.Flags().GetString("requirement")
 		caseID, _ := c.Flags().GetString("case-id")
-		if strings.TrimSpace(verdict) == "" {
-			return cli.InputError("--verdict is required: the case's verdict, such as met, not_met, out_of_scope or not_yet_in_force")
-		}
-		pack, err := requiredPack(c)
+		pack, _ := c.Flags().GetString("pack")
+		spec, err := newCaseRow(verdict, requirement, caseID, pack)
 		if err != nil {
 			return err
 		}
-		return appendRow(c, recordTypeCaseRow, caseRowStatement{Verdict: verdict, Requirement: requirement, Case: caseID, Pack: pack}, "", nil)
+		return appendRow(c, spec)
 	}}
 	caseRow.Flags().String("at", "", "When the case was judged, RFC 3339 (required; not later than now); the report puts the row on this UTC day")
 	caseRow.Flags().String("verdict", "", "The verdict (required), sealed as statement.verdict")
@@ -157,29 +207,11 @@ func recordCommands() *cobra.Command {
 		report, _ := c.Flags().GetString("report-digest")
 		rating, _ := c.Flags().GetString("rating-capsule-id")
 		pack, _ := c.Flags().GetString("pack")
-		for _, flag := range []struct{ name, value, what string }{{"report-digest", report, "the judged report's capsule id"}, {"rating-capsule-id", rating, "the human-rating/v1 capsule's id"}} {
-			if strings.TrimSpace(flag.value) == "" {
-				return cli.InputError("--" + flag.name + " is required: " + flag.what + ", 64 lowercase hex characters")
-			}
-			if !capsuleIDPattern.MatchString(flag.value) {
-				return cli.InputError(fmt.Sprintf("--%s %q is not %s: 64 lowercase hex characters", flag.name, flag.value, flag.what))
-			}
+		spec, err := newAdjudicationRow(report, rating, pack)
+		if err != nil {
+			return err
 		}
-		if strings.TrimSpace(pack) == "" {
-			return cli.InputError("--pack is required: the pack the re-grade belongs to; a pack-filtered dataset plan refuses a row without statement.pack")
-		}
-		// A repeat is found by what the flags state: the agreement follows
-		// from the two capsules, which a repeat names again, so the held
-		// row is returned without reading them (they may be in an earlier
-		// window by then).
-		stated := map[string]string{"report_digest": report, "rating_capsule_id": rating, "pack": pack}
-		return appendRow(c, recordTypeAdjudication, stated, "agreement", func(ctx context.Context, p cli.Profile, opened openedBook, at time.Time) (interface{}, error) {
-			agreement, err := regradeAgreement(ctx, p, opened, report, rating, at)
-			if err != nil {
-				return nil, err
-			}
-			return adjudicationStatement{ReportDigest: report, RatingCapsuleID: rating, Agreement: agreement, Pack: pack}, nil
-		})
+		return appendRow(c, spec)
 	}}
 	adjudication.Flags().String("at", "", "The rating's rated_at, RFC 3339 (required; not later than now; must equal the rating's own); the report puts the row on this UTC day, the re-grade day")
 	adjudication.Flags().String("report-digest", "", "The judged report's capsule id (required), as the rating's case.digest cites it, sealed as statement.report_digest")
@@ -189,7 +221,7 @@ func recordCommands() *cobra.Command {
 	adjudication.Flags().String("agreement", "", "")
 	_ = adjudication.Flags().MarkHidden("agreement")
 
-	appendCmd.AddCommand(daily, caseRow, adjudication)
+	appendCmd.AddCommand(daily, caseRow, adjudication, rowsCommand())
 	group.AddCommand(appendCmd)
 	return group
 }
@@ -364,108 +396,4 @@ func readCaseBooks(ctx context.Context, p cli.Profile, opened openedBook, read f
 		}
 	}
 	return nil
-}
-
-// appendRow seals one recordType record dated by --at, or returns the record
-// this book already holds for the same type, time and stated statement. The
-// statement is stated, or, when build is set, what build gives: stated plus
-// the member derived, which the append works out and a held row is not
-// compared on. A repeat after a run that wrote the record but failed before
-// its checkpoint checkpoints it now, as the other book verbs do.
-func appendRow(c *cobra.Command, recordType string, stated interface{}, derived string, build rowStatement) (err error) {
-	p, err := selectedProfile(c)
-	if err != nil {
-		return err
-	}
-	if !isBook(p) || p.ReadOnly {
-		return cli.InputError("book record append applies to a writable book profile")
-	}
-	raw, _ := c.Flags().GetString("at")
-	if strings.TrimSpace(raw) == "" {
-		return cli.InputError("--at is required: when the row happened, RFC 3339 such as 2026-09-03T00:00:00Z")
-	}
-	at, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return cli.InputError("--at is not an RFC 3339 time (such as 2026-09-03T00:00:00Z): " + err.Error())
-	}
-	if now := bookNow(); at.After(now) {
-		return cli.InputError(fmt.Sprintf("--at %s is later than now (%s): a row cannot be claimed for a time that has not happened", at.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)))
-	}
-	if at.IsZero() {
-		return cli.InputError("--at is the zero time, which a record cannot carry as its event time; give the day the row is about")
-	}
-	opened, err := openBook(c.Context(), p, false)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, opened.release()) }()
-	book := opened.book
-	body, err := json.Marshal(stated)
-	if err != nil {
-		return err
-	}
-	record, held, err := heldRow(c.Context(), p, opened, recordType, at, body, derived)
-	if err != nil {
-		return err
-	}
-	if !held && build != nil {
-		statement, err := build(c.Context(), p, opened, at)
-		if err != nil {
-			return err
-		}
-		if body, err = json.Marshal(statement); err != nil {
-			return err
-		}
-	}
-	if !held {
-		if record, err = book.Append(c.Context(), evidencebook.Entry{RecordType: recordType, EpistemicType: evidencebook.ProducerClaim, EventTimeClaim: at, Statement: body}); err != nil {
-			return bookError(err)
-		}
-	}
-	// A record of an earlier window is under that window's boundary
-	// checkpoint already.
-	if current, _ := book.Info(); record.Header.BookID == current {
-		if covered, err := book.CheckpointCovers(c.Context(), record.Seq); err != nil {
-			return bookError(err)
-		} else if !covered {
-			if _, err = book.Checkpoint(c.Context()); err != nil {
-				return bookError(err)
-			}
-		}
-	}
-	return cli.Output(c, recordAppendResult{RecordType: recordType, EventTimeClaim: at.UTC().Format(time.RFC3339Nano), RecordID: record.RecordID, Seq: record.Seq, Book: record.Header.BookID, AlreadyRecorded: held})
-}
-
-// heldRow finds the record of recordType this profile already holds for the
-// same time and the same statement (compared as JSON values, not bytes, and
-// without the held statement's derived member, when one is named); on a
-// windowed store, in any window or the JSONL book it was converted from, so a
-// repeat after a roll or the conversion adds nothing.
-func heldRow(ctx context.Context, p cli.Profile, opened openedBook, recordType string, at time.Time, statement []byte, derived string) (evidencebook.Record, bool, error) {
-	records, err := profileQuery(ctx, p, opened, evidencebook.Filter{RecordType: recordType})
-	if err != nil {
-		return evidencebook.Record{}, false, err
-	}
-	var want interface{}
-	if err := json.Unmarshal(statement, &want); err != nil {
-		return evidencebook.Record{}, false, err
-	}
-	wantJSON, _ := json.Marshal(want)
-	for _, record := range records {
-		held, err := time.Parse(time.RFC3339Nano, record.Header.EventTimeClaim)
-		if err != nil || !held.Equal(at) {
-			continue
-		}
-		var have interface{}
-		if json.Unmarshal(record.Header.Statement, &have) != nil {
-			continue
-		}
-		if object, ok := have.(map[string]interface{}); ok && derived != "" {
-			delete(object, derived)
-		}
-		if haveJSON, _ := json.Marshal(have); string(haveJSON) == string(wantJSON) {
-			return record, true, nil
-		}
-	}
-	return evidencebook.Record{}, false, nil
 }
