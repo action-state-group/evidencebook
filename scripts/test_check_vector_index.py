@@ -50,6 +50,15 @@ def test_count_reads_the_manifest(tmp_path):
     assert c.count("any", d) == 7
 
 
+def test_judge_counts_the_json_files_of_every_record_type(tmp_path):
+    d = tmp_path / "set"
+    (d / "close").mkdir(parents=True)
+    (d / "close" / "a.json").write_text("{}")
+    (d / "close" / "b.json").write_text("{}")
+    (d / "README.md").write_text("x")
+    assert c.count("judge", d) == 2
+
+
 def test_manifest_count_must_match_the_cases(tmp_path):
     d = tmp_path / "set"
     d.mkdir()

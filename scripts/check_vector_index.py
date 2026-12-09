@@ -32,6 +32,7 @@ EXPECTED = {
     "inference-service-history-v1": 13,
     "inference-service-history-v2": 28,
     "inference-service-history-v2-base": 28,
+    "judge": 25,
 }
 
 
@@ -43,6 +44,9 @@ def count(name, d):
     """The set's case count, read from its own files."""
     if name == "evidence-dataset":
         return len(load(d / "cases.json"))
+    if name == "judge":
+        # No manifest: one record per JSON file, in a directory per record type.
+        return len(list(d.rglob("*.json")))
     return sum(f["count"] for f in load(d / "manifest.json")["files"])
 
 
