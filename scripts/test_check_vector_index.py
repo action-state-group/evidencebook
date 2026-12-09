@@ -60,5 +60,20 @@ def test_manifest_count_must_match_the_cases(tmp_path):
     assert c.check_manifest_counts(d) == []
 
 
+def test_a_listed_file_that_is_missing_is_reported(tmp_path):
+    d = tmp_path / "set"
+    d.mkdir()
+    (d / "manifest.json").write_text(json.dumps({"files": [{"path": "vectors.json", "count": 1}]}))
+    assert c.check_manifest_counts(d) == ["vectors.json is listed in the manifest and missing"]
+
+
+def test_core_text_counts_banner_states_and_check_lines(tmp_path):
+    d = tmp_path / "set"
+    d.mkdir()
+    (d / "core-text.json").write_text(json.dumps({"banner": [1, 2], "check_lists": {"lines": [1]}}))
+    (d / "manifest.json").write_text(json.dumps({"files": [{"path": "core-text.json", "count": 25}]}))
+    assert c.check_manifest_counts(d) == ["core-text.json lists 3 cases, its manifest says 25"]
+
+
 def test_the_real_sets_pass():
     assert c.main() == 0

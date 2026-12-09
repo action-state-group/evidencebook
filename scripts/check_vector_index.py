@@ -54,10 +54,16 @@ def check_manifest_counts(d):
         return problems
     for entry in load(manifest).get("files", []):
         path = d / entry["path"]
-        if path.suffix != ".json" or not path.is_file():
+        if not path.is_file():
+            problems.append(f"{entry['path']} is listed in the manifest and missing")
+            continue
+        if path.suffix != ".json":
             continue
         doc = load(path)
         cases = doc.get("cases") if isinstance(doc, dict) else doc if isinstance(doc, list) else None
+        if path.name == "core-text.json":
+            # viewer-core-text: the banner states and the check lines are its cases.
+            cases = doc["banner"] + doc["check_lists"]["lines"]
         if isinstance(cases, list) and len(cases) != entry["count"]:
             problems.append(f"{entry['path']} lists {len(cases)} cases, its manifest says {entry['count']}")
     return problems
@@ -100,11 +106,14 @@ def main():
             problems += check_manifest_counts(d)
         if got == 0 or got != want:
             problems.append(f"case count {got}, recorded {want}")
-        if f"`testdata/{name}/`" not in index:
+        row = next((line for line in index.splitlines() if line.startswith(f"| `testdata/{name}/`")), "")
+        if not row:
             problems.append("no VECTORS.md row")
+        elif f", {want} |" not in row:
+            problems.append(f"the VECTORS.md row does not say {want} cases")
         total += got
         failed = failed or bool(problems)
-        print(f"| {name} | {got} | {want} | {'ok' if not any('SHA256' in p or 'match' in p for p in problems) else 'FAIL'} | {'ok' if 'no VECTORS.md row' not in problems else 'FAIL'} |")
+        print(f"| {name} | {got} | {want} | {'ok' if not any('SHA256' in p or 'match' in p for p in problems) else 'FAIL'} | {'ok' if not any('VECTORS.md' in p for p in problems) else 'FAIL'} |")
         for p in problems:
             print(f"  FAIL {name}: {p}", file=sys.stderr)
     print(f"\n{len(EXPECTED)} sets, {total} cases")
