@@ -577,7 +577,7 @@ listing() { # description, workflow, step id, want exit, text in the outputs (or
   # -buildvcs=false: a selector needs no VCS stamp, and a failed `git status`
   # behind it (exit 128, seen intermittently on macOS, evidencebook#1436) would
   # fail the case with a stamping error that says nothing about the selector.
-  (cd "$lp/repo" && GOFLAGS=-buildvcs=false EVENT=pull_request RUNNER_TEMP="$lp/tmp" GITHUB_OUTPUT="$lp/output" GITHUB_STEP_SUMMARY="$lp/summary" \
+  (cd "$lp/repo" && GOFLAGS="${GOFLAGS:+$GOFLAGS }-buildvcs=false" EVENT=pull_request RUNNER_TEMP="$lp/tmp" GITHUB_OUTPUT="$lp/output" GITHUB_STEP_SUMMARY="$lp/summary" \
     bash -e "$lp/step.sh") > "$lp/log" 2>&1 || st=$?
   if [[ -s "$lp/step.sh" ]] && ((st == want)) &&
     if ((want)); then grep -qF -- "$line" "$lp/log"; else grep -qF -- "$line" "$lp/output"; fi; then
@@ -600,7 +600,7 @@ for name in 'é.json' 'é"q.json' 'é\b.json'; do
 done
 # A `git status` that fails (exit 128) does not fail a listing case (evidencebook#1436).
 mkdir -p "$lp/fakegit"
-printf '#!/usr/bin/env bash\n[[ "$1" == status ]] && { echo "fatal: injected" >&2; exit 128; }\nexec %s "$@"\n' "$(command -v git)" > "$lp/fakegit/git"
+printf '#!/usr/bin/env bash\n[[ "$1" == status ]] && { echo "fatal: injected" >&2; exit 128; }\nexec %q "$@"\n' "$(command -v git)" > "$lp/fakegit/git"
 chmod +x "$lp/fakegit/git"
 PATH="$lp/fakegit:$PATH" listing "listing: ci Goose loop with a failing git status" ci changes 0 goose=true "python/examples/goose/a.json"
 listing "listing: ci skips root jobs for design notes" ci changes 0 root=false docs/design.md docs/design/é.md capsulectl/a.go
