@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Publishes python/ (capsule-evidencebook) to PyPI via OIDC trusted publishing for a python/v<version>
 # tag, which tag-release.yml creates when a version bump merges. The PyPI
-# trusted publisher names this file and the pypi environment. See RELEASING.md.
+# trusted publisher names this file and the pypi environment. The checkout takes
+# the triggering ref and SHA as they are: a short tag name could resolve to a
+# branch of the same name. See RELEASING.md.
 name: Release · Publish Python
 
 on:
@@ -27,7 +29,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:

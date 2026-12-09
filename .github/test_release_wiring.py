@@ -44,6 +44,8 @@ def test_python_publisher_checks_the_tag_and_package() -> None:
     assert "python/v" in text
     assert 'release.py check python "$RELEASE_TAG"' in text
     assert "python -m build python" in text
+    assert "packages-dir: python/dist/" in text  # the directory the build step writes
+    assert "ref:" not in text  # the checkout takes the triggering ref and SHA, not a short tag name
     assert "id-token: write" in text
 
 
@@ -53,6 +55,11 @@ def test_release_notes_name_each_packages_own_changelog() -> None:
     assert "crates/evidencebook) changelog=rust/evidencebook/CHANGELOG.md" in text
     assert "See rust/evidencebook/CHANGELOG.md" not in text
     assert (ROOT / "python/CHANGELOG.md").is_file()
+
+
+def test_tag_release_dispatches_every_package_before_failing() -> None:
+    text = (GITHUB / "workflows" / "tag-release.yml").read_text()
+    assert 'exit "$failed"' in text and "failed=1" in text
 
 
 def test_python_manifest_version_is_readable() -> None:

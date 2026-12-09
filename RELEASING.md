@@ -109,8 +109,10 @@ later version. CI on `main` covers the module's tests.
   `publish-rust.yml` additionally checks the crate list, the `Cargo.toml`
   version, crates.io availability and crate metadata.
 - **Environments.** `crates-io` accepts deployments only from `crates/*-v*`
-  tags and `pypi` only from `python/v*` tags, so a job started from a branch or
-  another tag cannot upload.
+  tags, so a job started from a branch or another tag cannot upload. The
+  `pypi` environment must be created, with deployments limited to `python/v*`
+  tags, before the first Python release: a first run would otherwise create it
+  with no protection rule. Create it separately from PyPI's pending publisher.
 - **Tags.** No ruleset protects `v*` or `crates/*` tags in this repository,
   so "only an admin pushes `v*` tags" and never moving or deleting a release
   tag are rules contributors follow, not settings GitHub enforces.
