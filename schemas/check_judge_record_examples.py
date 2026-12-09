@@ -224,7 +224,7 @@ def _parity_findings(
                 f"EPISTEMIC-TYPE-MISMATCH {record_version}: schema const is "
                 f"{actual!r}, SCHEMA_EPISTEMIC_TYPES says {expected_etype!r}"
             )
-        if actual not in vendored:
+        if not isinstance(actual, str) or actual not in vendored:
             findings.append(
                 f"EPISTEMIC-TYPE-NOT-VENDORED {record_version}: {actual!r} is not "
                 f"in {VENDOR_PATH.relative_to(REPO_ROOT)}'s values"
