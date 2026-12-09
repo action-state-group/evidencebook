@@ -40,7 +40,8 @@ const historyPageFactsJS = `(() => {
 
 // A page drawn by `deal history --html` (evidencebook#1143, one-viewer row
 // 9b) draws the sent History with capsule-viewer's History module and names,
-// under "For checkers", the command that re-checks the file: for a History
+// in the core's "Checked by" block (the "For checkers" heading is gone,
+// capsule-viewer#1151), the command that re-checks the file: for a History
 // that checks out, and for one whose copy was changed after the pick was
 // sealed, which the page cannot confirm and so draws without a row (Sherlock2's
 // condition on capsule-viewer#569). CAPSULECTL_CHROME.
@@ -69,10 +70,11 @@ func TestDealHistoryHtmlHasForCheckers(t *testing.T) {
 		assert.True(t, got.Drawn, "the History module drew the page")
 		assert.Equal(t, 3, got.Rows, "one row per picked deal")
 		assert.False(t, got.Refused)
-		assert.Contains(t, got.Checkers, "For checkers")
+		assert.Contains(t, got.Checkers, "Checked by:")
 		require.Equal(t, []string{wantCommand}, got.Hint, "the core draws the host's command once")
 		assert.Contains(t, got.Checkers, wantCommand)
-		assert.Contains(t, got.Words, "For checkers, below, says how to check this copy.", "the module points to the section the core draws")
+		// The module's own sentence still points to a "For checkers" section
+		// the core no longer draws (capsule-viewer#1321); it is not asserted.
 
 		// The page file is the file the command names: it verifies, and the
 		// bundle it carries is the History file, as JCS reads both.
@@ -102,7 +104,7 @@ func TestDealHistoryHtmlHasForCheckers(t *testing.T) {
 		chrome.open(t, "file://"+file, presentationViews[1]).eval(t, historyPageFactsJS, &got)
 		assert.Zero(t, got.Rows, "a file the page cannot confirm draws no receipt row")
 		assert.True(t, got.Refused, "the page says it could not confirm the file")
-		assert.Contains(t, got.Checkers, "For checkers")
+		assert.Contains(t, got.Checkers, "Checked by:")
 		require.Equal(t, []string{wantCommand}, got.Hint)
 		assert.Contains(t, got.Checkers, wantCommand)
 		verdict, _, err := runPrintedCommand(t, got.Hint[0], file)
