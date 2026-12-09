@@ -12,7 +12,7 @@ needs exactly one.
 
 **Companion schemas.** `schemas/judge/*.json` — eight JSON Schemas (2020-12), one per record shape
 below. Each describes the semantics fixed here or, for `close/v1` and `calibration-summary/v1`,
-those fixed in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); where they conflict, the defining text governs and the schema is corrected to match.
+those fixed in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/a5c3e7746fd055e3daed0d968190cb8908093b7e/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); where they conflict, the defining text governs and the schema is corrected to match.
 
 ## Dependency boundary
 
@@ -66,7 +66,7 @@ Evidence Layer's set must agree, with its own mutant check.
 
 ## 0a. Evidence Layer links on a judge record — `x-evidence-links`
 
-The `x-evidence-links` member is defined in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. It is not a
+The `x-evidence-links` member is defined in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/a5c3e7746fd055e3daed0d968190cb8908093b7e/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. It is not a
 §0 citation.
 
 ## 1. Contract Compile — `contract-compile/v1`
@@ -145,7 +145,7 @@ parties `basis` judges (a rubric citation via `method`, vs. one or two `parties`
 
 ## 3. Close — `close/v1`
 
-`close/v1` is defined in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. Its companion schema is
+`close/v1` is defined in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/a5c3e7746fd055e3daed0d968190cb8908093b7e/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. Its companion schema is
 `schemas/judge/close-v1.json`.
 
 The notes below are informative.
@@ -296,7 +296,7 @@ kind-conditional `required`, not only at the python call site that built it befo
 ## 8. Calibration Summary — `calibration-summary/v1`
 
 `calibration-summary/v1`, including the constraints a verifier checks beyond its schema, is defined in
-[agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. Its companion schema is
+[agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/a5c3e7746fd055e3daed0d968190cb8908093b7e/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. Its companion schema is
 `schemas/judge/calibration-summary-v1.json`.
 
 ## 9. Field mapping — old families → this family
