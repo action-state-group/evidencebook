@@ -523,13 +523,38 @@ jobs:
         with:
           python-version: "3.12"
       - name: Set up Rust
+        id: rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
+      - name: The runner image, for the Rust cache key
+        id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
+        run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build
+        id: rust-cache
+        if: env.ACT != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: interop-shelf-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
       - name: Build the Rust side
         run: |
           cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin shelf
           cp rust/target/debug/shelf "$RUNNER_TEMP/shelf-rs"
+      - name: Save the Rust build
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Build the Go side and install the Python side
         run: |
           go build -o "$RUNNER_TEMP/shelf-go" ./test/interop/shelf
@@ -781,14 +806,41 @@ jobs:
         with:
           python-version: "3.12"
       - name: Set up Rust
+        id: rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
+      - name: The runner image, for the Rust cache key
+        id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
+        run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build
+        id: rust-cache
+        if: env.ACT != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: interop-row-status-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Build the Rust side
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin row-status
+          cp rust/target/debug/row-status "$RUNNER_TEMP/row-status-rs"
+      - name: Save the Rust build
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Build the Go and Rust sides, install the Python side
         run: |
           go build -o "$RUNNER_TEMP/row-status-go" ./test/interop/row-status
-          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin row-status
-          cp rust/target/debug/row-status "$RUNNER_TEMP/row-status-rs"
           python -m pip install ./python "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.19.0" "cbor2==6.1.5"
       - name: Compare on random inputs
         run: |
@@ -820,14 +872,41 @@ jobs:
         with:
           python-version: "3.12"
       - name: Set up Rust
+        id: rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
+      - name: The runner image, for the Rust cache key
+        id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
+        run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build
+        id: rust-cache
+        if: env.ACT != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: interop-deal-v1-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Build the Rust side
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin deal-v1
+          cp rust/target/debug/deal-v1 "$RUNNER_TEMP/deal-v1-rs"
+      - name: Save the Rust build
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Build the Go and Rust sides
         run: |
           go build -o "$RUNNER_TEMP/deal-v1-go" ./test/interop/deal-v1
-          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin deal-v1
-          cp rust/target/debug/deal-v1 "$RUNNER_TEMP/deal-v1-rs"
       - name: Install the Python side
         run: python -m pip install ./python ./python/deal "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.19.0" "cbor2==6.1.5"
       - name: Compare on random inputs
@@ -861,14 +940,41 @@ jobs:
         with:
           python-version: "3.12"
       - name: Set up Rust
+        id: rust
         uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master
         with:
           toolchain: stable
+      - name: The runner image, for the Rust cache key
+        id: image
+        if: env.ACT != 'true' # act has no runner image and no cache
+        run: echo "id=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore the Rust build
+        id: rust-cache
+        if: env.ACT != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: interop-subject-${{ steps.image.outputs.id }}-${{ steps.rust.outputs.cachekey }}-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Build the Rust side
+        run: |
+          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin subject
+          cp rust/target/debug/subject "$RUNNER_TEMP/subject-rs"
+      - name: Save the Rust build
+        # Saved on main only: every pull request reads main's (evidencebook#1431).
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
       - name: Build the Go and Rust sides
         run: |
           go build -o "$RUNNER_TEMP/subject-go" ./test/interop/subject
-          cargo build --locked --manifest-path rust/Cargo.toml -p evidencebook-interop --bin subject
-          cp rust/target/debug/subject "$RUNNER_TEMP/subject-rs"
       - name: Install the Python side
         run: python -m pip install ./python "agent-action-capsule==0.17.0" "checkpointed-local-log==0.9.0" "capsule-emit==0.19.0" "cbor2==6.1.5"
       - name: Test the parallel runner

@@ -371,12 +371,16 @@ jobs:
       # CAPSULECTL_CHROME is empty, so a viewer pin that broke the witness
       # sentences (capsule-viewer#513, own_witness) would pass without it
       # (evidencebook#1117). Text assertions only: no pinned fonts needed.
-      - name: The x-deal-v1 receipt page's drawn witness sentences, and a sent copy's UTC times
+      # Every test of internal/deal that reads CAPSULECTL_CHROME and is not a
+      # TestPresentation* one is named here (evidencebook#1431), except
+      # TestV0PageDrawsTheHoldersLines, which fails until evidencebook#1288
+      # is fixed; that fix adds it.
+      - name: The deal pages' drawn text, which only a browser shows
         env:
           CAPSULECTL_CHROME: ${{ steps.chrome.outputs.chrome-path }}
         run: |
           test -n "$CAPSULECTL_CHROME"
-          go test -count=1 -v -run '^(TestV1ReportPage|TestSentCopyPagePrintsTheSendersTimes)' ./internal/deal
+          go test -count=1 -v -run '^(TestV1ReportPage|TestSentCopyPagePrintsTheSendersTimes|(TestDealHistoryHtmlHasForCheckers|TestDrawnPagesNameTheReCheckCommand|TestTheJourneyWordsAnOtherReasonByItsDetail|TestTheUsersAnswerIsTheirMove|TestV0PageAdjudicatorCopyNamesTheReferee|TestV0PageDrawsCapsulectlsCountersignatures|TestV0PageDrawsTheHoldersWitnessTime|TestV0PageOfAChainedCopyDrawsNoWitnessTimeOfItsOwn|TestV0PageStatesALightningSettlementAndItsBand|TestV0PageWithNoActDrawsNoAfterYesLine)$)' ./internal/deal
       - name: Install the pinned fonts
         # Linux only (apt-get, the fonts fonts.conf names); scripts/ci-local.sh skips it.
         if: env.ACT != 'true'

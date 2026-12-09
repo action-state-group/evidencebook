@@ -19,6 +19,12 @@ on:
       - "scripts/test_release_set_drift.py"
       - ".github/workflows/release-set.yml"
 
+# A new push to a pull request cancels the run it supersedes; push and manual
+# runs each get a group of their own (evidencebook#1431).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ startsWith(github.event_name, 'pull_request') }}
+
 permissions:
   contents: read
 

@@ -233,6 +233,18 @@ prepush_plan "pre-push: the Goose loop is CI's goose job's" "" python/examples/g
 prepush_plan "pre-push: a doc change has no local step" "" docs/GUIDE.md
 prepush_plan "pre-push: a CI script change runs these tests" "CI scripts tests" scripts/ci-local.sh
 prepush_plan "pre-push: a changelog fragment is checked" "changelog fragments" changelog.d/x.md
+# The macOS-only test is planned for either file of the parallel runner on macOS,
+# and for neither elsewhere (the plan itself must still succeed).
+for f in test/interop/parallel.py test/interop/test_parallel.py; do
+  if [[ "$(uname)" == Darwin ]]; then
+    check_plan "pre-push: $f plans the macOS-only test" "interop pipe pressure:" "$f"
+  elif got=$(plan_of "$f") && ! grep -qF "interop pipe pressure" <<<"$got"; then
+    printf 'ok   pre-push: %s plans no macOS-only test off macOS\n' "$f"
+  else
+    printf 'FAIL pre-push: %s off macOS:\n%s\n' "$f" "$got"
+    fails=$((fails + 1))
+  fi
+done
 # A PATH whose first bash is macOS's 3.2: the check runs under a newer one.
 if [[ -x /bin/bash ]] && ! /bin/bash -c '((BASH_VERSINFO[0] >= 4))' && [[ -x /opt/homebrew/bin/bash || -x /usr/local/bin/bash ]]; then
   ch=$(mktemp)
