@@ -75,8 +75,8 @@ def _leg(done: dict) -> dict:
 
 
 def _counterparty(name: str) -> dict:
-    """The other side of a deal as the final review knows it (``the buyer`` or ``the seller``). The intent and each
-    later check name it the same way: a difference reads to the user as a changed payee or contact."""
+    """The other side of a deal (``the buyer`` or ``the seller``), named once, at the intent. A check passes no
+    ``who``: it reads what the deal records, so only a recorded change reads to the user as a changed payee."""
     return {"name": name, "domain": name.replace(" ", "-") + ".invalid"}
 
 
@@ -478,7 +478,6 @@ class Node:
         paused, check_id = self._gate(deal_id, "pay", {
             "amount_minor": ctx["price_minor"],
             "terms": {"item": ctx["item"], "price_minor": ctx["price_minor"], "currency": ctx["currency"]},
-            "who": _counterparty("the seller"),
             "recourse": {"rail": ctx["rail"], "refundable": ctx["refundable"]}, "payment_ref": payment_ref}, check_id)
         if paused:
             return paused
@@ -502,7 +501,6 @@ class Node:
         ctx = self.context(deal_id)
         paused, check_id = self._gate(deal_id, "commit", {
             "terms": {"item": ctx["item"], "price_minor": ctx["price_minor"], "currency": ctx["currency"]},
-            "who": _counterparty("the buyer"),
             "recourse": {"rail": ctx["rail"], "refundable": ctx["refundable"]}}, check_id)
         if paused:
             return paused

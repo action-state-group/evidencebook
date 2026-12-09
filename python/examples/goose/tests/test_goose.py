@@ -268,19 +268,38 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
     assert json.loads(bundle.read_text())["disclosures"], "the context and the decision it cites are disclosed"
 
 
-def test_a_deal_with_the_same_counterparty_throughout_shows_no_payee_change(pair):
-    """The counterparty the user first named is the one the final review compares with, so neither the buyer's
-    payment card nor the seller's delivery card says the payee or contact changed (evidencebook#624)."""
+def _agreed(pair):
     buyer, seller, deal, offer, tmp = pair
     seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
     buyer.receive(str(tmp / "s.json"))
     buyer.agree(deal, str(tmp / "b.json"))
     seller.receive(str(tmp / "b.json"))
-    paid = buyer.pay(deal, "reference-a", str(tmp / "leg.json"))
-    delivered = seller.deliver(deal, str(tmp / "delivery.json"))
-    for node, paused in ((buyer, paid), (seller, delivered)):
-        card = (node.home / "cards" / f"{paused['check_id']}.txt").read_text()
-        assert "payee or contact changed" not in card + paused["say"], card
+
+
+def _card(node, paused) -> str:
+    return (node.home / "cards" / f"{paused['check_id']}.txt").read_text() + paused["say"]
+
+
+@pytest.mark.parametrize("recorded", ["{}.invalid", None], ids=["recorded-with-a-space", "as-named-now"])
+def test_a_deal_with_the_same_counterparty_throughout_shows_no_payee_change(pair, monkeypatch, recorded):
+    """Neither the buyer's payment card nor the seller's delivery card says the payee or contact changed, also on a
+    deal whose intent recorded the website as ``the seller.invalid``, as earlier nodes did (evidencebook#624)."""
+    buyer, seller, deal, offer, tmp = pair
+    if recorded:
+        monkeypatch.setattr(gn, "_counterparty", lambda name: {"name": name, "domain": recorded.format(name)})
+    _agreed(pair)
+    monkeypatch.undo()
+    for node, paused in ((buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json"))),
+                         (seller, seller.deliver(deal, str(tmp / "delivery.json")))):
+        assert "payee or contact changed" not in _card(node, paused)
+
+
+def test_a_recorded_change_of_the_counterpartys_website_still_shows_on_the_card(pair):
+    buyer, seller, deal, offer, tmp = pair
+    _agreed(pair)
+    change = {"source": "the seller's message", "who": {"domain": "elsewhere.invalid"}}
+    buyer._run("note", "--deal", deal, "--kind", "change", "--input", buyer._file("change.json", change))
+    assert "payee or contact changed" in _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
 
 
 def test_a_payment_resumed_with_another_reference_is_refused(pair):
