@@ -1515,11 +1515,11 @@ func dealShareStepLine(e dealEvent, audience string, p dealPrivate, currency str
 	case "agent_move":
 		return "The agent took a step on the task (details withheld)"
 	case "claim_authority":
-		return "A claim was checked for authorization (details withheld)"
+		return "The agent's claim was checked against what was approved (details withheld)"
 	case "task_authority":
 		return "The task this agent was given"
 	case "platform_approval":
-		return "Another platform asked for its own approval (recorded as observed)"
+		return "A platform showed its own approval step (recorded as observed)"
 	case "acceptance":
 		return "The offer was accepted"
 	}

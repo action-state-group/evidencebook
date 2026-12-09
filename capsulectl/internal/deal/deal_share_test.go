@@ -579,9 +579,9 @@ var shareStepLineWords = map[string]string{
 	"sale_unpost":       "Took down a listing (details withheld)",
 	"sale_close":        "The sale ended",
 	"agent_move":        "The agent took a step on the task (details withheld)",
-	"claim_authority":   "A claim was checked for authorization (details withheld)",
+	"claim_authority":   "The agent's claim was checked against what was approved (details withheld)",
 	"task_authority":    "The task this agent was given",
-	"platform_approval": "Another platform asked for its own approval (recorded as observed)",
+	"platform_approval": "A platform showed its own approval step (recorded as observed)",
 	"acceptance":        "The offer was accepted",
 
 	"open": "", "intent": "", "message": "", "claim": "", "evidence": "", "change": "", "snapshot": "",
