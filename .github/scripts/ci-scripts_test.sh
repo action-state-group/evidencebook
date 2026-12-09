@@ -81,7 +81,7 @@ expect "capsulectl: docs, skills and README race nothing" "" capsulectl capsulec
 expect "capsulectl: root-module and Python changes race nothing" "" capsulectl book.go python/evidencebook/x.py
 expect "capsulectl: go.mod races everything but internal/deal" "$cctl_all" capsulectl capsulectl/go.mod
 expect "capsulectl: the workflow races everything" "$cctl_all" capsulectl .github/workflows/capsulectl.yml
-expect "capsulectl: a shared fixture tree races everything" "$cctl_all" capsulectl testdata/card-registration/vectors.json
+expect "capsulectl: a shared fixture tree races everything" "$cctl_all" capsulectl testdata/card-registration-v0/vectors.json
 expect "capsulectl: a Go file in no known package (new or deleted) races everything" "$cctl_all" capsulectl capsulectl/internal/gone/gone.go
 expect_has "capsulectl: a rename across packages races the old side" ./scripts/bookdemo \
   capsulectl capsulectl/scripts/bookdemo/main.go capsulectl/internal/book/moved.go
