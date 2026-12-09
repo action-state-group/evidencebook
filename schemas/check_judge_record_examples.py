@@ -215,7 +215,10 @@ def _parity_findings(
     for record_version, (_schema_file, def_name, expected_etype) in table.items():
         if record_version not in schemas:
             continue
-        actual = schemas[record_version]["$defs"][def_name]["properties"]["epistemic_type"]["const"]
+        try:
+            actual = schemas[record_version]["$defs"][def_name]["properties"]["epistemic_type"]["const"]
+        except (KeyError, TypeError):
+            actual = None
         if actual != expected_etype:
             findings.append(
                 f"EPISTEMIC-TYPE-MISMATCH {record_version}: schema const is "
@@ -246,7 +249,7 @@ def _kind_rule(schema: dict, kind: str) -> dict:
 def _apply(strip: Callable[[dict], dict], schema: dict) -> dict:
     try:
         return strip(schema)
-    except (KeyError, StopIteration):
+    except (AttributeError, IndexError, KeyError, StopIteration, TypeError):
         return schema
 
 
@@ -322,6 +325,11 @@ def main() -> int:
     # Load-bearing rule for each further negative: (rule stripped, label).
     # `schema` is an arbitrary JSON Schema document -- justified above
     # _load_schema/_validator_for.
+    def _strip_clause_ref_length(schema: dict) -> dict:
+        mutant = copy.deepcopy(schema)
+        del mutant["$defs"]["Case"]["properties"]["clause_ref"]["minLength"]
+        return mutant
+
     def _strip_rater_required(schema: dict) -> dict:
         mutant = copy.deepcopy(schema)
         mutant["$defs"]["RaterStatement"]["required"] = ["qualification", "stated_by"]
@@ -431,14 +439,13 @@ def main() -> int:
                 if extra_name == "neg-empty-clause-ref":
                     # Load-bearing proof: without Case.clause_ref's minLength the
                     # same fixture validates, so that rule is what rejected it.
-                    clause_ref_mutant = copy.deepcopy(schema)
-                    del clause_ref_mutant["$defs"]["Case"]["properties"]["clause_ref"]["minLength"]
                     _mutant_check(
-                        f"{record_version}/{extra_name}", schema, clause_ref_mutant, extra_neg
+                        f"{record_version}/{extra_name}", schema, _apply(_strip_clause_ref_length, schema),
+                        extra_neg,
                     )
                 elif extra_name in EXTRA_NEGATIVE_MUTANTS:
                     strip, _label = EXTRA_NEGATIVE_MUTANTS[extra_name]
-                    _mutant_check(f"{record_version}/{extra_name}", schema, strip(schema), extra_neg)
+                    _mutant_check(f"{record_version}/{extra_name}", schema, _apply(strip, schema), extra_neg)
             else:
                 findings.append(
                     f"NEGATIVE-DID-NOT-FAIL {record_version}/{extra_name}: validated clean"
@@ -649,7 +656,8 @@ def main() -> int:
         }
         parity = _parity_findings(schemas, SCHEMA_EPISTEMIC_TYPES, vendored)
         findings.extend(parity)
-        if not parity:
+        # A missing schema is already a finding; parity covers only what is there.
+        if not parity and len(schemas) == len(SCHEMA_EPISTEMIC_TYPES):
             print(f"OK  epistemic_type parity across all {len(SCHEMA_EPISTEMIC_TYPES)} schemas, "
                   "SCHEMA_EPISTEMIC_TYPES, and the vendored Evidence Layer value set")
 
