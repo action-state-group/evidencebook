@@ -1314,7 +1314,7 @@ jobs:
         env:
           # The library code, the generator helpers and the Basic test the Outcome test
           # imports come from the checkout, not the pinned package.
-          PYTHONPATH: agent-action-capsule/python:agent-action-capsule/python/scripts:agent-action-capsule/python/tests
+          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/python/scripts:${{ github.workspace }}/agent-action-capsule/python/tests
           AAC_ROOT: ${{ github.workspace }}/agent-action-capsule
         run: |
           junit=$(mktemp)
@@ -1332,7 +1332,7 @@ jobs:
       - name: The schema checkers of the moved specs
         env:
           # schemas/evidence_dataset.py stays in agent-action-capsule.
-          PYTHONPATH: agent-action-capsule/python:agent-action-capsule/schemas
+          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/schemas
         run: |
           for c in check_judgment_extension_examples check_evidence_dataset_examples; do
             echo "== $c"
