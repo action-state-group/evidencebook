@@ -274,22 +274,29 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
 
 def test_settings_given_as_arguments_reach_the_node_when_the_provider_passes_no_envs(tmp_path):
     """Claude Code ACP starts the extension without the config block's ``envs``: the node's settings are the
-    server's arguments, and two nodes keep two homes (evidencebook#624)."""
+    server's arguments, and two nodes keep two homes (evidencebook#624). Neither program is on the child's
+    ``PATH``, so joining and opening a deal run the ones the arguments name."""
     clean = {k: v for k, v in os.environ.items() if not k.startswith("GOOSE_")}
+    clean["PATH"] = "/usr/bin:/bin"
+    programs = [f"{var}={shutil.which(os.environ.get(var, default))}" for var, default in
+                (("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), ("GOOSE_CAPSULE_ENGINE", "capsule-engine"))]
 
-    async def join(name: str) -> dict:
+    async def calls(name: str, *tools: tuple[str, dict]) -> list[dict]:
         args = [str(HERE / "loop_server.py"), f"GOOSE_HOME={tmp_path / name}", f"GOOSE_OPERATOR=goose-{name}",
-                "GOOSE_NO_WITNESS=1"]
-        args += [f"{var}={shutil.which(os.environ.get(var, default))}" for var, default in
-                 (("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), ("GOOSE_CAPSULE_ENGINE", "capsule-engine"))]
+                "GOOSE_NO_WITNESS=1", *programs]
         async with stdio_client(StdioServerParameters(command=sys.executable, args=args, env=clean)) as (r, w):
             async with ClientSession(r, w) as session:
                 await session.initialize()
-                done = await session.call_tool("loop_join", {})
-                return json.loads(done.content[0].text)
+                return [json.loads((await session.call_tool(tool, given)).content[0].text) for tool, given in tools]
 
-    buyer, seller = asyncio.run(join("buyer")), asyncio.run(join("seller"))
-    assert buyer["ok"] and seller["ok"], (buyer, seller)
+    seller, = asyncio.run(calls("seller", ("loop_join", {})))
+    assert seller["ok"], seller
+    buyer, admitted, opened = asyncio.run(calls(
+        "buyer", ("loop_join", {}),
+        ("loop_admit", {"peer_key_id": seller["key_id"], "decision": "GO"}),
+        ("loop_deal_open", {"peer_key_id": seller["key_id"], "item": "tokens", "price_minor": 50, "currency": "USD",
+                            "rail": "lightning", "asked": "buy tokens", "out_path": str(tmp_path / "offer.json")})))
+    assert buyer["ok"] and admitted["ok"] and opened["ok"], (buyer, admitted, opened)
     assert buyer["key_id"] != seller["key_id"]
     assert Path(buyer["home"]).is_relative_to(tmp_path / "buyer")
     assert Path(seller["home"]).is_relative_to(tmp_path / "seller")

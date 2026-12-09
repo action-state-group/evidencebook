@@ -236,10 +236,17 @@ party: a service the holder operates confers nothing. If you run it, the node is
 Action State Group counts for you is your relying party's choice; a relying party should list only a service it holds
 independent of the holder. Its `keys` entry is the key the service published (its `/.well-known/did.json`); you decide whether to trust it.
 
+In Goose, add the setting to the node's `args`, restart Goose, and after a finished tick call
+`loop_register_card out_path=/tmp/goose-run/buyer-card-statement.json`:
+
+```yaml
+      - "GOOSE_CARD_SERVICE=/path/to/python/examples/goose/card-service.example.json"
+```
+
+For the scripted run, set it in the shell:
+
 ```bash
 export GOOSE_CARD_SERVICE=python/examples/goose/card-service.example.json
-# in Goose, after a finished tick:
-#   loop_register_card out_path=/tmp/goose-run/buyer-card-statement.json
 ```
 
 `loop_register_card` writes the card statement, with the service's Receipt, to `out_path`; keep it beside the card.
