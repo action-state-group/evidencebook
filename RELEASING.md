@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Releasing
 
-This repository releases four packages: the Go module at the repository
-root, the Rust crate in `rust/evidencebook/`, the report builder, the nested
+This repository releases five packages: the Go module at the repository
+root, the Rust crate in `rust/evidencebook/`, the Python package `capsule-evidencebook` in `python/`, the report builder, the nested
 Go module `report/`, and capsulectl-book, the nested Go module `capsulectl/`. They are versioned and tagged independently.
 
 | Package | Manifest | Changelog | Tag | Released by |
 |---|---|---|---|---|
 | Go module `github.com/action-state-group/evidencebook` | `CHANGELOG.md` heading | `CHANGELOG.md` | `v<version>` | an admin pushing the tag |
+| Python package `capsule-evidencebook` (import `evidencebook`) | `python/pyproject.toml` | `python/CHANGELOG.md` | `python/v<version>` | `publish-python.yml`, environment `pypi` (tag rule `python/v*`) |
 | crate `evidencebook` | `rust/evidencebook/Cargo.toml` and `rust/Cargo.lock` | `rust/evidencebook/CHANGELOG.md` | `crates/evidencebook-v<version>` | `publish-rust.yml`, environment `crates-io` (tag rule `crates/*-v*`) |
 | Go module `github.com/action-state-group/evidencebook/report` | the tag | `CHANGELOG.md` | `report/v<version>` | a maintainer pushing the tag; Go needs nothing else |
 | Go module `github.com/action-state-group/evidencebook/capsulectl` (capsulectl-book) | the tag | `CHANGELOG.md` | `capsulectl/v<version>` | a maintainer pushing the tag; `release.yml`, environments `capsulectl-release` and `capsulectl-release-candidate`. See [capsulectl/RELEASING.md](capsulectl/RELEASING.md) |
@@ -56,6 +57,35 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already
   created on the same commit and dispatches the publisher again.
+- **Release · Tag dispatched one package but not another** (it ends red with
+  `could not dispatch`): do not re-run it, since a package that already
+  published would fail its own guard. Dispatch the missed workflow by hand on
+  its tag, for example `gh workflow run publish-python.yml --ref python/v<version>`.
+
+## Cutting a Python release
+
+Same flow as the crate: a release is a merged version bump, and
+`publish-python.yml` uploads `python/` to PyPI through OIDC trusted publishing
+from the `pypi` environment.
+
+1. **Prepare.** Run Release · Prepare on `main`, choosing `python` and a bump.
+   It refuses the unreleased `0.1.0.dev0`: the first release, `0.1.0`, is set
+   by a pull request that edits the version by hand, which releases the same
+   way when it merges.
+2. **Review.** Run `python3 .github/changelog_fragments.py fold`, and move
+   `python/CHANGELOG.md`'s Unreleased entries under the new version. Build
+   with `python -m build python` and install the wheel in a clean venv outside
+   the repository before merging: PyPI refuses a direct reference
+   (`name @ git+...`) in `dependencies`, so every dependency of `capsule-evidencebook`
+   must be a PyPI release.
+   `python/deal` pins the core package exactly (`==`), so the same pull request
+   moves that pin.
+3. **Merge.** Release · Tag creates `python/v<version>` and dispatches
+   `publish-python.yml`, which runs `release.py check python`, builds and uploads.
+4. **Confirm.** `pip install capsule-evidencebook==<version>` in a clean venv,
+   then `python -c "import evidencebook"`.
+
+PyPI holds a version forever: a bad release is fixed by a new version. Re-running a failed publish completes a partial upload: files PyPI already holds are skipped.
 
 ## Go
 
@@ -82,8 +112,11 @@ later version. CI on `main` covers the module's tests.
   that differs from the manifest, and a commit that is not on `main`.
   `publish-rust.yml` additionally checks the crate list, the `Cargo.toml`
   version, crates.io availability and crate metadata.
-- **Environment.** `crates-io` accepts deployments only from `crates/*-v*`
-  tags, so a job started from a branch or another tag cannot upload.
+- **Environments.** `crates-io` accepts deployments only from `crates/*-v*`
+  tags, so a job started from a branch or another tag cannot upload. The
+  `pypi` environment must be created, with deployments limited to `python/v*`
+  tags, before the first Python release: a first run would otherwise create it
+  with no protection rule. Create it separately from PyPI's pending publisher.
 - **Tags.** No ruleset protects `v*` or `crates/*` tags in this repository,
   so "only an admin pushes `v*` tags" and never moving or deleting a release
   tag are rules contributors follow, not settings GitHub enforces.
@@ -102,3 +135,8 @@ crates.io's trusted publisher for `evidencebook` names this repository,
 breaks publishing until crates.io is updated first. No registry token is
 stored in this repository. Tags `crates/evidencebook-v0.0.4` to `-v0.0.6` were
 pushed by hand before this flow existed.
+
+PyPI's trusted publisher for `capsule-evidencebook` names this repository,
+`publish-python.yml` and the `pypi` environment; the first release uses a
+PyPI pending publisher for that name. Renaming the workflow breaks publishing
+until PyPI is updated first. No registry token is stored in this repository.

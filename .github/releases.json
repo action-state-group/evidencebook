@@ -1,4 +1,10 @@
 {
+  "python": {
+    "kind": "python",
+    "manifest": "python/pyproject.toml",
+    "tag_prefix": "python/v",
+    "workflow": "publish-python.yml"
+  },
   "crates/evidencebook": {
     "kind": "cargo",
     "manifest": "rust/evidencebook/Cargo.toml",

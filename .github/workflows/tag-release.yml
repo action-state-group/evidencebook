@@ -39,6 +39,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          failed=0
           python .github/release.py changed "$BEFORE" "$GITHUB_SHA" > "$RUNNER_TEMP/released.txt"
           if [ ! -s "$RUNNER_TEMP/released.txt" ]; then
             echo "No package version changed."; exit 0
@@ -55,9 +56,18 @@ jobs:
               prerelease=()
               # Anything beyond major.minor.patch (0.8.0rc1, 0.8.0-rc.1).
               case "$version" in *[!0-9.]*) prerelease=(--prerelease) ;; esac
+              case "$package" in
+                python) changelog=python/CHANGELOG.md ;;
+                crates/evidencebook) changelog=rust/evidencebook/CHANGELOG.md ;;
+                *) changelog=CHANGELOG.md ;;
+              esac
               gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${prerelease[@]}" \
-                --notes "$package $version. See rust/evidencebook/CHANGELOG.md."
+                --notes "$package $version. See $changelog."
             fi
-            gh workflow run "$workflow" --ref "$tag"
-            echo "Tagged $tag and dispatched $workflow." >> "$GITHUB_STEP_SUMMARY"
+            if gh workflow run "$workflow" --ref "$tag"; then
+              echo "Tagged $tag and dispatched $workflow." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::could not dispatch $workflow on $tag" >&2; failed=1
+            fi
           done < "$RUNNER_TEMP/released.txt"
+          exit "$failed"

@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+"""This repository's release wiring: releases.json, the publishers and the Prepare options agree."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import release
+
+GITHUB = Path(__file__).parent
+ROOT = GITHUB.parent
+CONFIG = json.loads((GITHUB / "releases.json").read_text())
+
+
+def test_python_package_is_listed() -> None:
+    assert CONFIG["python"] == {
+        "kind": "python",
+        "manifest": "python/pyproject.toml",
+        "tag_prefix": "python/v",
+        "workflow": "publish-python.yml",
+    }
+
+
+def test_every_entry_has_its_manifest_and_publisher() -> None:
+    for name, entry in CONFIG.items():
+        assert (ROOT / entry["manifest"]).is_file(), name
+        publisher = (GITHUB / "workflows" / entry["workflow"]).read_text()
+        assert entry["workflow"] != "publish-python.yml" or "environment: pypi" in publisher, name
+        assert "workflow_dispatch" in publisher, name  # tag-release.yml starts it by dispatch
+
+
+def test_prepare_offers_exactly_the_listed_packages() -> None:
+    text = (GITHUB / "workflows" / "prepare-release.yml").read_text()
+    first = re.search(r"options: \[([^\]]*)\]", text)  # the package input comes before the bump input
+    assert first is not None
+    assert sorted(o.strip() for o in first.group(1).split(",")) == sorted(CONFIG)
+
+
+def test_python_publisher_checks_the_tag_and_package() -> None:
+    text = (GITHUB / "workflows" / "publish-python.yml").read_text()
+    assert "python/v" in text
+    assert 'release.py check python "$RELEASE_TAG"' in text
+    assert "python -m build python" in text
+    assert "path: python/dist/" in text  # the build step writes here and the artifact carries it
+    assert "skip-existing: true" in text  # a re-run completes a partial upload
+    assert "packages-dir: dist/" in text  # the upload job reads the downloaded artifact
+    jobs = text.split("  publish:")
+    assert "id-token: write" not in jobs[0] and "id-token: write" in jobs[1]  # only the upload job holds OIDC
+    assert "run:" not in jobs[1]  # the upload job runs no repository or build code
+    assert "ref:" not in text  # the checkout takes the triggering ref and SHA, not a short tag name
+
+
+def test_release_notes_name_each_packages_own_changelog() -> None:
+    text = (GITHUB / "workflows" / "tag-release.yml").read_text()
+    assert "python) changelog=python/CHANGELOG.md" in text
+    assert "crates/evidencebook) changelog=rust/evidencebook/CHANGELOG.md" in text
+    assert "See rust/evidencebook/CHANGELOG.md" not in text
+    assert (ROOT / "python/CHANGELOG.md").is_file()
+
+
+def test_tag_release_dispatches_every_package_before_failing(tmp_path: Path) -> None:
+    """A failed dispatch of the first package still dispatches the second; the step then fails."""
+    text = (GITHUB / "workflows" / "tag-release.yml").read_text()
+    block = text.split("        run: |\n", 1)[1]
+    script = "".join(line[10:] + "\n" for line in block.splitlines())
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    (bin_dir / "python").write_text(
+        '#!/bin/sh\n[ "$2" = changed ] && printf "python 0.1.0 python/v0.1.0 publish-python.yml\\n'
+        'crates/evidencebook 0.0.7 crates/evidencebook-v0.0.7 publish-rust.yml\\n"\nexit 0\n')
+    (bin_dir / "git").write_text("#!/bin/sh\nexit 1\n")  # no tag exists yet
+    (bin_dir / "gh").write_text(
+        f'#!/bin/sh\necho "$@" >> {calls}\n[ "$1 $2" = "workflow run" ] && [ "$3" = publish-python.yml ] && exit 42\nexit 0\n')
+    for tool in bin_dir.iterdir():
+        tool.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "RUNNER_TEMP": str(tmp_path), "GITHUB_SHA": "abc",
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "BEFORE": "000", "GH_TOKEN": "x"}
+    result = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+    assert result.returncode == 1, result.stderr
+    dispatched = [line for line in calls.read_text().splitlines() if line.startswith("workflow run")]
+    assert dispatched == [
+        "workflow run publish-python.yml --ref python/v0.1.0",
+        "workflow run publish-rust.yml --ref crates/evidencebook-v0.0.7",
+    ]
+    assert "could not dispatch publish-python.yml" in result.stderr
+
+
+def test_python_manifest_version_is_readable() -> None:
+    entry = CONFIG["python"]
+    version = release.read_version(entry["kind"], (ROOT / entry["manifest"]).read_text())
+    assert version  # the unreleased 0.1.0.dev0 reads; a hand bump to 0.1.0 is what releases it
