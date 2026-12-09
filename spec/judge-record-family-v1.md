@@ -11,8 +11,8 @@ the planned book-verb and skills tooling that consumes these records
 needs exactly one.
 
 **Companion schemas.** `schemas/judge/*.json` — eight JSON Schemas (2020-12), one per record shape
-below. Each is descriptive of the semantics fixed here, or for `close/v1` and `calibration-summary/v1`
-in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); where they conflict, the defining text governs and the schema is corrected to match.
+below. Each describes the semantics fixed here or, for `close/v1` and `calibration-summary/v1`,
+those fixed in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); where they conflict, the defining text governs and the schema is corrected to match.
 
 ## Dependency boundary
 
@@ -67,8 +67,7 @@ Evidence Layer's set must agree, with its own mutant check.
 ## 0a. Evidence Layer links on a judge record — `x-evidence-links`
 
 The `x-evidence-links` member is defined in [agent-action-capsule `spec/evidence-result-v0.md` section 4.6](https://github.com/action-state-group/agent-action-capsule/blob/3e5db90c485dfcf4d7fa9ca627bd2a283165862b/spec/evidence-result-v0.md#46-records-a-claim-cites-closev1-calibration-summaryv1-and-x-evidence-links); this document does not define it. It is not a
-§0 citation. *(Needs a line in `draft-mih-agent-evidence-layer-01`: how links are carried on a record
-that does not use the draft's header.)*
+§0 citation.
 
 ## 1. Contract Compile — `contract-compile/v1`
 
@@ -153,8 +152,8 @@ The notes below are informative.
 
 **One schema serves both the single-store period Close and capsule-emit-mesh's two-party Close** —
 no mesh-specific record kind exists for the latter; mesh's own repo has no formal schema for it
-today (searched: no `peer_reconciliation`/`seal_close` match). The two-party link's type is `cites`
-because its definition is the relationship: the reconcile tallies (`a_only`, `b_only`,
+today (searched: no `peer_reconciliation`/`seal_close` match). Section 4.6 rules that the two-party
+link's type is `cites`; the reason is that its definition is the relationship: the reconcile tallies (`a_only`, `b_only`,
 `conflicting`, ...) are "intelligible only with reference to" the peer's Close, and a `cites` link
 "lifts nothing about the target beyond the target's own committed claim". It is deliberately not
 `acknowledges` — a counterparty `acknowledges` link is what makes the *peer's* Close AGREED, and this
@@ -362,6 +361,8 @@ redefine that mode.
 
 ## 11. Open follow-ups
 
+- **`x-evidence-links` carriage.** `draft-mih-agent-evidence-layer-01` needs a line on how links are
+  carried on a record that does not use the draft's header (section 0a).
 - **`capsule-registry` Home-2 registration.** The item header notes profile ids for this family are
   registered in `capsule-registry` Home-2. Filing it is follow-up work once these eight
   `record_version` strings are reviewed.
