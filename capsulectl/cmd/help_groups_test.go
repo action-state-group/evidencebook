@@ -174,7 +174,7 @@ func TestBookHelpGroups(t *testing.T) {
 		"remote":        {"get", "head", "list", "request"},
 		"record":        {"append"},
 		"case set":      {"seal"},
-		"record append": {"adjudication", "case", "daily-run"},
+		"record append": {"adjudication", "case", "daily-run", "rows"},
 		"window":        {"chain", "convert", "init", "list", "publish", "roll"},
 		"policy":        {"adopt", "change", "show"},
 		"backfill":      {"run", "status"},
