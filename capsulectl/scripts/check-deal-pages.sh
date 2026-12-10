@@ -105,13 +105,14 @@ check "deal-receipt: the page renders its sealed summary line" contains receipt.
 # capsulectl's own presentation build, so the page and its runtime are the
 # host's, not the ones this plugin embeds. Against capsule-cli main
 # (core-main.yml) this is main rendering what the newest deal build produces.
-# It renders as an evidence page that verified (the browser checks the
-# checkpoint signature, capsule-viewer 0.4.0, so no check is left unrun); the
+# It renders as an evidence page whose checks all ran (the browser checks the
+# checkpoint signature, capsule-viewer 0.4.0). No witness covers its log, so
+# it reads incomplete, never verified (capsule-viewer#1320); the
 # deal section itself comes only from this plugin's `deal report`.
 capsulectl presentation build --bundle receipt.json --out receipt-rebuilt.html >/dev/null
 render receipt-rebuilt.html
 check "deal-receipt-rebuilt: no console.error, uncaught error or unhandled rejection" no_render_errors receipt-rebuilt.html.dom
-check "deal-receipt-rebuilt: the page says the bundle verified" contains receipt-rebuilt.html.dom 'class="cv-pill" data-verify="verified"'
+check "deal-receipt-rebuilt: the page says the unwitnessed bundle is incomplete" contains receipt-rebuilt.html.dom 'class="cv-pill" data-verify="incomplete"'
 check "deal-receipt-rebuilt: the page ran every check" no_check_unrun receipt-rebuilt.html.dom
 # The core's page verbs read no deal section on capsule-cli rc50 (#609), so
 # the page must say so on its face: each deal kind is listed as covered by
