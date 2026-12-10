@@ -428,4 +428,7 @@ func TestTheNotAskedCardKeepsLongItemsApart(t *testing.T) {
 	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
 	assert.Contains(t, line, "red")
 	assert.Contains(t, line, "blue")
+	long = strings.Repeat("x", packWordMax+10)
+	state = dealState{terms: dealTerms{Item: long + "blue"}, intent: dealIntent{Asked: dealTerms{Item: long + "red"}}}
+	assert.Equal(t, "it's not what you asked for (item: it differs from what you asked for)", notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms))
 }

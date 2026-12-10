@@ -29,7 +29,7 @@ func TestAReportBeforeItsCheckpointSaysItIsWaiting(t *testing.T) {
 		require.Error(t, err)
 		var got map[string]any
 		require.NoError(t, json.Unmarshal([]byte(stdout), &got), stdout)
-		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every 5m while it is running; ask me again after the next one. If there is still none then, ask me to make one now.", got["say"])
+		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every 5m while it is running; ask me again after the next one. If there is still none then, the record schedule may not be running; ask me to check it.", got["say"])
 		assert.Contains(t, got["error"], "records after its last checkpoint")
 		assert.NoFileExists(t, file)
 	}

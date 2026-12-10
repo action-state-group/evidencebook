@@ -290,7 +290,13 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		}
 		// Terms are outside text: each is one bounded printable line.
 		asked, this = checkerLine(asked, packWordMax), checkerLine(this, packWordMax)
-		if line := w.Line("card.why.not_asked.change", cli.V{"label": checkerLine(strings.ReplaceAll(strings.ToLower(d.label), "_", " "), packWordMax), "asked": asked, "this": this}); line != "" {
+		v := cli.V{"label": checkerLine(strings.ReplaceAll(strings.ToLower(d.label), "_", " "), packWordMax), "asked": asked, "this": this}
+		key := "card.why.not_asked.change"
+		if asked == this {
+			// Cut to the same text: say it differs rather than show it twice.
+			key = "card.why.not_asked.change.long"
+		}
+		if line := w.Line(key, v); line != "" {
 			changes = append(changes, line)
 		}
 	}
