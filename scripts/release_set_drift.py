@@ -610,8 +610,10 @@ def ahead_error(doc: dict, pin: dict, got: str, want: str, remote: Remote, liste
 
 def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: Remote | None = None, lister=go_origin) -> list[str]:
     """Each declared pin equals the set's entry (a moving reference is named as such); the one set pin names this set and its
-    digest; a component's own go.mod pins may also be newer (check_component); every file matching the install globs is either read by a pin or ignored with a reason, and no install file may
-    carry a moving reference whatever else it pins; vendored copies of a component fail. A file that cannot be read is exit 2."""
+    digest; a component's own go.mod pins may also be newer (check_component); every file matching the install globs
+    that names a component is either read by a pin or ignored with a reason, and no install file may carry a moving
+    reference whatever else it pins, an ignored one included; vendored copies of a component fail. A file that cannot
+    be read is exit 2."""
     errs: list[str] = []
     if not cfg.get("set_pin") or not cfg.get("pins") or not cfg["set_pin"].get("digest_pattern"):
         raise Cannot("the pin file names no set_pin (with its digest_pattern) or no pins, so it would compare nothing")
@@ -643,15 +645,13 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: R
     file_moving = [re.compile(p) for p in FILE_MOVING]
     names = cfg.get("component_names", [])
     for rel in sorted(_files(root, cfg.get("install_globs", []))):
-        if rel in ignored:
-            continue
         text = read_text(root / rel)
         file_ours = any(n in text for n in names)
         for lineno, line in enumerate(text.splitlines(), 1):
             ours = any(n in line for n in names)
             if not line.lstrip().startswith(("#", "//")) and (any(rx.search(line) for rx in moving) or (ours and any(rx.search(line) for rx in comp_moving)) or (file_ours and any(rx.search(line) for rx in file_moving))):
                 errs.append(f"{rel}:{lineno}: a moving reference in an install file ({line.strip()[:80]})")
-        if rel not in covered and any(n in text for n in cfg.get("component_names", [])):
+        if rel not in covered and rel not in ignored and any(n in text for n in cfg.get("component_names", [])):
             errs.append(f"{rel}: installs or names one of our components, but no pin reads it and it is not ignored with a reason")
     errs += check_vendored(doc, cfg.get("vendored", {}), root)
     return errs
