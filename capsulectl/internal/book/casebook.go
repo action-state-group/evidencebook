@@ -235,7 +235,7 @@ func noCaseBookError(p cli.Profile) error {
 	if strings.HasSuffix(p.LogID, casePassSuffix) {
 		return cli.Hint(cli.ErrInput, "this profile has no case books yet: `book case publish --case ID --person ID` creates one, and `book backfill run --case-books` places them from a source")
 	}
-	return cli.Hint(cli.ErrInput, fmt.Sprintf("no case book %q on this profile's case shelf (`book case list` lists them): `book case publish --case ID --person ID` creates it, with the source's own id for the person; a case whose source names no person is created only by `book backfill run --case-books`", p.LogID))
+	return cli.Hint(cli.ErrInput, fmt.Sprintf("no case book %q on this profile's case shelf (`book case list` lists them): `book case publish --case ID --person ID` creates it (without --backfilled, which never creates a book), with the source's own id for the person; a case whose source names no person is created only by `book backfill run --case-books`", p.LogID))
 }
 
 // caseBook opens (creating on first use) the book of logID on the case

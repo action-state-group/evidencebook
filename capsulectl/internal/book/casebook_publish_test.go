@@ -131,7 +131,7 @@ func TestPublishRefusesBeforeAnythingIsWritten(t *testing.T) {
 		"case holds person": {good, []string{"--person", "gpt-4.1"}, "carries the person's id"},
 		"unsealable": {publishRequest(t, caseA, map[string]any{"capsule": map[string]any{"ActionID": caseA, "ActionType": "not-a-type", "Operator": "effects-operator", "Developer": "d", "Timestamp": "2026-09-27T19:00:00Z"}}),
 			[]string{"--person", "mia_li_3668"}, "action type must be"},
-		"backfilled": {good, []string{"--person", "mia_li_3668", "--backfilled"}, "no case book"},
+		"backfilled": {good, []string{"--person", "mia_li_3668", "--backfilled"}, "--backfilled, which never creates a book"},
 		"artifact twice": {publishRequest(t, caseA, map[string]any{"artifacts": []any{
 			map[string]any{"name": "note", "state": "present", "content": "aGk="}, map[string]any{"name": "note", "state": "present", "content": "aGk="}}}),
 			[]string{"--person", "mia_li_3668"}, "more than once"},
