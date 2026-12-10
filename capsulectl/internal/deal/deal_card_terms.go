@@ -189,13 +189,15 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 				name := strings.ReplaceAll(c, "_", " ")
 				v, ok := now[c]
 				old, had := was[c]
+				// Compared as written above and here; said as a card says it.
+				saidV, saidOld := sayTerm("conditions."+c, v), sayTerm("conditions."+c, old)
 				switch {
 				case !ok:
-					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, name, old)}))
+					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, name, saidOld)}))
 				case had && v != old:
-					said = append(said, withWas(cardConditionWords(w, name, v), old))
+					said = append(said, withWas(cardConditionWords(w, name, saidV), saidOld))
 				case !had:
-					said = append(said, cardConditionWords(w, name, v))
+					said = append(said, cardConditionWords(w, name, saidV))
 				}
 			}
 			continue
@@ -228,6 +230,8 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 	case "terms.price_minor", "terms.deposit_minor":
 		n, _ := v.(int64)
 		return spokenMoney(n, currency)
+	case "terms.when":
+		return sayTerm("when", fmt.Sprint(v))
 	case "recourse.rail":
 		s, _ := v.(string)
 		return railName(s)

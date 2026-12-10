@@ -268,9 +268,8 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 			continue
 		}
 		asked, this := d.a, d.b
+		asked, this = sayTerm(d.key, asked), sayTerm(d.key, this)
 		switch d.key {
-		case "when", "conditions.check_in", "conditions.check_out", "conditions.delivery_date", "conditions.cancel_by", "conditions.due_by":
-			asked, this = readDay(asked), readDay(this)
 		case "item":
 			// Shortened only while the two still read apart.
 			if a, b := shortTitle(asked), shortTitle(this); a != b {
@@ -307,6 +306,16 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		return ""
 	}
 	return w.Line("card.why.not_asked.what", cli.V{"changes": strings.Join(changes[:min(len(changes), 2)], "; ")})
+}
+
+// sayTerm is a term's value as a card says it: a date term month-first,
+// every other term as written. The key is "when" or "conditions.<name>".
+func sayTerm(key, v string) string {
+	switch key {
+	case "when", "conditions.check_in", "conditions.check_out", "conditions.delivery_date", "conditions.cancel_by", "conditions.due_by":
+		return readDay(v)
+	}
+	return v
 }
 
 // readDay is readDate for a value that is wholly a YYYY-MM-DD date; any

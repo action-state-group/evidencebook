@@ -391,9 +391,9 @@ func TestTheNotAskedCardSaysWhatWasAsked(t *testing.T) {
 		diffs  []dealDifference
 		want   string
 	}{
-		{"a term", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (quantity: you asked for 1, this is 2)"},
+		{"a term", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (quantity: you asked for 1, but this is 2)"},
 		{"the action", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}, "it's not what you asked for (you asked to pay, not to sign)"},
-		{"both", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}, {Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (you asked to pay, not to sign; quantity: you asked for 1, this is 2)"},
+		{"both", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}, {Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (you asked to pay, not to sign; quantity: you asked for 1, but this is 2)"},
 		{"nothing to say", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "unknown"}}, "it's not what you asked for"},
 	} {
 		s := snap
@@ -416,7 +416,7 @@ func TestTheNotAskedCardKeepsCurrenciesApartAndOneLine(t *testing.T) {
 	r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: "item"}, {Rule: "not_asked", Field: "price"}}}
 	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
 	assert.NotContains(t, line, "\n")
-	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", this is "+spokenMoney(got, "JPY"))
+	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", but this is "+spokenMoney(got, "JPY"))
 }
 
 // Only a date term that is wholly a date is said month-first; the differences
@@ -430,20 +430,29 @@ func TestTheNotAskedCardSaysDatesMonthFirst(t *testing.T) {
 	}
 	cond := func(k, v string) dealTerms { return dealTerms{Conditions: map[string]string{k: v}} }
 	asked, got := dealTerms{When: "2026-10-05"}, dealTerms{When: "2026-10-07"}
-	assert.Contains(t, said("when", asked, got), "you asked for Oct 5, 2026, this is Oct 7, 2026")
+	assert.Contains(t, said("when", asked, got), "you asked for Oct 5, 2026, but this is Oct 7, 2026")
 	assert.Equal(t, "2026-10-05", termFieldDiffs(asked, got)[0].a)
-	assert.Contains(t, said("conditions.check_in", cond("check_in", "2026-10-05"), cond("check_in", "2026-10-07")), "Oct 5, 2026, this is Oct 7, 2026")
+	assert.Contains(t, said("conditions.check_in", cond("check_in", "2026-10-05"), cond("check_in", "2026-10-07")), "Oct 5, 2026, but this is Oct 7, 2026")
 	for _, c := range []struct {
 		field     string
 		asked, to dealTerms
 		want      string
 	}{
-		{"item", dealTerms{Item: "2026-10-05"}, dealTerms{Item: "2026-10-07"}, "item: you asked for 2026-10-05, this is 2026-10-07"},
-		{"conditions.sku", cond("sku", "2026-10-05"), cond("sku", "2026-10-07"), "sku: you asked for 2026-10-05, this is 2026-10-07"},
-		{"conditions.check_out", cond("check_out", "2026-10-05T11:00:00Z"), cond("check_out", "2026-10-05T14:00:00Z"), "check out: you asked for 2026-10-05T11:00:00Z, this is 2026-10-05T14:00:00Z"},
+		{"item", dealTerms{Item: "2026-10-05"}, dealTerms{Item: "2026-10-07"}, "item: you asked for 2026-10-05, but this is 2026-10-07"},
+		{"conditions.sku", cond("sku", "2026-10-05"), cond("sku", "2026-10-07"), "sku: you asked for 2026-10-05, but this is 2026-10-07"},
+		{"conditions.check_out", cond("check_out", "2026-10-05T11:00:00Z"), cond("check_out", "2026-10-05T14:00:00Z"), "check out: you asked for 2026-10-05T11:00:00Z, but this is 2026-10-05T14:00:00Z"},
 	} {
 		assert.Equal(t, "it's not what you asked for ("+c.want+")", said(c.field, c.asked, c.to))
 	}
+}
+
+// The terms line says a date term month-first too, and no other.
+func TestTheTermsLineSaysDatesMonthFirst(t *testing.T) {
+	w := cli.BuiltinWording()
+	assert.Equal(t, "the timing: Oct 5, 2026", termWords(w, "terms.when", "2026-10-05", "USD"))
+	assert.Equal(t, "the place: 2026-10-05", termWords(w, "terms.place", "2026-10-05", "USD"))
+	assert.Equal(t, "Oct 7, 2026", sayTerm("conditions.check_out", "2026-10-07"))
+	assert.Equal(t, "2026-10-07", sayTerm("conditions.sku", "2026-10-07"))
 }
 
 // Items that differ only past the shortened title are said whole.
