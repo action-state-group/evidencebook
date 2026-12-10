@@ -324,6 +324,9 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 	if !onCaseShelf(p) || !report.ResultBackfillOnly(result) {
 		return nil
 	}
+	// One imported record is enough, so a record whose Capsule cannot be read
+	// is reported only when none is found.
+	var unread error
 	for _, kind := range []string{recordTypeOwn, recordTypePublished} {
 		records, err := book.Query(ctx, evidencebook.Filter{RecordType: kind})
 		if err != nil {
@@ -336,7 +339,8 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 			}
 			held, err := artifacts.Get(ctx, capsuleID)
 			if err != nil {
-				return fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err)
+				unread = errors.Join(unread, fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err))
+				continue
 			}
 			var capsule struct {
 				ProvenanceMode *struct {
@@ -344,12 +348,16 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 				} `json:"provenance_mode"`
 			}
 			if err = json.Unmarshal(held.Capsule, &capsule); err != nil {
-				return fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err)
+				unread = errors.Join(unread, fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err))
+				continue
 			}
 			if capsule.ProvenanceMode != nil && capsule.ProvenanceMode.Mode == "backfilled" {
 				return nil
 			}
 		}
+	}
+	if unread != nil {
+		return unread
 	}
 	return cli.InputError("the Result's coverage_report reads backfill-only, but this case book holds no record marked as imported, so nothing was sealed: count its records as contemporaneous, or import the case's rows (`book backfill run --case-books`)")
 }

@@ -1,8 +1,10 @@
 package book
 
 import (
+	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +16,19 @@ import (
 // The core builds the artifact index before the case shelf's writer lock is
 // taken, so an index built while another process writes does not hold what
 // that process wrote (evidencebook#1516).
+
+// lockWait is a context that says when it is first waited on: opening the case
+// shelf asks for Done only while another holds its writer lock.
+type lockWait struct {
+	context.Context
+	once    sync.Once
+	reached chan struct{}
+}
+
+func (w *lockWait) Done() <-chan struct{} {
+	w.once.Do(func() { close(w.reached) })
+	return w.Context.Done()
+}
 
 // TestCaseBookOpenedWhileAnotherWritesReadsItsPerson: the second open builds
 // its index, then waits for the lock while the first writes a case root; it
@@ -39,17 +54,17 @@ func TestCaseBookOpenedWhileAnotherWritesReadsItsPerson(t *testing.T) {
 	}
 	waiting := make(chan opened, 1)
 	view := caseProfile(p, passLogID(p))
+	locking := &lockWait{Context: ctx, reached: make(chan struct{})}
 	go func() {
-		log, err := BookBackend{}.Open(ctx, view, stale)
+		log, err := BookBackend{}.Open(locking, view, stale)
 		waiting <- opened{log, err}
 	}()
-	// The second open has no signal to give from inside the lock wait; this
-	// only gives it time to reach it. A slow start cannot fail the test.
-	time.Sleep(500 * time.Millisecond)
 	select {
+	case <-locking.reached:
 	case o := <-waiting:
 		t.Fatalf("the second open did not wait for the case shelf's lock: %v", o.err)
-	default:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the second open never reached the lock")
 	}
 
 	declared := backfillSourceRecord{Case: caseA, Person: "mia_li_3668"}

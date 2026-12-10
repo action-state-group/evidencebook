@@ -234,11 +234,13 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 
 	// A pass that declares the case and brings it no row records an import,
 	// and imports nothing.
-	_, err = runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
+	pass, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
 	require.NoError(t, err)
 	size := len(caseRecords(t, p, pub.LogID))
 	assert.Greater(t, size, 2, "the pass wrote the case an import record")
-	_, err = publishCase(t, p, caseA, claim)
+	empty := caseOf(t, pass, caseA)
+	require.NotEmpty(t, empty.ImportBatch)
+	_, err = publishCase(t, p, caseA, caseConversationRequest(t, empty.ImportBatch, empty.ImportedAt))
 	require.ErrorContains(t, err, "no row was imported")
 	assert.Len(t, caseRecords(t, p, pub.LogID), size)
 }

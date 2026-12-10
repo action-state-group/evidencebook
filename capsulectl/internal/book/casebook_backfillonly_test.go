@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -17,13 +18,15 @@ import (
 // seals nothing.
 func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
 	const refusal = "holds no record marked as imported"
-	// setup publishes into case caseA's book and returns a Capsule to cite.
 	for name, tc := range map[string]struct {
-		imported, live bool
+		caseID                 string
+		imported, live, pinned bool
 	}{
-		"all imported":  {imported: true},
-		"none imported": {live: true},
-		"mixed":         {imported: true, live: true},
+		"all imported":  {caseID: caseA, imported: true},
+		"none imported": {caseID: caseA, live: true},
+		"mixed":         {caseID: caseA, imported: true, live: true},
+		// Case B's rows are digested, none retained as a Capsule.
+		"rows pinned, no Capsule imported": {caseID: caseB, pinned: true, live: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := backfillProfile(t)
@@ -36,22 +39,26 @@ func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
 				cited, err = publishCase(t, p, caseA, caseConversationRequest(t, a.ImportBatch, a.ImportedAt))
 				require.NoError(t, err)
 			}
+			if tc.pinned {
+				_, err := runCaseBackfillCmd(t, p, twoTickets(t))
+				require.NoError(t, err)
+			}
 			if tc.live {
 				args := []string{}
-				if !tc.imported {
+				if !tc.imported && !tc.pinned {
 					args = []string{"--person", "mia_li_3668"}
 				}
-				live, err := publishCase(t, p, caseA, publishRequest(t, "judgment", nil), args...)
+				live, err := publishCase(t, p, tc.caseID, publishRequest(t, "judgment", nil), args...)
 				require.NoError(t, err)
 				if !tc.imported {
 					cited = live
 				}
 			}
-			logID := logIDOf(t, p, caseA)
+			logID := logIDOf(t, p, tc.caseID)
 			doc := resultDoc(testClaim("claim-1", "met", cited.CapsuleID))
 			doc["coverage_report"] = backfillOnlyCoverage("req-claim-1", "claim-1", cited.CapsuleID)
 			size := len(caseRecords(t, p, logID))
-			_, out, err := runResultBuild(t, p, doc, "--case", caseA)
+			_, out, err := runResultBuild(t, p, doc, "--case", tc.caseID)
 			derivedOut := filepath.Join(t.TempDir(), "bundle.json")
 			raw, marshalErr := json.Marshal(doc)
 			require.NoError(t, marshalErr)
@@ -59,13 +66,14 @@ func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
 			require.NoError(t, os.WriteFile(resultPath, raw, 0o600))
 			// report derive checks the Result before it reads the response, so
 			// a response the book does not hold shows which Results get past.
-			_, deriveErr := invoke(t, "", "report", "derive", "--profile", p.Name, "--case", caseA, "--response", cited.CapsuleID,
+			_, deriveErr := invoke(t, "", "report", "derive", "--profile", p.Name, "--case", tc.caseID, "--response", cited.CapsuleID,
 				"--pack", rawDigest("pack"), "--result", resultPath, "--out", derivedOut)
 			require.Error(t, deriveErr)
 			assert.NoFileExists(t, derivedOut)
 			if tc.imported {
 				require.NoError(t, err)
-				assert.NotContains(t, deriveErr.Error(), refusal)
+				// Past this check, the derivation looks for its response.
+				assert.ErrorContains(t, deriveErr, "is not a response this book recorded")
 				return
 			}
 			require.ErrorContains(t, err, refusal)
@@ -75,15 +83,55 @@ func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
 
 			// A plan's records are not sealed ahead of the refusal either.
 			plan := writeTestJSON(t, "plan.json", testPlan(logID, uint64(size)))
-			_, _, err = runResultBuild(t, p, doc, "--case", caseA, "--plan", plan)
+			_, _, err = runResultBuild(t, p, doc, "--case", tc.caseID, "--plan", plan)
 			require.ErrorContains(t, err, refusal)
 			assert.Len(t, caseRecords(t, p, logID), size)
 
 			// Counted as contemporaneous, the same Result is sealed.
 			source := doc["coverage_report"].(map[string]any)["requirements"].([]any)[0].(map[string]any)["sources"].([]any)[0].(map[string]any)
 			source["contemporaneous_count"], source["backfilled_count"] = 1, 0
-			_, _, err = runResultBuild(t, p, doc, "--case", caseA)
+			_, _, err = runResultBuild(t, p, doc, "--case", tc.caseID)
 			require.NoError(t, err)
+		})
+	}
+}
+
+// An unrelated record whose Capsule the artifact store lost does not refuse a
+// book that holds an imported record; with none imported, the loss is reported.
+func TestBackfillOnlyResultSurvivesAnUnreadableRecord(t *testing.T) {
+	for name, imported := range map[string]bool{"imported later": true, "none imported": false} {
+		t.Run(name, func(t *testing.T) {
+			p := backfillProfile(t)
+			backfillPinClock(t, "2026-09-27T19:05:00Z")
+			lost, err := publishCase(t, p, caseA, publishRequest(t, "judgment", nil), "--person", "mia_li_3668")
+			require.NoError(t, err)
+			cited := lost
+			if imported {
+				pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
+				require.NoError(t, err)
+				a := caseOf(t, pass, caseA)
+				cited, err = publishCase(t, p, caseA, caseConversationRequest(t, a.ImportBatch, a.ImportedAt))
+				require.NoError(t, err)
+			} else {
+				cited, err = publishCase(t, p, caseA, publishRequest(t, "other", nil))
+				require.NoError(t, err)
+			}
+			path := filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)
+			kept := ""
+			for _, line := range strings.SplitAfter(string(mustRead(t, path)), "\n") {
+				if !strings.Contains(line, `"capsule_id":"`+lost.CapsuleID+`"`) {
+					kept += line
+				}
+			}
+			require.NoError(t, os.WriteFile(path, []byte(kept), 0o600))
+			doc := resultDoc(testClaim("claim-1", "met", cited.CapsuleID))
+			doc["coverage_report"] = backfillOnlyCoverage("req-claim-1", "claim-1", cited.CapsuleID)
+			_, _, err = runResultBuild(t, p, doc, "--case", caseA)
+			if imported {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "its Capsule")
 		})
 	}
 }
