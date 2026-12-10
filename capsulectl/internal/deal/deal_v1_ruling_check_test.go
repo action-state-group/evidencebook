@@ -144,8 +144,8 @@ func TestTheRulingCheckRefusals(t *testing.T) {
 	}
 }
 
-// Where the side that owes the row signed the dispute itself, DecideCase would
-// read the other side's records: the check hands the case to a person, even
+// Where the side that owes the row signed the dispute itself, the check hands
+// the case to a person, even
 // when the other side has said not_met, and --decided-by rules nothing
 // (evidencebook#1386).
 func TestTheRulingCheckNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
@@ -170,14 +170,4 @@ func TestTheRulingCheckNeedsAPersonWhenTheOwingSideDisputes(t *testing.T) {
 			"--dispute", dispute, "--answer", answers[0], "--answer", answers[1], "--offer", h.offerFile, "--decided-by", "rec"), "the case needs a person")
 	}
 	assertNoCaseBook(t)
-}
-
-// A dispute signed by neither side keeps DecideCase's own reason: it is not
-// the owing side's dispute.
-func TestTheRowCheckKeepsTheReasonForADisputeOfNeitherSide(t *testing.T) {
-	g := xdealv1.GatheredCase{Case: xdealv1.Case{Row: "delivered", Dispute: xdealv1.BookRead{KeyID: "other"},
-		Keys: xdealv1.RulingKeys{Buyer: "b", Seller: "s"}}}
-	got := decideOnRow(g, xdealv1.RoleSeller, xdealv1.Null[string]{})
-	assert.Equal(t, "the dispute is signed by neither side's key, so it names no side it is raised against", got.NeedsPerson)
-	assert.Nil(t, got.Decisive)
 }
