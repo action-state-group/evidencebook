@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1189,16 +1190,23 @@ def test_a_component_never_compares_artifacts_with_a_resolved_set(tmp_path, monk
 
 # ---- scripts/check-release-set.sh -----------------------------------------------------------------------------------------
 def _script(tmp_path, manifest, *args):
-    """The script with a stand-in ``gh`` whose last argument is the download directory, and ``manifest`` as the asset."""
+    """The script in a product of its own that pins SET (so a later set in release-set/ changes nothing here), with a stand-in
+    ``gh`` that hands out ``manifest`` for that pin's release only; its last argument is the download directory."""
+    root = tmp_path / "product"
+    (root / "scripts").mkdir(parents=True, exist_ok=True)
+    for name in ("check-release-set.sh", "release_set_drift.py"):
+        shutil.copy2(Path(__file__).resolve().parent / name, root / "scripts" / name)
+    shutil.copytree(REPO / "release-set", root / "release-set", dirs_exist_ok=True)
+    cfg, _, _ = _component(root)
+    (root / "release-set-pins.json").write_text(json.dumps(cfg))
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     gh = bin_dir / "gh"
-    gh.write_text('#!/bin/sh\neval "dir=\\${$#}"\ncp "$MANIFEST" "$dir/release-set.json"\n')
+    gh.write_text('#!/bin/sh\n[ "$3" = release-set/v1 ] || exit 9\neval "dir=\\${$#}"\ncp "$MANIFEST" "$dir/release-set.json"\n')
     gh.chmod(0o755)
     env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", MANIFEST=str(tmp_path / "manifest.json"))
-    script = Path(__file__).resolve().parent / "check-release-set.sh"
-    return subprocess.run([str(script), *args], env=env, capture_output=True, text=True, timeout=300)
+    return subprocess.run([str(root / "scripts" / "check-release-set.sh"), *args], env=env, capture_output=True, text=True, timeout=300)
 
 
 def test_the_script_refuses_a_manifest_that_is_not_the_pinned_one(tmp_path):
@@ -1209,11 +1217,24 @@ def test_the_script_refuses_a_manifest_that_is_not_the_pinned_one(tmp_path):
     binary = tmp_path / "capsulectl-deal-v0.0.0-ci-linux-amd64"
     binary.write_bytes(b"not a Go binary")
     got = _script(tmp_path, d, "--artifacts", str(binary))
-    assert got.returncode != 0 and "no artifact is" not in got.stdout, got.stderr
+    assert got.returncode == 1 and "pins manifest digest" in got.stderr, got.stderr
 
 
-def test_the_script_passes_on_this_checkout_and_refuses_a_bad_call(tmp_path):
+def test_the_script_passes_a_product_that_pins_the_set_and_refuses_a_bad_call(tmp_path):
     got = _script(tmp_path, SET)
     assert got.returncode == 0, got.stderr
     assert _script(tmp_path, SET, "--artifacts").returncode == 2
 
+
+def test_one_module_version_is_looked_up_once_for_all_binaries(tmp_path):
+    p, info, remote = _built(tmp_path, viewer="v0.34.0")
+    other = tmp_path / "capsulectl-book-v0.0.0-ci-linux-amd64"
+    other.write_bytes(b"built here too")
+    asked = []
+
+    def lister(module, version):
+        asked.append(module)
+        return _from_viewer(module, version)
+
+    assert rsd.check_artifacts(SET, [p, other], info=info, component="capsulectl", remote=remote, lister=lister) == []
+    assert len(asked) == 1

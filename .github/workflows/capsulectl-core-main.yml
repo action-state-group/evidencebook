@@ -23,6 +23,7 @@ on:
       - capsulectl/scripts/check-deal-pages.sh
       - capsulectl/scripts/check-portability.sh
       - scripts/release_set_drift.py
+      - release-set/**
 
 permissions:
   contents: read

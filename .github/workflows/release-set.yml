@@ -6,19 +6,8 @@
 name: Release set
 
 on:
+  # Every pull request: the pin check scans the whole checkout (vendored copies, install files), not only the files it names.
   pull_request:
-    paths:
-      - "release-set/**"
-      - "scripts/release_set_drift.py"
-      - "scripts/test_release_set_drift.py"
-      - "scripts/check-release-set.sh"
-      - ".github/workflows/release-set.yml"
-      - "release-set.pin"
-      - "release-set-pins.json"
-      - "capsulectl/go.mod"
-      - "report/go.mod"
-      - "capsulectl/scripts/**"
-      - ".github/workflows/release.yml"
   push:
     branches: [main]
     paths:

@@ -122,9 +122,9 @@ jobs:
             || { echo "SHA256SUMS does not list exactly the release's files"; exit 1; }
           # What was built, against the release set this repository pins
           # (release.yml runs the same check before it publishes).
-          files=("$RUNNER_TEMP"/dist/{capsulectl-book,capsulectl-deal,capsule-engine}-v0.0.0-ci-linux-amd64)
+          files=("$RUNNER_TEMP"/dist/{capsulectl-book,capsulectl-deal,capsule-engine}-v0.0.0-ci-{linux-amd64,linux-arm64,darwin-arm64})
           if [[ -f "$RUNNER_TEMP/dist/capsulectl-$core-linux-amd64" ]]; then
-            files+=("$RUNNER_TEMP/dist/capsulectl-$core-linux-amd64")
+            files+=("$RUNNER_TEMP/dist/capsulectl-$core"-{linux-amd64,linux-arm64,darwin-arm64})
           fi
           ../scripts/check-release-set.sh --artifacts "${files[@]}"
 

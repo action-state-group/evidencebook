@@ -127,7 +127,7 @@ version, and `capsulectl/go.mod` at the set's `capsulectl` commit requires every
 
 [`release-set.pin`](../release-set.pin) and [`release-set-pins.json`](../release-set-pins.json) hold `capsulectl/go.mod` and
 `report/go.mod` against the set. [`scripts/check-release-set.sh`](../scripts/check-release-set.sh) reads the manifest from the
-pinned set's release and runs `pins`, or with `--artifacts FILE...` runs `artifacts`: the Release set workflow runs the pins,
+pinned set's release and runs `pins`, or with `--artifacts FILE...` runs `artifacts`: the Release set workflow runs the pins on every pull request,
 and the capsulectl release dry run and the release run both, over the built binaries and the core copied from capsule-cli.
 
 ## Set 1

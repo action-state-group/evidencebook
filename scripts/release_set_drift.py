@@ -759,6 +759,7 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info, component: st
         for a, d in _listed_files(c):
             assets[a] = (n, d)
     mods = {c["go_module"]: (n, c) for n, c in doc["components"].items() if "go_module" in c}
+    ahead: dict[tuple[str, str], str | None] = {}  # (module, version) -> ahead_error's answer, read once for all files
     for f in files:
         if f.name in assets:
             got = hashlib.sha256(f.read_bytes()).hexdigest()
@@ -778,9 +779,11 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info, component: st
             want = c.get("go_version")
             ok = have[module] == want if want else is_pseudo(have[module], c["commit"])
             if not ok and component:
-                pin = {"component": n, "module": module}
-                if why := ahead_error(doc, pin, have[module], want or "", remote or Remote(), lister):
-                    errs.append(f"{f.name}: {n} {why}")
+                key = (module, have[module])
+                if key not in ahead:
+                    ahead[key] = ahead_error(doc, {"component": n, "module": module}, have[module], want or "", remote or Remote(), lister)
+                if ahead[key]:
+                    errs.append(f"{f.name}: {n} {ahead[key]}")
             elif not ok:
                 errs.append(f"{f.name}: links {module} {have[module]}, the set's {n} carries {want or 'a pseudo-version of ' + c['commit'][:12]}")
     return errs
@@ -881,6 +884,8 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
             if ns.pins:
                 component = check_component(doc, cfg)
                 errs = check_set_pin(doc, cfg, Path(ns.root), digest)
+                if errs:  # another set than the pinned one: nothing built is compared with it
+                    return report(errs, "")
             errs += check_artifacts(doc, [Path(f) for f in ns.files], component=component, remote=remote)
             ok = "no artifact is behind or off" if component else "every artifact equals"
             return report(errs, f"{ok} release set {doc['release_set']}")

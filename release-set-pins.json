@@ -114,7 +114,7 @@
     },
     {
       "path": "capsulectl/scripts/presentation-goldens/build-fixtures.sh",
-      "reason": "installs capsulectl-deal v0.1.4, the last release that opens the deals its fixtures need; every other version comes from capsulectl/go.mod"
+      "reason": "a test fixture generator, not an install: it builds capsulectl-book from BOOK_REF (main by default) and capsulectl-deal v0.1.4 for its old deals; the core and presentation plugin come from capsulectl/go.mod"
     },
     {
       "path": "capsulectl/scripts/release-build.sh",
