@@ -223,7 +223,7 @@ func runV1Report(c *cobra.Command) (err error) {
 			// was not right") would hide that this is a wait
 			// (evidencebook#1491): the report says what it waits for itself.
 			if err := cli.Output(c, cli.Speak(map[string]any{"deal_id": dealID, "error": cli.SafeError(failed)}, p, func(w cli.Wording) cli.Narration {
-				return cli.Narration{Voice: cli.VoiceError, Hold: true, Say: w.Line("say.report.not_checkpointed", cli.V{"every": checkpointEvery(p)})}
+				return cli.Narration{Voice: cli.VoiceError, Hold: true, Say: w.Line("say.report.not_checkpointed", cli.V{"every": checkpointInterval(p, spokenInterval)})}
 			})); err != nil {
 				return errors.Join(failed, err)
 			}
@@ -414,12 +414,14 @@ func notCheckpointed(err error) bool {
 	return strings.Contains(err.Error(), "has no checkpoint at its size")
 }
 
-// checkpointEvery is how often the profile's cadence checkpoints, as said.
-func checkpointEvery(p cli.Profile) string {
+// checkpointInterval is how often the profile's cadence checkpoints, as say
+// words it.
+func checkpointInterval(p cli.Profile, say func(time.Duration) string) string {
+	every := 5 * time.Minute
 	if cfg, err := dealCadenceOf(p); err == nil {
-		return spokenInterval(cfg.Interval)
+		every = cfg.Interval
 	}
-	return "5 minutes"
+	return say(every)
 }
 
 // spokenInterval is a cadence interval said aloud: whole minutes in words.
@@ -438,7 +440,7 @@ func v1ReportError(dealID string, p cli.Profile, err error) error {
 	msg := err.Error()
 	switch {
 	case notCheckpointed(err):
-		return cli.InputError("your deal book of " + dealID + " has records after its last checkpoint, and a report rests on a checkpoint: the next cadence tick covers it (about every " + checkpointEvery(p) + "; deal tick runs one once it is due), then run the command again")
+		return cli.InputError("your deal book of " + dealID + " has records after its last checkpoint, and a report rests on a checkpoint: the next cadence tick covers it (about every " + checkpointInterval(p, ShortDuration) + "; deal tick runs one once it is due), then run the command again")
 	case strings.Contains(msg, "after as_of"):
 		return cli.InputError("a record of deal " + dealID + " is timed after now, so no report can be computed: this computer's clock or the time the other side's witness gave is off")
 	}
