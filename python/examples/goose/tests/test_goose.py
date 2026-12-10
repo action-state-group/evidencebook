@@ -24,7 +24,7 @@ from mcp.client.stdio import stdio_client
 
 import commitment as cm
 import goose_node as gn
-from ctl import Refused
+from ctl import Ctl, Refused
 
 pytestmark = needs_binaries
 HERE = Path(__file__).resolve().parents[1]
@@ -101,13 +101,8 @@ def test_a_goose_deal_counts_with_a_value_band_on_the_card(run, node):
 def test_a_finished_deal_read_by_a_new_process_has_its_amount_and_a_passed_payment_check(run, node):
     """What ``loop_probe`` shows after a restart (evidencebook#1463). The deal is ``open``, not settled: both sides
     said each row was met, and a row stays ``agreed_so_far`` until its contest window (SETTLE_WITHIN) ends."""
-    def deal(*verb: str) -> dict:
-        done = subprocess.run([os.environ.get("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), "--profile",
-                               f"goose-{node}", *verb], capture_output=True, text=True,
-                              env={**os.environ, "HOME": str(run / node)})
-        assert done.returncode == 0, done.stdout + done.stderr
-        return json.loads(done.stdout)
-
+    ctl = Ctl(run / node, f"goose-{node}")  # the node's own home, as its tools read it
+    deal = ctl.run
     listed = deal("list", "--json")
     entry, = listed if isinstance(listed, list) else listed["deals"]
     assert entry["summary"]["amount"] == {"amount_minor": 50, "currency": "USD", "basis": "offer_terms"}
@@ -436,6 +431,21 @@ def test_an_asked_item_the_user_never_said_is_refused_before_anything_is_sealed(
     with pytest.raises(Refused, match="not in the user's words"):
         seller.respond(str(offer), "sell it", str(tmp / "s.json"), "tokens")
     assert not (tmp / "s.json").exists() and not seller.notes(gn.DEAL_CONTEXT)
+
+
+def test_a_retried_answer_seals_the_intent_it_first_kept(pair, monkeypatch):
+    """An answer cut short before its intent is sealed, then retried without ``asked_item``, still seals the item
+    the user named (evidencebook#1463)."""
+    buyer, seller, deal, offer, tmp = pair
+    def cut(*args, **kwargs):
+        raise Refused("cut short")
+    monkeypatch.setattr(seller, "_intent", cut)
+    with pytest.raises(Refused, match="cut short"):
+        seller.respond(str(offer), "sell tokens", str(tmp / "s.json"), "tokens")
+    monkeypatch.undo()
+    _agreed(pair)
+    paused = seller.deliver(deal, str(tmp / "delivery.json"))
+    assert "I picked item" not in (_card(seller, paused) if paused.get("paused") else "")
 
 
 def _verifies(doc: dict) -> bool:

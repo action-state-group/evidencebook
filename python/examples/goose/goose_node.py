@@ -417,8 +417,9 @@ class Node:
         gate = self.admission(peer)
         self._remember(deal_id, "seller", peer, terms, asked, "lightning", gate["record_id"], self._digest(offer),
                        asked_item)
-        self._intent(deal_id, asked, "lightning", "the buyer", "service", ["commit"], None,
-                     asked_item=asked_item)
+        ctx = self.context(deal_id)  # as first kept: a retry seals the same intent, whatever it passes
+        self._intent(deal_id, ctx["asked"], ctx["rail"], "the buyer", "service", ["commit"], None,
+                     asked_item=ctx["asked_item"])
         done = self._run("agree", self._digest(offer), "--out", out)
         return {"deal_id": deal_id, "agreement": done["agreement"]}
 

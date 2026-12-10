@@ -281,7 +281,9 @@ def loop_deal_bundle(deal_id: str, out_path: str) -> str:
     n = node()
     context = n.context(deal_id)
     n.bundle(gn.NODE_BOOK, context["record_id"], _path(out_path), disclose=True)
-    return _out(ok=True, step="04", deal_id=deal_id, file=out_path, rail=context["rail"])
+    # an offer names no rail, so only the buyer, who gave it, has one to report
+    rail = {"rail": context["rail"]} if context["role"] == "buyer" else {}
+    return _out(ok=True, step="04", deal_id=deal_id, file=out_path, **rail)
 
 
 # -- 05 Deal --------------------------------------------------------------------------------
@@ -388,8 +390,8 @@ def loop_deal_close(deal_id: str, status: str, out_path: str) -> str:
 def loop_deal_report(deal_id: str, out_path: str, wait_seconds: int = 0) -> str:
     """Write this node's report of the deal as an Evidence Bundle (``deal report --bundle``) to ``out_path``.
     A report rests on a checkpoint: with ``wait_seconds`` the tool waits for the cadence tick that covers the
-    deal (a tick is due about every 5 minutes). Give a path no file of the user's is at: never rename, move or
-    overwrite a file they already have without asking them first."""
+    deal (a tick is due about every 5 minutes). Give a new path each time, since an existing file is refused: never
+    rename or move a file the user already has without asking them first."""
     done = node().report(deal_id, _path(out_path), float(wait_seconds))
     return _out(ok=True, step="06", **done)
 
