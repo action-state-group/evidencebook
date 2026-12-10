@@ -1,9 +1,12 @@
 package book
 
 import (
+	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"slices"
+	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/spf13/cobra"
@@ -11,7 +14,7 @@ import (
 )
 
 const caseHelp = `A book profile's case shelf (book/cases.db) holds one book per source case, such as a support ticket, beside the profile's own book. ` +
-	"`book backfill run --case-books` places the cases and imports their rows. A case book's first record names the case and, when the source names one, commits the person it is about (field counterparty_ref): the id stays in this holder's store, and a copy for anyone else carries only the commitment. " +
+	"`book backfill run --case-books` places the cases and imports their rows, and `book case publish --case ID --person ID` creates a case's book with its first Capsule (a case whose source names no person is created only by backfill). A case book's first record names the case and, when the source names one, commits the person it is about (field counterparty_ref): the id stays in this holder's store, and a copy for anyone else carries only the commitment. " +
 	"Every verb that acts on one book takes --case to act on a case book instead of the profile's own."
 
 // caseCommands is `book case`: list the case books, publish into one and
@@ -76,11 +79,56 @@ func caseCommands() *cobra.Command {
 			return err
 		}
 		backfilled, _ := c.Flags().GetBool("backfilled")
-		t, err := cli.OpenTarget(c.Context(), p, cli.UsePublication)
+		caseID, _ := c.Flags().GetString(caseFlag)
+		person, _ := c.Flags().GetString("person")
+		ctx := c.Context()
+		claimsImport := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
+		if c.Flags().Changed("person") {
+			if field, why := casePersonRefusal(caseID, person); why != "" {
+				return cli.InputError("--" + field + " " + why) // field is "person" or "case", each a flag
+			}
+			// Before the case shelf or a root is written: a request that
+			// cannot be published leaves nothing behind, since a root is
+			// fixed once written.
+			plain, err := cli.Seal(r, private)
+			if err != nil {
+				return err
+			}
+			if len(cli.MissingBindings(plain)) != 0 {
+				return cli.ErrPartial
+			}
+			// The book refuses a name given twice only when it appends.
+			names := map[string]bool{}
+			for _, a := range plain.Artifacts {
+				if names[a.Name] {
+					return cli.InputError(fmt.Sprintf("artifact %s is given more than once in the capsule-seal-request/v1 request (--request)", a.Name))
+				}
+				names[a.Name] = true
+			}
+			// A request that says it is backfilled creates no book, so
+			// with no case shelf it is refused before one is made.
+			if claimsImport && !backfilled {
+				if exists, err := hasCaseShelf(p); err != nil {
+					return err
+				} else if !exists {
+					return errNothingImported
+				}
+			}
+			// --backfilled appends only to a book a backfill placed.
+			if !backfilled {
+				ctx = allowCaseBookCreation(ctx, p)
+			}
+		}
+		t, err := cli.OpenTarget(ctx, p, cli.UsePublication)
 		if err != nil {
 			return err
 		}
 		defer func() { err = errors.Join(err, t.Close()) }()
+		// Under the case shelf's writer lock, which t holds until it
+		// closes: no other publish can write this book's root meanwhile.
+		if err = publishRoot(ctx, t, p, caseID, person, claimsImport && !backfilled); err != nil {
+			return err
+		}
 		if backfilled {
 			// The record goes at the case's stated time (casebook_place.go);
 			// without the flag a request's own provenance changes nothing.
@@ -88,7 +136,6 @@ func caseCommands() *cobra.Command {
 			if host == nil {
 				return cli.InputError("--backfilled needs a case book")
 			}
-			caseID, _ := c.Flags().GetString(caseFlag)
 			host.placer = publishPlacer(r, caseID)
 		}
 		result, err := t.Publish(c.Context(), r, private)
@@ -100,7 +147,8 @@ func caseCommands() *cobra.Command {
 		return err
 	}}
 	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
-	publish.Flags().Bool("backfilled", false, "Commit the record at the case's stated time, as `backfill run --case-books` placed the case: only for a request whose provenance_mode is backfilled, self_attested, and names an import batch this case book holds (the time is the case's, never the request's)")
+	publish.Flags().String("person", "", "The source's own id for the person the case is about, never inferred or made up: creates the case book when the profile has none for --case (its first record commits the id, as backfill does); on an existing case book it must be the person that book commits")
+	publish.Flags().Bool("backfilled", false, "Commit the record at the case's stated time, as backfill run --case-books placed the case: only for a request whose provenance_mode is backfilled, self_attested, and names an import batch this case book holds (the time is the case's, never the request's)")
 
 	checkpoint := &cobra.Command{Use: "checkpoint", Short: "Cut a checkpoint of one case book, and with --publish deliver it to the profile's witness (signs; the core's `cll checkpoint` verbs serve the profile's own book)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, err := requireCase(c)
@@ -138,6 +186,43 @@ func caseCommands() *cobra.Command {
 	}
 	group.AddCommand(list, publish, checkpoint, caseSetCommand())
 	return group
+}
+
+// errNothingImported refuses a request that says it is backfilled where
+// the case book holds no imported row: it would count as imported in a case
+// set (report.CheckCaseSet) though nothing was imported.
+var errNothingImported = cli.InputError("the request says provenance_mode backfilled, but no row was imported into this case book (`book backfill run --case-books` imports rows)")
+
+// publishRoot writes the root of a case book publish creates, and checks
+// --person against an existing one. person is "" without the flag; imported
+// is a request that says it is backfilled, which only a book holding an
+// imported row takes.
+func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string, imported bool) error {
+	host := bookOf(t)
+	if host == nil {
+		return cli.InputError("--case needs a case book")
+	}
+	book := host.opened.book
+	declared := backfillSourceRecord{Case: caseID, Person: person}
+	if book.Size() == 0 && person == "" {
+		return noCaseBookError(p)
+	}
+	if imported {
+		imports, err := backfillImports(ctx, book)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(imports, func(im backfillImport) bool { return len(im.TierA)+len(im.Retained) > 0 }) {
+			return errNothingImported
+		}
+	}
+	switch {
+	case book.Size() == 0:
+		return placeCase(ctx, book, caseID, declared, time.Time{})
+	case person != "":
+		return checkCaseRoot(ctx, book, caseID, declared)
+	}
+	return nil
 }
 
 // requireCase is selectedProfile on a verb that only acts on a case book.

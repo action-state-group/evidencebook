@@ -167,6 +167,22 @@ func personalShape(v string) bool {
 	return backfillEmail.MatchString(v) || backfillPAN.MatchString(v) || backfillPhone.MatchString(v)
 }
 
+// casePersonRefusal says why person cannot be the person of case caseID,
+// and which of the two is at fault; why is "" when it can. A case line and
+// `book case publish --person` share it.
+func casePersonRefusal(caseID, person string) (field, why string) {
+	if !backfillPerson.MatchString(person) {
+		return "person", "must be the source's id for the person, up to 128 letters, digits and . _ : @ + -"
+	}
+	// The case id is in clear in every copy (its book's log id and root);
+	// the person is only ever committed. A case id carrying the person would
+	// put them back in clear.
+	if strings.Contains(strings.ToLower(caseID), strings.ToLower(person)) {
+		return "case", "carries the person's id, and a case id is in clear in every copy: name the case by something other than its person"
+	}
+	return "", ""
+}
+
 func backfillLineError(line int, field, why string) error {
 	// Names the line and the field, never the value.
 	return cli.Hint(cli.ErrInput, fmt.Sprintf("backfill source line %d: %s %s", line, field, why))
@@ -191,14 +207,10 @@ func (r *backfillSourceRecord) validate(line int) error {
 		if (r.Person == "") == (r.NoPerson == "") {
 			return backfillLineError(line, "case", "names exactly one of person and no_person")
 		}
-		if r.Person != "" && !backfillPerson.MatchString(r.Person) {
-			return backfillLineError(line, "person", "must be the source's id for the person, up to 128 letters, digits and . _ : @ + -")
-		}
-		// The case id is in clear in every copy (its book's log id and
-		// root); the person is only ever committed. A case id carrying the
-		// person would put them back in clear.
-		if r.Person != "" && strings.Contains(strings.ToLower(r.Case), strings.ToLower(r.Person)) {
-			return backfillLineError(line, "case", "carries the person's id, and a case id is in clear in every copy: name the case by something other than its person")
+		if r.Person != "" {
+			if field, why := casePersonRefusal(r.Case, r.Person); why != "" {
+				return backfillLineError(line, field, why)
+			}
 		}
 		if r.NoPerson != "" && (!backfillReason.MatchString(r.NoPerson) || personalShape(r.NoPerson)) {
 			return backfillLineError(line, "no_person", "must be a short plain sentence")

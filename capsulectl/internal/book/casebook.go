@@ -168,7 +168,10 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 	if err != nil {
 		return openedBook{}, err
 	}
-	if !exists && !create {
+	// publish --person may create the one case book it names; it is not
+	// create, so the refusals of a signing verb still apply.
+	creating := mayCreateCaseBook(ctx, p)
+	if !exists && !create && !creating {
 		return openedBook{}, noCaseBookError(p)
 	}
 	if !create {
@@ -187,9 +190,9 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 		return openedBook{}, bookError(err)
 	}
 	fail := func(err error) (openedBook, error) { return openedBook{}, errors.Join(err, shelf.Release()) }
-	if !create && !strings.HasSuffix(p.LogID, casePassSuffix) {
+	if !create && !creating && !strings.HasSuffix(p.LogID, casePassSuffix) {
 		// The pass book opens empty (no pass yet); a case book only once
-		// a pass placed it.
+		// a pass or a publish --person created it.
 		held, err := shelf.Books(ctx)
 		if err != nil {
 			return fail(err)
@@ -213,12 +216,26 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 	return openedBook{book: book, store: sealedStore{book: book}, caseShelf: shelf, caseClock: clock, originals: artifacts, lastCommit: clock.floor}, nil
 }
 
+// createCaseKey marks, on one open's context, the case book log id that
+// open may create. It is never on caseViews, which every open in the process
+// shares.
+type createCaseKey struct{}
+
+func allowCaseBookCreation(ctx context.Context, p cli.Profile) context.Context {
+	return context.WithValue(ctx, createCaseKey{}, p.LogID)
+}
+
+func mayCreateCaseBook(ctx context.Context, p cli.Profile) bool {
+	id, ok := ctx.Value(createCaseKey{}).(string)
+	return ok && id == p.LogID
+}
+
 // noCaseBookError says that the case named holds no book.
 func noCaseBookError(p cli.Profile) error {
 	if strings.HasSuffix(p.LogID, casePassSuffix) {
-		return cli.Hint(cli.ErrInput, "this profile has no case books yet: `book backfill run --case-books` places them")
+		return cli.Hint(cli.ErrInput, "this profile has no case books yet: `book case publish --case ID --person ID` creates one, and `book backfill run --case-books` places them from a source")
 	}
-	return cli.Hint(cli.ErrInput, fmt.Sprintf("no case book %q on this profile's case shelf: `book case list` lists them", p.LogID))
+	return cli.Hint(cli.ErrInput, fmt.Sprintf("no case book %q on this profile's case shelf (`book case list` lists them): `book case publish --case ID --person ID` creates it (without --backfilled, which never creates a book), with the source's own id for the person; a case whose source names no person is created only by `book backfill run --case-books`", p.LogID))
 }
 
 // caseBook opens (creating on first use) the book of logID on the case

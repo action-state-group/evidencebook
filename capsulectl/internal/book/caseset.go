@@ -265,7 +265,7 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		if person != "" {
 			return caseSetSealResult{}, cli.InputError("no case book's source names that person (`book case list --person` lists them)")
 		}
-		return caseSetSealResult{}, cli.InputError("this profile's case shelf holds no case book yet: `book backfill run --case-books` places them")
+		return caseSetSealResult{}, cli.InputError("this profile's case shelf holds no case book yet: `book case publish --case ID --person ID` creates one, and `book backfill run --case-books` places them from a source")
 	}
 	slices.SortFunc(entries, func(a, b caseEntry) int { return strings.Compare(a.LogID, b.LogID) })
 	selection := report.CaseSetSelection{Kind: report.CaseSetSelectionAll, Period: period}

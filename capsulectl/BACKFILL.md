@@ -224,6 +224,9 @@ or a row naming a case needs `--case-books`, and `--case-books` needs such a
 file: every row names a declared case, and a case is declared once per file.
 A file without either is read exactly as before.
 
+A case book is created by a `backfill run --case-books` pass that brings the
+case a row, or by `book case publish --case ID --person ID` (below).
+
 `backfill run --case-books` writes nothing to the profile's own book. The
 cases live on the profile's case shelf, `book/cases.db`, an ordinary shelf
 beside its store:
@@ -262,6 +265,27 @@ Capsule into it and `book case checkpoint --case ID [--publish]` checkpoints
 it (each case keeps its own witness state). `backfill status --case-books`
 reads the pass book. A Result over one case book is a Result over that
 ticket; one Result over many case books is evidencebook#1210.
+
+### `book case publish --person`: a case book with no source rows
+
+`book case publish --case ID --person ID --request FILE` creates the case's
+book when the profile has none for `--case`, with the same first record as
+backfill (the `subject_root`, committing the person) and then the Capsule.
+`--person` is the source's own id for the person, never inferred or made up,
+under the same rules as a case line. A case whose source names no person is
+created only by backfill, whose import records say why.
+
+- Without `--person`, a missing case book is refused and nothing is written.
+- On an existing case book `--person` is optional; when given it must be the
+  person that book commits. The person is fixed once written, so a later
+  pass naming another person, or none, is refused too.
+- The book begins at the book's clock, not at a stated time: a later pass,
+  `--place-at-stated-time` included, commits into it at the book's clock.
+- While no pass has brought it a source row, `book case set seal --from/--to`
+  refuses a set that holds it; seal without `--from`/`--to`.
+- While no pass has imported a row into it, a request whose provenance_mode is
+  `backfilled` is refused: nothing in it was imported.
+- `--backfilled` (below) never creates a book.
 
 ### A case's records are committed at the case's stated time (`--place-at-stated-time`)
 
