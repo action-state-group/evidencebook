@@ -280,6 +280,13 @@ func TestAV1ListWithNoReadableName(t *testing.T) {
 	}
 }
 
+// A recorded name that reads like the missing marker is still a name.
+func TestV1SummaryTextNamesAnyRecordedName(t *testing.T) {
+	sum := dealSummary{What: "lamp", Counterparty: dealNotRecorded, Outcome: "open"}
+	assert.Contains(t, v1SummaryText(sum, dealNotRecorded, nil, false), " · counterparty: not recorded · ")
+	assert.Contains(t, v1SummaryText(sum, "", nil, false), " · counterparty: no name recorded (key only) · ")
+}
+
 // invokeSplit runs the command with stdout and stderr apart.
 func invokeSplit(t *testing.T, args ...string) (string, string) {
 	t.Helper()

@@ -99,7 +99,7 @@ func TestARetailPurchaseWithNoLayerOnTheOtherSide(t *testing.T) {
 
 	list, err := invoke(t, "", "--profile", "deal", "deal", "list", "--json")
 	require.NoError(t, err)
-	assert.Contains(t, list, "counterparty: keeps no signed records")
+	assert.Contains(t, list, "counterparty: Kettle Shop (keeps no signed records)")
 }
 
 // The no-layer deal starts at its first act: before it, the Standard

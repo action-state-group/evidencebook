@@ -166,7 +166,7 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 	if err != nil {
 		return dealListing{}, false, err
 	}
-	sum.Text = v1SummaryText(sum, l.PaymentRows, noLayer)
+	sum.Text = v1SummaryText(sum, name, l.PaymentRows, noLayer)
 	l.Summary = sum
 	return l, true, nil
 }
@@ -270,8 +270,9 @@ func v1OpenRows(r xdealv1.Report) []v1OpenRow {
 	return out
 }
 
-// v1SummaryText is the summary's line, as dealSummaryOf writes v0's.
-func v1SummaryText(sum dealSummary, paymentRows *int, noLayer bool) string {
+// v1SummaryText is the summary's line, as dealSummaryOf writes v0's; name is
+// the recorded counterparty name, "" when there is none.
+func v1SummaryText(sum dealSummary, name string, paymentRows *int, noLayer bool) string {
 	amount := "amount not recorded"
 	switch {
 	case sum.Amount != nil:
@@ -282,11 +283,11 @@ func v1SummaryText(sum dealSummary, paymentRows *int, noLayer bool) string {
 		amount = "no payment row in the offer"
 	}
 	who := "counterparty: no name recorded (key only)"
-	switch named := sum.Counterparty != dealNotRecorded; {
-	case named && noLayer:
-		who = "counterparty: " + sum.Counterparty + " (keeps no signed records)"
-	case named:
-		who = "counterparty: " + sum.Counterparty
+	switch {
+	case name != "" && noLayer:
+		who = "counterparty: " + name + " (keeps no signed records)"
+	case name != "":
+		who = "counterparty: " + name
 	case noLayer:
 		who = "counterparty: keeps no signed records"
 	}
