@@ -152,7 +152,7 @@ func (s *Store) sealAdmit(ctx context.Context, dealID string, payload []byte) (s
 		case sameAdmitBody(stored, payload):
 			payload = stored
 		case held:
-			return "", codedConflict(CodeAdmitAgain, "deal "+dealID+" already has an admission decision, "+digest+", and Store.Agree cites that one: a deal has one, so to decide again, start a new deal", dealID, digest)
+			return "", codedConflict(CodeAdmitAgain, "deal "+dealID+" already has an admission decision, "+digest+", and a deal has only one; Store.Agree uses that one. To decide again, start a new deal", dealID, digest)
 		default:
 			if digest, err = s.bindAdmit(ctx, dealID, payload, true); err != nil {
 				return "", err

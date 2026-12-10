@@ -496,6 +496,8 @@ func TestAdmit(t *testing.T) {
 	var ce *ConflictError
 	require.ErrorAs(t, err, &ce)
 	assertCoded(t, err, CodeAdmitAgain, offer.DealID, first)
+	assert.Equal(t, "deal "+offer.DealID+" already has an admission decision, "+first+
+		", and a deal has only one; Store.Agree uses that one. To decide again, start a new deal", ce.Reason)
 
 	// Agreed, the decision cannot change.
 	_, err = seller.store.Agree(ctx, seller.cadence, offer.Digest, AgreeOptions{})
