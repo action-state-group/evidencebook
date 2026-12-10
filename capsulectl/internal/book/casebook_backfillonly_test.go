@@ -17,7 +17,7 @@ import (
 // published Capsule marked backfilled, whatever else it holds; a refusal
 // seals nothing.
 func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
-	const refusal = "holds no record marked as imported"
+	const refusal = "holds no record whose Capsule is marked backfilled"
 	for name, tc := range map[string]struct {
 		caseID                 string
 		imported, live, pinned bool

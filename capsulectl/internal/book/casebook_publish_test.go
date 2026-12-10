@@ -223,13 +223,13 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 		"source_asserted_at": "2026-09-27T17:00:00Z", "import_batch": "none", "imported_at": "2026-09-27T19:00:00Z", "time_rung": "self_attested",
 	}})
 	_, err := publishCase(t, p, caseA, claim, "--person", "mia_li_3668")
-	require.ErrorContains(t, err, "no row was imported")
+	require.ErrorContains(t, err, "that imported rows")
 	requireNoCaseShelf(t, p)
 
 	pub, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
 	require.NoError(t, err)
 	_, err = publishCase(t, p, caseA, claim)
-	require.ErrorContains(t, err, "no row was imported")
+	require.ErrorContains(t, err, "that imported rows")
 	assert.Len(t, caseRecords(t, p, pub.LogID), 2)
 
 	// A pass that declares the case and brings it no row records an import,
@@ -241,8 +241,17 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 	empty := caseOf(t, pass, caseA)
 	require.NotEmpty(t, empty.ImportBatch)
 	_, err = publishCase(t, p, caseA, caseConversationRequest(t, empty.ImportBatch, empty.ImportedAt))
-	require.ErrorContains(t, err, "no row was imported")
+	require.ErrorContains(t, err, "that imported rows")
 	assert.Len(t, caseRecords(t, p, pub.LogID), size)
+	// --backfilled asks the same of the batch.
+	raw, err := os.ReadFile(caseConversationRequest(t, empty.ImportBatch, empty.ImportedAt))
+	require.NoError(t, err)
+	r, err := cli.ParseRequest(raw)
+	require.NoError(t, err)
+	withCaseBook(t, p, pub.LogID, func(book *evidencebook.Book) {
+		_, err := publishPlacer(r, caseA)(t.Context(), book)
+		require.ErrorContains(t, err, "that imported rows")
+	})
 }
 
 // A request that says it is backfilled, published without --backfilled,
@@ -262,7 +271,7 @@ func TestPublishBackfilledClaimNamesAnImportedBatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := publishCase(t, p, caseA, caseConversationRequest(t, claim.batch, claim.at))
-			require.ErrorContains(t, err, "no row was imported")
+			require.ErrorContains(t, err, "that imported rows")
 			assert.Contains(t, err.Error(), claim.batch, "the refusal names the batch it could not match")
 			assert.Len(t, caseRecords(t, p, a.LogID), size)
 		})

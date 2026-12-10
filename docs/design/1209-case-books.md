@@ -144,7 +144,7 @@ a publish writes none, so such a case is created only by backfill.
 A plain `book case publish` of a `backfilled` request must name the batch and time of an import
 record of the case book that imported rows (evidencebook#1517). Before sealing a Result over one
 case book that reads backfill-only, `result build` and `report derive` require the book to hold a
-published Capsule marked `backfilled`, the case set's rule (evidencebook#1227, #1519).
+record whose Capsule is marked `backfilled`, the case set's rule (evidencebook#1227, #1519).
 
 A Result over one case book is built, sealed, disclosed and rendered with these verbs; when its
 `coverage_report` counts only backfilled records, the page draws "Imported: the records behind

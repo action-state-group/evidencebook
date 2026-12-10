@@ -3,7 +3,6 @@ package book
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -148,8 +147,8 @@ func publishPlacer(r cli.Request, caseID string) placer {
 		if err != nil {
 			return time.Time{}, err
 		}
-		if !slices.ContainsFunc(imports, func(im backfillImport) bool { return namesImport(im, pm.ImportBatch, pm.ImportedAt) }) {
-			return time.Time{}, cli.InputError(fmt.Sprintf("this case book holds no import record of batch %q imported at %q: --backfilled places only what a backfill pass imported into this book", pm.ImportBatch, pm.ImportedAt))
+		if !holdsImport(imports, pm.ImportBatch, pm.ImportedAt) {
+			return time.Time{}, cli.InputError(fmt.Sprintf("this case book holds no import record of batch %q imported at %q that imported rows: --backfilled places only what a backfill pass imported into this book", pm.ImportBatch, pm.ImportedAt))
 		}
 		at, ok, err := tailPlacement(ctx, book)
 		if err != nil {

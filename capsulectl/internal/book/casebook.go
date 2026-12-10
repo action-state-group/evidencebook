@@ -317,9 +317,11 @@ func caseView(c *cobra.Command, p cli.Profile) (cli.Profile, error) {
 
 // checkCaseBookBackfillOnly refuses, before anything is sealed, a Result over
 // one case book that reads backfill-only (report.ResultBackfillOnly, the
-// page's Imported line) when the book holds no published Capsule marked
+// page's Imported line) when the book holds no record whose Capsule is marked
 // backfilled (evidencebook#1519): the case set's rule (evidencebook#1227),
-// under which the holder's own records may sit beside the imported ones.
+// under which the holder's own records may sit beside the imported ones. It
+// reads no backfilled_entry: only `book migrate` writes those, into the
+// profile's own book, and it takes no --case.
 func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidencebook.Book, artifacts cli.ArtifactStore, result []byte) error {
 	if !onCaseShelf(p) || !report.ResultBackfillOnly(result) {
 		return nil
@@ -359,7 +361,7 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 	if unread != nil {
 		return unread
 	}
-	return cli.InputError("the Result's coverage_report reads backfill-only, but this case book holds no record marked as imported, so nothing was sealed: count its records as contemporaneous, or import the case's rows (`book backfill run --case-books`)")
+	return cli.InputError("the Result's coverage_report reads backfill-only, but this case book holds no record whose Capsule is marked backfilled, so nothing was sealed: correct the coverage_report so it does not read backfill-only, or import the case's rows first (`book backfill run --case-books`)")
 }
 
 // publishedCapsule is the Capsule record r publishes: its own, which the book

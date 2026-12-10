@@ -202,13 +202,16 @@ type importClaim struct{ batch, importedAt string }
 // request would count as imported in a case set (report.CheckCaseSet) though
 // nothing was imported under the batch it names.
 func (c importClaim) refusal() error {
-	return cli.InputError(fmt.Sprintf("the request says provenance_mode backfilled with import_batch %q imported at %q, but no row was imported into this case book under it: no import record of the book that imported rows names that batch and time (`book backfill run --case-books` imports rows)", c.batch, c.importedAt))
+	return cli.InputError(fmt.Sprintf("the request says provenance_mode backfilled with import_batch %q imported at %q, but this case book holds no import record of that batch and time that imported rows (`book backfill run --case-books` imports rows)", c.batch, c.importedAt))
 }
 
-// namesImport reports whether im is the import record of batch at
-// importedAt. It ties a claim to a batch, not to a row of it.
-func namesImport(im backfillImport, batch, importedAt string) bool {
-	return im.ImportBatch == batch && im.ImportedAt == importedAt
+// holdsImport reports whether one of imports is the record of batch at
+// importedAt and imported rows. It ties a claim to a batch, not to a row of
+// it.
+func holdsImport(imports []backfillImport, batch, importedAt string) bool {
+	return slices.ContainsFunc(imports, func(im backfillImport) bool {
+		return im.ImportBatch == batch && im.ImportedAt == importedAt && len(im.TierA)+len(im.Retained) > 0
+	})
 }
 
 // publishRoot writes the root of a case book publish creates, and checks
@@ -230,9 +233,7 @@ func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, pers
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(imports, func(im backfillImport) bool {
-			return namesImport(im, claim.batch, claim.importedAt) && len(im.TierA)+len(im.Retained) > 0
-		}) {
+		if !holdsImport(imports, claim.batch, claim.importedAt) {
 			return claim.refusal()
 		}
 	}
