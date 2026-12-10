@@ -113,7 +113,9 @@ The final review of an act (`deal check`) pauses when the user must answer: a pr
 with no card protection. `loop_settle` and `loop_deal_deliver` then return `paused: true` and the card in `say`.
 The card says the agent picked the item unless `asked_item` was given when the deal was opened or answered. The
 node does not guess it from the user's words, and refuses an `asked_item` with a word they did not use. It checks words only: it cannot tell that the user ruled an item
-out, so give `asked_item` only for an item the user asked for.
+out, so give `asked_item` only for an item the user asked for. An `asked_item` with the same words as the offer's
+item, in another order or with a/an/the/of, counts as that item; plurals and other words do not, and order does count
+where a phrase has to, from, for, into, not, but, without, than, per or vs.
 Show it as it is, seal only what the user answers (`loop_deal_approve`), and call the tool again with the
 `check_id`. A leg or an act the tool seals returns `person_signature: missing` until the person has signed it: say "settled, as the agent's records show", never that the user signed. The scripted run plays the user: its answers are the script's, and its records say what the script said, not what a person consented to.
 

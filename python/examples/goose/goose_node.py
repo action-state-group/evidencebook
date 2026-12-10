@@ -44,6 +44,8 @@ __all__ = ["Node", "Refused", "NODE_BOOK", "JOINED", "ADMITTED", "DEAL_CONTEXT",
 NODE_BOOK = "goose/node"
 #: The record types of the node book. They are this node's own names (capsulectl refuses a library name).
 JOINED, ADMITTED, DEAL_CONTEXT, MODEL_CALL = "goose_joined", "goose_admitted", "goose_deal_context", "goose_model_call"
+#: Words that make a phrase's order carry meaning ("USD for EUR" is not "EUR for USD").
+ORDERED = frozenset({"to", "from", "for", "into", "not", "but", "without", "than", "per", "vs"})
 #: What the user asked, and the digest of the intent sealed from it: kept apart from the deal's context, which a
 #: bundle may disclose (loop_deal_bundle), so the words never leave with it.
 DEAL_WORDS, DEAL_INTENT, DEAL_ADMIT = "goose_deal_words", "goose_deal_intent", "goose_deal_admit"
@@ -92,10 +94,10 @@ def _named_by_the_user(asked_item: str, asked: str) -> None:
 
 def _same_item(a: str, b: str) -> bool:
     """Whether two phrases name one item: the same words, whatever the case, punctuation, articles or "of"
-    ("a sticker pack" and "sticker pack"; "1k tokens of inference" and "inference: 1k tokens"). With "to" or
-    "from" in either, the order counts too: a trip one way is not the trip back."""
+    ("a sticker pack" and "sticker pack"; "1k tokens of inference" and "inference: 1k tokens"). With a word of
+    :data:`ORDERED` in either, the order counts too."""
     one, two = ([w for w in re.findall(r"[^\W_]+", t.casefold()) if w not in ("a", "an", "the", "of")] for t in (a, b))
-    if {"to", "from"} & {*one, *two}:
+    if ORDERED & {*one, *two}:
         return one == two
     return sorted(one) == sorted(two)
 

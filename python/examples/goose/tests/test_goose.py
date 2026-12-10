@@ -456,6 +456,7 @@ def test_an_asked_item_that_is_not_the_offers_item_still_shows_on_the_card(tmp_p
     ("a sticker pack", "sticker pack", True), ("1k tokens of inference", "inference: 1k tokens", True),
     ("desk lamp", "floor lamp", False), ("sticker packs", "sticker pack", False),
     ("flight from SJC to HOU", "flight from HOU to SJC", False),
+    ("USD for EUR", "EUR for USD", False), ("mug, not cup", "cup, not mug", False),
 ])
 def test_two_phrases_name_one_item_only_with_the_same_words(a, b, same):
     assert gn._same_item(a, b) is same
