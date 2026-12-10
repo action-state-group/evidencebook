@@ -10,9 +10,10 @@
 # by default (the run ends in startup_failure), and the Actions policy stays as it is
 # (evidencebook#1253), so the trigger is pull_request:
 #   - A pull request from a branch of this repository receives LEAK_LINT_TERMS and is scanned.
-#   - A pull request from a fork, and a Dependabot pull request, receives no secret. The job then
-#     fails closed with one sentence (the "Require the term list" step) and never passes silently.
-#     A Dependabot update merges by a maintainer re-creating it on a branch of this repository.
+#   - A pull request from a fork, and a Dependabot pull request, receives no secret. A Dependabot
+#     manifest bump (.github/bot_manifest_pr.py, from the base commit) runs the public
+#     bracketed-id rule only; any other such pull request fails closed with one sentence and never
+#     passes silently, and a maintainer re-creates it on a branch of this repository.
 #   - The scanner and its exact-text allowlist come from the BASE commit, checked out at ".", and
 #     the pull request's head is checked out into ./pr as INERT DATA read as text by the base
 #     copy of leak_lint.py. No step builds, installs, tests or runs anything from ./pr;
@@ -49,16 +50,20 @@ permissions:
 jobs:
   leak-lint:
     runs-on: ubuntu-latest
+    env:
+      # The author and the actor are both Dependabot: GitHub gives such a run no Actions secrets.
+      DEPENDABOT_RUN: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' }}
     steps:
-      # A missing secret fails here with one clear sentence (fork and Dependabot pull requests).
+      # A missing secret fails here with one clear sentence (fork and Dependabot pull requests; a
+      # Dependabot run goes on to the manifest-bump step).
       - name: Require the term list
         env:
-          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          LEAK_LINT_TERMS: ${{ env.DEPENDABOT_RUN != 'true' && secrets.LEAK_LINT_TERMS || '' }}
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -z "$LEAK_LINT_TERMS" ]; then
+          if [ -z "$LEAK_LINT_TERMS" ] && [ "$DEPENDABOT_RUN" != true ]; then
             echo "::error::leak-lint cannot run without the term list: LEAK_LINT_TERMS is not available to pull requests from forks or Dependabot, so re-create the change on a branch of this repository."
             exit 1
           fi
@@ -100,9 +105,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A Dependabot manifest bump (its whole diff is manifests and lockfiles that
+      # .github/dependabot.yml updates) gets no term list and skips private term matching;
+      # push to main still scans the merged tree with it.
+      - name: Is this a Dependabot manifest bump?
+        id: bot
+        if: env.DEPENDABOT_RUN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          ACTOR: ${{ github.actor }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if python .github/bot_manifest_pr.py '((capsulectl|report)/)?go\.(mod|sum)' 'python/pyproject\.toml' 'rust/Cargo\.(toml|lock)' 'rust/[^/]+/Cargo\.toml'; then
+            echo "eligible=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Internal-leak scan (term list from secret)
         env:
-          LEAK_LINT_TERMS: ${{ secrets.LEAK_LINT_TERMS }}
+          # For a Dependabot manifest bump, a list that matches nothing (a scanned line never
+          # holds a newline): the public bracketed-id rule still runs.
+          LEAK_LINT_TERMS: ${{ steps.bot.outputs.eligible == 'true' && '{"none":["\n"]}' || secrets.LEAK_LINT_TERMS }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request' && 'pr' || '.' }}
           # Never print matched lines in CI: this repository and its Actions logs are public, so a
           # term hit yields one constant verdict on every run (push, same-repository PR).

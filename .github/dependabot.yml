@@ -7,7 +7,7 @@
 # request, and so does capsule-cli in /capsulectl, so a release can take one
 # pin alone. Nothing else is watched, so a third-party bump stays a deliberate
 # change.
-# The ASG Go modules skip Dependabot's default cooldown: a release pins the
+# The ASG libraries skip Dependabot's default cooldown: a release pins the
 # version it has just published, so /capsulectl and /report check every weekday: a
 # weekly schedule could delay the first update check by up to a week.
 version: 2
@@ -36,6 +36,12 @@ updates:
       - "evidencebook*"
       - "capsule-*"
       - "checkpointed-local-log"
+    cooldown:
+      exclude:
+        - "agent-action-capsule*"
+        - "evidencebook*"
+        - "capsule-*"
+        - "checkpointed-local-log"
     allow:
       - dependency-name: "agent-action-capsule*"
       - dependency-name: "evidencebook*"
@@ -49,6 +55,12 @@ updates:
       - "evidencebook*"
       - "capsule-*"
       - "checkpointed-local-log"
+    cooldown:
+      exclude:
+        - "agent-action-capsule*"
+        - "evidencebook*"
+        - "capsule-*"
+        - "checkpointed-local-log"
     allow:
       - dependency-name: "agent-action-capsule*"
       - dependency-name: "evidencebook*"
