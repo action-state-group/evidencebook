@@ -25,6 +25,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/action-state-group/evidencebook/rowstatus"
 	"github.com/spf13/cobra"
 )
 
@@ -216,7 +217,18 @@ func runV1Report(c *cobra.Command) (err error) {
 	}
 	snap, err := prov.ReportSnapshot(ctx, d.OwnLogID, rc)
 	if err != nil {
-		return v1ReportError(dealID, p, err)
+		failed := v1ReportError(dealID, p, err)
+		if notCheckpointed(err) {
+			// The generic line for an input error ("something in the request
+			// was not right") would hide that this is a wait
+			// (evidencebook#1491): the report says what it waits for itself.
+			if err := cli.Output(c, cli.Speak(map[string]any{"deal_id": dealID, "error": cli.SafeError(failed)}, p, func(w cli.Wording) cli.Narration {
+				return cli.Narration{Voice: cli.VoiceError, Hold: true, Say: w.Line("say.report.not_checkpointed", cli.V{"every": checkpointEvery(p)})}
+			})); err != nil {
+				return errors.Join(failed, err)
+			}
+		}
+		return failed
 	}
 	if err := s.reportIndependence(ctx, c, d, &snap.Report); err != nil {
 		return err
@@ -240,9 +252,11 @@ func runV1Report(c *cobra.Command) (err error) {
 			ids = append(ids, r.ID)
 		}
 	}
-	if notes, err := s.v1PaymentRowNotes(ctx, d, ids, snap.Payments); err != nil {
+	notes, err := s.v1PaymentRowNotes(ctx, d, ids, snap.Payments)
+	if err != nil {
 		return err
-	} else if len(notes) > 0 {
+	}
+	if notes = v1RowStateNotes(notes, snap.Report.Rows, snap.Payments, snap.PaymentsNotRun); len(notes) > 0 {
 		result["row_notes"] = notes
 	}
 	if withheld, _ := c.Flags().GetBool("withheld"); withheld {
@@ -356,16 +370,57 @@ func runV1Report(c *cobra.Command) (err error) {
 // until its format exists. evidencebook#729 replaces it with the check per act.
 const personSignatureNote = "No act on this deal carries the person's own signature yet (the format is still being defined: agent-action-capsule#627). \"Settled\" here is computed from the agent's records, which the person has not signed."
 
+// v1RowStateNotes adds to notes, for each row the report leaves open or
+// unchecked, why: a waiting row (evidencebook#1491) and a payment check that
+// did not run. The notes sit beside the report, whose values do not change.
+func v1RowStateNotes(notes map[string][]string, rows []xdealv1.ReportRow, payments map[string]xdealv1.PaymentResult, notRun map[string]string) map[string][]string {
+	if notes == nil {
+		notes = map[string][]string{}
+	}
+	for _, r := range rows {
+		var add []string
+		if r.Status == rowstatus.Waiting {
+			add = append(add, "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+r.WindowEnd)
+		}
+		if r.Check == xdealv1.CheckNotRun {
+			if why := v1NotRunNotes[notRun[r.ID]]; why != "" {
+				add = append(add, why)
+			} else {
+				switch payments[r.ID].Reason {
+				case xdealv1.ReasonNotAgreed:
+					add = append(add, "the payment check did not run: it needs both sides' records of the payment, and this report has at most one side's")
+				case xdealv1.ReasonPending:
+					add = append(add, "the payment check did not run: the payment is still recorded as pending")
+				}
+			}
+		}
+		if len(add) > 0 {
+			notes[r.ID] = append(notes[r.ID], add...)
+		}
+	}
+	return notes
+}
+
+// notCheckpointed reports whether a report failed only because the book has
+// records after its last checkpoint.
+func notCheckpointed(err error) bool {
+	return strings.Contains(err.Error(), "has no checkpoint at its size")
+}
+
+// checkpointEvery is how often the profile's cadence checkpoints, as said.
+func checkpointEvery(p cli.Profile) string {
+	if cfg, err := dealCadenceOf(p); err == nil {
+		return ShortDuration(cfg.Interval)
+	}
+	return "5m"
+}
+
 // v1ReportError says in plain words why a report could not be computed.
 func v1ReportError(dealID string, p cli.Profile, err error) error {
 	msg := err.Error()
 	switch {
-	case strings.Contains(msg, "has no checkpoint at its size"):
-		every := "about every 5m"
-		if cfg, cerr := dealCadenceOf(p); cerr == nil {
-			every = "about every " + ShortDuration(cfg.Interval)
-		}
-		return cli.InputError("your deal book of " + dealID + " has records after its last checkpoint, and a report rests on a checkpoint: the next cadence tick covers it (" + every + "; deal tick runs one once it is due), then run the command again")
+	case notCheckpointed(err):
+		return cli.InputError("your deal book of " + dealID + " has records after its last checkpoint, and a report rests on a checkpoint: the next cadence tick covers it (about every " + checkpointEvery(p) + "; deal tick runs one once it is due), then run the command again")
 	case strings.Contains(msg, "after as_of"):
 		return cli.InputError("a record of deal " + dealID + " is timed after now, so no report can be computed: this computer's clock or the time the other side's witness gave is off")
 	}

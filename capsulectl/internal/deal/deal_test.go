@@ -177,7 +177,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 
 	check := dealRun(t, "check", "--deal", dealID, "--input", filepath.Join(bookingFixture, "check-commit.json"))
 	assert.Equal(t, "PAUSED FOR YOU\n"+
-		"Confirm the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
+		"Confirm with Example Hotel Shinjuku (hotel.example): double room, 2 nights?\n"+
 		"$760 · on the card rail · refundable · over your $400 per-order limit\n"+
 		"Saying yes also agrees to a price of $760 (was $380) and check out: 2026-10-07 (was 2026-10-05).\n"+
 		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for.\n"+
@@ -192,7 +192,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 
 	cancel := dealRun(t, "check", "--deal", dealID, "--input", filepath.Join(bookingFixture, "check-cancel.json"))
 	assert.Equal(t, "PAUSED FOR YOU\n"+
-		"Cancel the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
+		"Cancel with Example Hotel Shinjuku (hotel.example): double room, 2 nights?\n"+
 		"Why I'm asking: it's not what you asked for.\n"+
 		"Good to know: I chose double room, 2 nights for you.", cancel["card"])
 	assert.Equal(t, "You didn't ask for this: cancelling", differenceTexts(cancel))
@@ -385,7 +385,7 @@ func TestDealRefundabilityChangePauses(t *testing.T) {
 	check := dealRun(t, "check", "--deal", dealID, "--input", writeJSON(t, `{"action":"commit","terms":{"when":"2026-10-03","conditions":{"check_out":"2026-10-05"},"price_minor":38000},"recourse":{"refundable":false}}`))
 	assert.Equal(t, "pause", check["verdict"])
 	assert.Equal(t, "PAUSED FOR YOU\n"+
-		"Confirm the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
+		"Confirm with Example Hotel Shinjuku (hotel.example): double room, 2 nights?\n"+
 		"$380 · on the card rail · not refundable · within your $400 per-order limit\n"+
 		"Saying yes also agrees to no refunds (was refunds allowed).\n"+
 		"Why I'm asking: the way to get your money back changed.\n"+
@@ -536,7 +536,7 @@ func TestDealDemoScriptIgnoresTrailingWhitespace(t *testing.T) {
 	}
 	bin := filepath.Join(installedCapsulectl(t), "capsulectl")
 	for _, c := range []struct{ script, demo, from, to string }{
-		{"run-demo.sh", "demo/lamp", "for the desk lamp", "for the floor lamp"},
+		{"run-demo.sh", "demo/lamp", ": desk lamp?", ": floor lamp?"},
 	} {
 		t.Run(c.script, func(t *testing.T) {
 			skill := filepath.Join(t.TempDir(), "deal")

@@ -42,7 +42,7 @@ func limitCards(t *testing.T, withDealCap, overCap bool, fs ...dealRulesFinding)
 }
 
 func TestAFailedPerPurchaseLimitIsNamedAndTheButtonSaysAnyway(t *testing.T) {
-	f := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	f := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
 	for _, withCap := range []bool{true, false} {
 		card, _ := limitCard(t, f, withCap)
 		assert.Contains(t, card.Facts, "over your $25 per-order limit")
@@ -78,7 +78,7 @@ func TestAFailedFindingWhoseIDNamesNoCapIsNotALimit(t *testing.T) {
 // (evidencebook#1180: a 7-day total held an order and the card said "over your
 // 1,500 msat limit").
 func TestAFailedPeriodTotalIsNamedByItsPeriod(t *testing.T) {
-	f := dealRulesFinding{ID: "r05-spending-limits#7d", Check: "caps/5.1.0", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	f := dealRulesFinding{ID: "r05-spending-limits#7d", Check: "caps/5.1.0", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
 	for _, withCap := range []bool{true, false} {
 		card, _ := limitCard(t, f, withCap)
 		assert.Contains(t, card.Facts, "over your $25 7-day limit")
@@ -93,8 +93,8 @@ func TestAFailedPeriodTotalIsNamedByItsPeriod(t *testing.T) {
 
 // Both failing at once: each limit is said with its own figure and kind.
 func TestBothLimitsFailingAreBothNamed(t *testing.T) {
-	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
-	win := dealRulesFinding{ID: "r05-spending-limits#7d", Verdict: "fail", Limit: json.RawMessage("5000"), Value: json.RawMessage("6100")}
+	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	win := dealRulesFinding{ID: "r05-spending-limits#7d", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("5000"), Value: json.RawMessage("6100")}
 	for _, withCap := range []bool{true, false} {
 		card, _ := limitCards(t, withCap, false, per, win)
 		assert.Contains(t, card.Facts, "over your $25 per-order limit and your $50 7-day limit")
@@ -111,8 +111,8 @@ func TestBothLimitsFailingAreBothNamed(t *testing.T) {
 // is said once as the deal's per-order limit, then the total as its period,
 // in the one reason, so a second reason (the agent's pick) is not pushed off.
 func TestTheDealsCapAndAPeriodTotalAreBothNamed(t *testing.T) {
-	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("3500"), Value: json.RawMessage("4000")}
-	win := dealRulesFinding{ID: "r05-spending-limits#7d", Verdict: "fail", Limit: json.RawMessage("5000"), Value: json.RawMessage("6100")}
+	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("3500"), Value: json.RawMessage("4000")}
+	win := dealRulesFinding{ID: "r05-spending-limits#7d", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("5000"), Value: json.RawMessage("6100")}
 	card, _ := limitCards(t, true, true, per, win)
 	assert.Contains(t, card.Facts, "over your $35 per-order limit and your $50 7-day limit")
 	assert.Equal(t, []string{"it's over your $35 per-order limit and your $50 7-day limit"}, card.Why)
@@ -130,7 +130,7 @@ func TestTheDealsCapAndAPeriodTotalAreBothNamed(t *testing.T) {
 // per-purchase limit in her profile's limits file; the two are set apart and
 // can differ. A higher rules limit does not bind and is not said.
 func TestTheLowerPerOrderLimitIsTheOneSaid(t *testing.T) {
-	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	per := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
 	card, _ := limitCards(t, true, true, per)
 	assert.Contains(t, card.Facts, "over your $25 per-order limit")
 	assert.NotContains(t, card.Facts, "$35")
@@ -177,7 +177,7 @@ func TestAPassedLimitIsNotBroken(t *testing.T) {
 
 // A failed finding on rules that allowed is not an ask: nothing breaks.
 func TestAFailedLimitUnderAnAllowingVerdictIsNotBroken(t *testing.T) {
-	f := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	f := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Reason: "over the limit you set", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
 	_, ok := brokenLimit(&dealRules{Status: "evaluated", Verdict: "allow", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, false)
 	assert.False(t, ok)
 	_, ok = brokenLimit(&dealRules{Status: "evaluated", Verdict: "deny", Findings: []dealRulesFinding{f}}, func(int64) string { return "$25" }, false)
@@ -191,8 +191,26 @@ func TestAnAskedForCapAndAPeriodTotalKeepTwoReasons(t *testing.T) {
 	w := cli.BuiltinWording()
 	pay := dealSnapshot{Action: "pay"}
 	r := dealCheckResult{Differences: diffs("over_limit")}
-	f := cardFacts{limit: "$2 per-order limit", brokenLimit: "$5 7-day limit", askedOver: true}
+	f := cardFacts{limit: limitSaid{"$2 per-order limit", true}, brokenLimit: []limitSaid{{"$5 7-day limit", true}}, askedOver: true}
 	assert.Equal(t, []string{"you asked for this one, but it's over your $2 per-order limit", "it's over your $5 7-day limit"}, cardWhy(w, r, pay, f))
 	f.askedOver = false
 	assert.Equal(t, []string{"it's over your $2 per-order limit and your $5 7-day limit"}, cardWhy(w, r, pay, f))
+}
+
+// A limit the person never set is the pack's default and is never said as
+// theirs (evidencebook#1491); one they set is, and both can be on one card.
+func TestAPackDefaultLimitIsNotSaidAsYours(t *testing.T) {
+	deflt := dealRulesFinding{ID: "r05-spending-limits#per_purchase", Check: "caps/5.1.0", Verdict: "fail", Reason: "the amount is over the per-purchase limit", Limit: json.RawMessage("2500"), Value: json.RawMessage("3200")}
+	mine := dealRulesFinding{ID: "r05-spending-limits#7d", Check: "caps/5.1.0", Verdict: "fail", Reason: "the 7-day total with this purchase is over the 7-day limit you set", Limit: json.RawMessage("3000"), Value: json.RawMessage("3200")}
+	card, _ := limitCard(t, deflt, false)
+	assert.Contains(t, card.Facts, "over the default $25 per-order limit")
+	assert.NotContains(t, card.Facts, "your")
+	assert.Equal(t, "it's over the default $25 per-order limit", card.Why[0])
+	card, _ = limitCards(t, false, false, mine, deflt)
+	assert.Contains(t, card.Facts, "over your $30 7-day limit and the default $25 per-order limit")
+	assert.Equal(t, "it's over your $30 7-day limit and the default $25 per-order limit", card.Why[0])
+	// The person's own $35 cap is over, but the lower default is what binds.
+	card, _ = limitCards(t, true, true, deflt)
+	assert.Contains(t, card.Facts, "over the default $25 per-order limit")
+	assert.NotContains(t, card.Facts, "your")
 }

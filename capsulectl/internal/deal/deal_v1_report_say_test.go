@@ -1,0 +1,58 @@
+package deal
+
+import (
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"testing"
+
+	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/action-state-group/evidencebook/rowstatus"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// A report asked before the checkpoint says what it waits for, not that the
+// request was wrong (evidencebook#1491): plain and with --out a new file, and
+// no file is written; once checkpointed, both work.
+func TestAReportBeforeItsCheckpointSaysItIsWaiting(t *testing.T) {
+	h := agreedBoth(t, offerTo)
+	h.buyer.act(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1BuyerIntent), "--opening", writeJSON(t, v1Opening))
+	out := dealRun(t, "check", "--deal", h.dealID, "--input", writeJSON(t, fmt.Sprintf(payInput, `,"payment_ref":"`+v1LnHash+`"`)))
+	check := out["check_id"].(string)
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--sent", "--payment-ref-type", "ln.payment_hash")
+	dealRun(t, "settle", "--deal", h.dealID, "--check", check, "--status", "settled", "--out", filepath.Join(t.TempDir(), "paid.json"))
+	file := filepath.Join(t.TempDir(), "report.json")
+	for _, args := range [][]string{nil, {"--out", file}} {
+		stdout, err := invoke(t, "", append([]string{"--profile", "deal", "deal", "report", "--deal", h.dealID}, args...)...)
+		require.Error(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal([]byte(stdout), &got), stdout)
+		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. One is made about every 5m; ask me again after the next one.", got["say"])
+		assert.Contains(t, got["error"], "records after its last checkpoint")
+		assert.NoFileExists(t, file)
+	}
+	require.Equal(t, "ticked", dealRun(t, "tick", "--now")["state"])
+	dealRun(t, "report", "--deal", h.dealID, "--out", file)
+	assert.FileExists(t, file)
+}
+
+// A row the report leaves open or unchecked says why beside the report.
+func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
+	rows := []xdealv1.ReportRow{
+		{ID: "paid", Status: rowstatus.Waiting, Check: xdealv1.CheckNotRun, WindowEnd: "2026-11-04T23:59:59Z"},
+		{ID: "keys", Status: rowstatus.NotDue, Check: xdealv1.CheckNotRun},
+		{ID: "ok", Status: rowstatus.Agreed, Check: xdealv1.CheckPassed},
+	}
+	notes := v1RowStateNotes(map[string][]string{"paid": {"first"}}, rows,
+		map[string]xdealv1.PaymentResult{"paid": {Reason: xdealv1.ReasonNotAgreed}},
+		map[string]string{"keys": xdealv1.NotRunNoAcceptorKey})
+	assert.Equal(t, []string{"first",
+		"waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by 2026-11-04T23:59:59Z",
+		"the payment check did not run: it needs both sides' records of the payment, and this report has at most one side's"}, notes["paid"])
+	assert.Equal(t, []string{v1NotRunNotes[xdealv1.NotRunNoAcceptorKey]}, notes["keys"])
+	assert.NotContains(t, notes, "ok")
+	assert.Equal(t, []string{"the payment check did not run: the payment is still recorded as pending"},
+		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Check: xdealv1.CheckNotRun}}, map[string]xdealv1.PaymentResult{"p": {Reason: xdealv1.ReasonPending}}, nil)["p"])
+}

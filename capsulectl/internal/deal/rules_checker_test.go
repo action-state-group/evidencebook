@@ -40,10 +40,10 @@ func checkerPrints(verdict string, findings string) string {
 
 const (
 	passFinding = `{"id":"per-purchase","check":"caps/1","verdict":"pass","limit":2500,"value":480}`
-	denyFinding = `{"id":"per-purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit","limit":2500,"value":55880}`
+	denyFinding = `{"id":"per-purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit you set","limit":2500,"value":55880}`
 	// capFinding is denyFinding as the engine's caps check ids it: a finding is
 	// read as a spending limit only by such an id (Sherlock2 on evidencebook#1241).
-	capFinding = `{"id":"r05-spending-limits#per_purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit","limit":2500,"value":55880}`
+	capFinding = `{"id":"r05-spending-limits#per_purchase","check":"caps/1","verdict":"fail","reason":"over the per-purchase limit you set","limit":2500,"value":55880}`
 )
 
 func writePin(t *testing.T, pin map[string]any) string {
@@ -95,7 +95,7 @@ func TestADealCheckRunsThePinnedRulesChecker(t *testing.T) {
 	assert.Equal(t, "allow", rules["verdict"])
 	assert.Equal(t, map[string]any{"days": float64(31), "acts": float64(0), "complete": true}, rules["history"])
 	text := approvalText(check)
-	assert.Equal(t, "Pay $4.54 to Sticker Marketplace (stickers.example) for the otter sticker?\n$4.54, up to $4.80 · on the card rail · refundable · within your $5 per-order limit", text, "a pass is the question and the facts")
+	assert.Equal(t, "Pay $4.54 to Sticker Marketplace (stickers.example): otter sticker?\n$4.54, up to $4.80 · on the card rail · refundable · within your $5 per-order limit", text, "a pass is the question and the facts")
 	assert.NotContains(t, text, "example-rules", "the ruleset stays in the check, off the prompt")
 	assert.NotContains(t, text, "Before you go ahead", "a pass is the question and the facts")
 	assert.NotContains(t, text, "Deal check")
@@ -154,7 +154,7 @@ func TestADenyFromTheRulesOffersNoWayToProceed(t *testing.T) {
 		options = append(options, o.(map[string]any)["id"].(string))
 	}
 	assert.Equal(t, []string{"hold"}, options, "no proceed option")
-	assert.Contains(t, differenceTexts(check), `Not allowed by your rules: per-purchase: over the per-purchase limit (limit 2500; value 55880)`)
+	assert.Contains(t, differenceTexts(check), `Not allowed by your rules: per-purchase: over the per-purchase limit you set (limit 2500; value 55880)`)
 	assert.True(t, strings.HasPrefix(check["card"].(string), "NOT ALLOWED BY YOUR RULES\n"), check["card"])
 	assert.Contains(t, check["card"], "\nI won't pay $4.54 to Sticker Marketplace (stickers.example).\n", "a deny says what will not happen, never a question")
 	assert.Contains(t, check["card"], "Why I stopped: your rules don't allow this")

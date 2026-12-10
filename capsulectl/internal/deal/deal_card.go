@@ -43,11 +43,15 @@ type cardReason struct {
 
 // cardFacts are the values the reasons are said with.
 type cardFacts struct {
-	// limit is the deal's own cap said as a limit ("$2 per-order limit").
-	limit, floor, picked string
-	// brokenLimit is the limits of the user's own rules that failed, each said
-	// with its kind ("$25 per-order limit and your $50 7-day limit"), or "".
-	brokenLimit string
+	floor, picked string
+	// limit is the per-order limit that binds when the deal has one.
+	limit limitSaid
+	// notAsked says what the user asked for beside what this is, or "" when
+	// the check found no such difference.
+	notAsked string
+	// brokenLimit is the limits of the checker's rules that failed, each said
+	// with its kind and whose it is.
+	brokenLimit []limitSaid
 	// told are the details given for the first time, as a sentence lists
 	// them.
 	told string
@@ -106,7 +110,7 @@ var cardReasons = []cardReason{
 		// reason (limitWords), not in a second one, which would push another
 		// reason off a two-reason card; but a cap the person asked to go
 		// over has its own reason, so the others get theirs.
-		return f.brokenLimit != "" && (!hasRule(r, "over_limit") || f.askedOver)
+		return len(f.brokenLimit) > 0 && (!hasRule(r, "over_limit") || f.askedOver)
 	}},
 	{key: "card.why.under_floor", rules: []string{"under_floor"}},
 	{key: "card.why.representation_missing", rules: []string{ruleRepresentationMissing}},
@@ -143,7 +147,7 @@ var cardReasons = []cardReason{
 	// next to the cause: capsulectl reads no ruleset's rule ids, so it never
 	// says which rule asked (capsule-cli#344 review).
 	{key: "card.why.first_dealing", when: func(r dealCheckResult, snap dealSnapshot, f cardFacts) bool {
-		return snap.Action == "pay" && r.Recipient != nil && r.Recipient.FirstTime && (hasRule(r, "rules_escalate") || f.brokenLimit != "")
+		return snap.Action == "pay" && r.Recipient != nil && r.Recipient.FirstTime && (hasRule(r, "rules_escalate") || len(f.brokenLimit) > 0)
 	}},
 	{key: "card.why.promised", rules: []string{"promised_ask"}},
 }
@@ -172,7 +176,7 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 		// A first dealing is said only beside the rules' own reason, never
 		// in its place; or beside the agent's pick when the rules asked too,
 		// whose reason the pick takes the place of (evidencebook#953).
-		if row.key == "card.why.first_dealing" && !(pickSaid && rules["rules_escalate"]) && !slices.Contains(why, w.Line("card.why.rules_ask", nil)) && !slices.Contains(why, w.Line("card.why.limit_failed", cli.V{"limit": f.brokenLimit})) {
+		if row.key == "card.why.first_dealing" && !(pickSaid && rules["rules_escalate"]) && !slices.Contains(why, w.Line("card.why.rules_ask", nil)) && !slices.Contains(why, w.Line("card.why.limit_failed", limitValues(f.brokenLimit))) {
 			continue
 		}
 		what := f.picked
@@ -188,7 +192,12 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 			// words, by name, not as "your rules" (evidencebook-deal#157).
 			text = strings.Join(words, "; ")
 		} else {
-			text = w.Line(row.key, cli.V{"limit": limitWords(row.key, f), "floor": f.floor, "what": what, "days": strconv.Itoa(cli.RulesHistoryDays), "payee": f.payee})
+			v := limitValues(limitsOf(row.key, f))
+			v["floor"], v["what"], v["days"], v["payee"] = f.floor, what, strconv.Itoa(cli.RulesHistoryDays), f.payee
+			text = w.Line(row.key, v)
+		}
+		if row.key == "card.why.not_asked" && f.notAsked != "" {
+			text = f.notAsked
 		}
 		// The two kinds of pick are one reason, assembled whole before the
 		// cap is counted: neither takes the other reasons' place.
@@ -224,6 +233,47 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 		}
 	}
 	return why
+}
+
+// notAskedWords says, for a check with not_asked differences, what the user
+// asked for beside what this is (evidencebook#1470): the term fields that
+// differ, from the same comparison that raised them, or the action beside the
+// actions they asked for; at most two.
+func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealSnapshot, proposed dealTerms) string {
+	fields := map[string]bool{}
+	for _, d := range r.Differences {
+		if d.Rule == "not_asked" {
+			fields[d.Field] = true
+		}
+	}
+	var changes []string
+	if fields["action"] {
+		var asked []string
+		for _, a := range state.intent.Allowed {
+			if name := actionNames[a]; name != "" {
+				asked = append(asked, name)
+			}
+		}
+		key := "card.why.not_asked.action"
+		if len(asked) == 0 {
+			key = "card.why.not_asked.action.none"
+		}
+		if line := w.Line(key, cli.V{"action": actionNames[snap.Action], "asked": listWords(asked, "or")}); line != "" {
+			changes = append(changes, line)
+		}
+	}
+	for _, d := range termFieldDiffs(state.intent.Asked, proposed) {
+		if !fields[d.key] {
+			continue
+		}
+		if line := w.Line("card.why.not_asked.change", cli.V{"label": strings.ToLower(d.label), "asked": d.a, "this": d.b}); line != "" {
+			changes = append(changes, line)
+		}
+	}
+	if len(changes) == 0 {
+		return ""
+	}
+	return w.Line("card.why.not_asked.what", cli.V{"changes": strings.Join(changes[:min(len(changes), 2)], "; ")})
 }
 
 // packWordsVerdict is the finding verdict whose words a collapse row says
@@ -278,14 +328,49 @@ func checkerLine(text string, max int) string {
 	return line
 }
 
-func limitWords(key string, f cardFacts) string {
-	if key == "card.why.limit_failed" {
+// limitsOf are the limits the reason of row key names.
+func limitsOf(key string, f cardFacts) []limitSaid {
+	switch {
+	case key == "card.why.limit_failed":
 		return f.brokenLimit
+	case key == "card.why.over_limit":
+		return append([]limitSaid{f.limit}, f.brokenLimit...)
 	}
-	if key == "card.why.over_limit" && f.brokenLimit != "" {
-		return f.limit + " and your " + f.brokenLimit
+	return []limitSaid{f.limit}
+}
+
+// limitSaid is one limit on the card: its phrase ("$25 per-order limit") and
+// whether the person set it. A pack's own default is never said as theirs
+// (evidencebook#1491).
+type limitSaid struct {
+	phrase string
+	mine   bool
+}
+
+func (l limitSaid) whose() string {
+	if l.mine {
+		return "your"
 	}
-	return f.limit
+	return "the default"
+}
+
+// personSet reports whether a finding's limit is one the person set: the
+// checker ends the reason of such a limit with " you set"
+// (capsule-engine guard/external).
+func personSet(f dealRulesFinding) bool { return strings.HasSuffix(f.Reason, " you set") }
+
+// limitValues are the {whose} and {limit} of a line that names limits: the
+// first limit's owner, then the phrases, each later one with its own owner.
+func limitValues(limits []limitSaid) cli.V {
+	v := cli.V{"whose": "", "limit": ""}
+	for i, l := range limits {
+		if i == 0 {
+			v["whose"], v["limit"] = l.whose(), l.phrase
+			continue
+		}
+		v["limit"] += " and " + l.whose() + " " + l.phrase
+	}
+	return v
 }
 
 // perOrderKind is how the card says the deal's own cap and a rules finding
@@ -322,11 +407,10 @@ func limitPhrase(amount, kind string) string {
 // per-order findings, for a card that already says the per-order limit (the
 // deal's own cap, or the lower finding, lowerPerOrder) so one kind of limit is
 // not said twice. ok reports a broken limit.
-func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (words string, ok bool) {
+func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (limits []limitSaid, ok bool) {
 	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
-		return "", false
+		return nil, false
 	}
-	var phrases []string
 	for _, f := range r.Findings {
 		limit, _, kind, over := exceededLimit(f)
 		if !over {
@@ -335,25 +419,28 @@ func brokenLimit(r *dealRules, money func(int64) string, skipPerOrder bool) (wor
 		if skipPerOrder && kind == perOrderKind {
 			continue
 		}
-		if p := limitPhrase(money(limit), kind); !slices.Contains(phrases, p) {
-			phrases = append(phrases, p)
+		said := limitSaid{limitPhrase(money(limit), kind), personSet(f)}
+		if !slices.Contains(limits, said) {
+			limits = append(limits, said)
 		}
 	}
-	return strings.Join(phrases, " and your "), len(phrases) > 0
+	return limits, len(limits) > 0
 }
 
 // lowerPerOrder is the per-order limit that binds when the deal's own cap is
-// over: the cap, or a failed per-order finding's limit when that is lower.
-func lowerPerOrder(r *dealRules, dealCap int64) int64 {
+// over: the cap, which the person set, or a failed per-order finding's limit
+// when that is lower, theirs only when the checker says so.
+func lowerPerOrder(r *dealRules, dealCap int64) (limit int64, mine bool) {
+	mine = true
 	if r == nil || r.Status != "evaluated" || (r.Verdict != "escalate" && r.Verdict != "deny") {
-		return dealCap
+		return dealCap, mine
 	}
 	for _, f := range r.Findings {
-		if limit, _, kind, over := exceededLimit(f); over && kind == perOrderKind && limit < dealCap {
-			dealCap = limit
+		if l, _, kind, over := exceededLimit(f); over && kind == perOrderKind && l < dealCap {
+			dealCap, mine = l, personSet(f)
 		}
 	}
-	return dealCap
+	return dealCap, mine
 }
 
 // exceededLimit reads one finding as a spending limit that was exceeded: a
@@ -470,17 +557,18 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 	if snap.AmountMinor != nil {
 		amount = money(*snap.AmountMinor)
 	}
-	limit, floor := "", ""
+	floor := ""
+	limit := limitSaid{mine: true}
 	// The deal's own cap is the per-order limit; when the check found it over
 	// and a rules finding of the per-order limit is lower, that lower one is
 	// the one that binds and the only one said (never two per-order limits).
 	overCap := hasRule(r, "over_limit") && state.intent.MaxTotalMinor != nil
 	if overCap {
-		bound := lowerPerOrder(r.Rules, *state.intent.MaxTotalMinor)
-		state.intent.MaxTotalMinor = &bound
+		bound, mine := lowerPerOrder(r.Rules, *state.intent.MaxTotalMinor)
+		state.intent.MaxTotalMinor, limit.mine = &bound, mine
 	}
 	if m := state.intent.MaxTotalMinor; m != nil {
-		limit = limitPhrase(money(*m), perOrderKind)
+		limit.phrase = limitPhrase(money(*m), perOrderKind)
 	}
 	if m := state.intent.MinTotalMinor; m != nil {
 		floor = money(*m)
@@ -507,7 +595,7 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 		ask.Question, ask.WhyKey = cardDenial(w, snap, vals), "card.why.label_stopped"
 	}
 	broken, _ := brokenLimit(r.Rules, money, overCap)
-	ask.Facts = cardFactsLine(w, state, snap, r, terms, money, broken)
+	ask.Facts = cardFactsLine(w, state, snap, r, terms, money, limit.mine, broken)
 	ask.Terms = cardTermsLine(w, state, snap, r)
 	askedOver := false
 	if total, field := limitBound(terms, snap); total != nil {
@@ -522,7 +610,7 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 	// pickup area needs none).
 	acceptanceOld := isShare(snap.Action) && snap.DisclosingTo == "counterparty" && slices.ContainsFunc(snap.Disclosing, func(c string) bool { return c != "pickup_area" }) &&
 		state.saleThread() && state.acceptanceOutsideHistory(state.historySince) && acceptanceRuleVerdict(r.Rules) != ""
-	ask.Why = cardWhy(w, r, snap, cardFacts{brokenLimit: broken, limit: limit, floor: floor, picked: pickedWords(r, r.Picked), unnamed: pickedWords(r, r.Unattributed), told: disclosureWords(w, told), payee: payee, askedOver: askedOver, acceptanceOld: acceptanceOld, acceptanceRefused: acceptanceOld && acceptanceRuleVerdict(r.Rules) == "fail"})
+	ask.Why = cardWhy(w, r, snap, cardFacts{notAsked: notAskedWords(w, r, state, snap, terms), brokenLimit: broken, limit: limit, floor: floor, picked: pickedWords(r, r.Picked), unnamed: pickedWords(r, r.Unattributed), told: disclosureWords(w, told), payee: payee, askedOver: askedOver, acceptanceOld: acceptanceOld, acceptanceRefused: acceptanceOld && acceptanceRuleVerdict(r.Rules) == "fail"})
 	ask.GoodToKnow = cardGoodToKnow(w, r)
 	// A share before a payment is the first of two stops; the charge is not
 	// known yet, so the line names none.
@@ -626,7 +714,7 @@ func disclosureWords(w cli.Wording, classes []string) string {
 
 // cardFactsLine is the money line: the amount (with what it adds to the price),
 // the rail, whether it comes back, and whether it is within the limit.
-func cardFactsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckResult, terms dealTerms, money func(int64) string, broken string) string {
+func cardFactsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckResult, terms dealTerms, money func(int64) string, capMine bool, broken []limitSaid) string {
 	amount := snap.AmountMinor
 	if amount == nil && (snap.Action == "commit" || snap.Action == "pay") {
 		// A commitment says its price.
@@ -667,18 +755,15 @@ func cardFactsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 		// own cap is not the limit that asked.
 		switch {
 		case hasRule(r, "over_limit"):
-			over := limitPhrase(money(*m), perOrderKind)
-			if broken != "" {
-				over += " and your " + broken
-			}
-			parts = append(parts, w.Line("card.facts.over", cli.V{"limit": over}))
-		case broken != "":
-			parts = append(parts, w.Line("card.facts.over", cli.V{"limit": broken}))
+			over := append([]limitSaid{{limitPhrase(money(*m), perOrderKind), capMine}}, broken...)
+			parts = append(parts, w.Line("card.facts.over", limitValues(over)))
+		case len(broken) > 0:
+			parts = append(parts, w.Line("card.facts.over", limitValues(broken)))
 		default:
 			parts = append(parts, w.Line("card.facts.within", cli.V{"limit": limitPhrase(money(*m), perOrderKind)}))
 		}
-	} else if broken != "" {
-		parts = append(parts, w.Line("card.facts.over", cli.V{"limit": broken}))
+	} else if len(broken) > 0 {
+		parts = append(parts, w.Line("card.facts.over", limitValues(broken)))
 	}
 	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
 }
