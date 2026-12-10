@@ -9,11 +9,13 @@ The store is the package `capsule_emit_store` (distribution `capsule-emit-store`
 [capsule-evidence](https://github.com/action-state-group/capsule-evidence/tree/main/python-store),
 which `evidencebook` re-exports, each module under `evidencebook.<module>`; store
 changes are made there. This package adds `evidencebook.evidence` and
-`evidencebook.row_status`. The store is pinned by commit until it is on PyPI.
+`evidencebook.row_status`.
 
 It implements the same semantics as the Go module in this repository: for
 the same calls it seals the same records, issues the same checkpoints and
-answers with the same reply octets.
+answers with the same reply octets. The exception: the store here also writes the
+link types `amends`, `disputes` and `resolves` when a caller asks for them, and
+the Go and Rust stores this repository pins do not read those yet.
 
 ## Asking, receiving and responding
 
@@ -64,7 +66,8 @@ answered but never grow the log.
 
 A shelf is one subject key's books in one SQLite file (evidencebook#254 §2),
 the same file Go's `OpenSQLiteShelf` and Rust's `Shelf::open_sqlite` write: Go,
-Python and Rust each open, continue and verify the others' shelves.
+Python and Rust each open, continue and verify the others' shelves (a shelf
+holding an `amends`, `disputes` or `resolves` link is read by Python only, for now).
 
 ```python
 import sqlite3
