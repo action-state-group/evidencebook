@@ -22,6 +22,7 @@
     "767a4cc3ebac02f70d077578e94fc607170580beb7ad2930cd3b80ac83ca2c4b"
   ],
   "text": [
+    "Conflicting",
     "✗ This bundle did not verify: do not rely on it",
     "3 of 10 checks failed · 2 checks on this page failed · 1 top-level record",
     "How this page was checked",
@@ -95,6 +96,6 @@
     "Each disclosed value against the digest its record committed to.",
     "The producer signature on every record.",
     "None of these checks says who produced the records, or that this file is the most recent copy.",
-    "verify independently at verify.agentactioncapsule.org or with a full verifier"
+    "Verify independently at verify.agentactioncapsule.org or with a full verifier"
   ]
 }

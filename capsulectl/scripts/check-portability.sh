@@ -130,8 +130,9 @@ portable_checks() {
   check "the page ran offline with no console.error, uncaught error or unhandled rejection" no_render_errors page.html.dom
   # The pill element itself: the page's stylesheet names data-verify values too.
   # The page verifies its bundle in the browser, checkpoint signature
-  # included (capsule-viewer 0.4.0), so it reads verified with no check unrun.
-  check "the page says its bundle verified" contains page.html.dom 'class="cv-pill" data-verify="verified"'
+  # included (capsule-viewer 0.4.0), with no check unrun. No witness covers
+  # its log, so it reads incomplete, never verified (capsule-viewer#1320).
+  check "the page says its unwitnessed bundle is incomplete" contains page.html.dom 'class="cv-pill" data-verify="incomplete"'
   check "the page ran every check" no_check_unrun page.html.dom
   # capsule-viewer's x-deal-v0 receipt module draws the page (evidencebook#869).
   check "the page renders the deal" contains page.html.dom 'class="cv-kit" data-receipt-module="capsuleviewer.receipt.unilateral/v0">'
@@ -288,13 +289,13 @@ jq -c --arg last "$(jq -r '.records | max_by(.evidence_record_header.seq) | .cap
   '(.records[] | select(.capsule_id == $last)).evidence_record_header.payload_commitments[0] |= (if startswith("0") then "1" else "0" end + .[1:])' bundle.json>broken-bundle.json
 replace_bundle recipient.html broken-bundle.json >broken-bundle.html
 check "broken-bundle: the copy differs" differs recipient.html broken-bundle.html
-broken broken-bundle broken-bundle.html records.json "verify --bundle: VALID, exit 0" "the page says its bundle verified"
+broken broken-bundle broken-bundle.html records.json "verify --bundle: VALID, exit 0" "the page says its unwitnessed bundle is incomplete"
 check "broken-bundle: the page says its bundle failed" refused broken-bundle.html
 
 # dropped-record: the bundle without its last record (the action taken).
 jq -c '.records |= (sort_by(.evidence_record_header.seq) | .[:-1])' bundle.json >dropped-record.json
 replace_bundle recipient.html dropped-record.json >dropped-record.html
-broken dropped-record dropped-record.html records.json "verify --bundle: VALID, exit 0" "the page says its bundle verified"
+broken dropped-record dropped-record.html records.json "verify --bundle: VALID, exit 0" "the page says its unwitnessed bundle is incomplete"
 check "dropped-record: the page says its bundle failed" refused dropped-record.html
 
 # forged-checkpoint: a byte of the log checkpoint's signature changed. The

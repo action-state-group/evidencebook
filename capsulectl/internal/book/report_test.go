@@ -29,7 +29,7 @@ func TestIIFEIsPinned(t *testing.T) {
 	sum := sha256.Sum256(pageruntime.IIFE)
 	assert.Equal(t, pageruntime.SHA256, hex.EncodeToString(sum[:]), "capsule-viewer/go pageruntime's runtime and its pin disagree")
 	text := string(pageruntime.IIFE)
-	assert.True(t, strings.HasPrefix(text, "\"use strict\";\n"), "the runtime runs in strict mode, as aac and capsule-viewer build and test it")
+	assert.True(t, strings.HasPrefix(text, "\"use strict\";"), "the runtime runs in strict mode, as aac and capsule-viewer build and test it")
 	assert.Contains(t, text, "globalThis.renderEvidenceGraph", "the IIFE exports the entry point the shell calls")
 	assert.False(t, remoteLoad.MatchString(text), "the runtime loads nothing from the network")
 }
