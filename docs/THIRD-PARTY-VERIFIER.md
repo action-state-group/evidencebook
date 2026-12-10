@@ -312,11 +312,11 @@ Download both next to the §1 inputs, and check the files:
 ```bash
 cd ~/eb-verifier-test
 AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c
-curl -fsSL --create-dirs -o aac/spec/evidence-result-v0.md \
-  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/spec/evidence-result-v0.md"
 AAC_IP=1456285979bd759b7828fd3ccc4a24296074e552
+curl -fsSL --create-dirs -o aac/spec/evidence-result-v0.md \
+  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/spec/evidence-result-v0.md" &&
 curl -fsSL --create-dirs -o aac/personal/spec/interop-profile-v0.md \
-  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md"
+  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md" &&
 echo 'ca1502f0812cfbf8a0bc6d9adc6dcd01846ec7006a63dfb233c6261d9e4249e6  aac/personal/spec/interop-profile-v0.md' | sha256sum -c - &&
   cd evidencebook &&
   (cd testdata/personal-history-basic-v0 && sha256sum -c SHA256SUMS)
