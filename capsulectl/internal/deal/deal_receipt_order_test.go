@@ -146,21 +146,9 @@ func TestADigitInADateDoesNotSettleAMaterialPick(t *testing.T) {
 	assert.Contains(t, check["card"], "I have no record that you named quantity 2")
 }
 
-// Facts before epistemics: on the page, what was done and your side's moves
-// come on the receipt's face before what it proves, and the detail that
-// follows (steps, where the deal stands) comes before how to check it; in the email, what the agent did comes before the assurance.
+// Facts before epistemics: in the email, what the agent did comes before the
+// assurance.
 func TestReceiptPutsFactsFirst(t *testing.T) {
-	page, err := os.ReadFile("assets/deal-view.js")
-	require.NoError(t, err)
-	order := []string{`"page.card.done"`, `W("page.ours.own")`, `W("page.proves.title")`, `el("h2", W("page.did.title"))`, `el("h2", W("page.life.title"))`, `more.append(header, provenance)`, `el("h2", W("page.told.title"))`}
-	last := -1
-	for _, marker := range order {
-		at := strings.Index(string(page), marker)
-		require.GreaterOrEqual(t, at, 0, marker)
-		assert.Greater(t, at, last, "%s comes after the one before it", marker)
-		last = at
-	}
-
 	dealFixture(t)
 	id := retailDeal(t)
 	email := filepath.Join(t.TempDir(), "receipt.eml")

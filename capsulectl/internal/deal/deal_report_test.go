@@ -350,13 +350,6 @@ func TestGradeStringsNameOnlyLadderRungs(t *testing.T) {
 			return true
 		})
 	}
-	page, err := os.ReadFile("assets/deal-view.js")
-	require.NoError(t, err)
-	// The page renders the rung capsulectl wrote: it spells none itself.
-	assert.Empty(t, regexp.MustCompile(`(?:rung|finding)\s*(?::|===|!==)\s*"[^"]+"`).FindAllString(string(page), -1), "deal-view.js spells a rung or finding")
-	for _, m := range regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|`+"`[^`]*`").FindAllString(string(page), -1) {
-		checkWords("deal-view.js", m)
-	}
 	// The scan found the fields it exists to check: the receipt's assurance
 	// and countersign rungs, and the countersign findings.
 	for _, want := range []string{"self_attested", "witnessed", "witnessed_in_part", "countersigned"} {

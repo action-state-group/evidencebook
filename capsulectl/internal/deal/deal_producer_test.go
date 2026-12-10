@@ -72,9 +72,6 @@ func TestDealPageComparesBuildsWithoutFetching(t *testing.T) {
 	// The page no longer warns of an older build: Sherlock2 dropped that
 	// line (capsule-viewer#383 comment 7176241436, line 6); the facts stay
 	// sealed above.
-	for _, call := range []string{"fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "navigator.connection"} {
-		assert.NotContains(t, DealViewJS, call, "the deal view makes no network call")
-	}
 }
 
 // A counterparty copy keeps the producer on the records it discloses: a

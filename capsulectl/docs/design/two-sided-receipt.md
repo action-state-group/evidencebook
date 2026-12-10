@@ -5,6 +5,13 @@ receipt read from a composition), #81 (a payer bundle with two rounds).
 Follows evidencebook-deal#83 (0f873c1), which draws the receipt for one book.
 Status: round 2, for verification by two Claude stand-ins and Sherlock2.
 
+**Removed (evidencebook#869).** The composed page this note designs, `deal compose --html` and
+`--keep`, and the deal view module that drew it (`capsulectl.deal-view-composed/v0`) are gone,
+as Sherlock2 settled it (capsule-viewer#383). `deal compose` still writes the composed/v1
+bundle; `capsulectl presentation build` draws it with the generic page, and a receipt with both
+sides is `deal report --html` on an x-deal-v1 deal. What follows about that page and its module
+is the design record, not current behavior.
+
 ## Problem
 
 Steven's 9b canvas draws the receipt in three cases: **stamped by both** (frame 6), **your

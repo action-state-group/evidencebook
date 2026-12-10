@@ -8,10 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +20,6 @@ import (
 	"github.com/action-state-group/capsule-viewer/go/pageruntime"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
-	"github.com/action-state-group/evidencebook/capsulectl/internal/deal/assets"
 	"github.com/action-state-group/evidencebook/dealprofile"
 )
 
@@ -404,63 +401,7 @@ func (s *dealSession) dealReportExtension(events []sealedEvent, report dealRepor
 // slots, whose Content-Security-Policy lists the digest of every inline
 // script and stylesheet and allows no network. It needs no network to open or
 // verify, and nothing is hosted: the agent attaches or hands over the file.
-// A single copy's page is dealReportHTML; the composed page (composedPage)
-// still draws with the deal view until `deal compose --html` goes
-// (evidencebook#869, EB2b), with what capsulectl checked riding in its
-// bootstrap.
-// pageWords are the core's wording-pack entries the deal page reads, so the
-// page and the chat speak from one pack (capsule-cli#345): the title, and the
-// History card's size strings the receipt names a settlement's band with
-// (capsule-viewer's consumer pack, evidencebook-deal#94). The page's own
-// words are this plugin's page.* entries (assets/wording/capsulectl-deal-en.json,
-// evidencebook-deal#97), which deal-view.js holds built in. Only the
-// composed page reads them.
-var pageWords = []string{"report.title", "size.between", "size.range", "size.under", "size.zero"}
-
-// dealPageWords are the entries of w the page speaks with: pageWords, and the
-// page.* words that differ from this plugin's built-in pack. The built-in
-// ones are the module's own (DEAL_VIEW_WORDS), so a viewer that opens the
-// bundle itself speaks the same words and a page carries only a pinned pack's
-// changes.
-func dealPageWords(w cli.Wording) map[string]string {
-	words := map[string]string{}
-	builtin := cli.BuiltinWording().Entries
-	for k, v := range w.Entries {
-		if slices.Contains(pageWords, k) || (strings.HasPrefix(k, pagePrefix) && builtin[k] != v) {
-			words[k] = v
-		}
-	}
-	return words
-}
-
-// pagePrefix starts the keys of the words deal-view.js speaks with.
-const pagePrefix = "page."
-
-// journeyPageWords are the words the user's own page words its journey
-// with (capsule-cli#370), as dealJourney words the report's: each move's
-// template as the pack has it, and each reason and class already worded as
-// dealJourney words them (Wording.Line, and classWord where the pack's class
-// line says nothing), so the page fills templates only. A shared copy
-// carries no journey, and none of these.
-func journeyPageWords(w cli.Wording) map[string]string {
-	out := map[string]string{}
-	classes := slices.Clone(spokenClassOrder)
-	for k, v := range w.Entries {
-		switch {
-		case strings.HasPrefix(k, "journey.reason."):
-			out[k] = w.Line(k, nil)
-		case strings.HasPrefix(k, "journey."):
-			out[k] = v
-		case strings.HasPrefix(k, "class."):
-			classes = append(classes, strings.TrimPrefix(k, "class."))
-		}
-	}
-	for _, c := range classes {
-		out["class."+c] = disclosureWords(w, []string{c})
-	}
-	return out
-}
-
+// A copy's page is dealReportHTML.
 // dealReportHTML is an x-deal-v0 copy's receipt page: the bundle, drawn by
 // capsule-viewer's x-deal-v0 receipt modules (go/receipt's unilateral and
 // seller, the one receipt renderer, capsule-viewer#383), with this binary's
@@ -589,23 +530,6 @@ func pageCountersignRefusal(report []byte) error {
 	return nil
 }
 
-// dealPageBoot is what the deal view reads from the bootstrap for one deal
-// bundle and cannot recompute: the countersign rung, the openings that
-// recomputed against their sealed commitments, and the page's words (the
-// journey's only on the user's own copy). It returns the openings too, for
-// the page title.
-func dealPageBoot(b map[string]interface{}, countersign dealCountersignView, w cli.Wording) (map[string]interface{}, map[string]interface{}, error) {
-	openings, err := dealPageOpenings(b)
-	if err != nil {
-		return nil, nil, err
-	}
-	words := dealPageWords(w)
-	if audience, _ := dealPageReport(b)["audience"].(string); audience == dealprofile.AudienceKeep {
-		maps.Copy(words, journeyPageWords(w))
-	}
-	return map[string]interface{}{"countersign": dealCountersignForPage(b, countersign), "openings": openings, "words": words}, openings, nil
-}
-
 // dealPageTitleWords caps the words a page title quotes.
 const dealPageTitleWords = 120
 
@@ -652,12 +576,6 @@ func dealPageReport(b map[string]interface{}) map[string]interface{} {
 	report, _, _ := DealSealedReport(b)
 	return report
 }
-
-// dealViewModule is the deal view as the emitter's module, after the two
-// checks a builder makes on a module it puts in a page: the page's runtime
-// would not refuse it, and it is ambiguous with none of the built-in page
-// modules (presentation_build.go). Its manifest pins the script's digest.
-func dealViewModule() (emitter.Module, error) { return assets.Module() }
 
 // dealThemeCSS is the deal page's theme: tokens only (the shell's --aac-*
 // custom properties). A receipt's layout is its module's own stylesheets.

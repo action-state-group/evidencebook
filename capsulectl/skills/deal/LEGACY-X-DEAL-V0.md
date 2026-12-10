@@ -955,7 +955,7 @@ deal-report.html` on the file.
 
 **Which verbs check a deal page.** The plugin's page writers refuse a copy
 whose deal section does not verify: `deal report --html` (with `--share` too),
-`deal note --kind act --html`, `deal close --html` and `deal compose --html`.
+`deal note --kind act --html` and `deal close --html`.
 The core's generic verbs (`capsulectl presentation list`, `presentation
 build`, `bundle --html`) read no deal section, so they can build a page for a
 copy whose deal, or nested deal, fails. To check a deal copy, run `capsulectl

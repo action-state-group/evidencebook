@@ -892,14 +892,6 @@ func TestDealHistoryRefusesWhatIsNotAPickedDeal(t *testing.T) {
 	}
 }
 
-// The deal view never presents a History: its composed module forbids the
-// extension.
-func TestDealViewForbidsAHistory(t *testing.T) {
-	var m map[string]interface{}
-	require.NoError(t, json.Unmarshal(DealViewComposedManifestJSON, &m))
-	assert.Contains(t, m["forbids"].(map[string]interface{})["extensions"], HistorySelectionExtension)
-}
-
 // sealHistory writes a History the holder seals for recipient over any
 // selection and deals (as a holder misusing their own key could), through
 // the builder's own sealing.

@@ -22,6 +22,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/pageruntime"
+	"github.com/action-state-group/capsule-viewer/go/receipt"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -367,9 +368,11 @@ func TestDealSharePageGate(t *testing.T) {
 		Intent: dealIntent{Verbatim: "pay with card " + cardNumber + ", the code is " + verifyCode},
 	}}}}
 	digest := "aa" + verifyCode + strings.Repeat("b", 56) // a code-shaped run inside a digest, by chance
+	module, err := receipt.Module(receipt.Unilateral)
+	require.NoError(t, err)
 	page := func(text string) []byte {
 		return []byte("<!doctype html><script>" + string(pageruntime.IIFE) + "</script><script>window.__BUNDLE__ = " +
-			`{"line":"` + text + `","sig":"` + digest + `","amount_minor":120000}` + ";</script><script>" + DealViewJS + "</script>")
+			`{"line":"` + text + `","sig":"` + digest + `","amount_minor":120000}` + ";</script><script>" + string(module.Code) + "</script>")
 	}
 	assert.NoError(t, dealPageGate(page("Did: pay $1200.00 on the card rail · code [withheld]"), events))
 	for _, leak := range []string{

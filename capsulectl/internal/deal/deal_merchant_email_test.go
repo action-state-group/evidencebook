@@ -327,9 +327,7 @@ func TestDealMerchantEmailSealVerifyAndMismatch(t *testing.T) {
 	for _, never := range []string{"all activity", "complete history", "complete record"} {
 		assert.NotContains(t, strings.ToLower(string(ext)), never, "never imply completeness")
 	}
-	for _, ours := range []string{string(ext), DealViewJS} {
-		assert.NotContains(t, strings.ToLower(ours), "bilateral", "never one combined attestation badge")
-	}
+	assert.NotContains(t, strings.ToLower(string(ext)), "bilateral", "never one combined attestation badge")
 	// The deal's step records; the user's own sealed report, which holds the
 	// page's own text, is checked as the page is.
 	steps := map[string]any{}
@@ -619,15 +617,14 @@ func TestCaptureEmailSealsTheSameKeysFromParallelLookups(t *testing.T) {
 
 // Our seal shows only that this device held an email's bytes no later than
 // the seal time, never that it kept them afterwards (capsule-cli#289): the
-// email's note and the deal view say so, and leave the sender to DKIM.
+// email's note says so, and leave the sender to DKIM.
 func TestOurSealIsBoundedToTheSealTime(t *testing.T) {
-	for name, text := range map[string]string{"email": dealEmailMerchantNote, "deal view": DealViewJS} {
-		assert.Contains(t, text, "held these exact bytes no later than the seal time", name)
-		assert.Contains(t, text, "checked by that DKIM signature", name)
-		assert.NotContains(t, text, "from that time on", name)
-		// DKIM's signer is the sending domain, which may be the merchant's
-		// mail provider, not the merchant.
-		assert.Contains(t, text, "what that domain signed", name)
-		assert.NotContains(t, text, "what the merchant sent", name)
-	}
+	name, text := "email", dealEmailMerchantNote
+	assert.Contains(t, text, "held these exact bytes no later than the seal time", name)
+	assert.Contains(t, text, "checked by that DKIM signature", name)
+	assert.NotContains(t, text, "from that time on", name)
+	// DKIM's signer is the sending domain, which may be the merchant's
+	// mail provider, not the merchant.
+	assert.Contains(t, text, "what that domain signed", name)
+	assert.NotContains(t, text, "what the merchant sent", name)
 }

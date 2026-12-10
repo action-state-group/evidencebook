@@ -54,16 +54,6 @@ func dealNotCountersigned() dealCountersignView {
 	return dealCountersignView{Finding: "not_countersigned", Text: dealNotCountersignedText}
 }
 
-// dealCountersignForPage is the view a page carries: a bundle that holds a
-// countersignature capsulectl did not check says only that.
-func dealCountersignForPage(b map[string]interface{}, view dealCountersignView) dealCountersignView {
-	if carried, _ := b["countersignatures"].([]interface{}); len(carried) > 0 && view.Finding == "not_countersigned" {
-		return dealCountersignView{Finding: "unchecked", Note: dealCountersignCheckYourself,
-			Text: "A countersignature is in this file, but it was not checked when this page was written: this page does not say who made it, and a countersignature by the producer's own key is not independent."}
-	}
-	return view
-}
-
 // dealCountersignVerify verifies every countersignature the bundle carries,
 // resolving signers in directory, and states the rung. An invalid entry (a
 // signature or digest that does not verify) refuses: it is never rendered.

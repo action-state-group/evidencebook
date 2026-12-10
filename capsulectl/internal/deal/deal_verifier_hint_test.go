@@ -3,11 +3,9 @@
 package deal
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,8 +45,7 @@ const hintViewScript = `(() => {
 // host's re-check command as verifierHint (capsule-viewer#532, Sherlock2: the
 // core names no command, the host does), so the page's Verification section
 // names the command a reader runs to check the file. One page per kind
-// capsulectl draws: an x-deal-v0 copy, an x-deal-v1 copy and a composed
-// receipt with its other half. The command is the page's own
+// capsulectl draws: an x-deal-v0 copy and an x-deal-v1 copy. The command is the page's own
 // (dealVerifyCommand), naming the file the page is saved as.
 func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 	chrome := chromeOrSkip(t)
@@ -92,21 +89,5 @@ func TestDrawnPagesNameTheReCheckCommand(t *testing.T) {
 		// The x-deal-v1 receipt's section has no title of its own: Technical
 		// details is the disclosure around it (capsule-viewer 0.32.0).
 		assertHint(t, read(t, page), page, "")
-	})
-
-	t.Run("composed receipt", func(t *testing.T) {
-		pair := closedPair(t, received, received)
-		party(t, pair.buyer.config)
-		out := filepath.Join(t.TempDir(), "composed.json")
-		own := askFor(t, pair.buyer, pair.buyer, pair.id, map[string]any{"min_freshness": map[string]any{"size": 1}})
-		theirs := askFor(t, pair.buyer, pair.seller, pair.id, map[string]any{"min_freshness": map[string]any{"size": 1}})
-		text, err := dealInvoke(t, "", "--profile", "deal", "deal", "compose", "--deal", pair.id, "--output", out, "--member", own.recordID, "--member", theirs.recordID)
-		require.NoError(t, err, text)
-		composition := exactBundle(t, string(mustRead(t, out)))
-		path := filepath.Join(t.TempDir(), "page.html")
-		html, err := composedPage(composition, nil, dealVerifyCommand(path), cli.BuiltinWording())
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(path, []byte(html), 0o600))
-		assertHint(t, read(t, path), path)
 	})
 }

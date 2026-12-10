@@ -219,8 +219,8 @@ const (
 	passNoAggregate = "aac.builtin.no-aggregate/v0"
 	// The deal view is this plugin's module, offered to the core only with its
 	// files unpacked beside the launcher; these commands run with no plugin
-	// installed (see TestPresentationPassADealWithoutTheDealView).
-	passDealDiffers = "deal report --html built the golden with the deal view; with no plugin module installed, presentation build's page is the fallback"
+	// installed (see TestPresentationPassADealWithoutThePluginModules).
+	passDealDiffers = "deal report --html built the golden with the receipt module; with no plugin module installed, presentation build's page is the fallback"
 	passCardDiffers = "report build stamps the card extension into the bundle; presentation build packages the bundle as given, so the bundle digest differs"
 )
 
@@ -373,18 +373,17 @@ const passCardRow = presentation.CardExtension + " · Covered by the file's fing
 
 // With no plugin module installed, a deal bundle resolves through the
 // generic path: list selects the fallback and build's page carries no module.
-// The deal view reaches these commands only from the installed plugin
-// (TestTheHandshakeOffersTheDealView).
-func TestPresentationPassADealWithoutTheDealView(t *testing.T) {
+// The viewer's receipt modules reach these commands only from the installed
+// plugin (TestTheHandshakeOffersTheViewersReceiptModules).
+func TestPresentationPassADealWithoutThePluginModules(t *testing.T) {
 	passIsolate(t)
 	bundle := filepath.Join(presentationDir, "2-unilateral-receipt", "bundle.json")
 	id, err := passList(t, bundle, "*", "html")
 	require.NoError(t, err)
 	assert.Equal(t, passNoAggregate, id)
-	b, page, err := passBuild(t, bundle)
+	b, _, err := passBuild(t, bundle)
 	require.NoError(t, err)
 	assert.Empty(t, b.Modules)
-	assert.NotContains(t, page, strings.TrimSpace(DealViewJSSHA256), "the page does not carry the deal view")
 }
 
 // passWording, passWordingOther and passWordingFR are the wording flips'

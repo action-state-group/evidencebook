@@ -1,10 +1,8 @@
 package deal
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"regexp"
@@ -14,18 +12,10 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
-	"github.com/action-state-group/evidencebook/capsulectl/internal/deal/assets"
 	"github.com/action-state-group/evidencebook/dealprofile"
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-// The deal view is pinned by digest like the runtime it runs beside.
-func TestDealViewIsPinned(t *testing.T) {
-	sum := sha256.Sum256([]byte(DealViewJS))
-	assert.Equal(t, strings.TrimSpace(DealViewJSSHA256), hex.EncodeToString(sum[:]), "update assets/deal-view.js.sha256 with the file")
-}
 
 func cspSource(content string) string {
 	sum := sha256.Sum256([]byte(content))
@@ -80,7 +70,6 @@ func TestTheDealPageIsBuiltThroughTheEmittersSlots(t *testing.T) {
 		if slices.Contains(codes, s[1]) {
 			module++
 		}
-		assert.NotEqual(t, DealViewJS, s[1], "the deal view draws no single copy")
 		if strings.Contains(s[1], "__BUNDLE__") {
 			readers++
 			assert.True(t, strings.HasPrefix(s[1], "window.__BUNDLE__ = ") || strings.Contains(s[1], "renderEvidenceGraph(window.__BUNDLE__,"),
@@ -94,15 +83,6 @@ func TestTheDealPageIsBuiltThroughTheEmittersSlots(t *testing.T) {
 	}
 	assert.NotContains(t, page, `id="deal-countersign"`, "nothing beside the emitter's slots")
 	assert.Regexp(t, `<title>Receipt report: “[^<]+”</title>`, page, "the user's own copy is titled with the words they asked")
-}
-
-// The deal view never verifies, never reads the bundle itself and never
-// recomputes a commitment: it reads the verified context it is handed.
-func TestTheDealViewReadsOnlyTheVerifiedContext(t *testing.T) {
-	for _, forbidden := range []string{"__BUNDLE__", "verifyBundle", "crypto.subtle", "bundle.disclosures", "bundle.records"} {
-		assert.NotContains(t, DealViewJS, forbidden)
-	}
-	assert.Contains(t, DealViewJS, "EvidenceGraph.verifiedPayload(context")
 }
 
 type pageOpenings struct {
@@ -167,49 +147,6 @@ func TestADealPageWhoseWordsDoNotMatchIsNotWritten(t *testing.T) {
 	assert.NotContains(t, err.Error(), "No scratches at all")
 }
 
-// The deal view is a presentation module: a schema-valid manifest that pins
-// its script and its one stylesheet, registered by the script itself at
-// load with the same manifest (but for the script's own digest, which a
-// script cannot carry), and its stylesheet is the committed file's bytes.
-func TestTheDealViewIsAPresentationModule(t *testing.T) {
-	schema, err := cli.PresentationSchema("manifest")
-	require.NoError(t, err)
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(DealViewComposedManifestJSON))
-	require.NoError(t, err)
-	require.NoError(t, schema.Validate(doc))
-
-	var manifest map[string]interface{}
-	require.NoError(t, json.Unmarshal(DealViewComposedManifestJSON, &manifest))
-	assert.Equal(t, "capsulectl.deal-view-composed/v0", manifest["id"])
-	css := mustRead(t, "assets/deal-view.css")
-	executable := manifest["executable"].(map[string]interface{})
-	assert.Equal(t, "module-slot", executable["carrier"])
-	assert.Equal(t, strings.TrimSpace(DealViewJSSHA256), executable["script_sha256"])
-	assert.Equal(t, []interface{}{hexSHA256(css)}, executable["style_sha256"])
-
-	m := regexp.MustCompile("(?s)const DEAL_VIEW_CSS = `(.*?)`;").FindStringSubmatch(DealViewJS)
-	require.NotNil(t, m, "the script carries its stylesheet")
-	assert.Equal(t, string(css), m[1], "assets/deal-view.css and the script's stylesheet are the same bytes")
-
-	// The script registers its one module, the composed one, with the same
-	// manifest but for the script's own digest; a single copy's receipt is
-	// capsule-viewer's (#869), so no module of its matches a single copy.
-	codes := regexp.MustCompile(`EvidenceGraph\.registerPresentation\(\{\n  manifest: (\{.*\}),\n`).FindAllStringSubmatch(DealViewJS, -1)
-	require.Len(t, codes, 1, "the script registers its one module at load")
-	assert.Equal(t, 1, strings.Count(DealViewJS, "registerPresentation("))
-	assert.Equal(t, strings.Repeat("0", 64), regexp.MustCompile(`"script_sha256": "([0-9a-f]{64})"`).FindStringSubmatch(codes[0][1])[1])
-	var inCode map[string]interface{}
-	require.NoError(t, json.Unmarshal([]byte(codes[0][1]), &inCode))
-	inCode["executable"].(map[string]interface{})["script_sha256"] = strings.TrimSpace(DealViewJSSHA256)
-	assert.Equal(t, manifest, inCode)
-	assert.Equal(t, []interface{}{"composed/v1"}, manifest["requires"].(map[string]interface{})["extensions"].(map[string]interface{})["required"])
-	assert.NotContains(t, DealViewJS, "capsulectlDealView =", "no entry point beside the module")
-
-	module, err := dealViewModule()
-	require.NoError(t, err)
-	assert.Equal(t, []string{hexSHA256(css)}, module.StyleSHA256)
-}
-
 // The page's theme is tokens only; the receipt's layout is the receipt
 // modules' own pinned stylesheets, and the page's style-src lists them.
 func TestTheDealPageThemeIsTokensOnly(t *testing.T) {
@@ -228,35 +165,6 @@ func TestTheDealPageThemeIsTokensOnly(t *testing.T) {
 	require.NoError(t, err)
 	for _, style := range styles {
 		assert.Contains(t, pageCSP.FindStringSubmatch(page)[1], cspSource(string(style)))
-	}
-}
-
-// A deal view the page's runtime would refuse, one ambiguous with a
-// built-in, or one whose manifest does not pin its script is refused: the
-// composed page, which still draws with it until EB2b (#869), is not
-// written.
-func TestADealViewThePageWouldRefuseWritesNoPage(t *testing.T) {
-	for name, edit := range map[string]func(m map[string]interface{}){
-		"runtime":   func(m map[string]interface{}) { m["runtime_min"] = "0.2.0" },
-		"api":       func(m map[string]interface{}) { m["presentation_api"] = "aac.presentation-api/v1" },
-		"ambiguous": func(m map[string]interface{}) { delete(m, "forbids") },
-		"unpinned": func(m map[string]interface{}) {
-			m["executable"].(map[string]interface{})["script_sha256"] = strings.Repeat("0", 64)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			var copied map[string]interface{}
-			require.NoError(t, json.Unmarshal(DealViewComposedManifestJSON, &copied))
-			edit(copied)
-			raw, err := json.Marshal(copied)
-			require.NoError(t, err)
-			// The module is built from the assets package's manifest.
-			old := assets.ComposedManifestJSON
-			assets.ComposedManifestJSON = raw
-			t.Cleanup(func() { assets.ComposedManifestJSON = old })
-			_, err = dealViewModule()
-			require.Error(t, err)
-		})
 	}
 }
 

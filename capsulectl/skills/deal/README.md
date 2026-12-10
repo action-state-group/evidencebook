@@ -601,7 +601,7 @@ line as `scope`.
 
 **Which verbs check a deal page.** The plugin's page writers refuse a copy
 whose deal section does not verify: `deal report --html` (with `--share` too),
-`deal note --kind act --html`, `deal close --html` and `deal compose --html`.
+`deal note --kind act --html` and `deal close --html`.
 An x-deal-v1 `deal report --bundle` (with `--share` too) refuses a copy whose
 standalone report does not verify. The core's generic verbs (`capsulectl
 presentation list`, `presentation build`, `bundle --html`) read no deal

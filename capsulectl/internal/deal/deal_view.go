@@ -7,8 +7,6 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
-
-	"github.com/action-state-group/evidencebook/capsulectl/internal/deal/assets"
 )
 
 // The presentation modules this plugin's handshake offers the core's page
@@ -18,22 +16,10 @@ import (
 // checks them against the digests stated here. Without that directory the
 // core refuses the modules and the plugin's commands are unaffected.
 //
-//   - capsule-viewer's x-deal-v0 receipt modules (go/receipt's unilateral and
-//     seller, the one receipt renderer, capsule-viewer#383): a single copy's
-//     receipt, as the plugin's own pages draw it (dealReportHTML). Each is a
-//     script and the three stylesheets its manifest pins (receipt.Styles).
-//   - The deal view's composed module (capsulectl.deal-view-composed/v0):
-//     the receipt with the other party's half, which `deal compose --html`
-//     still draws (docs/design/two-sided-receipt.md) until it is removed
-//     (evidencebook#869, EB2b). deal-view.js carries deal-view.css inline.
-//
-// The files are held by the assets package and go/receipt.
-var (
-	DealViewJS                   = assets.JS
-	DealViewCSS                  = assets.CSS
-	DealViewJSSHA256             = assets.JSSHA256
-	DealViewComposedManifestJSON = assets.ComposedManifestJSON
-)
+// They are capsule-viewer's x-deal-v0 receipt modules (go/receipt's unilateral
+// and seller, the one receipt renderer, capsule-viewer#383): a single copy's
+// receipt, as the plugin's own pages draw it (dealReportHTML). Each is a
+// script and the three stylesheets its manifest pins (receipt.Styles).
 
 // dealViewDir is where the modules' files sit, relative to the launcher.
 const dealViewDir = "capsulectl-deal.d"
@@ -77,8 +63,7 @@ func presentationModules() ([]struct {
 		}
 		out = append(out, module{manifest: m.Manifest, files: files})
 	}
-	composed := []presentationFile{{role: "script", name: "deal-view.js", data: []byte(DealViewJS)}, {role: "style", name: "deal-view.css", data: []byte(DealViewCSS)}}
-	return append(out, module{manifest: DealViewComposedManifestJSON, files: composed}), nil
+	return out, nil
 }
 
 // dealViewPresentations are the modules as the handshake states them.

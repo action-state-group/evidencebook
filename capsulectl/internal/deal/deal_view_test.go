@@ -13,8 +13,7 @@ import (
 )
 
 // installDealView puts the built capsulectl-deal and its presentation files
-// (PresentationFiles: capsule-viewer's x-deal-v0 receipt modules and the deal
-// view's composed module) in a fresh trusted root, as an operator who
+// (PresentationFiles: capsule-viewer's x-deal-v0 receipt modules) in a fresh trusted root, as an operator who
 // unpacked deal-view-VERSION.tar.gz beside the launcher has them, and returns
 // the root.
 func installDealView(t *testing.T) string {
@@ -37,9 +36,8 @@ func installDealView(t *testing.T) string {
 	return root
 }
 
-// The handshake offers capsule-viewer's x-deal-v0 receipt modules and the
-// deal view's composed one, never the deal view's single-copy module (#869),
-// and the core accepts the files beside the launcher against the digests it
+// The handshake offers capsule-viewer's x-deal-v0 receipt modules and no deal
+// view module (#869), and the core accepts the files beside the launcher against the digests it
 // states: `plugin ls` lists the modules with no refusal, `presentation list`
 // selects the viewer's for a deal receipt, and `presentation build` carries
 // it in the page.
@@ -59,10 +57,10 @@ func TestTheHandshakeOffersTheViewersReceiptModules(t *testing.T) {
 	}
 	require.NotNil(t, deal, stdout)
 	assert.Nil(t, deal["presentations_refused"], stdout)
-	for _, id := range []string{`"capsuleviewer.receipt.unilateral/v0"`, `"capsuleviewer.receipt.seller/v0"`, `"capsulectl.deal-view-composed/v0"`} {
+	for _, id := range []string{`"capsuleviewer.receipt.unilateral/v0"`, `"capsuleviewer.receipt.seller/v0"`} {
 		assert.Contains(t, stdout, id)
 	}
-	assert.NotContains(t, stdout, `"capsulectl.deal-view/v0"`)
+	assert.NotContains(t, stdout, "capsulectl.deal-view")
 
 	bundle := filepath.Join(presentationDir, "2-unilateral-receipt", "bundle.json")
 	stdout, err = invoke(t, "", "presentation", "list", "--bundle", bundle)
@@ -98,4 +96,19 @@ func TestADealViewNotUnpackedIsRefusedAndTheCommandsStay(t *testing.T) {
 	assert.Contains(t, stdout, `"missing_file"`)
 	assert.Contains(t, stdout, dealViewDir+"/receipt_unilateral.js")
 	assert.True(t, strings.Contains(stdout, `"canary"`), "the plugin's verbs are still listed")
+}
+
+// A composed/v1 bundle, the plugin installed, resolves to the generic page:
+// the composed deal view is gone, and asking for it by name is refused and
+// writes nothing (evidencebook#869).
+func TestAComposedBundleHasNoDealViewModule(t *testing.T) {
+	installDealView(t)
+	bundle := filepath.Join(presentationDir, "3-bilateral-composed", "bundle.json")
+	id, err := passList(t, bundle, "*", "html")
+	require.NoError(t, err)
+	assert.Equal(t, passNoAggregate, id)
+	out := filepath.Join(t.TempDir(), "page.html")
+	stdout, err := invoke(t, "", "presentation", "build", "--bundle", bundle, "--module", "capsulectl.deal-view-composed/v0", "--out", out)
+	require.Error(t, err, stdout)
+	assert.NoFileExists(t, out)
 }
