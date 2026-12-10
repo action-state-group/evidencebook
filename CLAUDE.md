@@ -43,8 +43,8 @@ go test -race ./...
 (cd capsulectl && test -z "$(gofmt -l .)" && go mod tidy && git diff --exit-code -- go.mod go.sum)
 (cd capsulectl && go vet ./... && go test ./...)
 
-# Rust (rust/, a workspace: the crate evidencebook and the unpublished
-# interop programs evidencebook-interop; CI: .github/workflows/rust.yml)
+# Rust (rust/, a workspace: the crates evidencebook and evidencebook-deal and the
+# unpublished interop programs evidencebook-interop; CI: .github/workflows/rust.yml)
 (cd rust && evidencebook/scripts/check-vocabulary.sh)   # the crate carries no deployment vocabulary
 (cd rust && cargo fmt --all -- --check)
 (cd rust && cargo clippy --locked --all-targets --all-features -- -D warnings)
@@ -95,7 +95,8 @@ go build -o /tmp/dv1-go ./test/interop/deal-v1 && (cd rust && cargo build --lock
 # The Go types Python reads x-deal-v1 records into; regenerate only for an intended change
 EB_WRITE_TYPES_TABLE=1 go test -run TestTypesTable ./dealprofile/xdealv1
 
-# The subject convention v0 (subject.go, rust subject and subject_bundle; evidencebook#1012):
+# The subject convention v0 (capsule-evidence go/store/subject.go, re-exported here; rust subject
+# and subject_bundle; evidencebook#1012):
 # Go, Rust and Python verify the bundles of testdata/subject, unchanged and mutated, the same way
 # (CI: subject-diff in ci.yml), and the subject phase of the shelf script on a shelf
 # another language wrote (CI: shelf-interlock). The vectors are written by capsule-evidence's go/store
@@ -140,8 +141,8 @@ the Go and Python interop programs it compares with, and the root Go package's
 `*.go`, `go.mod` and `go.sum`); `capsulectl.yml` and `report.yml` likewise.
 
 **What a pull request runs in CI (evidencebook#925).** The full suite, except
-the heavy race passes: each workflow runs on every pull request and skips the jobs its changes do not reach, and
-ends in one aggregate job that passes when every job passed or was skipped:
+the heavy race passes: the `ci`, `capsulectl`, `rust` and `report` workflows run on every pull request and skip the jobs
+their changes do not reach, and each ends in one aggregate job that passes when every job passed or was skipped:
 `CI result`, `capsulectl result`, `Rust result` and `report result`. Those four,
 `leak-lint` and `fragments` are the checks to require. On a pull request the race detector runs only over the packages
 the change reaches (`.github/scripts/race-packages.sh`);
@@ -161,7 +162,8 @@ text.
 |---|---|
 | repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage); it imports no capsule-engine or deal package (evidencebook#1282, checked in CI) |
 | `agentact/` | Go package `agentact`: `RecordAct` and `EvaluatePack`, the book owner's agent acts and a capsule-engine rules pack over them (the front door), and the Examples that run capsule-engine |
-| `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py` |
+| `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py`; `x-deal-v1/` and the Go package `xdealv1/` are the v1 profile |
+| `deal/` | Go package `deal`: the calls that seal an x-deal-v1 deal's records on an evidence-book shelf, under `dealprofile/xdealv1` |
 | `facade.go` | the root package: a re-export of capsule-evidence's store (`go/store`), where store changes are made; move the `go.mod` pin and add any new name here |
 | `adapter/` | re-exports of the Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
 | `report/` | the nested module `github.com/action-state-group/evidencebook/report`: package `report`, which renders a verified Result-rooted bundle into an offline page and seals the page's digest (what `capsulectl book report` runs); its own module so the root's graph gains no CLI (`report/v*` tags) |
@@ -205,6 +207,6 @@ pushes `v<version>`. For capsulectl-book and capsulectl-deal (one release), a ma
 Never create release tags by hand, except `v*`, which an admin pushes, and
 `capsulectl/v*` and `report/v*`, which a maintainer pushes. Do not rename `publish-rust.yml`: crates.io's trusted publisher
 names it, so publishing breaks until crates.io is updated first.
-`.github/release.py` and `.github/test_release.py` are identical copies shared
-with the other action-state-group repositories; change them in all of them
-together.
+`.github/release.py` and `.github/test_release.py` are copies shared with the other
+action-state-group repositories (capsule-evidence's copy also handles `dependents`);
+change them in all of them together.
