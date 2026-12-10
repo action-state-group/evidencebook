@@ -147,7 +147,8 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 		l.State, sum.Outcome, l.OutcomeAsOf = state, state, asOf
 		switch state {
 		case v1ListOpen:
-			l.OpenStart, l.OpenRows = report.Start.State, v1OpenRows(report)
+			rows := v1OpenRows(report)
+			l.OpenStart, l.OpenRows = report.Start.State, &rows
 		case v1ListSettled:
 			l.SettledNote = v1ListSettledNote
 		case v1ListNotCheckpointed:
@@ -228,7 +229,7 @@ type v1OpenRow struct {
 }
 
 func v1OpenRows(r xdealv1.Report) []v1OpenRow {
-	var out []v1OpenRow
+	out := []v1OpenRow{} // listed as [] when the report has none
 	for _, row := range r.Rows {
 		out = append(out, v1OpenRow{ID: row.ID, Status: row.Status, Value: row.Value, Remedy: row.Remedy,
 			RemedyMade: row.RemedyMade, Check: row.Check, Due: row.Due, WindowEnd: row.WindowEnd})

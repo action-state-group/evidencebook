@@ -102,7 +102,7 @@ func TestAV1DealIsListed(t *testing.T) {
 	assert.Equal(t, "open", l["summary"].(map[string]any)["outcome"])
 	assert.NotEmpty(t, l["outcome_as_of"])
 	assert.Equal(t, "awaiting_agreement", l["open_start"], "an open deal says where it stands")
-	assert.NotContains(t, l, "open_rows", "a deal not started lists no rows")
+	assert.Equal(t, []any{}, l["open_rows"], "a deal not started lists no rows")
 	assert.True(t, strings.HasPrefix(l["log_id"].(string), "deal/"))
 
 	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
@@ -348,5 +348,5 @@ func TestV1OpenRows(t *testing.T) {
 		Remedy: &due, RemedyMade: true, Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}})
 	assert.Equal(t, []v1OpenRow{{ID: "a", Status: rowstatus.Ruled, Value: &met, Remedy: &due, RemedyMade: true,
 		Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}, rows)
-	assert.Empty(t, v1OpenRows(xdealv1.Report{}), "a deal not started lists no rows")
+	assert.Equal(t, []v1OpenRow{}, v1OpenRows(xdealv1.Report{}), "a deal not started lists no rows")
 }
