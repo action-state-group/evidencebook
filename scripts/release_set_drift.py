@@ -57,6 +57,8 @@ GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}
               "capsule-viewer-go": f"{OWNER}/capsule-viewer/go", "capsule-emit-go": f"{OWNER}/capsule-emit/go",
               "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
 RELEASED = {"capsule-cli", "capsulectl"}
+# The set's Go modules capsule-cli is built from (the engine is linked by capsulectl's release, not by capsule-cli).
+CLI_REQUIRES = ("capsule-viewer-go", "capsule-emit-go", "checkpointed-local-log-go", "gate")
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-arm64")
 # One capsulectl release carries the engine and the plugins; the presentation plugin is a capsule-cli release asset.
 CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine")
@@ -85,7 +87,6 @@ class Drift(Exception):
 
 # ---- versions: Go's semver precedence and what Go says a version is ----------------------------------------------------
 SEMVER = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+incompatible)?$")
-PSEUDO_TAIL = re.compile(r"\d{14}-[0-9a-f]{12}(?:\+incompatible)?$")
 
 
 def semver_key(version: str):
@@ -113,7 +114,7 @@ def go_origin(module: str, version: str) -> tuple[str, str]:
     if r.returncode != 0:
         why = r.stderr.strip()
         # A failed git command reads as "invalid version" too, so only Go's own verdicts on a version count as drift.
-        refused = "invalid pseudo-version:" in why or "unknown revision" in why
+        refused = any(re.search(v, why) for v in (r"invalid pseudo-version:", r"unknown revision", r"invalid version: missing \S*go\.mod"))
         if refused and "exit status" not in why and "fatal:" not in why:
             raise Drift(why)
         raise Cannot(f"go list {module}@{version} failed: {why}")
@@ -364,18 +365,11 @@ def _component_modules_online(components: dict, remote: Remote) -> list[str]:
     cli = components["capsule-cli"]
     text = remote.file(cli["repo"], cli["commit"], "go.mod").decode("utf-8", "replace")
     errs: list[str] = []
-    compared = 0
-    for name, c in components.items():
-        if name == "capsule-cli" or "go_module" not in c:
-            continue
+    for name in CLI_REQUIRES:
+        c = components[name]
         got = gomod_version(text, c["go_module"])
-        if got is None:
-            continue  # capsule-cli does not build with this module
-        compared += 1
         if got != c.get("go_version"):
-            errs.append(f"{name}: capsule-cli {cli['commit'][:12]} requires {c['go_module']} {got}, the set says {c.get('go_version')}")
-    if not compared:
-        errs.append(f"capsule-cli: the go.mod at {cli['commit'][:12]} requires no Go module of the set")
+            errs.append(f"{name}: capsule-cli {cli['commit'][:12]} requires {c['go_module']} {got or 'not at all'}, the set says {c.get('go_version')}")
     return errs
 
 
@@ -546,7 +540,10 @@ def gomod_version(text: str, module: str) -> str | None:
         if verb == "replace":
             return "(replaced by a replace directive)"
         if t.group(2):
-            got = _go_token(t.group(2))
+            version = _go_token(t.group(2))
+            if got not in (None, version):
+                return "(required at two versions)"
+            got = version
     return got
 
 
@@ -589,15 +586,10 @@ def ahead_error(doc: dict, pin: dict, got: str, want: str, remote: Remote, liste
     newer commit on the module's main."""
     have, base = semver_key(got), semver_key(want)
     if have is None or base is None:
-        return f"is {got}, not a version newer than the set's {want}"
+        return f"is {got}, and the set's is {want}: not both versions"
     if have <= base:
         return f"is {got}, older than the set's {want}"
     repo, module = doc["components"][pin["component"]]["repo"], pin["module"]
-    if not PSEUDO_TAIL.search(got):
-        subdir = module.removeprefix(f"github.com/{repo}").strip("/")
-        tag = f"{subdir}/{got}" if subdir else got
-        if remote.tag_commit(repo, tag) is None:
-            return f"is {got}, and {repo} has no tag {tag}"
     try:
         url, commit = lister(module, got)
     except Drift as exc:
@@ -628,7 +620,8 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: R
     for pin in cfg["pins"]:
         got = read_pin(root, pin)
         want = want_value(doc, pin, got)
-        if got != want:
+        # A component's go.mod pin that is no version fails even when the set carries the same string.
+        if got != want or (component and pin["kind"] == "gomod" and semver_key(got) is None):
             if component and pin["kind"] == "gomod":
                 why = ahead_error(doc, pin, got, want, remote or Remote(), lister)
                 if why:

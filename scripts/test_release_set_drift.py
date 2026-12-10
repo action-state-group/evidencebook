@@ -44,7 +44,7 @@ def doc() -> dict:
 def cli_go_mod(d: dict, **versions) -> bytes:
     """capsule-cli's go.mod as the set's cut should find it, a version replaced by name where a test breaks one."""
     mods = {c["go_module"]: versions.get(n.replace("-", "_"), c["go_version"])
-            for n, c in d["components"].items() if n not in ("capsule-cli", "capsule-engine") and "go_module" in c}
+            for n, c in d["components"].items() if n in rsd.CLI_REQUIRES}
     return ("module x\n\nrequire (\n" + "".join(f"\t{m} {v}\n" for m, v in mods.items() if v) + ")\n").encode()
 
 
@@ -496,7 +496,7 @@ NEW = "a" * 40
 PSEUDO = "v0.6.1-0.20261209000000-" + NEW[:12]
 
 
-def _component(tmp_path, viewer="v0.33.0", emit=None, commit=NEW, on_main=True, tagged=True, lister=None):
+def _component(tmp_path, viewer="v0.33.0", emit=None, commit=NEW, on_main=True, lister=None):
     emit = emit or SET["components"]["capsule-emit-go"]["go_version"]
     (tmp_path / "go.mod").write_text(f"module x\n\nrequire (\n\t{VIEWER_MOD} {viewer}\n\t{EMIT_MOD} {emit}\n)\n")
     (tmp_path / "release-set.pin").write_text(f"release_set=1\nmanifest_sha256={rsd.manifest_digest(SET)}\n")
@@ -509,8 +509,6 @@ def _component(tmp_path, viewer="v0.33.0", emit=None, commit=NEW, on_main=True, 
         ],
     }
     remote = FakeRemote(SET)
-    if tagged:
-        remote.tags[(VIEWER_REPO, f"go/{viewer}")] = commit
     if on_main:
         remote.ancestors |= {(VIEWER_REPO, commit), (EMIT_REPO, commit)}
 
@@ -545,7 +543,7 @@ def test_deliberate_drift_a_component_that_falls_behind_the_set_fails(tmp_path, 
 @pytest.mark.parametrize("viewer", ["main", "latest", "v1"])
 def test_a_component_pin_that_is_no_version_fails(tmp_path, viewer):
     errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
-    assert len(errs) == 1 and "not a version" in errs[0]
+    assert len(errs) == 1 and "not both versions" in errs[0]
 
 
 def test_a_component_replace_directive_fails(tmp_path):
@@ -559,11 +557,6 @@ def test_a_component_replace_directive_fails(tmp_path):
 def test_a_newer_component_pin_off_main_fails(tmp_path):
     errs = _run(tmp_path, *_component(tmp_path, viewer="v0.33.1", on_main=False))
     assert len(errs) == 1 and "not on action-state-group/capsule-viewer main" in errs[0]
-
-
-def test_a_newer_component_version_with_no_tag_fails(tmp_path):
-    errs = _run(tmp_path, *_component(tmp_path, viewer="v0.99.0", tagged=False))
-    assert len(errs) == 1 and "has no tag go/v0.99.0" in errs[0]
 
 
 def test_a_version_go_refuses_is_drift(tmp_path):
@@ -616,6 +609,7 @@ def test_a_consumer_pin_file_stays_strict(tmp_path):
 @pytest.mark.parametrize("stderr,error", [
     ("go: m@v9: invalid pseudo-version: preceding tag (v0.9.0) not found", rsd.Drift),
     ("go: m@v9: invalid version: unknown revision go/v9", rsd.Drift),
+    ("go: m@v9: invalid version: missing go/go.mod at revision go/v9", rsd.Drift),
     ("go: m@v9: invalid version: git ls-remote -q origin: exit status 128:\n\tfatal: unable to access", rsd.Cannot),
     ("go: module m@v9: Get https://sum.golang.org: dial tcp: i/o timeout", rsd.Cannot),
 ])
@@ -670,11 +664,28 @@ def test_a_cut_whose_capsule_cli_links_other_module_versions_fails(change, fragm
     assert any(fragment in e for e in rsd.verify_online(d, remote))
 
 
-def test_a_cut_whose_capsule_cli_go_mod_requires_none_of_the_modules_fails():
+@pytest.mark.parametrize("name", rsd.CLI_REQUIRES)
+def test_a_cut_whose_capsule_cli_go_mod_lacks_one_module_fails(name):
     d = doc()
     remote = FakeRemote(d)
-    remote.go_mod = b"module x\n"
-    assert any("requires no Go module of the set" in e for e in rsd.verify_online(d, remote))
+    remote.go_mod = cli_go_mod(d, **{name.replace("-", "_"): None})
+    errs = rsd.verify_online(d, remote)
+    assert len(errs) == 1 and errs[0].startswith(f"{name}: ") and "not at all" in errs[0]
+
+
+@pytest.mark.parametrize("first,second", [("v0.34.0", "v0.33.0"), ("v0.33.0", "v0.34.0")])
+def test_two_requires_of_one_module_do_not_hide_each_other(first, second):
+    text = f"module x\nrequire {VIEWER_MOD} {first}\nrequire {VIEWER_MOD} {second}\n"
+    assert rsd.gomod_version(text, VIEWER_MOD) == "(required at two versions)"
+
+
+def test_a_component_pin_that_is_no_version_fails_even_when_the_set_says_the_same(tmp_path):
+    cfg, remote, lister = _component(tmp_path, viewer="main")
+    d = copy.deepcopy(SET)
+    d["components"]["capsule-viewer-go"].update(tag="go/main", go_version="main")
+    (tmp_path / "release-set.pin").write_text(f"release_set=1\nmanifest_sha256={rsd.manifest_digest(d)}\n")
+    errs = rsd.check_pins(d, cfg, tmp_path, rsd.manifest_digest(d), remote, lister)
+    assert len(errs) == 1 and "not both versions" in errs[0]
 
 
 def test_versions_order_by_semantic_version_precedence():
