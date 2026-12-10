@@ -682,6 +682,11 @@ func resultBuildCommand() *cobra.Command {
 		} else if e = checkCaseSetResult(c.Context(), book, holderKey, encoded, links); e != nil {
 			return e
 		}
+		// So is a Result over one case book that reads backfill-only
+		// (evidencebook#1519).
+		if e := checkCaseBookBackfillOnly(c.Context(), p, book, opened.originals, encoded); e != nil {
+			return e
+		}
 		if run != nil {
 			// Sealed only once every check has passed; a repeat finds the
 			// records an earlier run sealed.

@@ -266,6 +266,11 @@ it (each case keeps its own witness state). `backfill status --case-books`
 reads the pass book. A Result over one case book is a Result over that
 ticket; one Result over many case books is evidencebook#1210.
 
+`book result build` and `book report derive` over a case book refuse a Result
+whose `coverage_report` reads backfill-only (the page's Imported line) while
+the book holds no record whose Capsule is marked `backfilled`; records not
+marked so may sit beside imported ones.
+
 ### `book case publish --person`: a case book with no source rows
 
 `book case publish --case ID --person ID --request FILE` creates the case's
@@ -283,8 +288,12 @@ created only by backfill, whose import records say why.
   `--place-at-stated-time` included, commits into it at the book's clock.
 - While no pass has brought it a source row, `book case set seal --from/--to`
   refuses a set that holds it; seal without `--from`/`--to`.
-- While no pass has imported a row into it, a request whose provenance_mode is
-  `backfilled` is refused: nothing in it was imported.
+- A request whose provenance_mode is `backfilled` is refused unless its
+  `import_batch` and `imported_at` are those of an import record of the case
+  book that imported rows, with or without `--backfilled`; the refusal names
+  the batch. That ties the claim to a batch, not to a row of it: it does not
+  show this record was in the batch. Without `--backfilled` the record is
+  committed at the real time.
 - `--backfilled` (below) never creates a book.
 
 ### A case's records are committed at the case's stated time (`--place-at-stated-time`)
@@ -330,8 +339,9 @@ anything was observed or committed:
 `book case publish --case ID --request FILE --backfilled` appends a Capsule
 to a placed case book at the case's current time, in a separate invocation:
 only for a request that is `backfilled`, `self_attested`, and names an import
-batch the case book holds, and never at a time the request names. Without
-`--backfilled` a request's own provenance changes nothing: the record is
+batch the case book holds that imported rows, and never at a time the request
+names. Without
+`--backfilled` a request's own provenance never changes the time: the record is
 committed at the real time. A case book begun before this existed keeps taking
 its records at the real time, unmarked. Once a Close or a live record is the book's last
 record, `--backfilled` refuses (publish before closing the day).

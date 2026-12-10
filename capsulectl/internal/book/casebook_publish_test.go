@@ -223,24 +223,70 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 		"source_asserted_at": "2026-09-27T17:00:00Z", "import_batch": "none", "imported_at": "2026-09-27T19:00:00Z", "time_rung": "self_attested",
 	}})
 	_, err := publishCase(t, p, caseA, claim, "--person", "mia_li_3668")
-	require.ErrorContains(t, err, "no row was imported")
+	require.ErrorContains(t, err, "that imported rows")
 	requireNoCaseShelf(t, p)
 
 	pub, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
 	require.NoError(t, err)
 	_, err = publishCase(t, p, caseA, claim)
-	require.ErrorContains(t, err, "no row was imported")
+	require.ErrorContains(t, err, "that imported rows")
 	assert.Len(t, caseRecords(t, p, pub.LogID), 2)
 
 	// A pass that declares the case and brings it no row records an import,
 	// and imports nothing.
-	_, err = runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
+	pass, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
 	require.NoError(t, err)
 	size := len(caseRecords(t, p, pub.LogID))
 	assert.Greater(t, size, 2, "the pass wrote the case an import record")
-	_, err = publishCase(t, p, caseA, claim)
-	require.ErrorContains(t, err, "no row was imported")
+	empty := caseOf(t, pass, caseA)
+	require.NotEmpty(t, empty.ImportBatch)
+	_, err = publishCase(t, p, caseA, caseConversationRequest(t, empty.ImportBatch, empty.ImportedAt))
+	require.ErrorContains(t, err, "that imported rows")
 	assert.Len(t, caseRecords(t, p, pub.LogID), size)
+	// --backfilled asks the same of the batch.
+	raw, err := os.ReadFile(caseConversationRequest(t, empty.ImportBatch, empty.ImportedAt))
+	require.NoError(t, err)
+	r, err := cli.ParseRequest(raw)
+	require.NoError(t, err)
+	withCaseBook(t, p, pub.LogID, func(book *evidencebook.Book) {
+		_, err := publishPlacer(r, caseA)(t.Context(), book)
+		require.ErrorContains(t, err, "that imported rows")
+	})
+}
+
+// A request that says it is backfilled, published without --backfilled,
+// names the batch and time of an import record of the case book that imported
+// rows (evidencebook#1517); the record keeps the book's clock.
+func TestPublishBackfilledClaimNamesAnImportedBatch(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.NoError(t, err)
+	a := caseOf(t, pass, caseA)
+	size := len(caseRecords(t, p, a.LogID))
+
+	for name, claim := range map[string]struct{ batch, at string }{
+		"another batch": {"backfill:again#2", a.ImportedAt},
+		"another time":  {a.ImportBatch, "2026-09-27T19:06:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := publishCase(t, p, caseA, caseConversationRequest(t, claim.batch, claim.at))
+			require.ErrorContains(t, err, "that imported rows")
+			assert.Contains(t, err.Error(), claim.batch, "the refusal names the batch it could not match")
+			assert.Len(t, caseRecords(t, p, a.LogID), size)
+		})
+	}
+
+	request := caseConversationRequest(t, a.ImportBatch, a.ImportedAt)
+	pub, err := publishCase(t, p, caseA, request)
+	require.NoError(t, err)
+	records := caseRecords(t, p, a.LogID)
+	require.Len(t, records, size+1)
+	assert.Nil(t, records[size].Header.Placement, "committed at the book's clock")
+	again, err := publishCase(t, p, caseA, request)
+	require.NoError(t, err)
+	assert.Equal(t, pub.CapsuleID, again.CapsuleID)
+	assert.Len(t, caseRecords(t, p, a.LogID), size+1)
 }
 
 // A case set over a publish-created book: a Result that reads backfill-only

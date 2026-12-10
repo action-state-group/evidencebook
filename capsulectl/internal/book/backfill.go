@@ -896,7 +896,9 @@ func retainBackfill(ctx context.Context, t *cli.Target, book *evidencebook.Book,
 	}
 	candidates = slices.Clone(candidates)
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].row.At < candidates[j].row.At })
-	retained, err := importedSources(ctx, book, t.Artifacts)
+	// The opened book's store, not t.Artifacts: a case shelf's is reopened
+	// under its lock (evidencebook#1516).
+	retained, err := importedSources(ctx, book, bookOf(t).opened.originals)
 	if err != nil {
 		return err
 	}

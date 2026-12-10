@@ -142,6 +142,9 @@ func reportDeriveCommand() *cobra.Command {
 				return e
 			}
 			defer func() { err = errors.Join(err, opened.release()) }()
+			if e = checkCaseBookBackfillOnly(c.Context(), p, opened.book, opened.originals, result); e != nil {
+				return e
+			}
 			// What the answer proved is read before anything is sealed, so a
 			// failure after the seal still reports it.
 			inputs, e := opened.book.DerivedInputs(c.Context(), response)

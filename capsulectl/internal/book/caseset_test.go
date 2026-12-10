@@ -288,7 +288,7 @@ func TestACaseSetSealsAgainForAGrownBook(t *testing.T) {
 	p := caseSetProfile(t)
 	first, err := sealSet(t, p)
 	require.NoError(t, err)
-	out, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseB, "--request", caseConversationRequest(t, "backfill:again#2", "2026-09-27T19:06:00Z"))
+	out, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseB, "--request", publishRequest(t, "again", nil))
 	require.NoError(t, err, out)
 	grown, err := sealSet(t, p)
 	require.NoError(t, err)

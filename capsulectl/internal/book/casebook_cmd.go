@@ -82,7 +82,10 @@ func caseCommands() *cobra.Command {
 		caseID, _ := c.Flags().GetString(caseFlag)
 		person, _ := c.Flags().GetString("person")
 		ctx := c.Context()
-		claimsImport := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
+		var claim *importClaim // nil unless the request says it is backfilled
+		if pm := r.Capsule.ProvenanceMode; pm != nil && string(pm.Mode) == "backfilled" {
+			claim = &importClaim{batch: pm.ImportBatch, importedAt: pm.ImportedAt}
+		}
 		if c.Flags().Changed("person") {
 			if field, why := casePersonRefusal(caseID, person); why != "" {
 				return cli.InputError("--" + field + " " + why) // field is "person" or "case", each a flag
@@ -107,11 +110,11 @@ func caseCommands() *cobra.Command {
 			}
 			// A request that says it is backfilled creates no book, so
 			// with no case shelf it is refused before one is made.
-			if claimsImport && !backfilled {
+			if claim != nil && !backfilled {
 				if exists, err := hasCaseShelf(p); err != nil {
 					return err
 				} else if !exists {
-					return errNothingImported
+					return claim.refusal()
 				}
 			}
 			// --backfilled appends only to a book a backfill placed.
@@ -126,7 +129,11 @@ func caseCommands() *cobra.Command {
 		defer func() { err = errors.Join(err, t.Close()) }()
 		// Under the case shelf's writer lock, which t holds until it
 		// closes: no other publish can write this book's root meanwhile.
-		if err = publishRoot(ctx, t, p, caseID, person, claimsImport && !backfilled); err != nil {
+		rootClaim := claim
+		if backfilled {
+			rootClaim = nil // publishPlacer checks it, as it places the record
+		}
+		if err = publishRoot(ctx, t, p, caseID, person, rootClaim); err != nil {
 			return err
 		}
 		if backfilled {
@@ -188,16 +195,30 @@ func caseCommands() *cobra.Command {
 	return group
 }
 
-// errNothingImported refuses a request that says it is backfilled where
-// the case book holds no imported row: it would count as imported in a case
-// set (report.CheckCaseSet) though nothing was imported.
-var errNothingImported = cli.InputError("the request says provenance_mode backfilled, but no row was imported into this case book (`book backfill run --case-books` imports rows)")
+// importClaim is the import a request that says it is backfilled names.
+type importClaim struct{ batch, importedAt string }
+
+// refusal refuses a claim no import record of the case book backs: the
+// request would count as imported in a case set (report.CheckCaseSet) though
+// nothing was imported under the batch it names.
+func (c importClaim) refusal() error {
+	return cli.InputError(fmt.Sprintf("the request says provenance_mode backfilled with import_batch %q imported at %q, but this case book holds no import record of that batch and time that imported rows (`book backfill run --case-books` imports rows)", c.batch, c.importedAt))
+}
+
+// holdsImport reports whether one of imports is the record of batch at
+// importedAt and imported rows. It ties a claim to a batch, not to a row of
+// it.
+func holdsImport(imports []backfillImport, batch, importedAt string) bool {
+	return slices.ContainsFunc(imports, func(im backfillImport) bool {
+		return im.ImportBatch == batch && im.ImportedAt == importedAt && len(im.TierA)+len(im.Retained) > 0
+	})
+}
 
 // publishRoot writes the root of a case book publish creates, and checks
-// --person against an existing one. person is "" without the flag; imported
-// is a request that says it is backfilled, which only a book holding an
-// imported row takes.
-func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string, imported bool) error {
+// --person against an existing one. person is "" without the flag; claim,
+// when set, must name an import record of the book that imported rows
+// (evidencebook#1517).
+func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string, claim *importClaim) error {
 	host := bookOf(t)
 	if host == nil {
 		return cli.InputError("--case needs a case book")
@@ -207,13 +228,13 @@ func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, pers
 	if book.Size() == 0 && person == "" {
 		return noCaseBookError(p)
 	}
-	if imported {
+	if claim != nil {
 		imports, err := backfillImports(ctx, book)
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(imports, func(im backfillImport) bool { return len(im.TierA)+len(im.Retained) > 0 }) {
-			return errNothingImported
+		if !holdsImport(imports, claim.batch, claim.importedAt) {
+			return claim.refusal()
 		}
 	}
 	switch {
