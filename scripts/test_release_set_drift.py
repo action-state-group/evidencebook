@@ -23,8 +23,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import release_set_drift as rsd  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-SET = json.loads((REPO / "release-set" / "release-set.json").read_text())
 FIX = REPO / "release-set" / "fixtures"
+# The cases below break one thing in a fixed set: set 1 as released. The committed set moves on and has its own test.
+SET = json.loads((FIX / "release-set-1.json").read_text())
 CANDIDATE = json.loads((FIX / "set-candidate-v0.1.5.json").read_text())
 VIEWER_MOD = "github.com/action-state-group/capsule-viewer/go"
 AAC_MOD = "github.com/action-state-group/agent-action-capsule/go"
@@ -97,6 +98,14 @@ class FakeRemote(rsd.Remote):
 
     def npm(self, package, version, paths):
         return self.npms[(package, version)]
+
+
+def test_the_committed_set_is_valid():
+    committed = json.loads((REPO / "release-set" / "release-set.json").read_text())
+    assert rsd.check_set(committed) == []
+    assert committed["packs"]["packs"], "the set carries the catalog's pack digests"
+    assert committed["components"]["capsule-viewer-ts"]["npm"]["files"], "the viewer script's digest is in the set"
+    assert set(SET["components"]) <= set(committed["components"]), "a later set drops no component"
 
 
 def test_the_committed_manifest_is_valid_and_names_every_r9_component():
