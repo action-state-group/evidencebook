@@ -31,7 +31,7 @@ func pinGuardCheck(t *testing.T, name, body string) string {
 	// The checker that runs is a copy, so "$0" is not this path.
 	path := stubChecker(t, name, "")
 	stubChecker(t, name, strings.ReplaceAll(body, "$0", path))
-	pinChecker(t, map[string]any{"command": []string{path, "guard", "check"}})
+	pinChecker(t, map[string]any{"command": []string{path, "guard", "check"}, "timeout": "3s"})
 	return path
 }
 
@@ -74,9 +74,12 @@ func TestAnOlderGuardCheckIsRunWithoutTheFlag(t *testing.T) {
 		body, status string
 		runs         int
 	}{
-		"usage refusal":           {olderEngine, "evaluated", 2},
-		"usage among other words": {`echo run >> "$0.runs"; printf 'the limits file cannot be read\nusage: capsule-engine guard check\n' >&2; exit 1`, "not_evaluated", 1},
-		"other failure":           {`echo run >> "$0.runs"; echo 'the limits file cannot be read' >&2; exit 1`, "not_evaluated", 1},
+		"usage refusal":                   {olderEngine, "evaluated", 2},
+		"usage among other words":         {`echo run >> "$0.runs"; printf 'the limits file cannot be read\nusage: capsule-engine guard check\n' >&2; exit 1`, "not_evaluated", 1},
+		"usage with an error on its line": {`echo run >> "$0.runs"; echo 'usage: capsule-engine guard check: permission denied' >&2; exit 1`, "not_evaluated", 1},
+		"an error inside the usage":       {`echo run >> "$0.runs"; printf 'usage: capsule-engine guard check [--pack ID\nerror: unreadable] < external-check-input.json\n' >&2; exit 1`, "not_evaluated", 1},
+		"timeout":                         {`echo run >> "$0.runs"; exec sleep 30`, "not_evaluated", 1},
+		"other failure":                   {`echo run >> "$0.runs"; echo 'the limits file cannot be read' >&2; exit 1`, "not_evaluated", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dealFixture(t)

@@ -221,7 +221,7 @@ const matchedFlag = "--matched-capsule-id"
 
 // guardCheckUsage is the whole line an older guard check prints for arguments
 // it does not know, whichever flags its version has.
-var guardCheckUsage = regexp.MustCompile(`^(capsule-engine: )?usage: capsule-engine guard check( \[--[a-z-]+ [^\]]+\])* < external-check-input\.json$`)
+var guardCheckUsage = regexp.MustCompile(`^(capsule-engine: )?usage: capsule-engine guard check( \[--[a-z-]+ [^\]\r\n]+\])* < external-check-input\.json$`)
 
 // isUsageRefusal reports whether stderr is the one usage line an older guard
 // check prints, and nothing else.
