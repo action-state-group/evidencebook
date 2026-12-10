@@ -155,6 +155,13 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 			l.CheckpointNote = v1CheckpointNote(p)
 		}
 	}
+	name, err := s.v1CounterpartyName(ctx, dealID)
+	if err != nil {
+		return dealListing{}, false, err
+	}
+	if name != "" {
+		sum.Counterparty = name
+	}
 	noLayer, err := s.v1NoLayer(ctx, d)
 	if err != nil {
 		return dealListing{}, false, err
@@ -162,6 +169,32 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 	sum.Text = v1SummaryText(sum, l.PaymentRows, noLayer)
 	l.Summary = sum
 	return l, true, nil
+}
+
+// v1CounterpartyName is the who.name this holder's own opening recorded, on
+// either side, as v0's dealSummaryOf reads it; "" when there is none: no
+// opening, or no local form that reads as this command line's (a program
+// calling package deal writes its own, or none). The name only labels the
+// listing, so no local form fails the list. It writes nothing.
+func (s *dealSession) v1CounterpartyName(ctx context.Context, dealID string) (string, error) {
+	st, err := s.dealStore(ctx)
+	if err != nil {
+		return "", err
+	}
+	steps, err := st.StoredSteps(ctx, dealID)
+	if err != nil {
+		return "", libErr(err)
+	}
+	for _, step := range steps {
+		if step.Kind != "open" {
+			continue
+		}
+		var ev dealEvent
+		if json.Unmarshal(step.Local, &ev) == nil && ev.Open != nil {
+			return strings.TrimSpace(ev.Open.Who.Name), nil
+		}
+	}
+	return "", nil
 }
 
 // v1OfferSummary fills what the offer says: the item, and the amount only
@@ -249,7 +282,12 @@ func v1SummaryText(sum dealSummary, paymentRows *int, noLayer bool) string {
 		amount = "no payment row in the offer"
 	}
 	who := "counterparty: no name recorded (key only)"
-	if noLayer {
+	switch named := sum.Counterparty != dealNotRecorded; {
+	case named && noLayer:
+		who = "counterparty: " + sum.Counterparty + " (keeps no signed records)"
+	case named:
+		who = "counterparty: " + sum.Counterparty
+	case noLayer:
 		who = "counterparty: keeps no signed records"
 	}
 	return strings.Join([]string{sum.What, who, amount, sum.Outcome}, " · ")

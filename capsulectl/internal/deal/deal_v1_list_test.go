@@ -237,6 +237,49 @@ func TestAV1ListMixedAndRange(t *testing.T) {
 	assert.NotContains(t, out, v1ID)
 }
 
+// A v1 listing names the counterparty this holder's own opening recorded
+// (who.name), on the buyer's side and the seller's, and keeps the plain
+// list's short key column (evidencebook#1531).
+func TestAV1ListNamesTheRecordedCounterparty(t *testing.T) {
+	h, _ := buyerChecked(t, v1LnHash)
+	deals, _ := v1List(t)
+	sum := deals[h.dealID]["summary"].(map[string]any)
+	assert.Equal(t, "Kettle Shop", sum["counterparty"])
+	assert.Contains(t, sum["text"], " · counterparty: Kettle Shop · ")
+	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
+	require.NoError(t, err, out)
+	assert.NotContains(t, out, "Kettle Shop", "the plain columns do not change")
+
+	h.seller.act(t)
+	deals, _ = v1List(t)
+	assert.Equal(t, "not recorded", deals[h.dealID]["summary"].(map[string]any)["counterparty"], "the seller wrote no opening")
+
+	seller := openedV1(t)
+	deals, _ = v1List(t)
+	assert.Equal(t, "Kettle Shop", deals[seller.dealID]["summary"].(map[string]any)["counterparty"])
+}
+
+// With no recorded name, or a local form this command line cannot read (a
+// program calling package deal writes its own, or none), the listing says
+// what it said before and does not fail.
+func TestAV1ListWithNoReadableName(t *testing.T) {
+	dealID := noLayerAgreed(t)
+	deals, _ := v1List(t)
+	assert.Contains(t, deals[dealID]["summary"].(map[string]any)["text"], " · counterparty: Kettle Shop (keeps no signed records) · ")
+
+	for _, local := range []string{`null`, `{}`, `"another program's"`, `{"open":{"who":{"domain":"kettle.example"}}}`} {
+		res, err := openWritableDB(t).Exec(`UPDATE deal_v1_events SET local=? WHERE deal_id=? AND kind='open'`, local, dealID)
+		require.NoError(t, err)
+		n, err := res.RowsAffected()
+		require.NoError(t, err)
+		require.Equal(t, int64(1), n)
+		deals, _ = v1List(t)
+		sum := deals[dealID]["summary"].(map[string]any)
+		assert.Equal(t, "not recorded", sum["counterparty"], local)
+		assert.Contains(t, sum["text"], " · counterparty: keeps no signed records · ", local)
+	}
+}
+
 // invokeSplit runs the command with stdout and stderr apart.
 func invokeSplit(t *testing.T, args ...string) (string, string) {
 	t.Helper()
