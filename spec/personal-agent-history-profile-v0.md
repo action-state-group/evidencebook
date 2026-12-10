@@ -452,18 +452,16 @@ The Basic level declares no `links` in `reads`, so it carries no lifecycle state
 what was recorded at the anchor. A later amendment, correction, dispute or resolution of a deal is
 an IP lifecycle statement [IP §11.2], obtained by its own request, under its own authorization:
 
-- under a subject that holds the statement: `full_history`, `range`, `record` when the statement's
-  own digest is known, or `correlation` when the host's rule holds lifecycle statements under the
-  deal reference (§3.1) [ER §3.1]. ER has no subject that names the records pointing at a target by
-  a lifecycle link: the `exchange` subject names the requester's own half of an exchange and
-  resolves only to records that cite that half [ER §3.1, §3.1.1; IP §11.4.6], which a lifecycle
-  link does not do [IP §11.2.1];
+- under a subject that holds the statement, such as `full_history`, `range`, or `record` when the
+  statement's own digest is known [ER §3.1]. ER has no subject that names the records pointing at
+  a target by a lifecycle link: the `exchange` subject names the requester's own half of an
+  exchange and resolves only to records that cite that half [ER §3.1, §3.1.1; IP §11.4.6], which a
+  lifecycle link does not do [IP §11.2.1];
 - with no derivation, or a derivation of its own. It is never added to a Basic level answer.
 
 The requester evaluates the lifecycle statements it obtains, in payloads and in EL `links`
-headers, as IP §11.2 says. Those checks also need each statement's target record and the material
-that shows its issuer [IP §11.2.3, §11.2.5], which a Basic level answer does not carry; the
-requester obtains them under that authorization.
+headers, as IP §11.2 says. Those checks need each statement's target record [IP §11.2.5], which a
+Basic level answer does not carry; the requester obtains it under that authorization.
 
 IP's issuer rules apply unchanged [IP §11.2.4]: a holder may amend or supersede only its own
 records; another party may dispute or contradict, never replace; a resolution is the resolving
