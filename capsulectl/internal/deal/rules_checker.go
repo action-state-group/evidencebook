@@ -219,15 +219,14 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 // matched (capsule-engine#376).
 const matchedFlag = "--matched-capsule-id"
 
-// guardCheckUsageLine starts the one line an older guard check prints for
-// arguments it does not know.
-const guardCheckUsageLine = "usage: capsule-engine guard check"
+// guardCheckUsage is the whole line an older guard check prints for arguments
+// it does not know, whichever flags its version has.
+var guardCheckUsage = regexp.MustCompile(`^(capsule-engine: )?usage: capsule-engine guard check( \[--[a-z-]+ [^\]]+\])* < external-check-input\.json$`)
 
 // isUsageRefusal reports whether stderr is the one usage line an older guard
 // check prints, and nothing else.
 func isUsageRefusal(stderr string) bool {
-	line := strings.TrimPrefix(strings.TrimSpace(stderr), "capsule-engine: ")
-	return strings.HasPrefix(line, guardCheckUsageLine) && !strings.Contains(line, "\n")
+	return guardCheckUsage.MatchString(strings.TrimSpace(stderr))
 }
 
 // runPinnedChecker is runRulesChecker; askMatched also asks a `guard check`
@@ -412,10 +411,11 @@ func actPayee(events []sealedEvent, actID string) string {
 			if sn.Who != nil {
 				who = overlayWho(who, *sn.Who)
 			}
-			if who.Name != "" {
-				return who.Name
+			// The payee first, as the pay card says it.
+			if who.Payee != "" {
+				return who.Payee
 			}
-			return who.Payee
+			return who.Name
 		}
 	}
 	return ""

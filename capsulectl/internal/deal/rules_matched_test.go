@@ -23,7 +23,7 @@ printf '%s' '{"schema":"external-check-result/v0","ruleset_id":"example-rules/1.
 // olderEngine refuses a flag it does not know with its usage line alone, and
 // counts its runs.
 const olderEngine = `echo run >> "$0.runs"
-case " $* " in *" --matched-capsule-id "*) echo 'usage: capsule-engine guard check [--pack ID]' >&2; exit 1 ;; esac
+case " $* " in *" --matched-capsule-id "*) echo 'usage: capsule-engine guard check [--pack ID] [--limits PROFILE.json] < external-check-input.json' >&2; exit 1 ;; esac
 ` + `printf '%s' '{"schema":"external-check-result/v0","ruleset_id":"example-rules/1.0.0","definition_digest":"` + exampleRulesDigest + `","verdict":"allow","findings":[]}'`
 
 func pinGuardCheck(t *testing.T, name, body string) string {
@@ -119,11 +119,11 @@ func TestTheCheckNamesAnEarlierV1Act(t *testing.T) {
 func TestTheEarlierDealNamesWhoTheCheckRead(t *testing.T) {
 	events := []sealedEvent{
 		{CapsuleID: "open", Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "First Shop"}}}},
-		{CapsuleID: "snap", Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: "pay", Who: &dealWho{Name: "Second Shop"}}}},
+		{CapsuleID: "snap", Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: "pay", Who: &dealWho{Name: "Second Shop", Payee: "M. Torres"}}}},
 		{CapsuleID: "check", Event: dealEvent{Kind: "check", Check: &dealCheckResult{Snapshot: "snap"}}},
 		{CapsuleID: "act", Event: dealEvent{Kind: "act", Act: &dealAct{Action: "pay", AuthorizedBy: "check"}}},
 	}
-	assert.Equal(t, "Second Shop", actPayee(events, "act"))
+	assert.Equal(t, "M. Torres", actPayee(events, "act"))
 	events[3].Event.Act.Payee = "Named Shop"
 	assert.Equal(t, "Named Shop", actPayee(events, "act"))
 	events[3].Event.Act = &dealAct{Action: "pay"}
