@@ -142,7 +142,7 @@ the Go and Python interop programs it compares with, and the root Go package's
 
 **What a pull request runs in CI (evidencebook#925).** The full suite, except
 the heavy race passes: the `ci`, `capsulectl`, `rust` and `report` workflows run on every pull request and skip the jobs
-their changes do not reach, and each ends in one aggregate job that passes when every job passed or was skipped:
+their changes do not reach (the `CI scripts` job runs on every pull request), and each ends in one aggregate job that passes when every job passed or was skipped:
 `CI result`, `capsulectl result`, `Rust result` and `report result`. Those four,
 `leak-lint` and `fragments` are the checks to require. On a pull request the race detector runs only over the packages
 the change reaches (`.github/scripts/race-packages.sh`);
@@ -163,7 +163,7 @@ text.
 | repository root | Go package `evidencebook` (the book, its substrates, indexes, requests and interop carriage); it imports no capsule-engine or deal package (evidencebook#1282, checked in CI) |
 | `agentact/` | Go package `agentact`: `RecordAct` and `EvaluatePack`, the book owner's agent acts and a capsule-engine rules pack over them (the front door), and the Examples that run capsule-engine |
 | `dealprofile/` | Go package `dealprofile`: the x-deal-v0 deal record profile (names, fingerprints, record payload and checks, report payload, step Capsule members); `x-deal-v0/` beside it holds PROFILE.md, the schemas, fixtures and `check_profile.py`; `x-deal-v1/` and the Go package `xdealv1/` are the v1 profile |
-| `deal/` | Go package `deal`: the calls that seal an x-deal-v1 deal's records on an evidence-book shelf, under `dealprofile/xdealv1` |
+| `deal/` | Go package `deal`: the calls that seal an x-deal-v1 deal's records on an evidence-book shelf and keep local deal state; the record types and checks are `dealprofile/xdealv1`'s |
 | `facade.go` | the root package: a re-export of capsule-evidence's store (`go/store`), where store changes are made; move the `go.mod` pin and add any new name here |
 | `adapter/` | re-exports of the Go adapters for foreign evidence (`acp`, `ucp`, `x402`) |
 | `report/` | the nested module `github.com/action-state-group/evidencebook/report`: package `report`, which renders a verified Result-rooted bundle into an offline page and seals the page's digest (what `capsulectl book report` runs); its own module so the root's graph gains no CLI (`report/v*` tags) |
