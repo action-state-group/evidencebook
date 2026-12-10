@@ -72,3 +72,25 @@ func filesUnder(t *testing.T, root string) []string {
 	}))
 	return found
 }
+
+// A pack both commands refuse gets the same error from each.
+func TestReportCheckWordingRefusesAsReportBuildDoes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	bundlePath := filepath.Join(presentationDir, "4-monthly-outcome", "bundle.json")
+	pack, digest := wordingFixture(t, wordingPackJSON)
+	badShape, badShapeDigest := wordingFixture(t, `{"wording_pack_version":"aac.wording-pack/v9","id":"x","locale":"en","entries":{}}`)
+
+	for name, args := range map[string][]string{
+		"a digest that does not match": {"--wording", pack, "--wording-digest", hex.EncodeToString(make([]byte, 32))},
+		"a refused shape":              {"--wording", badShape, "--wording-digest", badShapeDigest},
+		"a malformed digest":           {"--wording", pack, "--wording-digest", digest[:8]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, check := invokeSplit(t, append([]string{"report", "check-wording"}, args...)...)
+			_, _, build := runReportBuild(t, bundlePath, append([]string{"--card", "outcome"}, args...)...)
+			require.ErrorIs(t, check, cli.ErrInput)
+			require.ErrorIs(t, build, cli.ErrInput)
+			assert.Equal(t, build.Error(), check.Error())
+		})
+	}
+}

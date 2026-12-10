@@ -200,9 +200,13 @@ before anything is written, with the viewer's own check, the one `report build
 pack exits 2 with the reason. It is not `report check`, which compares a page
 file with the page's seal in a book.
 
+Pass the digest published with the pack, here in `pack.sha256`. A digest
+computed from the file being checked matches whatever the file now holds, so
+compute one only when you publish a pack of your own.
+
 ```sh
 capsulectl book report check-wording --wording pack.json \
-  --wording-digest "$(shasum -a 256 pack.json | cut -d' ' -f1)"
+  --wording-digest "$(cut -d' ' -f1 pack.sha256)"
 ```
 
 ## Path 3: serve a History
