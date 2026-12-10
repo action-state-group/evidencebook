@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-cli/cli"
+	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -135,9 +137,9 @@ func TestADealHasOneAdmissionDecision(t *testing.T) {
 	h := receivedOffer(t)
 	first := dealRun(t, "admit", "--deal", h.dealID, "--input", engineOutput(t, "GO", true, nil))["admit"].(string)
 	// Another decision (a fresh nonce, so another body) for the same deal.
-	msg := v1Err(t, "admit", "--deal", h.dealID, "--input", engineOutput(t, "GO", true, nil))
-	assert.Contains(t, msg, "already has an admission decision, "+first)
-	assert.Contains(t, msg, "start a new deal")
+	assertPrintedRefusal(t, "deal "+h.dealID+" already has an admission decision, "+first+
+		", and a deal has only one; `deal agree` uses that one. To decide again, start a new deal",
+		"admit", "--deal", h.dealID, "--input", engineOutput(t, "GO", true, nil))
 
 	// --admit may name the deal's own admit, but no other.
 	other := sealAdmit(t, "GO")
@@ -187,18 +189,7 @@ func TestDealAdmitReadsTheRealEnginesOutput(t *testing.T) {
 func TestDealAdmitFinishesARunThatStopped(t *testing.T) {
 	h := receivedOffer(t)
 	input := engineOutput(t, "GO", true, nil)
-	payload, err := admitPayloadOf(mustRead(t, input))
-	require.NoError(t, err)
-	_, digest, err := xdealv1.Encode(payload)
-	require.NoError(t, err)
-	withSession(t, func(s *dealSession) {
-		require.NoError(t, s.ensureV1Tables(t.Context()))
-		_, err := s.db.ExecContext(t.Context(), `INSERT INTO deal_v1_admits (deal_id, admit_digest, payload) VALUES (?, ?, ?)`, h.dealID, digest, payload)
-		require.NoError(t, err)
-		held, err := s.journalHolds(t.Context(), digest)
-		require.NoError(t, err)
-		require.False(t, held)
-	})
+	digest := bindAdmitUnsealed(t, h.dealID, input)
 	res := dealRun(t, "admit", "--deal", h.dealID, "--input", input)
 	assert.Equal(t, digest, res["admit"])
 	withSession(t, func(s *dealSession) {
@@ -216,8 +207,58 @@ func TestOneEngineOutputIsSealedForOneDealOnly(t *testing.T) {
 	first := dealRun(t, "admit", "--deal", h.dealID, "--input", input)["admit"].(string)
 	// The same output for another deal would put a second record with the
 	// same nonce in the journal (PROFILE §5), which CheckAuthorizations refuses.
-	msg := v1Err(t, "admit", "--deal", own["deal_id"].(string), "--input", input)
-	assert.Contains(t, msg, "already sealed, as admit "+first)
+	otherDeal := own["deal_id"].(string)
+	assertPrintedRefusal(t, reusedOutput, "admit", "--deal", otherDeal, "--input", input)
+	// With an output of its own the second deal is admitted.
+	second := dealRun(t, "admit", "--deal", otherDeal, "--input", engineOutput(t, "GO", true, nil))["admit"]
+	assert.Len(t, second, 64)
+	assert.NotEqual(t, first, second)
+}
+
+// A run that stopped before sealing leaves the output only bound; another
+// deal that passes it is told the same thing.
+func TestDealAdmitRefusesAnOutputAStoppedRunBound(t *testing.T) {
+	h := receivedOffer(t)
+	own := dealRun(t, "offer", "--input", writeJSON(t, offerTo(h.buyer.party.signer)), "--out", filepath.Join(t.TempDir(), "own.json"))
+	input := engineOutput(t, "GO", true, nil)
+	bindAdmitUnsealed(t, h.dealID, input)
+	assertPrintedRefusal(t, reusedOutput, "admit", "--deal", own["deal_id"].(string), "--input", input)
+}
+
+// Any other conflict keeps libErr's mapping: the class alone is printed.
+func TestDealAdmitPrintsOnlyTheClassOfAnotherConflict(t *testing.T) {
+	err := admitErr(&dealapi.ConflictError{Reason: "the deal book's first record has no record digest"})
+	assert.Equal(t, cli.ErrConflict.Error(), cli.SafeError(err))
+	assert.Equal(t, 5, cli.ExitCode(err))
+}
+
+// assertPrintedRefusal checks what a person reads, not err.Error(): the line
+// SafeError prints on stderr and puts in the JSON `error`, and the exit code.
+func assertPrintedRefusal(t *testing.T, reason string, args ...string) {
+	t.Helper()
+	_, err := invoke(t, "", append([]string{"--profile", "deal", "deal"}, args...)...)
+	require.Error(t, err)
+	assert.Equal(t, cli.ErrConflict.Error()+": "+reason, cli.SafeError(err))
+	assert.Equal(t, 5, cli.ExitCode(err))
+}
+
+// bindAdmitUnsealed stores the binding of input's admit to dealID as a run
+// that stopped before sealing would have left it, and returns its digest.
+func bindAdmitUnsealed(t *testing.T, dealID, input string) string {
+	t.Helper()
+	payload, err := admitPayloadOf(mustRead(t, input))
+	require.NoError(t, err)
+	_, digest, err := xdealv1.Encode(payload)
+	require.NoError(t, err)
+	withSession(t, func(s *dealSession) {
+		require.NoError(t, s.ensureV1Tables(t.Context()))
+		_, err := s.db.ExecContext(t.Context(), `INSERT INTO deal_v1_admits (deal_id, admit_digest, payload) VALUES (?, ?, ?)`, dealID, digest, payload)
+		require.NoError(t, err)
+		held, err := s.journalHolds(t.Context(), digest)
+		require.NoError(t, err)
+		require.False(t, held)
+	})
+	return digest
 }
 
 func TestDealAdmitRefusesADealAlreadyAgreed(t *testing.T) {

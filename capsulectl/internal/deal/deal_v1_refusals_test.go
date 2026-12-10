@@ -32,7 +32,7 @@ func TestTheCodedRefusalsKeepTheirCLIText(t *testing.T) {
 		{dealapi.CodeDeclineAgain, "", nil, false, "this offer is already declined: `deal offer decline` writes one decline per offer"},
 		{dealapi.CodeAdmitNotAdmitted, "", []string{"ASK"}, false, "capsule-engine says this decision (ASK) does not admit the deal: an agreement cites only one that does. If it asks for answers, answer them and run `capsule-engine admission evaluate --admit FILE` again with them; then run `deal admit` with the new output. A LIMIT whose tier does not hold the deal admits a smaller deal only"},
 		{dealapi.CodeAdmitUnknownDeal, "", []string{a}, false, "deal aaaa is not an x-deal-v1 deal this profile holds: make or receive its offer first (`deal offer`, `deal receive`)"},
-		{dealapi.CodeAdmitAgain, "", []string{a, b}, true, "deal aaaa already has an admission decision, bbbb, and `deal agree` cites that one: a deal has one, so to decide again, start a new deal"},
+		{dealapi.CodeAdmitAgain, "", []string{a, b}, true, "deal aaaa already has an admission decision, bbbb, and a deal has only one; `deal agree` uses that one. To decide again, start a new deal"},
 		{dealapi.CodeAgreeUnknownOffer, "", []string{a}, false, "this profile holds no offer with the digest aaaa: `deal receive FILE` takes one"},
 		{dealapi.CodeAgreeDeclineUnfinished, "", nil, false, "you began to decline this offer and it did not finish: run `deal offer decline` again to finish it. A declined offer has no deal to agree to."},
 		{dealapi.CodeAgreeBeforeReceive, "", nil, false, "the acceptor's agreement has not been received: `deal receive FILE` takes it, and you agree after"},
