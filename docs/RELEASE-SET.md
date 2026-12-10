@@ -131,6 +131,13 @@ checkpointed-local-log and gate modules at their versions (the Collector's modul
 pinned set's release and runs `pins`, or with `--artifacts FILE...` runs `artifacts`: the Release set workflow runs the pins on every pull request,
 and the capsulectl release dry run and the release run both, over the built binaries and the core copied from capsule-cli.
 
+## Set 3
+
+Set 3 is capsule-cli v0.1.11 and capsulectl/v0.1.11 on capsule-emit `go/v0.7.0`, checkpointed-local-log `go/v0.5.0` and the
+agent-action-capsule commit `c37f241b9d8c` for the gate. capsule-viewer, capsule-engine and the packs are those of set 2.
+`capsule-collector-go` is set 2's entry too: its commit still requires set 2's emit and gate modules, and the Collector can
+only move its pins to set 3 once set 3 is published, so a later set carries that commit.
+
 ## Set 2
 
 Set 2 is capsule-cli v0.1.10 and capsulectl/v0.1.10 on capsule-viewer 0.35.0 (`go/v0.35.0` linked by the book, deal and presentation binaries,
