@@ -14,7 +14,7 @@ import (
 )
 
 // `deal ruling check` reports whether a case's row is decided by the records
-// of the side the dispute is raised against (xdealv1.DecideCase): its own
+// of the side the dispute is raised against (xdealv1.DecideCaseOwedBy): its own
 // latest statement on the row, in a record it signed, says not_met. It seals
 // nothing; the adjudicator still rules with `deal ruling`, which takes
 // --decided-by to rule only on what the check decides.
@@ -62,21 +62,6 @@ func (s *dealSession) gatherAnswered(dispute []byte, cc []xdealv1.CaseCopy, answ
 		return xdealv1.GatheredCase{}, cli.InputError("the dispute, the copies and the answers are not a case for you: " + err.Error())
 	}
 	return g, nil
-}
-
-// decideOnRow is xdealv1.DecideCase held to the row's owed_by. DecideCase reads
-// the records of the side the dispute is raised against; where the offer says
-// the other side owes the row (the owing side signed the dispute itself), a
-// person rules.
-func decideOnRow(g xdealv1.GatheredCase, owedBy string, through xdealv1.Null[string]) xdealv1.Decision {
-	d := xdealv1.DecideCase(g, through)
-	// A dispute signed by neither side names none (d.Against is empty), and
-	// DecideCase's own reason stands.
-	if d.Against != "" && d.Against != owedBy {
-		return xdealv1.Decision{Row: g.Row, Against: owedBy,
-			NeedsPerson: "row " + g.Row + " is owed by the " + owedBy + ", which signed the dispute itself"}
-	}
-	return d
 }
 
 // sealedRulingOf is a sealed ruling file (the file deal ruling wrote) read
@@ -219,7 +204,7 @@ fewer copies can decide what the ruling could not. Seals nothing.`,
 						through = xdealv1.NullOf[string]()
 					}
 				}
-				return cli.Output(c, decideOnRow(g, owedBy, through))
+				return cli.Output(c, xdealv1.DecideCaseOwedBy(g, owedBy, through))
 			})
 		},
 	}
@@ -239,7 +224,7 @@ fewer copies can decide what the ruling could not. Seals nothing.`,
 // decides. The ruling record does not carry the record id (Sherlock2, buzz
 // 319f98a4: no wire change); checking again with --ruling gives it back.
 func checkDecidedBy(g xdealv1.GatheredCase, owedBy string, f rulingFlags) error {
-	d := decideOnRow(g, owedBy, xdealv1.Null[string]{})
+	d := xdealv1.DecideCaseOwedBy(g, owedBy, xdealv1.Null[string]{})
 	switch {
 	case d.Decisive == nil:
 		return cli.InputError("--decided-by " + f.decidedBy + ": the case needs a person: " + d.NeedsPerson)
