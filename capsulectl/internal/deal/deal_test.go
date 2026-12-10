@@ -180,7 +180,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 		"Confirm your order with Example Hotel Shinjuku (hotel.example): double room, 2 nights?\n"+
 		"$760 · on the card rail · refundable · over your $400 per-order limit\n"+
 		"Saying yes also agrees to a price of $760 (was $380) and check out: 2026-10-07 (was 2026-10-05).\n"+
-		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for (check out: you asked for 2026-10-05, this is 2026-10-07).\n"+
+		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for (check out: you asked for Oct 5, 2026, this is Oct 7, 2026).\n"+
 		"Good to know: I chose double room, 2 nights for you.", check["card"])
 	assert.Equal(t, "Not what you asked: check_out 2026-10-05 → 2026-10-07\n"+
 		"Over your limit of $400.00 ($760.00)", differenceTexts(check))

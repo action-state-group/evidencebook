@@ -380,10 +380,10 @@ func v1RowStateNotes(notes map[string][]string, rows []xdealv1.ReportRow, paymen
 	for _, r := range rows {
 		var add []string
 		if r.Status == rowstatus.AgreedSoFar {
-			add = append(add, "agreed by both sides so far; the dispute window ends "+r.WindowEnd)
+			add = append(add, "agreed by both sides so far; the dispute window ends "+readInstant(r.WindowEnd))
 		}
 		if r.Status == rowstatus.Waiting {
-			add = append(add, "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+r.WindowEnd)
+			add = append(add, "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+readInstant(r.WindowEnd))
 		}
 		if r.Check == xdealv1.CheckNotRun {
 			if why := v1NotRunNotes[notRun[r.ID]]; why != "" {

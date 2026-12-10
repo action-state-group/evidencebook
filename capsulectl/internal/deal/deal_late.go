@@ -113,6 +113,16 @@ func readDate(v string) string {
 	return v
 }
 
+// readInstant is an RFC 3339 time as a reader says it with no zone of their
+// own ("Nov 4, 2026, 23:59 UTC": capsule-viewer receipt presentation R6);
+// anything else as written.
+func readInstant(v string) string {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.UTC().Format("Jan 2, 2006, 15:04 UTC")
+	}
+	return v
+}
+
 func hasMerchantEmail(events []sealedEvent) bool {
 	for _, se := range events {
 		if e := se.Event.Evidence; e != nil && e.Email != nil {

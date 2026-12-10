@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-cli/cli"
+
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/action-state-group/evidencebook/rowstatus"
 	"github.com/stretchr/testify/assert"
@@ -39,6 +41,37 @@ func TestAReportBeforeItsCheckpointSaysItIsWaiting(t *testing.T) {
 	assert.FileExists(t, file)
 }
 
+// The notes say the window's end month-first in UTC; a value that is not a
+// time is said as written, and the row keeps its own.
+func TestTheRowNotesSayTheWindowEndInWords(t *testing.T) {
+	assert.Equal(t, "Dec 5, 2099, 00:00 UTC", readInstant("2099-12-05T00:00:00Z"))
+	assert.Equal(t, "Nov 5, 2026, 04:59 UTC", readInstant("2026-11-04T23:59:59-05:00"))
+	assert.Equal(t, xdealv1.NotSet, readInstant(xdealv1.NotSet))
+	rows := []xdealv1.ReportRow{{ID: "p", Status: rowstatus.Waiting, Check: xdealv1.CheckPassed, WindowEnd: "2026-11-04T23:59:59Z"}}
+	v1RowStateNotes(nil, rows, nil, nil)
+	assert.Equal(t, "2026-11-04T23:59:59Z", rows[0].WindowEnd)
+}
+
+// The command says the window end in words beside the report, which keeps it.
+func TestDealReportSaysAWaitingRowsWindowEndMonthFirst(t *testing.T) {
+	h := agreedBoth(t, oneForum)
+	h.buyer.act(t)
+	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
+	clockAt(t, cli.Clock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	out := dealRun(t, "report", "--deal", h.dealID)
+	var row map[string]any
+	for _, r := range out["report"].(map[string]any)["rows"].([]any) {
+		if m := r.(map[string]any); m["id"] == "paid_as_agreed" {
+			row = m
+		}
+	}
+	require.Equal(t, "waiting", row["status"], "%v", out)
+	end, err := time.Parse(time.RFC3339, row["window_end"].(string))
+	require.NoError(t, err, "the row keeps its time")
+	assert.Contains(t, out["row_notes"].(map[string]any)["paid_as_agreed"], "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+end.UTC().Format("Jan 2, 2006, 15:04 UTC"))
+}
+
 // A row the report leaves open or unchecked says why beside the report.
 func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
 	rows := []xdealv1.ReportRow{
@@ -50,7 +83,7 @@ func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
 		map[string]xdealv1.PaymentResult{"paid": {Reason: xdealv1.ReasonNotAgreed}},
 		map[string]string{"keys": xdealv1.NotRunNoAcceptorKey})
 	assert.Equal(t, []string{"first",
-		"waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by 2026-11-04T23:59:59Z",
+		"waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by Nov 4, 2026, 23:59 UTC",
 		"the payment check did not run: it needs both sides' records of the payment, and this report has at most one side's"}, notes["paid"])
 	assert.Equal(t, []string{v1NotRunNotes[xdealv1.NotRunNoAcceptorKey]}, notes["keys"])
 	assert.NotContains(t, notes, "ok")
@@ -62,7 +95,7 @@ func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
 		require.Len(t, got, 1, reason)
 		assert.Contains(t, got[0], want)
 	}
-	assert.Equal(t, []string{"agreed by both sides so far; the dispute window ends 2026-11-04T23:59:59Z"},
+	assert.Equal(t, []string{"agreed by both sides so far; the dispute window ends Nov 4, 2026, 23:59 UTC"},
 		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Status: rowstatus.AgreedSoFar, Check: xdealv1.CheckPassed, WindowEnd: "2026-11-04T23:59:59Z"}}, nil, nil)["p"])
 	assert.Equal(t, []string{"the payment check did not run: the payment is still recorded as pending"},
 		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Check: xdealv1.CheckNotRun}}, map[string]xdealv1.PaymentResult{"p": {Reason: xdealv1.ReasonPending}}, nil)["p"])

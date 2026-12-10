@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -268,6 +269,8 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		}
 		asked, this := d.a, d.b
 		switch d.key {
+		case "when", "conditions.check_in", "conditions.check_out", "conditions.delivery_date", "conditions.cancel_by", "conditions.due_by":
+			asked, this = readDay(asked), readDay(this)
 		case "item":
 			// Shortened only while the two still read apart.
 			if a, b := shortTitle(asked), shortTitle(this); a != b {
@@ -304,6 +307,15 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		return ""
 	}
 	return w.Line("card.why.not_asked.what", cli.V{"changes": strings.Join(changes[:min(len(changes), 2)], "; ")})
+}
+
+// readDay is readDate for a value that is wholly a YYYY-MM-DD date; any
+// other text, a time included, stays as written.
+func readDay(v string) string {
+	if _, err := time.Parse("2006-01-02", v); err != nil {
+		return v
+	}
+	return readDate(v)
 }
 
 // actionToDo is each action as "you asked to ..." says it.

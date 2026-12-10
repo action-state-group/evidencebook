@@ -419,6 +419,31 @@ func TestTheNotAskedCardKeepsCurrenciesApartAndOneLine(t *testing.T) {
 	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", this is "+spokenMoney(got, "JPY"))
 }
 
+// Only a date term that is wholly a date is said month-first; the differences
+// and every other value stay as written.
+func TestTheNotAskedCardSaysDatesMonthFirst(t *testing.T) {
+	w := cli.BuiltinWording()
+	said := func(field string, asked, got dealTerms) string {
+		r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: field}}}
+		state := dealState{terms: got, intent: dealIntent{Asked: asked}}
+		return notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, got)
+	}
+	cond := func(k, v string) dealTerms { return dealTerms{Conditions: map[string]string{k: v}} }
+	asked, got := dealTerms{When: "2026-10-05"}, dealTerms{When: "2026-10-07"}
+	assert.Contains(t, said("when", asked, got), "you asked for Oct 5, 2026, this is Oct 7, 2026")
+	assert.Equal(t, "2026-10-05", termFieldDiffs(asked, got)[0].a)
+	assert.Contains(t, said("conditions.check_in", cond("check_in", "2026-10-05"), cond("check_in", "2026-10-07")), "Oct 5, 2026, this is Oct 7, 2026")
+	for field, terms := range map[string][2]dealTerms{
+		"item":                 {{Item: "2026-10-05"}, {Item: "2026-10-07"}},
+		"conditions.sku":       {cond("sku", "2026-10-05"), cond("sku", "2026-10-07")},
+		"conditions.check_out": {cond("check_out", "2026-10-05T11:00:00Z"), cond("check_out", "2026-10-05T14:00:00Z")},
+	} {
+		line := said(field, terms[0], terms[1])
+		assert.Contains(t, line, "2026-10-05", field)
+		assert.NotContains(t, line, "Oct", field)
+	}
+}
+
 // Items that differ only past the shortened title are said whole.
 func TestTheNotAskedCardKeepsLongItemsApart(t *testing.T) {
 	w := cli.BuiltinWording()
