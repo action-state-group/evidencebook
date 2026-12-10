@@ -306,12 +306,13 @@ var (
 // backslash, and every unprintable character (a line break) written out.
 func escapeSaid(s string) string {
 	var b strings.Builder
-	for _, r := range s {
+	runes := []rune(s)
+	for i, r := range runes {
 		switch {
 		case r == '\\' || r == '"':
 			b.WriteRune('\\')
 			b.WriteRune(r)
-		case !isSayable(r):
+		case !isSayable(runes, i):
 			q := strconv.QuoteRune(r)
 			b.WriteString(q[1 : len(q)-1])
 		default:
@@ -323,15 +324,27 @@ func escapeSaid(s string) string {
 
 func quoted(s string) string { return `"` + escapeSaid(s) + `"` }
 
-// isSayable is a rune a card says as written: a letter, mark, number,
-// punctuation, symbol or any space, and the joiners emoji and several scripts
-// are spelled with. Line breaks, controls and bidi overrides are not.
-func isSayable(r rune) bool {
-	return unicode.IsGraphic(r) || r == '\u200c' || r == '\u200d'
+// isSayable is whether a card says runes[i] as written: a letter, mark,
+// number, punctuation, symbol or any space. A line break, control or bidi
+// override is not. A zero-width joiner is only between two non-ASCII runes,
+// where emoji and several scripts spell with it; anywhere else it would be an
+// unseen difference ("PayPal" and "PayPal" plus a joiner).
+func isSayable(runes []rune, i int) bool {
+	if r := runes[i]; r != '\u200c' && r != '\u200d' {
+		return unicode.IsGraphic(r)
+	}
+	joins := func(r rune) bool { return r > unicode.MaxASCII && unicode.IsGraphic(r) && !unicode.IsSpace(r) }
+	return i > 0 && i+1 < len(runes) && joins(runes[i-1]) && joins(runes[i+1])
 }
 
 func isPrintable(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return !isSayable(r) }) < 0
+	runes := []rune(s)
+	for i := range runes {
+		if !isSayable(runes, i) {
+			return false
+		}
+	}
+	return true
 }
 
 // bareSaid is a value said with no quotes around it: as written, unless it

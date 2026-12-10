@@ -92,6 +92,22 @@ func TestOrdinaryTextOfAnyLanguageReadsAsWritten(t *testing.T) {
 	assert.NotContains(t, addedTerms(map[string]interface{}{"terms.item": "a\u202eb"}), "\u202e")
 }
 
+// A joiner nobody can see never makes two terms read as one.
+func TestAnUnseenJoinerIsWrittenOut(t *testing.T) {
+	rail := func(v string) string { return addedTerms(map[string]interface{}{"recourse.rail": v}) }
+	for _, v := range []string{"PayPal\u200d", "\u200dPayPal", "Pay\u200cPal", "wire\u200d", "\u200dwire"} {
+		assert.NotContains(t, rail(v), "\u200d", "%q", v)
+		assert.NotContains(t, rail(v), "\u200c", "%q", v)
+	}
+	assert.NotEqual(t, rail("PayPal"), rail("PayPal\u200d"))
+	for _, v := range []string{"lamp\u200d", "\u200dlamp", "東\u200d", "東\u200d\u200d京", "東 \u200d京"} {
+		assert.NotContains(t, addedTerms(map[string]interface{}{"terms.item": v}), "\u200d", "%q", v)
+	}
+	for _, v := range []string{"family 👨\u200d👩 mug", "🏳\ufe0f\u200d🌈", "می\u200cخواهم"} {
+		assert.Contains(t, addedTerms(map[string]interface{}{"terms.item": v}), v)
+	}
+}
+
 // No value starts a line of the card, a currency inside a price included,
 // whether or not the currency is the term that changed.
 func TestNoTermStartsALine(t *testing.T) {
