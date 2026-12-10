@@ -93,7 +93,7 @@ func TestThePayPauseSaysTheFactsAndTheReasons(t *testing.T) {
 	assert.Equal(t, "PAUSED FOR YOU\n"+
 		"Pay $3 to Sticker Marketplace (stickers.example) for the Otterly Chaos - Unsupervised and Thriving Funny Otter…?\n"+
 		"$3 · on the card rail · refundable · within your $8 per-order limit\n"+
-		"Why I'm asking: I picked size small 3.8in x 2.4in; you didn't name that.\n"+
+		"Why I'm asking: I picked size small 3.8in x 2.4in, which you didn't name.\n"+
 		"Good to know: Sticker listed on sale at $3.00 (list $3.50) (not checked).", check["card"])
 	assert.Equal(t, []string{"Hold", "Pay $3"}, optionLabels(check))
 }

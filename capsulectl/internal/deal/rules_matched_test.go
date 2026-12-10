@@ -104,7 +104,8 @@ func TestTheEarlierDealLine(t *testing.T) {
 	assert.Equal(t, "The earlier one, in another deal: $60 to Lamp Shop, Oct 21, 2025.", earlierDealLine(paid, "Lamp Shop", "USD", at.AddDate(-1, 0, 0), now))
 	assert.Equal(t, "The earlier one, in another deal: $60, Oct 21.", earlierDealLine(paid, "", "USD", at, now))
 	assert.Equal(t, "The earlier one, in another deal: confirming a commitment with Lamp Shop, Oct 21.", earlierDealLine(dealAct{Action: "commit"}, "Lamp Shop", "USD", at, now))
-	assert.Empty(t, earlierDealLine(dealAct{Action: "commit"}, "", "USD", at, now), "only a date says nothing")
+	assert.Equal(t, "The earlier one, in another deal: paying Lamp Shop, Oct 21.", earlierDealLine(dealAct{Action: "pay"}, "Lamp Shop", "USD", at, now))
+	assert.Empty(t, earlierDealLine(dealAct{Action: "commit"}, "", "USD", at, now), "an act with no amount and nobody named is dropped")
 }
 
 // An x-deal-v1 act is sent under a capsule_id of its own, and resolves.

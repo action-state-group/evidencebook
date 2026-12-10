@@ -614,11 +614,11 @@ const otterFixture = "testdata/deal/otter"
 //
 // What the user chose (the item) and what the agent picked on its own (the
 // size) are told apart. A size the agent picked is material: the check asks
-// the user ("I picked size ...; you didn't choose it") rather than passing
+// the user ("I picked size ..., which you didn't name") rather than passing
 // on an empty card. Once the user's pick names the size too, it passes.
 func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 	const item = "Otterly Chaos - Unsupervised and Thriving Funny Otter Design Sticker"
-	const pickedSize = "I picked size small 3.8in x 2.4in; you didn't choose it"
+	const pickedSize = "I picked size small 3.8in x 2.4in, which you didn't name"
 	run := func(t *testing.T, intent, check string) map[string]any {
 		dealFixture(t)
 		dealID := dealRun(t, "open", "--input", filepath.Join(otterFixture, "open.json"))["deal_id"].(string)
@@ -648,7 +648,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Equal(t, "pause", check["verdict"])
 		assert.Contains(t, differenceTexts(check), "Not what you asked: item funny otter sticker → "+item)
 		assert.Contains(t, differenceTexts(check), pickedSize)
-		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for; I picked size small 3.8in x 2.4in; you didn't name that.")
+		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for; I picked size small 3.8in x 2.4in, which you didn't name.")
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)")
 		assert.Empty(t, attrs(check["asked_attributes"]), "the item differs from the ask, so it is not the user's")
 	})
@@ -662,7 +662,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)", "an unverifiable reference price stays a claim")
 		assert.Equal(t, []string{"item " + item}, attrs(check["asked_attributes"]))
 		assert.Equal(t, []string{"size small 3.8in x 2.4in"}, attrs(check["picked_by_agent"]))
-		assert.Contains(t, check["approval_text"], "Why I'm asking: I picked size small 3.8in x 2.4in; you didn't name that.", "the pick the check paused on is the agent's, never the user's")
+		assert.Contains(t, check["approval_text"], "Why I'm asking: I picked size small 3.8in x 2.4in, which you didn't name.", "the pick the check paused on is the agent's, never the user's")
 		// The receipt keeps them apart too: the report's check item, and
 		// the page and email it renders.
 		dealID := check["deal_id"].(string)

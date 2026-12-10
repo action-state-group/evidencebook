@@ -196,7 +196,7 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 			continue
 		}
 		if row.key == "card.why.agent_picked" && rules[ruleUnattributedPick] && text != "" {
-			text += "; " + w.Line("card.why.unattributed_pick", cli.V{"what": f.unnamed})
+			text += ", and " + w.Line("card.why.unattributed_pick", cli.V{"what": f.unnamed})
 		}
 		switch {
 		case text != "" && !slices.Contains(why, text):

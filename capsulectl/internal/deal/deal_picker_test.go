@@ -48,7 +48,7 @@ func TestAnUnknownPickerIsNeverSaid(t *testing.T) {
 	known := pickerDeal(t, pickerOpen)
 	before := dealRun(t, "check", "--deal", known, "--input", writeJSON(t, pickerPay))
 	require.Equal(t, "pause", before["verdict"])
-	assert.Contains(t, before["card"], "I picked Fawn Sticker; you didn't name that")
+	assert.Contains(t, before["card"], "I picked Fawn Sticker, which you didn't name")
 	assert.Equal(t, []string{"agent_picked"}, rules(before))
 	assert.NotContains(t, before, "picked_unattributed")
 

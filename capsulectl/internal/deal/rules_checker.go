@@ -430,6 +430,8 @@ func earlierDealLine(act dealAct, payee, currency string, at, now time.Time) str
 		if payee != "" {
 			what += " to " + payee
 		}
+	} else if payee != "" && act.Action == "pay" {
+		what = actionNames[act.Action] + " " + payee
 	} else if payee != "" {
 		what = actionNames[act.Action] + " with " + payee
 	}

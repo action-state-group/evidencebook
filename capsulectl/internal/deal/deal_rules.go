@@ -1624,7 +1624,7 @@ func evaluateDeal(s dealState, snap dealSnapshot) dealCheckResult {
 				if unknown {
 					add("asked", "unattributed_pick", a.Field, "I have no record that you named "+pickPhrase(a))
 				} else {
-					add("asked", "agent_picked", a.Field, "I picked "+pickPhrase(a)+"; you didn't choose it")
+					add("asked", "agent_picked", a.Field, "I picked "+pickPhrase(a)+", which you didn't name")
 				}
 			}
 		}
