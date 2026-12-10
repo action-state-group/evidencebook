@@ -418,3 +418,14 @@ func TestTheNotAskedCardKeepsCurrenciesApartAndOneLine(t *testing.T) {
 	assert.NotContains(t, line, "\n")
 	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", this is "+spokenMoney(got, "JPY"))
 }
+
+// Items that differ only past the shortened title are said whole.
+func TestTheNotAskedCardKeepsLongItemsApart(t *testing.T) {
+	w := cli.BuiltinWording()
+	long := "one two three four five six seven eight nine ten colour "
+	state := dealState{terms: dealTerms{Item: long + "blue"}, intent: dealIntent{Asked: dealTerms{Item: long + "red"}}}
+	r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: "item"}}}
+	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
+	assert.Contains(t, line, "red")
+	assert.Contains(t, line, "blue")
+}

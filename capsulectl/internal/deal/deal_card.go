@@ -269,7 +269,10 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		asked, this := d.a, d.b
 		switch d.key {
 		case "item":
-			asked, this = shortTitle(asked), shortTitle(this)
+			// Shortened only while the two still read apart.
+			if a, b := shortTitle(asked), shortTitle(this); a != b {
+				asked, this = a, b
+			}
 		case "price", "deposit":
 			// Each side in its own currency: the comparison words both in the
 			// proposal's.

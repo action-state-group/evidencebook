@@ -583,7 +583,7 @@
     "say.receipt.what.pay": "paying {amount}",
     "say.receipt.what.pay.no_amount": "paying",
     "say.receipt.what.share": "sharing your details",
-    "say.report.not_checkpointed": "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every {every} while it is running; ask me again after the next one.",
+    "say.report.not_checkpointed": "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every {every} while it is running; ask me again after the next one. If there is still none then, ask me to make one now.",
     "say.ruling": "The referee ruled on the dispute over \"{row}\": found for {who}. Ruling {digest}.",
     "say.sale.new": "Listed: {item} at {price}; I'll keep each buyer in their own thread.",
     "say.sale.new.no_price": "Listed: {item}; I'll keep each buyer in their own thread.",
