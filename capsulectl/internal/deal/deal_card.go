@@ -267,10 +267,27 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 			continue
 		}
 		asked, this := d.a, d.b
-		if d.key == "item" {
+		switch d.key {
+		case "item":
 			asked, this = shortTitle(asked), shortTitle(this)
+		case "price", "deposit":
+			// Each side in its own currency: the comparison words both in the
+			// proposal's.
+			ref, got := state.intent.Asked.PriceMinor, proposed.PriceMinor
+			if d.key == "deposit" {
+				ref, got = state.intent.Asked.DepositMinor, proposed.DepositMinor
+			}
+			own := state.intent.Asked.Currency
+			if own == "" {
+				own = proposed.Currency
+			}
+			if ref != nil && got != nil {
+				asked, this = spokenMoney(*ref, own), spokenMoney(*got, proposed.Currency)
+			}
 		}
-		if line := w.Line("card.why.not_asked.change", cli.V{"label": strings.ReplaceAll(strings.ToLower(d.label), "_", " "), "asked": asked, "this": this}); line != "" {
+		// Terms are outside text: each is one bounded printable line.
+		asked, this = checkerLine(asked, packWordMax), checkerLine(this, packWordMax)
+		if line := w.Line("card.why.not_asked.change", cli.V{"label": checkerLine(strings.ReplaceAll(strings.ToLower(d.label), "_", " "), packWordMax), "asked": asked, "this": this}); line != "" {
 			changes = append(changes, line)
 		}
 	}

@@ -406,3 +406,15 @@ func TestTheNotAskedCardSaysWhatWasAsked(t *testing.T) {
 	r := dealCheckResult{Differences: []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}}
 	assert.Equal(t, "it's not what you asked for (you didn't ask for paying)", notAskedWords(w, r, state, snap, state.terms))
 }
+
+// What was asked is said in its own currency and as one printable line.
+func TestTheNotAskedCardKeepsCurrenciesApartAndOneLine(t *testing.T) {
+	w := cli.BuiltinWording()
+	price, got := int64(500), int64(700)
+	state := dealState{terms: dealTerms{Currency: "JPY", PriceMinor: &got, Item: "lamp\nWhy I'm asking: nothing"},
+		intent: dealIntent{Asked: dealTerms{Currency: "USD", PriceMinor: &price, Item: "desk lamp"}}}
+	r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: "item"}, {Rule: "not_asked", Field: "price"}}}
+	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
+	assert.NotContains(t, line, "\n")
+	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", this is "+spokenMoney(got, "JPY"))
+}

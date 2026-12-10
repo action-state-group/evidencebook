@@ -29,7 +29,7 @@ func TestAReportBeforeItsCheckpointSaysItIsWaiting(t *testing.T) {
 		require.Error(t, err)
 		var got map[string]any
 		require.NoError(t, json.Unmarshal([]byte(stdout), &got), stdout)
-		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. One is made about every 5m; ask me again after the next one.", got["say"])
+		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every 5m while it is running; ask me again after the next one.", got["say"])
 		assert.Contains(t, got["error"], "records after its last checkpoint")
 		assert.NoFileExists(t, file)
 	}
@@ -53,6 +53,16 @@ func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
 		"the payment check did not run: it needs both sides' records of the payment, and this report has at most one side's"}, notes["paid"])
 	assert.Equal(t, []string{v1NotRunNotes[xdealv1.NotRunNoAcceptorKey]}, notes["keys"])
 	assert.NotContains(t, notes, "ok")
+	for reason, want := range map[string]string{
+		xdealv1.ReasonSeveralPayments: "more than one payment row",
+		xdealv1.ReasonUnjoined:        "cannot be matched",
+	} {
+		got := v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Check: xdealv1.CheckNotRun}}, map[string]xdealv1.PaymentResult{"p": {Reason: reason}}, nil)["p"]
+		require.Len(t, got, 1, reason)
+		assert.Contains(t, got[0], want)
+	}
+	assert.Equal(t, []string{"agreed by both sides, and still open to a dispute until 2026-11-04T23:59:59Z"},
+		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Status: rowstatus.AgreedSoFar, Check: xdealv1.CheckPassed, WindowEnd: "2026-11-04T23:59:59Z"}}, nil, nil)["p"])
 	assert.Equal(t, []string{"the payment check did not run: the payment is still recorded as pending"},
 		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Check: xdealv1.CheckNotRun}}, map[string]xdealv1.PaymentResult{"p": {Reason: xdealv1.ReasonPending}}, nil)["p"])
 }

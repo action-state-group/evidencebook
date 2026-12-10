@@ -78,7 +78,7 @@ func TestTheSharePauseIsOneQuestionAndItsReasons(t *testing.T) {
 	assert.Equal(t, []string{"Hold", "Share"}, optionLabels(check), "nothing the user set was broken")
 	assert.Equal(t, check["approval_text"], check["card"], "the card sealed is the card shown")
 	assert.Equal(t, "PAUSED FOR YOU\n"+
-		"Share your name, email, phone and address with Defender Marine (defender.com), about: Wichard shackle?\n"+
+		"Share your name, email, phone and address with Defender Marine (defender.com) about this item: Wichard shackle?\n"+
 		"Why I'm asking: first time they get your details; I couldn't check this against your rules.\n"+
 		"Good to know: I have no record that you named Wichard shackle.\n"+
 		"Next: I'll ask you again before paying.", check["card"])

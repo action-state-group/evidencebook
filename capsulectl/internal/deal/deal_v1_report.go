@@ -379,6 +379,9 @@ func v1RowStateNotes(notes map[string][]string, rows []xdealv1.ReportRow, paymen
 	}
 	for _, r := range rows {
 		var add []string
+		if r.Status == rowstatus.AgreedSoFar {
+			add = append(add, "agreed by both sides, and still open to a dispute until "+r.WindowEnd)
+		}
 		if r.Status == rowstatus.Waiting {
 			add = append(add, "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+r.WindowEnd)
 		}
@@ -389,6 +392,10 @@ func v1RowStateNotes(notes map[string][]string, rows []xdealv1.ReportRow, paymen
 				switch payments[r.ID].Reason {
 				case xdealv1.ReasonNotAgreed:
 					add = append(add, "the payment check did not run: it needs both sides' records of the payment, and this report has at most one side's")
+				case xdealv1.ReasonSeveralPayments:
+					add = append(add, "the payment check did not run: the terms have more than one payment row, and a payment record names none of them")
+				case xdealv1.ReasonUnjoined:
+					add = append(add, "the payment check did not run: the two sides' records of the payment cannot be matched to each other")
 				case xdealv1.ReasonPending:
 					add = append(add, "the payment check did not run: the payment is still recorded as pending")
 				}
