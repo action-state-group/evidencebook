@@ -810,7 +810,7 @@ func TestAgreeCitesOnlyTheDealsOwnAdmit(t *testing.T) {
 	_, err = seller.store.Admit(ctx, first.DealID, a)
 	var ce *ConflictError
 	require.ErrorAs(t, err, &ce)
-	assert.Contains(t, ce.Reason, "already sealed")
+	assert.Contains(t, ce.Reason, "already used by admit")
 
 	// The first deal has no admit of its own: an admit sealed for the second
 	// is refused, by name.
