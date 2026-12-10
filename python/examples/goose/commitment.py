@@ -175,7 +175,7 @@ def build(node: gn.Node, node_id: str = "", settings: Settings | None = None,
         ask["nostr"] = {"mailbox_key": node.mailbox_key, "relays": list(s.relays)}
     # The card is the profile's history_card/2 reply (a staple's reply, the answer to the holder's own request over
     # its cadence checkpoints), as of the newest tick. The commitment's checkpoint is taken from the card, not read
-    # again, so it is the card's anchor (``verify --history`` checks that) whatever ticks meanwhile.
+    # again, so it is the card's anchor whatever ticks meanwhile.
     staple = node._run("standard-history", "staple")["staple"]
     card = json.dumps(staple["reply"], sort_keys=True, separators=(",", ":")).encode()
     artifact = json.loads(base64.urlsafe_b64decode(

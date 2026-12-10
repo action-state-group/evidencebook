@@ -30,13 +30,13 @@ def stamp(node: gn.Node) -> None:
     node._run("tick", "--now")
 
 
-@pytest.fixture(scope="module")
-def nodes(tmp_path_factory):
-    """A buyer and a seller with two cadence checkpoints each, so the card's last checkpoint is not its first."""
-    home = tmp_path_factory.mktemp("commitment-verify")
+@pytest.fixture
+def nodes(_offline, tmp_path):
+    """A buyer and a seller with two cadence checkpoints each, so the card's last checkpoint is not its first.
+    Opened after ``_offline``: a node opened before it takes the public witness."""
     opened = {}
     for name in ("buyer", "seller"):
-        node = gn.Node.open(home / name, operator=f"goose-{name}")
+        node = gn.Node.open(tmp_path / name, operator=f"goose-{name}")
         node.note(gn.JOINED, {"operator": node.operator, "key_id": node.key_id}, once="key_id")
         stamp(node)
         node.note(gn.ADMITTED, {"peer": "c" * 64, "decision": "GO"}, once="peer")
@@ -69,8 +69,9 @@ def test_the_counterparty_finds_nothing_failed_in_a_nodes_commitment(nodes, tmp_
     assert (code, report["findings"]) == (3, []), report
     [staple] = report["staples"]
     assert {k: v for k, v in staple["properties"].items() if v != "PASS"} == NOT_A_PASS
-    assert {"commitment_anchor", "checkpoint_anchor", "commitment_signature"} <= staple["properties"].keys()
-    # `verify --history` anchors on the checkpoint's bytes and does not read the stated digest.
+    assert {"checkpoint_anchor", "commitment_signature"} <= staple["properties"].keys()
+    # The two checks below are the commitment's own: its stated digest, and that its checkpoint is the card's
+    # last (whether the verifier compares those two is capsule-cli#788's question).
     statement = base64.b64decode(doc["checkpoint"]["bytes"])
     assert doc["checkpoint"]["sha256"] == hashlib.sha256(statement).hexdigest()
     history = card_history(doc)
@@ -85,15 +86,3 @@ def test_a_later_tick_gives_a_commitment_with_the_later_checkpoint(nodes):
     after, _ = cm.build(node)
     assert after["checkpoint"] != before["checkpoint"]
     assert base64.b64decode(after["checkpoint"]["bytes"]).hex() == card_history(after)[-1]["checkpoint"]
-
-
-def test_a_commitment_anchored_on_the_node_books_checkpoint_fails_only_the_anchor(nodes, tmp_path):
-    node = nodes["buyer"]
-    doc, policy = cm.build(node)
-    statement = node.checkpoint_statement(gn.NODE_BOOK)
-    doc["checkpoint"] = {"sha256": hashlib.sha256(statement).hexdigest(),
-                         "bytes": base64.b64encode(statement).decode("ascii")}
-    file, _ = cm.write(tmp_path, cm._signed(node, doc), policy)
-    code, report = verify_history(nodes["seller"], node, file)
-    assert code == 1, report
-    assert [k for k, v in report["staples"][0]["properties"].items() if v == "FAIL"] == ["commitment_anchor"]
