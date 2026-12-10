@@ -397,6 +397,7 @@ fn record_strings<'a>(v: &'a Value, path: &str, out: &mut Vec<(String, &'a str)>
 struct Scans {
     exempt: Regex,
     phone: Regex,
+    digest: Regex,
     date_token: Regex,
     space: Regex,
     email: Regex,
@@ -415,6 +416,7 @@ fn scans() -> &'static Scans {
         ))
         .expect("pattern"),
         phone: Regex::new(&format!(r"\+?\(?{D}[{D}{S}().-]{{6,}}{D}")).expect("pattern"),
+        digest: Regex::new(r"sha256[-:][0-9a-f]+").expect("pattern"),
         date_token: Regex::new(&format!(r"^\(?{D}{{4}}-{D}{{2}}-{D}{{2}}$")).expect("pattern"),
         space: Regex::new(&format!(r"[{S}]+")).expect("pattern"),
         email: Regex::new(&format!(r"[^{S}@]+@[^{S}@]+\.[^{S}@]+")).expect("pattern"),
@@ -446,6 +448,23 @@ const BANNED_WORDS: &[&str] = &[
     "trustworthiness",
 ];
 
+/// The length of `sha256-` or `sha256:` and 64 hex digits.
+const SCAN_DIGEST_LEN: usize = "sha256:".len() + 64;
+
+/// Each sha256 digest in `s`, written `sha256-` or `sha256:` and 64 lowercase
+/// hex digits, replaced with "_", which no phone match crosses: digits inside
+/// a digest are not a phone number. A longer or shorter hex run is left as it
+/// is.
+fn hide_digests<'a>(p: &Scans, s: &'a str) -> std::borrow::Cow<'a, str> {
+    p.digest.replace_all(s, |c: &regex::Captures| {
+        if c[0].len() == SCAN_DIGEST_LEN {
+            "_".to_owned()
+        } else {
+            c[0].to_owned()
+        }
+    })
+}
+
 /// Whether a phone-shaped match is nothing but ISO dates (YYYY-MM-DD) set
 /// apart by white space, as in "2 nights from 2026-12-10". Any other token, a
 /// digit run or a sign or bracket glued to a date included, keeps the match a
@@ -469,7 +488,8 @@ fn stage_personal_data(doc: &Value, local_values: &[&str]) -> Result<(), Error> 
         if p.exempt.is_match(s) {
             continue;
         }
-        for m in p.phone.find_iter(s) {
+        let unhashed = hide_digests(p, s);
+        for m in p.phone.find_iter(&unhashed) {
             if only_dates(p, m.as_str()) {
                 continue;
             }

@@ -293,9 +293,14 @@ const (
 	pySpace = `\t\n\v\f\r \x{1c}-\x{1f}\x{85}\p{Z}`
 )
 
+const scanDigestLen = len("sha256:") + 64
+
 var (
 	scanExempt = regexp.MustCompile(`^([0-9a-f]{16,}|(deal|sale)-[0-9a-f]+|` + pyDigit + `{4}-` + pyDigit + `{2}-` + pyDigit + `{2}(T` + pyDigit + `{2}:` + pyDigit + `{2}:` + pyDigit + `{2}Z)?|[a-z0-9-]+/[a-z0-9-]+/` + pyDigit + `+\.` + pyDigit + `+\.` + pyDigit + `+)\n?$`)
 	scanPhone  = regexp.MustCompile(`\+?\(?` + pyDigit + `[` + pyDigit + pySpace + `().-]{6,}` + pyDigit)
+	// scanDigest is a prefixed hex digest; only one of scanDigestLen bytes,
+	// sha256 and exactly 64 hex digits, is hidden from the phone scan.
+	scanDigest = regexp.MustCompile(`sha256[-:][0-9a-f]+`)
 	// scanDateToken is one white-space-separated piece of a phone match that
 	// is an ISO date, with the opening bracket a date in brackets leaves.
 	scanDateToken = regexp.MustCompile(`^\(?` + pyDigit + `{4}-` + pyDigit + `{2}-` + pyDigit + `{2}$`)
@@ -322,7 +327,7 @@ func stagePersonalData(doc any, localValues []string) error {
 		if scanExempt.MatchString(s) {
 			continue
 		}
-		for _, m := range scanPhone.FindAllString(s, -1) {
+		for _, m := range scanPhone.FindAllString(hideDigests(s), -1) {
 			if onlyDates(m) {
 				continue
 			}
@@ -341,6 +346,19 @@ func stagePersonalData(doc any, localValues []string) error {
 		}
 	}
 	return nil
+}
+
+// hideDigests replaces each sha256 digest in s, written sha256- or sha256:
+// and 64 lowercase hex digits, with "_", which no phone match crosses: digits
+// inside a digest are not a phone number. A longer or shorter hex run is left
+// as it is.
+func hideDigests(s string) string {
+	return scanDigest.ReplaceAllStringFunc(s, func(m string) string {
+		if len(m) != scanDigestLen {
+			return m
+		}
+		return "_"
+	})
 }
 
 // onlyDates reports whether a phone-shaped match is nothing but ISO dates

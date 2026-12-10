@@ -281,6 +281,58 @@ func parityRecordText(s string) string {
 	return `{"x-deal-v0":{"canonicalization":"jcs"},"body":{"text":` + string(raw) + `}}`
 }
 
+// hexDigestCase is a string holding a digest, and what the personal_data stage
+// says of it: refused with the reason, or "" for a string the scan passes. The
+// string is a member value, or with member a member name.
+type hexDigestCase struct {
+	name, text, reason string
+	local              []string
+	member             bool
+}
+
+func (c hexDigestCase) record() string {
+	if !c.member {
+		return parityRecordText(c.text)
+	}
+	raw, _ := json.Marshal(c.text)
+	return `{"x-deal-v0":{"canonicalization":"jcs"},"body":{` + string(raw) + `:1}}`
+}
+
+// hexDigestCases are the cases of the sha256 digest the phone scan skips
+// (PROFILE.md section 8). The names start "a hex digest: ", which is how
+// check_profile.py selects them.
+func hexDigestCases() []hexDigestCase {
+	// 64 hex digits, ten of them in a row: a phone number to the scan if read.
+	h := strings.Repeat("a", 28) + "5550102044" + strings.Repeat("b", 26)
+	lead := "5550102044" + strings.Repeat("c", 54)
+	plain := strings.Repeat("a", 64)
+	const phone, email, local = "raw phone number", "raw email address", "raw local-store identifier"
+	cases := []hexDigestCase{
+		{name: "sha256:", text: "sha256:" + h},
+		{name: "sha256-", text: "sha256-" + h},
+		{name: "a model name", text: "local-gguf/sha256-" + h},
+		{name: "a member name", text: "sha256:" + h, member: true},
+		{name: "a phone in a member name beside it", text: "555-0100 sha256:" + h, reason: phone, member: true},
+		{name: "digits straight after the prefix", text: "sha256-" + lead},
+		{name: "two digests, the second after a letter", text: "sha256:" + h + " xsha256:" + h},
+		{name: "63 hex digits", text: "sha256:" + h[:63], reason: phone},
+		{name: "65 hex digits", text: "sha256:" + h + "b", reason: phone},
+		{name: "upper case hex", text: "sha256:" + strings.ToUpper(h), reason: phone},
+		{name: "another algorithm", text: "sha512:" + h, reason: phone},
+		{name: "no prefix, in text", text: "hash " + h, reason: phone},
+		{name: "a phone before it", text: "call 555-0100 sha256:" + h, reason: phone},
+		{name: "a phone after it", text: "sha256:" + h + " call 555-0100", reason: phone},
+		{name: "a phone glued to it", text: "sha256:" + plain + "555-0100", reason: phone},
+		{name: "a phone joined to it", text: "sha256:" + plain + "-555-0100", reason: phone},
+		{name: "an email beside it", text: "sha256:" + h + " a@b.co", reason: email},
+		{name: "a local value inside it", text: "sha256:" + h, reason: local, local: []string{"5550102044"}},
+	}
+	for i := range cases {
+		cases[i].name = "a hex digest: " + cases[i].name
+	}
+	return cases
+}
+
 func parityChecks(t *testing.T) []parityCheck {
 	fixture, err := os.ReadFile("x-deal-v0/fixtures/positive/01-baseline.json")
 	require.NoError(t, err)
@@ -416,6 +468,9 @@ func parityChecks(t *testing.T) []parityCheck {
 		{"a pattern's \\s: a typed posting platform with a no-break space", typed("05-proposed-action.json", post("shop\u00a0x.example"), "body")},
 		{"a pattern's \\s: a typed posting platform with a tab", typed("05-proposed-action.json", post("shop\tx.example"), "body")},
 	}
+	for _, c := range hexDigestCases() {
+		records = append(records, struct{ name, text string }{c.name, c.record()})
+	}
 	var out []parityCheck
 	add := func(name, text string, local []string) {
 		c := parityCheck{Name: name, Record: text, LocalValues: local}
@@ -431,8 +486,12 @@ func parityChecks(t *testing.T) []parityCheck {
 		}
 		out = append(out, c)
 	}
+	localOf := map[string][]string{}
+	for _, c := range hexDigestCases() {
+		localOf[c.name] = c.local
+	}
 	for _, r := range records {
-		add(r.name, r.text, nil)
+		add(r.name, r.text, localOf[r.name])
 	}
 	for _, s := range checkTexts {
 		add("text "+fmt.Sprintf("%q", s), parityRecordText(s), nil)
@@ -441,6 +500,23 @@ func parityChecks(t *testing.T) []parityCheck {
 		add(fmt.Sprintf("local values %q", local), parityRecordText("Alice Example is in the STRASSE, ǅ İx"), local)
 	}
 	return out
+}
+
+// TestHexDigestScan states the answers the parity vectors hold for the digest
+// cases, so regenerating them cannot bless a wrong scan.
+func TestHexDigestScan(t *testing.T) {
+	for _, c := range hexDigestCases() {
+		_, _, err := Encode([]byte(c.record()), c.local)
+		var se *StageError
+		require.ErrorAs(t, err, &se, c.name)
+		if c.reason == "" {
+			// Past the scans: the bare record is then refused by the schema.
+			assert.Equal(t, StageSchema, se.Stage, "%s: %v", c.name, err)
+			continue
+		}
+		assert.Equal(t, StagePersonalData, se.Stage, "%s: %v", c.name, err)
+		assert.Contains(t, se.Detail, c.reason, c.name)
+	}
 }
 
 func parityHistories(t *testing.T) []parityHistory {
