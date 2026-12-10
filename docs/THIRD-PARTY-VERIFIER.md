@@ -294,12 +294,12 @@ The host profile and its vectors are in the `evidencebook` clone of §2:
 
 The Evidence Result document the profile takes its claim, sufficiency and
 verdict from, `spec/evidence-result-v0.md`, is in the §1 repository, at the
-later commit `2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0`. Download it next to
+later commit `2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c`. Download it next to
 the §1 inputs, and check the vectors:
 
 ```bash
 cd ~/eb-verifier-test
-AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0
+AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c
 curl -fsSL --create-dirs -o aac/spec/evidence-result-v0.md \
   "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/spec/evidence-result-v0.md"
 cd evidencebook

@@ -22,7 +22,7 @@ import (
 // testdata/personal-history-basic-v0/. main.go is that corpus's
 // producer/main.go, unchanged (CI compares the two).
 const (
-	evidenceResultCommit = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
+	evidenceResultCommit = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c"
 	vectorsSHA256        = "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050"
 	producerSHA256       = "451cdd37b70884581d95e9e0e0d2a4106d96899a2c79c20a46c34614243634fd"
 )

@@ -21,7 +21,7 @@ const (
 	// historyCommit is the AAC commit of the Evidence Result document that
 	// §6 of the guide reads (test/interop/personal-history pins the same
 	// commit).
-	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
+	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c"
 	regeneratedCommit = "e706487d37561a7e7aae5c169d7c45e76305973b"
 	// The guide's §7: checkpointed-local-log at tag
 	// crates/checkpointed-local-log-v0.3.1, and the evidence-network/loop

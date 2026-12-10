@@ -110,7 +110,7 @@ done
 
 step "§6.1 the personal-evidence inputs"
 cd "$WORK"
-AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0 # the Evidence Result document of §6.1; §1 to §5 stay on the earlier pin
+AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c # the Evidence Result document of §6.1; §1 to §5 stay on the earlier pin
 fetch action-state-group/agent-action-capsule "$AAC_PH" spec/evidence-result-v0.md aac/spec/evidence-result-v0.md
 [ -s "$EB/spec/personal-agent-history-profile-v0.md" ] || fail "§6.1: no host profile in the clone"
 PH=$EB/testdata/personal-history-basic-v0
