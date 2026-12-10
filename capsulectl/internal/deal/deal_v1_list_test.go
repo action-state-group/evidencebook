@@ -101,7 +101,7 @@ func TestAV1DealIsListed(t *testing.T) {
 	assert.Equal(t, "open", l["state"])
 	assert.Equal(t, "open", l["summary"].(map[string]any)["outcome"])
 	assert.NotEmpty(t, l["outcome_as_of"])
-	assert.Contains(t, l["open_reason"], "paid_as_agreed: not due yet", "an open deal says why")
+	assert.Equal(t, "the deal has not started (awaiting agreement)", l["open_reason"], "an open deal says why")
 	assert.True(t, strings.HasPrefix(l["log_id"].(string), "deal/"))
 
 	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
@@ -342,7 +342,7 @@ func TestAV1ListOwnLegsNameEachLegsReferenceType(t *testing.T) {
 func TestV1OpenReason(t *testing.T) {
 	started := xdealv1.StartResult{State: xdealv1.StateStarted}
 	met, notMet := xdealv1.ValueMet, "not_met"
-	none, due := rowstatus.RemedyNone, rowstatus.RemedyDue
+	none, due, notCounted := rowstatus.RemedyNone, rowstatus.RemedyDue, xdealv1.RemedyNotCounted
 	row := func(id, status string, value, remedy *string, remedyMade bool) xdealv1.ReportRow {
 		return xdealv1.ReportRow{ID: id, Status: status, Value: value, Remedy: remedy, RemedyMade: remedyMade,
 			Due: "2026-11-01T00:00:00Z", WindowEnd: "2026-11-04T00:00:00Z"}
@@ -358,6 +358,14 @@ func TestV1OpenReason(t *testing.T) {
 			"a: only one side has said; the contest window ends 2026-11-04T00:00:00Z"},
 		{"not due", []xdealv1.ReportRow{row("a", rowstatus.NotDue, nil, nil, false)},
 			"a: not due yet (due 2026-11-01T00:00:00Z)"},
+		{"no due date", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.NotDue, Due: xdealv1.NotSet, WindowEnd: xdealv1.NotSet}},
+			"a: its due date is not set yet"},
+		{"no window end", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.NotDue, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}},
+			"a: its contest window has no end date yet (due 2026-11-01T00:00:00Z)"},
+		{"check failed", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.InDisagreement, Check: xdealv1.CheckFailed, Value: &met}},
+			"a: the payment check failed"},
+		{"remedy not counted", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &notCounted, true)},
+			"a: ruled, and the remedy record received is not counted"},
 		{"nobody said", []xdealv1.ReportRow{row("a", rowstatus.NoStatement, nil, nil, false)},
 			"a: neither side has said, and it was due 2026-11-01T00:00:00Z"},
 		{"disagreement", []xdealv1.ReportRow{row("a", rowstatus.InDisagreement, nil, nil, false)}, "a: the two sides disagree"},

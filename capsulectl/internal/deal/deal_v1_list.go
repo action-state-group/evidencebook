@@ -245,16 +245,30 @@ func v1RowOpenReason(row xdealv1.ReportRow) string {
 	case rowstatus.Waiting:
 		return "only one side has said; the contest window ends " + row.WindowEnd
 	case rowstatus.NotDue:
+		// not_due is also a row whose dates are not known yet (a date that
+		// hangs on a record with no time): "not_set" in the report.
+		switch {
+		case row.Due == xdealv1.NotSet:
+			return "its due date is not set yet"
+		case row.WindowEnd == xdealv1.NotSet:
+			return "its contest window has no end date yet (due " + row.Due + ")"
+		}
 		return "not due yet (due " + row.Due + ")"
 	case rowstatus.NoStatement:
 		return "neither side has said, and it was due " + row.Due
 	case rowstatus.InDisagreement:
+		if row.Check == xdealv1.CheckFailed {
+			return "the payment check failed"
+		}
 		return "the two sides disagree"
 	case rowstatus.InDispute:
 		return "in dispute"
 	case rowstatus.Ruled:
 		if row.Remedy != nil && (*row.Remedy == rowstatus.RemedyNone || *row.Remedy == rowstatus.RemedyMade) {
 			return ""
+		}
+		if row.Remedy != nil && *row.Remedy == xdealv1.RemedyNotCounted {
+			return "ruled, and the remedy record received is not counted"
 		}
 		return "ruled, and the remedy is not yet made"
 	}

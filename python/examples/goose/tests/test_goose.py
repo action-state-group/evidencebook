@@ -374,6 +374,16 @@ def test_a_recorded_change_of_the_counterpartys_website_still_shows_on_the_card(
     assert "payee or contact changed" in _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
 
 
+def test_a_website_first_recorded_later_is_shown_and_is_not_a_change(pair):
+    """With no website at the intent there is nothing it changed from; the card names the new one."""
+    buyer, seller, deal, offer, tmp = pair
+    _agreed(pair)
+    first = {"source": "the seller's message", "who": {"domain": "shop.example"}}
+    buyer._run("note", "--deal", deal, "--kind", "change", "--input", buyer._file("change.json", first))
+    card = _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
+    assert "(shop.example)" in card and "payee or contact changed" not in card
+
+
 def test_a_payment_resumed_with_another_reference_is_refused(pair):
     buyer, seller, deal, offer, tmp = pair
     seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))

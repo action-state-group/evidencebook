@@ -407,7 +407,7 @@ func TestAnOfferWithNoOutGoesToStandardOutput(t *testing.T) {
 // files are still to be kept; once the gap is filled, the last file is
 // counted.
 func TestAV1ReceiveOutOfOrderNotice(t *testing.T) {
-	const ahead = "kept, but an earlier record from the other side has not arrived: keep any other files from them first, and ask them to send it again only if none is left"
+	const ahead = "kept, but an earlier record from the other side has not arrived: keep any other files from them first, and ask them to send it again only if it is still missing after that"
 	h := agreedBoth(t, offerTo)
 	h.seller.act(t)
 	dir := t.TempDir()
