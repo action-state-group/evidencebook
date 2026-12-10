@@ -231,19 +231,20 @@ func v1OpenReason(r xdealv1.Report) string {
 }
 
 // v1RowOpenReason is why one row keeps its deal open, or "" when it does not.
+// It states only what this book holds: a record not held is not a thing not done.
 func v1RowOpenReason(row xdealv1.ReportRow) string {
 	switch row.Status {
 	case rowstatus.NotReached, rowstatus.Uncontested:
 		return ""
 	case rowstatus.Agreed:
 		if row.Value != nil && *row.Value == xdealv1.ValueNotMet && !row.RemedyMade {
-			return "both sides say it was not met and no remedy is recorded"
+			return "both sides say it was not met and no record of a remedy is held"
 		}
 		return ""
 	case rowstatus.AgreedSoFar:
 		return "both sides say the same so far; it stays open until the contest window ends " + row.WindowEnd
 	case rowstatus.Waiting:
-		return "only one side has said; the contest window ends " + row.WindowEnd
+		return "only one side's statement is held; the contest window ends " + row.WindowEnd
 	case rowstatus.NotDue:
 		// not_due is also a row whose dates are not known yet (a date that
 		// hangs on a record with no time): "not_set" in the report.
@@ -255,7 +256,7 @@ func v1RowOpenReason(row xdealv1.ReportRow) string {
 		}
 		return "not due yet (due " + row.Due + ")"
 	case rowstatus.NoStatement:
-		return "neither side has said, and it was due " + row.Due
+		return "no statement from either side is held, and it was due " + row.Due
 	case rowstatus.InDisagreement:
 		if row.Check == xdealv1.CheckFailed {
 			return "the payment check failed"
@@ -272,7 +273,7 @@ func v1RowOpenReason(row xdealv1.ReportRow) string {
 		if row.Remedy != nil && *row.Remedy == xdealv1.RemedyNotCounted && row.RemedyMade {
 			return "ruled, and the remedy record received is not counted"
 		}
-		return "ruled, and the remedy is not yet made"
+		return "ruled, and no record of the remedy is held yet"
 	}
 	return "its status is " + row.Status
 }
