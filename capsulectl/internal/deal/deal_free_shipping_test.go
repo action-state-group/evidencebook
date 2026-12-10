@@ -67,7 +67,7 @@ func TestAConditionOnAnApprovedShareIsNamedOnItsCard(t *testing.T) {
 	// It pauses for the first telling alone; no rule asks about the
 	// condition, but the card the user approves names it.
 	assert.Equal(t, []string{"first_disclosure"}, rules(share))
-	assert.Contains(t, share["card"], "Saying yes also agrees to shipping: Free shipping.")
+	assert.Contains(t, share["card"], "Saying yes also agrees to shipping \"Free shipping\".")
 	_, err := answer(t, id, share["check_id"].(string), "yes", shownCard(t, share["card"].(string)))
 	require.NoError(t, err)
 	sealed, given, _ := ruleInputs(t, id, freeShippingPay)

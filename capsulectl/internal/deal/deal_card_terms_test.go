@@ -36,7 +36,7 @@ func TestAShareCardNamesTheConditionItAddsAndItsApprovalAgreesToIt(t *testing.T)
 	id := stickerDeal(t, "card", false)
 	share := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, freeShippingShare))
 	require.Equal(t, "pause", share["verdict"], share["card"])
-	assert.Contains(t, share["card"], "\nSaying yes also agrees to shipping: Free shipping.\n")
+	assert.Contains(t, share["card"], "\nSaying yes also agrees to shipping \"Free shipping\".\n")
 	_, err := answer(t, id, share["check_id"].(string), "yes", shownCard(t, share["card"].(string)))
 	require.NoError(t, err)
 	assert.Equal(t, float64(0), payCount(t, id, freeShippingPay), "the card named it: agreed")
@@ -225,7 +225,7 @@ func TestATermsLineListsThreeTerms(t *testing.T) {
 	id := stickerDeal(t, "card", false)
 	pay := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":480,"authorized_max_minor":480,"terms":{"item":"otter sticker","price_minor":480,"conditions":{"shipping":"Free shipping"}},"recourse":{"rail":"paypal","refundable":true}}`))
 	require.Equal(t, "pause", pay["verdict"], pay["card"])
-	assert.Contains(t, pay["card"], "\nSaying yes also agrees to a price of $4.80 (was $4.54), shipping: Free shipping and paying by PayPal (was card).\n")
+	assert.Contains(t, pay["card"], "\nSaying yes also agrees to a price of $4.80 (was $4.54), shipping \"Free shipping\" and paying by PayPal (was card).\n")
 }
 
 // A named term replaces a value the deal already states: the approval
@@ -256,7 +256,7 @@ func TestANamedDropApplies(t *testing.T) {
 	require.NoError(t, err)
 	drop := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"share_contact","disclosing_to":"counterparty","disclosing":["email"]}`))
 	require.Equal(t, "pause", drop["verdict"], drop["card"])
-	assert.Contains(t, drop["card"], "\nSaying yes also agrees to dropping shipping: Free shipping.\n")
+	assert.Contains(t, drop["card"], "\nSaying yes also agrees to dropping shipping \"Free shipping\".\n")
 	_, err = answer(t, id, drop["check_id"].(string), "yes", shownCard(t, drop["card"].(string)))
 	require.NoError(t, err)
 	assert.Equal(t, float64(0), payCount(t, id, stickerPay), "no condition agreed, none on the pay")
@@ -316,7 +316,7 @@ func TestAPackThatHidesTheTermsLineIsNotUsed(t *testing.T) {
 	share := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, freeShippingShare))
 	require.Equal(t, "pause", share["verdict"], share["card"])
 	assert.Equal(t, "built-in", share["wording"])
-	assert.Contains(t, share["card"], "\nSaying yes also agrees to shipping: Free shipping.\n")
+	assert.Contains(t, share["card"], "\nSaying yes also agrees to shipping \"Free shipping\".\n")
 }
 
 // A test helper that opens a session closes it before it returns: the session
