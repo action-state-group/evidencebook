@@ -223,6 +223,13 @@ const matchedFlag = "--matched-capsule-id"
 // arguments it does not know.
 const guardCheckUsageLine = "usage: capsule-engine guard check"
 
+// isUsageRefusal reports whether stderr is the one usage line an older guard
+// check prints, and nothing else.
+func isUsageRefusal(stderr string) bool {
+	line := strings.TrimPrefix(strings.TrimSpace(stderr), "capsule-engine: ")
+	return strings.HasPrefix(line, guardCheckUsageLine) && !strings.Contains(line, "\n")
+}
+
 // runPinnedChecker is runRulesChecker; askMatched also asks a `guard check`
 // which earlier act a repeat matched, for the interactive check's own run.
 func runPinnedChecker(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, keep, askMatched bool) dealRules {
@@ -279,7 +286,7 @@ func runPinnedChecker(ctx context.Context, p cli.Profile, role string, input []b
 		stdout, stderr, timedOut, err = run(slices.Concat(arguments[:2], []string{matchedFlag}, arguments[2:]))
 		// An older engine refuses the flag with its usage line alone; any
 		// other failure is the check's own answer.
-		if err != nil && !timedOut && strings.Contains(stderr.String(), guardCheckUsageLine) {
+		if err != nil && !timedOut && isUsageRefusal(stderr.String()) {
 			asked = false
 		}
 	}
@@ -347,47 +354,78 @@ func (s *dealSession) matchedDealLine(ctx context.Context, history *dealRulesHis
 		return ""
 	}
 	// Read without loading the deal: the check is working on its own.
+	var events []sealedEvent
 	if sent.v1 {
-		events, err := s.v1Events(ctx, sent.deal)
-		if err != nil || len(events) == 0 || events[0].Event.Open == nil {
+		var err error
+		if events, err = s.v1Events(ctx, sent.deal); err != nil {
 			return ""
 		}
-		for _, se := range events {
-			if act := se.Event.Act; se.CapsuleID == sent.id && act != nil {
-				return earlierDealLine(*act, *events[0].Event.Open, sent.at, cli.Clock())
-			}
+	} else {
+		steps, err := s.index.steps(ctx, stepFilter{DealID: sent.deal})
+		if err != nil {
+			return ""
 		}
+		for _, st := range steps {
+			var ev dealEvent
+			if json.Unmarshal([]byte(st.Local), &ev) != nil {
+				return ""
+			}
+			events = append(events, sealedEvent{CapsuleID: st.CapsuleID, Event: ev})
+		}
+	}
+	if len(events) == 0 || events[0].Event.Open == nil {
 		return ""
 	}
-	open, err := s.index.steps(ctx, stepFilter{DealID: sent.deal, N: 1})
-	if err != nil || len(open) != 1 {
-		return ""
+	for _, se := range events {
+		if act := se.Event.Act; se.CapsuleID == sent.id && act != nil {
+			open := *events[0].Event.Open
+			currency := act.Currency
+			if currency == "" {
+				currency = open.Terms.Currency
+			}
+			return earlierDealLine(*act, actPayee(events, sent.id), currency, sent.at, cli.Clock())
+		}
 	}
-	act, err := s.index.steps(ctx, stepFilter{CapsuleID: sent.id})
-	if err != nil || len(act) != 1 {
-		return ""
+	return ""
+}
+
+// actPayee is who an act was with: the one it names, or else the one the check
+// it rests on read; "" when neither says.
+func actPayee(events []sealedEvent, actID string) string {
+	var named string
+	for _, se := range events {
+		if act := se.Event.Act; se.CapsuleID == actID && act != nil {
+			named = act.Payee
+		}
 	}
-	var first, paid dealEvent
-	if json.Unmarshal([]byte(open[0].Local), &first) != nil || first.Open == nil ||
-		json.Unmarshal([]byte(act[0].Local), &paid) != nil || paid.Act == nil {
-		return ""
+	if named != "" {
+		return named
 	}
-	return earlierDealLine(*paid.Act, *first.Open, sent.at, cli.Clock())
+	snapshot := v1ActCheck(events, actID)
+	for i, se := range events {
+		if sn := se.Event.Snapshot; se.CapsuleID == snapshot && sn != nil {
+			state, err := foldDeal(events[:i])
+			if err != nil {
+				return ""
+			}
+			who := state.who
+			if sn.Who != nil {
+				who = overlayWho(who, *sn.Who)
+			}
+			if who.Name != "" {
+				return who.Name
+			}
+			return who.Payee
+		}
+	}
+	return ""
 }
 
 // earlierDealLine is the words Sherlock2 approved for it (evidencebook#1474):
 // "The earlier one, in another deal: $60 to Lamp Shop, Oct 21."
-func earlierDealLine(act dealAct, open dealOpen, at, now time.Time) string {
-	payee := act.Payee
-	if payee == "" {
-		payee = open.Who.Name
-	}
+func earlierDealLine(act dealAct, payee, currency string, at, now time.Time) string {
 	var what string
 	if act.AmountMinor != nil {
-		currency := act.Currency
-		if currency == "" {
-			currency = open.Terms.Currency
-		}
 		what = spokenMoney(*act.AmountMinor, currency)
 		if payee != "" {
 			what += " to " + payee

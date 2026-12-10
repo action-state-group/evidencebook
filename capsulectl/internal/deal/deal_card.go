@@ -190,7 +190,12 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 		} else {
 			text = w.Line(row.key, cli.V{"limit": limitWords(row.key, f), "floor": f.floor, "what": what, "days": strconv.Itoa(cli.RulesHistoryDays), "payee": f.payee})
 		}
-		if text != "" && !slices.Contains(why, text) {
+		switch {
+		case row.key == "card.why.unattributed_pick" && pickSaid && text != "":
+			// The two kinds of pick are one reason: neither takes the
+			// other reasons' place.
+			why[len(why)-1] += "; " + text
+		case text != "" && !slices.Contains(why, text):
 			why = append(why, text)
 			pickSaid = pickSaid || row.key == "card.why.agent_picked" || row.key == "card.why.unattributed_pick"
 		}

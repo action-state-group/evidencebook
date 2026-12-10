@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-cli/cli"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,8 +74,9 @@ func TestAnOlderGuardCheckIsRunWithoutTheFlag(t *testing.T) {
 		body, status string
 		runs         int
 	}{
-		"usage refusal": {olderEngine, "evaluated", 2},
-		"other failure": {`echo run >> "$0.runs"; echo 'the limits file cannot be read' >&2; exit 1`, "not_evaluated", 1},
+		"usage refusal":           {olderEngine, "evaluated", 2},
+		"usage among other words": {`echo run >> "$0.runs"; printf 'the limits file cannot be read\nusage: capsule-engine guard check\n' >&2; exit 1`, "not_evaluated", 1},
+		"other failure":           {`echo run >> "$0.runs"; echo 'the limits file cannot be read' >&2; exit 1`, "not_evaluated", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dealFixture(t)
@@ -93,13 +96,12 @@ func TestTheEarlierDealLine(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
 	at := time.Date(2026, 10, 21, 12, 0, 0, 0, time.Local)
 	amount := int64(6000)
-	open := dealOpen{Terms: dealTerms{Currency: "USD"}, Who: dealWho{Name: "Lamp Shop"}}
 	paid := dealAct{Action: "pay", AmountMinor: &amount}
-	assert.Equal(t, "The earlier one, in another deal: $60 to Lamp Shop, Oct 21.", earlierDealLine(paid, open, at, now))
-	assert.Equal(t, "The earlier one, in another deal: $60 to Lamp Shop, Oct 21, 2025.", earlierDealLine(paid, open, at.AddDate(-1, 0, 0), now))
-	assert.Equal(t, "The earlier one, in another deal: $60, Oct 21.", earlierDealLine(paid, dealOpen{Terms: open.Terms}, at, now))
-	assert.Equal(t, "The earlier one, in another deal: confirming a commitment with Lamp Shop, Oct 21.", earlierDealLine(dealAct{Action: "commit"}, open, at, now))
-	assert.Empty(t, earlierDealLine(dealAct{Action: "commit"}, dealOpen{}, at, now), "only a date says nothing")
+	assert.Equal(t, "The earlier one, in another deal: $60 to Lamp Shop, Oct 21.", earlierDealLine(paid, "Lamp Shop", "USD", at, now))
+	assert.Equal(t, "The earlier one, in another deal: $60 to Lamp Shop, Oct 21, 2025.", earlierDealLine(paid, "Lamp Shop", "USD", at.AddDate(-1, 0, 0), now))
+	assert.Equal(t, "The earlier one, in another deal: $60, Oct 21.", earlierDealLine(paid, "", "USD", at, now))
+	assert.Equal(t, "The earlier one, in another deal: confirming a commitment with Lamp Shop, Oct 21.", earlierDealLine(dealAct{Action: "commit"}, "Lamp Shop", "USD", at, now))
+	assert.Empty(t, earlierDealLine(dealAct{Action: "commit"}, "", "USD", at, now), "only a date says nothing")
 }
 
 // An x-deal-v1 act is sent under a capsule_id of its own, and resolves.
@@ -110,4 +112,39 @@ func TestTheCheckNamesAnEarlierV1Act(t *testing.T) {
 	id := dealRun(t, "open", "--input", writeJSON(t, fawnOpen))["deal_id"].(string)
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, fawnPay))
 	assert.Contains(t, check["rules_matched_deal"], "The earlier one, in another deal: $", "%v", check)
+}
+
+// An act that names no payee is with whoever the check it rests on read, not
+// the opening's merchant.
+func TestTheEarlierDealNamesWhoTheCheckRead(t *testing.T) {
+	events := []sealedEvent{
+		{CapsuleID: "open", Event: dealEvent{Kind: "open", Open: &dealOpen{Who: dealWho{Name: "First Shop"}}}},
+		{CapsuleID: "snap", Event: dealEvent{Kind: "snapshot", Snapshot: &dealSnapshot{Action: "pay", Who: &dealWho{Name: "Second Shop"}}}},
+		{CapsuleID: "check", Event: dealEvent{Kind: "check", Check: &dealCheckResult{Snapshot: "snap"}}},
+		{CapsuleID: "act", Event: dealEvent{Kind: "act", Act: &dealAct{Action: "pay", AuthorizedBy: "check"}}},
+	}
+	assert.Equal(t, "Second Shop", actPayee(events, "act"))
+	events[3].Event.Act.Payee = "Named Shop"
+	assert.Equal(t, "Named Shop", actPayee(events, "act"))
+	events[3].Event.Act = &dealAct{Action: "pay"}
+	assert.Empty(t, actPayee(events, "act"), "an unchecked act says nobody")
+}
+
+// What is kept for a re-run is what the check was given: the flag that asks
+// for the match, and the match itself, are not part of it.
+func TestAKeptRunDoesNotAskForTheMatch(t *testing.T) {
+	dealFixture(t)
+	path := stubChecker(t, "rules-keep", "")
+	stubChecker(t, "rules-keep", strings.ReplaceAll(echoMatched, "$0", path))
+	pinChecker(t, map[string]any{"command": []string{path, "guard", "check"}})
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	id := strings.Repeat("ab", 32)
+	input := []byte(`{"history":[{"capsule_id":"` + id + `"}]}`)
+	rules := runPinnedChecker(t.Context(), p, dealRoleBuyer, input, nil, true, true)
+	require.Equal(t, "evaluated", rules.Status, rules.Reason)
+	assert.Equal(t, id, rules.Matched)
+	require.NotNil(t, rules.Input)
+	assert.Equal(t, input, rules.Input.Input)
+	assert.Equal(t, []string{"guard", "check"}, rules.Input.Arguments)
 }

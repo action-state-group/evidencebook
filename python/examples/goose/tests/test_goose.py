@@ -418,7 +418,8 @@ def test_a_card_calls_the_item_the_agents_pick_only_when_the_user_did_not_name_i
                              (seller, seller.deliver(deal, str(tmp_path / "delivery.json")))):
             # a delivery whose item the user named has nothing to ask about, so it may not pause at all
             card = _card(node, paused) if paused.get("paused") else ""
-            assert ("I picked item inference: 1k tokens, not you" in card) is picked
+            assert ("I have no record that you named inference: 1k tokens" in card) is picked
+            assert "I picked" not in card
             assert "not what you asked" not in card.lower() and "Not what you asked" not in card
             if node is buyer:
                 assert paused["paused"], "money on this rail can't be pulled back: the payment still asks"
@@ -474,7 +475,7 @@ def test_a_retried_answer_seals_the_intent_it_first_kept(pair, monkeypatch):
     monkeypatch.undo()
     _agreed(pair)
     paused = seller.deliver(deal, str(tmp / "delivery.json"))
-    assert "I picked item" not in (_card(seller, paused) if paused.get("paused") else "")
+    assert "I picked" not in (_card(seller, paused) if paused.get("paused") else "")
 
 
 def _verifies(doc: dict) -> bool:

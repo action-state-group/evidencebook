@@ -2387,7 +2387,7 @@ func dealCheckCommand() *cobra.Command {
 				// counterparty's verified History (D1 (a)); the cards' notice
 				// run below reads the input without it, as before.
 				if receivedHist != nil {
-					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist, s.v1); err != nil {
+					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist, s.v1, true); err != nil {
 						return err
 					}
 				} else {

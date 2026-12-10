@@ -252,7 +252,7 @@ func adapterAnswer(ctx context.Context, inner cli.ProfileRulesChecker, raw []byt
 	var rules dealRules
 	if pay.Received != nil {
 		var err error
-		if rules, err = runRulesGivenHistory(ctx, p, pay.Role, pay.Input, pay.History, pay.Received, false); err != nil {
+		if rules, err = runRulesGivenHistory(ctx, p, pay.Role, pay.Input, pay.History, pay.Received, false, false); err != nil {
 			return adapterRefuse("history_unreadable", cli.SafeError(err)), nil
 		}
 	} else {

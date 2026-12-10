@@ -413,9 +413,11 @@ type dealCheckResult struct {
 	// Picked are the ones the agent chose and the user never said.
 	Asked  []cli.MaterialityAttribute `json:"asked_attributes"`
 	Picked []cli.MaterialityAttribute `json:"picked_by_agent"`
-	// Unattributed are the attributes the user never named on a check whose
-	// host does not know who picked (`deal check --picker-unknown`): they are
-	// said as nobody's pick, and are listed here instead of in Picked.
+	// Unattributed are the attributes said as nobody's pick, listed here
+	// instead of in Picked: every one the sealed intent does not name, on a
+	// check whose host does not know who picked (`deal check
+	// --picker-unknown`), and otherwise those the user's own words contain.
+	// Only the sealed intent makes an attribute Asked.
 	Unattributed []cli.MaterialityAttribute `json:"picked_unattributed,omitempty"`
 	// Recipient is what the counterparty memory says about them: absent on
 	// checks made before there was one.
@@ -1145,11 +1147,11 @@ func foldDeal(events []sealedEvent) (dealState, error) {
 		e := se.Event
 		switch e.Kind {
 		case "intent":
+			s.words += " " + e.Intent.Verbatim
 			if e.Journey != "" {
 				s.foldIntentJourney(withBoundsCommit(*e.Intent, se.Event.Nonces))
 				continue
 			}
-			s.words += " " + e.Intent.Verbatim
 			s.intent = laterIntent(s.intent, withBoundsCommit(*e.Intent, se.Event.Nonces))
 		case "agent_move":
 			s.foldAgentMove(*e.AgentMove)
@@ -3403,7 +3405,7 @@ func platformObserved(events []sealedEvent, check string) bool {
 }
 
 // The rules a material pick the user never named pauses on: agent_picked,
-// or unattributed_pick where the host does not know who picked.
+// or unattributed_pick where it is said as nobody's pick.
 const (
 	ruleAgentPicked      = "agent_picked"
 	ruleUnattributedPick = "unattributed_pick"

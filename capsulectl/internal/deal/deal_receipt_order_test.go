@@ -96,6 +96,19 @@ func TestANegatedValueIsNeverSaidToBeAskedFor(t *testing.T) {
 	assert.NotContains(t, text, "you asked for")
 }
 
+// The words of a later intent count as the opening's do.
+func TestALaterIntentsWordsCountToo(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"book me a flight","allowed":["pay"]},
+		"who":{"name":"Southwest Airlines","domain":"southwest.example"},
+		"terms":{"item":"WN 1234","price_minor":55880,"currency":"USD"},
+		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
+	dealRun(t, "note", "--deal", id, "--kind", "intent", "--input", writeJSON(t, `{"verbatim":"WN 1234 is fine, one seat","asked":{"quantity":1}}`))
+	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":55880,"authorized_max_minor":55880,"terms":{"item":"WN 1234","price_minor":55880},"recourse":{"rail":"card","refundable":true}}`))
+	assert.ElementsMatch(t, []string{"item"}, attributeFields(check["picked_unattributed"]))
+}
+
 func attributeFields(list any) []string {
 	var fields []string
 	items, _ := list.([]any)
