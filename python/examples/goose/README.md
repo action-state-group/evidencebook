@@ -188,7 +188,7 @@ Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange
 - The events are not encrypted (binding §8, N-3). Use a relay that authenticates its readers.
 
 The other tools are `loop_book` (a node book's checkpoint), `loop_probe` (the deals this profile holds and the node book's
-checkpoint; a deal both sides closed with `received` reads `not_checkpointed` until the next tick covers it, then `open` until its contest window, seven days from the offer, ends, which `loop_probe` states in `open_reason`), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
+checkpoint; a deal both sides closed with `received` reads `not_checkpointed` until the next tick covers it, then `open` until its contest window, seven days from the offer, ends, whose rows `loop_probe` lists in `open_rows`), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
 
 ## Not here
 

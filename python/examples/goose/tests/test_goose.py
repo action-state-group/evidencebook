@@ -109,7 +109,8 @@ def test_a_finished_deal_read_by_a_new_process_has_its_amount_and_a_passed_payme
     assert "payment_rows" not in entry, "listed only for an offer without exactly one payment row"
     assert "$0.50 in the offer" in entry["summary"]["text"]
     assert entry["state"] == "open"
-    assert "paid_as_agreed: both sides say the same so far" in entry["open_reason"]
+    paid = next(r for r in entry["open_rows"] if r["id"] == "paid_as_agreed")
+    assert (entry["open_start"], paid["status"]) == ("started", "agreed_so_far") and paid["window_end"]
     report = deal("report", "--deal", entry["deal_id"], "--read-only")["report"]
     row = next(r for r in report["rows"] if r["id"] == "paid_as_agreed")
     assert (row["check"], row["status"], row["value"]) == ("passed", "agreed_so_far", "met")

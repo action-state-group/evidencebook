@@ -179,7 +179,9 @@ def loop_join(node_id: str = "", commitment_dir: str = "") -> str:
 def loop_probe() -> str:
     """The deals this profile holds with their state, and the node book's newest checkpoint.
 
-    A deal that is ``open`` says why in ``open_reason``: repeat that reason and do not guess another. ``reconcile``
+    A deal that is ``open`` carries ``open_start`` (whether it has started) and ``open_rows``, its report's rows:
+    tell the user what they say and give no other cause. ``agreed_so_far`` means the statements agree and the
+    contest window, which ends at ``window_end``, has not ended. ``reconcile``
     ``null`` means the deal has no verified terms result to report; it does not mean a file you received was not
     kept or did not count."""
     n = node()

@@ -101,7 +101,8 @@ func TestAV1DealIsListed(t *testing.T) {
 	assert.Equal(t, "open", l["state"])
 	assert.Equal(t, "open", l["summary"].(map[string]any)["outcome"])
 	assert.NotEmpty(t, l["outcome_as_of"])
-	assert.Equal(t, "the deal has not started (awaiting agreement)", l["open_reason"], "an open deal says why")
+	assert.Equal(t, "awaiting_agreement", l["open_start"], "an open deal says where it stands")
+	assert.NotContains(t, l, "open_rows", "a deal not started lists no rows")
 	assert.True(t, strings.HasPrefix(l["log_id"].(string), "deal/"))
 
 	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
@@ -121,7 +122,8 @@ func TestAV1DealIsListed(t *testing.T) {
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
 	deals, _ = v1List(t)
 	assert.Equal(t, "not_checkpointed", deals[h.dealID]["state"])
-	assert.NotContains(t, deals[h.dealID], "open_reason")
+	assert.NotContains(t, deals[h.dealID], "open_start")
+	assert.NotContains(t, deals[h.dealID], "open_rows")
 	assert.Contains(t, deals[h.dealID]["checkpoint_note"], "the next cadence tick covers it (about every 5m)")
 	assert.Contains(t, deals[h.dealID]["summary"].(map[string]any)["text"], "counterparty: no name recorded (key only)")
 	stdout, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
@@ -169,7 +171,8 @@ func TestAV1ListSettledAndErrors(t *testing.T) {
 	}
 	deals, _ := v1List(t)
 	assert.Equal(t, "settled", deals[h.dealID]["state"])
-	assert.NotContains(t, deals[h.dealID], "open_reason")
+	assert.NotContains(t, deals[h.dealID], "open_start")
+	assert.NotContains(t, deals[h.dealID], "open_rows")
 	assert.Contains(t, deals[h.dealID]["settled_note"], "no act carries the person's own signature yet")
 	_, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
 	assert.Contains(t, stderr, "settled: computed from the agent's records")
@@ -337,53 +340,13 @@ func TestAV1ListOwnLegsNameEachLegsReferenceType(t *testing.T) {
 	assert.NotContains(t, deals[offered["deal_id"].(string)], "own_legs", "no book: no member")
 }
 
-// open_reason names each row that keeps a deal open, by its status, value
-// and remedy (evidencebook#1470).
-func TestV1OpenReason(t *testing.T) {
-	started := xdealv1.StartResult{State: xdealv1.StateStarted}
-	met, notMet := xdealv1.ValueMet, "not_met"
-	none, due, notCounted := rowstatus.RemedyNone, rowstatus.RemedyDue, xdealv1.RemedyNotCounted
-	row := func(id, status string, value, remedy *string, remedyMade bool) xdealv1.ReportRow {
-		return xdealv1.ReportRow{ID: id, Status: status, Value: value, Remedy: remedy, RemedyMade: remedyMade,
-			Due: "2026-11-01T00:00:00Z", WindowEnd: "2026-11-04T00:00:00Z"}
-	}
-	for _, c := range []struct {
-		name string
-		rows []xdealv1.ReportRow
-		want string
-	}{
-		{"window", []xdealv1.ReportRow{row("a", rowstatus.AgreedSoFar, &met, nil, false)},
-			"a: both sides say the same so far; it stays open until the contest window ends 2026-11-04T00:00:00Z"},
-		{"one side", []xdealv1.ReportRow{row("a", rowstatus.Waiting, &met, nil, false)},
-			"a: only one side's statement is held; the contest window ends 2026-11-04T00:00:00Z"},
-		{"not due", []xdealv1.ReportRow{row("a", rowstatus.NotDue, nil, nil, false)},
-			"a: not due yet (due 2026-11-01T00:00:00Z)"},
-		{"no due date", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.NotDue, Due: xdealv1.NotSet, WindowEnd: xdealv1.NotSet}},
-			"a: its due date is not set yet"},
-		{"no window end", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.NotDue, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}},
-			"a: its contest window has no end date yet (due 2026-11-01T00:00:00Z)"},
-		{"check failed", []xdealv1.ReportRow{{ID: "a", Status: rowstatus.InDisagreement, Check: xdealv1.CheckFailed, Value: &met}},
-			"a: the payment check failed"},
-		{"remedy not counted", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &notCounted, true)},
-			"a: ruled, and the remedy record received is not counted"},
-		{"remedy not counted, none held", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &notCounted, false)},
-			"a: ruled, and no record of the remedy is held yet"},
-		{"nobody said", []xdealv1.ReportRow{row("a", rowstatus.NoStatement, nil, nil, false)},
-			"a: no statement from either side is held, and it was due 2026-11-01T00:00:00Z"},
-		{"disagreement", []xdealv1.ReportRow{row("a", rowstatus.InDisagreement, nil, nil, false)}, "a: the two sides disagree"},
-		{"dispute", []xdealv1.ReportRow{row("a", rowstatus.InDispute, nil, nil, false)}, "a: in dispute"},
-		{"ruled remedy due", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &due, false)},
-			"a: ruled, and no record of the remedy is held yet"},
-		{"ruled, no remedy", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &none, false)}, ""},
-		{"not met beside a window", []xdealv1.ReportRow{
-			row("a", rowstatus.Agreed, &notMet, nil, false), row("b", rowstatus.AgreedSoFar, &met, nil, false)},
-			"a: both sides say it was not met and no record of a remedy is held; b: both sides say the same so far; it stays open until the contest window ends 2026-11-04T00:00:00Z"},
-		{"not met, remedy made", []xdealv1.ReportRow{row("a", rowstatus.Agreed, &notMet, nil, true)}, ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, v1OpenReason(xdealv1.Report{Start: started, Rows: c.rows}))
-		})
-	}
-	assert.Equal(t, "the deal has not started (awaiting agreement)",
-		v1OpenReason(xdealv1.Report{Start: xdealv1.StartResult{State: xdealv1.StateAwaitingAgreement}}))
+// An open deal lists its report's rows as the report states them
+// (evidencebook#1470).
+func TestV1OpenRows(t *testing.T) {
+	met, due := xdealv1.ValueMet, rowstatus.RemedyDue
+	rows := v1OpenRows(xdealv1.Report{Rows: []xdealv1.ReportRow{{ID: "a", OwedBy: "buyer", Status: rowstatus.Ruled, Value: &met,
+		Remedy: &due, RemedyMade: true, Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}})
+	assert.Equal(t, []v1OpenRow{{ID: "a", Status: rowstatus.Ruled, Value: &met, Remedy: &due, RemedyMade: true,
+		Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}, rows)
+	assert.Empty(t, v1OpenRows(xdealv1.Report{}), "a deal not started lists no rows")
 }
