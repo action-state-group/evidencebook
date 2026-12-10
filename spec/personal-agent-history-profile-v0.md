@@ -29,7 +29,7 @@ History is counted in (§5).
 | Tag | Document | What this profile takes from it |
 |---|---|---|
 | IP | `spec/interop-profile-v0.md` (`evidence-interop/0`) | the request (§6.1), the envelope and its signing input (§6.2), recipient-specific disclosures as definition-digest derivations (§6.5), the per-property statuses and catalogue (§7), the result mapping (§8), lifecycle statements and issuer rules (§11.2), carriage and discovery (§11.4) |
-| ER | `draft-mih-agent-evidence-request` -01 as posted (<https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt>), the revision IP pins | the `correlation`, `exchange`, `full_history`, `range` and `record` subject forms [ER §3.1], what a record carries for a `correlation` subject [ER §3.1.1], derivation by definition digest [ER §3.3], caller invariance [ER §5], derivation-scoped disclosure [ER §8] |
+| ER | `draft-mih-agent-evidence-request` -01 as posted (<https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt>), the revision IP pins | the `correlation`, `exchange`, `full_history`, `range` and `record` subject forms [ER §3.1], which records cite an exchange half [ER §3.1.1], derivation by definition digest [ER §3.3], caller invariance [ER §5], derivation-scoped disclosure [ER §8] |
 | EL | `draft-mih-agent-evidence-layer` -00 | the record header and its members, the epistemic types |
 | RES | `spec/evidence-result-v0.md` | claim, sufficiency and verdict |
 | HF | `spec/history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
@@ -190,14 +190,9 @@ that choice with the host, under these rules [PA-17]:
   composition built from it, are not records of the deal.
 - The rule is stated in the host's own documentation, outside the History. No member of a
   History carries it, so a recipient cannot check that an answer applies it (§9).
-- The records a deal holds are exactly the records that carry its deal reference [ER §3.1,
-  §3.1.1]. For an EL record, the members that carry it are the header's `subject_ref` and any
-  header field the host adds and designates as a correlation field [ER §3.1.1; EL]. The rule MAY
-  designate such a field and use it instead of `subject_ref`, but a record whose `subject_ref` is
-  the deal reference carries it all the same. A host whose rule holds only a deal's steps keeps the
-  deal reference out of those members in every other record, and a host that uses `subject_ref`
-  for another purpose, such as identifying a retried step, keeps its values distinct from every
-  deal reference.
+- The rule MAY carry membership in a header member other than `subject_ref` [EL], or in no header
+  member at all. A host that uses `subject_ref` for another purpose, such as identifying a retried
+  step, does not thereby hold each `subject_ref` value as a correlation of its own.
 - The responder answering a `correlation` subject (§4.3) applies the host's rule: an answer holds
   exactly the records the rule names for the deal, and no other. A responder that resolves the
   subject by another rule is not answering at this level.
@@ -293,9 +288,9 @@ a duplicate member or trailing data are not the §4.3 Artifact, even where the e
 `artifact_digest` matches them.
 
 The artifact is caller-invariant for (subject, anchor, derivation) [ER §5; IP §6.1, §6.2]: a
-responder ignores the request member `categories` [IP §6.1], so it does not enter that tuple. Every member
-is a function of those three and the stream; nothing in it depends on the request's nonce, route
-or carriage.
+responder ignores the request member `categories` [IP §6.1], so it does not enter that tuple. Every
+member is a function of those three and the stream; nothing in it depends on the request's nonce,
+route or carriage.
 
 ### 4.4 What the holder checks before release
 
@@ -466,7 +461,9 @@ an IP lifecycle statement [IP §11.2], obtained by its own request, under its ow
 - with no derivation, or a derivation of its own. It is never added to a Basic level answer.
 
 The requester evaluates the lifecycle statements it obtains, in payloads and in EL `links`
-headers, as IP §11.2 says.
+headers, as IP §11.2 says. Those checks also need each statement's target record and the material
+that shows its issuer [IP §11.2.3, §11.2.5], which a Basic level answer does not carry; the
+requester obtains them under that authorization.
 
 IP's issuer rules apply unchanged [IP §11.2.4]: a holder may amend or supersede only its own
 records; another party may dispute or contradict, never replace; a resolution is the resolving
@@ -609,5 +606,5 @@ not a History property (§6.2).
 | PA-14 | A History over several streams at one witnessed checkpoint tick (§2). Showing that the tick is witnessed and commits to each stream an artifact names needs verification material from the tick to the stream's checkpoint, which IP does not register (IP P-13); until then a verifier checks only that every envelope names the same anchor. A tick path (§8.3) covers only the step from the anchor tick to an earlier tick (PA-16). |
 | PA-15 | The Basic level's coverage kind (§2, §4.1). `completeness` `not_asserted` is read as IP §6.7's `holder_selected`, so `/1` keeps its bytes. A level that declares `stream_interval` or `source_authoritative` carries `coverage_declaration` in its definition instead. The IP vectors use an example definition for both, which is not registered (IP §6.7.6). The Outcome level (`spec/personal-agent-history-outcome-v0.md` §3) is that level. |
 | PA-16 | A commitment through an earlier tick of the same tick log (§2), and the tick path that carries it (§8.3). The tick path check reuses IP §6.2.1's checkpoint and consistency-proof forms and steps. It is not a History property of `/1`; a level that makes it one, together with PA-14's material, is a later revision. |
-| PA-17 | The host's correlation rule (§3.1): which records a deal holds is the host's stated rule, which may hold only the deal's steps and may designate a correlation field other than `subject_ref`, holds exactly the records that carry the deal reference [ER §3.1.1], is applied by the responder and never backed by a completeness proof built for another set. |
+| PA-17 | The host's correlation rule (§3.1): which records a deal holds is the host's stated rule, which may hold only the deal's steps and need not use `subject_ref`, applied by the responder and never backed by a completeness proof built for another set. |
 | PA-18 | The read members written into the record's header at seal time and answered as sealed (§3, §4.3). A deal holding a record sealed without them is not selected. |
