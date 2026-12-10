@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.0 (2026-12-10)
+
+The first release on PyPI.
+
 - The x-deal-v1 status value carries the first act (#575): `start["first_act"]` is `{"time": <status time>}` or `None`, as Go's `StatusStart.FirstAct`; every status value's commitment changes.
 - The Goose reference's `loop_book_bundle` takes `disclose` (capsule-emit#407): the bundle then reveals the header of the
   record and of each record it cites, and carries their payloads under `evidencebook/payloads`, as Go's `capsulectl disclose`
@@ -393,3 +397,106 @@ The Go shelf's hooks from #484, #490, #517, #525, #526, #528 and #530, which the
   differential check compares the verifier with Go's.
 
 - The Goose loop reference can register its `standard_history/1` card on a transparency service its host names ([#620](https://github.com/action-state-group/evidencebook/issues/620)): `loop_register_card` and `GOOSE_CARD_SERVICE` (a service file, `card-service.example.json` names this demo's choice, capsule-anchor run by Action State Group), `scripted_run.py` registers each node's card only when a service is named, and `go run ./test/interop/goose-card` takes the statement and the relying party's own policy and reports `card_registered`. Opt-in with no default service; the card is complete without it; `anchor_inclusion` stays `NOT_CHECKED`. The registration code is the demo's own (`python/examples/goose/card_registration.py`), not part of the `evidencebook` package, and needs agent-action-capsule 0.19.0.
+
+### Changed: `MAX_BUNDLE_BYTES` (64 MiB) bounds `read_bundle`; `MAX_REPLY_BYTES` stays 8 MiB (#1224)
+
+- Go's `MaxBundleBytes`, so a bundle the Go reader verifies is read here too. `MAX_BUNDLE_VALUES` (5,000,000) is checked before decoding.
+
+- The shelf prunes the cadence store as Go does (#1356, #1359): the checkpoint statement copy a tree tick keeps in each live log's leaf is removed from the ticks older than the one `cadence_witnessed` names for that checkpoint, in the transaction that records the receipt (the tree root, the stored checkpoints and the receipts do not change; the named tick, newer ticks and a checkpoint no receipt has verified keep theirs; a removal that fails never fails the write, and a receipt after a long run of ticks walks back at most 256 older ticks at once, the backlog pass finishing the rest), and a file written by a build that does not prune is drained 64 ticks per tick, stamp, receipt and `import_legacy`. Stamps are never pruned, and a log that left the live set and came back with the same checkpoint before any receipt named it can keep the copies from before its absence, as in Go (they take space only; no proof reads them). The shelf reads and keeps the `shelf_prune` marker Go writes, and `Shelf.pruning_in_effect()` reports whether the shelf is pruned, as Go's `PruningInEffect` does. A shelf Go pruned and Python continues stays pruned.
+
+A date inside a check's text ("2 nights from 2026-12-10") is no longer refused as a raw phone number: a phone-shaped run that is only ISO dates set apart by white space passes the personal-data scan, and a real number beside a date, or a date glued to digits or phone punctuation, is still refused (evidencebook#791).
+
+- `evidencebook.deal.v1` reads x-deal-v1 audit copies (evidencebook#1058): `verify_report`
+  refuses an `audit` report that carries a witness, a referee or a witnessed time, and
+  `verify_report_bundle` accepts audit copies and refuses one carrying an offer that names an
+  `ask`; `build_report` makes one.
+
+### Added: `evidencebook_deal.v1` reads a payer settle record's `counterparty_class` (#1349)
+
+- The x-deal-v1 schema carries an optional top-level `counterparty_class` on a payer settle record, and `decode`, `check` and `build_status` read it as Go does: `Record.counterparty_class` holds one of the three values, refused on any other record and with any other value, and the status value's `counterparty_kind` is the class of the one record that states it, null when none does or two or more records (by record digest) do, whatever classes they state.
+
+- `capsule-evidencebook` depends only on PyPI releases (#1437): `capsule-emit-store` 0.0.2 in place of the commit pin,
+  `agent-action-capsule` 0.20, `checkpointed-local-log` 0.10 and `capsule-emit` 0.21.
+- A request for a range of checkpoints under the old `{"checkpoints": [a, b]}` form is now refused `request_malformed`;
+  the range's form is `checkpoint_range` (evidence request -03 §3.1).
+- The store now writes the link types `amends`, `disputes` and `resolves` when a caller asks for them. The Go and Rust
+  stores this repository pins do not read them yet.
+- `name_rulings` returns the id of a naming statement the store kept while the log was busy and committed on the retry.
+
+- Goose loop reference node: the final review before a payment or a delivery no longer tells the user that the payee or contact changed when it did not. This includes deals agreed before this fix. The cause: the node spelled the counterparty's website differently when the deal was agreed than at the check, so every deal showed the warning (#624).
+- Goose loop reference node: give its settings as `GOOSE_NAME=VALUE` arguments after `loop_server.py`, not as the extension block's `envs`. A Goose provider that starts extensions itself, such as Claude Code ACP, does not pass `envs` to the node, so the node could not find its programs and two nodes on one machine shared one home. The README now sets the node up this way; any other argument is refused at start (#624).
+
+- The x-deal-v0 and x-deal-v1 profiles left `capsule-evidencebook` for the new distribution `capsule-evidencebook-deal` in `python/deal/` (import `evidencebook_deal`, `evidencebook_deal.v1`) (evidencebook#1282). The core wheel ships no `evidencebook.deal` and needs neither `jsonschema` nor `idna`. Callers change `evidencebook.deal` to `evidencebook_deal` and install `capsule-evidencebook-deal`.
+
+### Changed: `evidencebook.deal.v1.start` reads an offerer that counts no acceptor agreement as awaiting (#878)
+
+- An offerer that holds no acceptor agreement it counts now reads as awaiting before agree_by and not started after, as an acceptor does, instead of an error (Steven's ruling u217). One holding an acceptor agreement on another offer or rows is still refused. The shared vectors `offerer-holds-none` cover it.
+
+### Fixed: a Goose node's commitment no longer fails the `verify --history` anchor check (evidencebook#1462)
+
+- The `checkpoint` of the commitment `loop_advertise` writes is now the last checkpoint of the `history_card/2` it staples (the node's newest cadence checkpoint when the commitment is built), not the node book's newest. A counterparty's `capsulectl-deal verify --history` rejected the old form with `commitment_anchor FAIL`; it now finds nothing failed and exits 3: the card checks out but answers no request of the reader's, since a commitment carries no request. Publish the commitment again to replace one already published.
+
+### Fixed: the findings of a by-hand run of the Goose loop reference (evidencebook#1463)
+
+- The Goose loop reference node's `loop_deal_open` and `loop_deal_respond` take `asked_item`, the item the user named, so a card no longer calls that item the agent's pick.
+- Its deals now list their amount, and the payment is checked against it (the offer's payment row is `recomputed`).
+- The card-service refusal names the extension's `args` entry, `loop_deal_bundle` returns the buyer's rail, and the README says that Stop does not stop a Claude Code (ACP) agent.
+
+- The Goose loop reference's offers carry the agreed price in their terms (`terms.price_minor`), so a Goose deal counts on the node's `standard_history/3` card in its value band; before, every Goose deal counted as unpriced (evidencebook#888).
+
+### Changed: the Goose loop reference runs on capsulectl (evidencebook#624)
+
+- `python/examples/goose` is now a client of the `capsulectl-deal` plugin: each tool is one or two capsulectl verbs on the node's own profile (`GOOSE_HOME` is the profile's `HOME`), and the example opens no store and imports none of the `evidencebook` package. It needs `capsulectl-deal` and capsule-engine's `capsule-engine` (go/v0.6.0 or later) on `PATH` (`GOOSE_CAPSULECTL_DEAL`, `GOOSE_CAPSULE_ENGINE`).
+- Its deals are x-deal-v1, not x-deal-v0: the files of the exchange (offer, agreement, payment legs, delivery, statements) replace `goose-deal-half/1`. `loop_deal_open`, `loop_deal_respond`, `loop_deal_reconcile`, `loop_settle`, `loop_deal_close` change their inputs and outputs, and `loop_deal_agree`, `loop_deal_approve`, `loop_deal_received`, `loop_deal_deliver` and `loop_deal_report` are new. A deal's admission is capsule-engine's decision sealed with `deal admit`; `loop_admit` takes only the peer's signing key. The final review of an act pauses for the user's answer.
+- A node's history is not carried over: its old `shelf.db` is a read-only archive and the new profile starts empty (keep the keys with `GOOSE_SIGNING_KEY_FILE` and `GOOSE_CHECKPOINT_KEY_FILE`). The cards are now `history_card/2` and `standard_history/3`; the commitment staples `history_card/2`.
+- Removed from the example: `loop_import` (a flat ledger is not imported), `loop_dispute_ask` and `loop_dispute_poll` (step 09 on x-deal-v1 is evidencebook#830), `loop_settlement_disclosure` and `loop_pay_opening` (step 06's rail-wide count needs a verb that is not built), `loop_deal_push` and `loop_deal_end_exchange`, the stand-ins `card_registration.py` and `card_service.py` (card registration is `capsulectl-book card register`), `deal_records.py`, and `test/interop/goose-card` and `test/interop/goose-mesh-check`: Go's check of a card is `capsulectl-deal verify --bundle`, and a Mesh node on capsules-plugin v0.1.8 checks x-deal-v0 halves only.
+
+### Added: `book.opening` in the x-deal-v1 bundle extension (#1174)
+
+- `evidencebook.deal.v1.ReportBook.opening`: a keep copy's opening member as JSON text, as Go's `ReportBook.Opening`. `verify_report_bundle` checks it as Go does (the copy is a keep copy, the agreement is the buyer's and cites the intent's digest, the seller is the agreement's counterparty, each opening hashes to its commitment) and refuses it on any other copy. Held to Go by the `report-bundle` vectors.
+
+- `evidencebook.deal.v1.holder` follows Go's case book rules (evidencebook#615): `case_log_id` (the log id of an adjudicator's case book of a deal), `held_ruling` (a held ruling by its record digest), `admit` refusing a ruling that is not on the deal's case log, `proof_sender` binding a case book's stamp proof to the adjudicator key the agreement names (a forked first ruling refuses it), and an adjudicator that holds a deal's case book admitting both parties' deal-book records.
+
+- `evidencebook.deal.v1` follows Go's adjudicator rules (evidencebook#779): `check_case` reads a dispute and one or both parties' adjudicator copies as a case (`Case`, `CaseCopy`), `check_case_record` takes a later withdrawal or challenge, and `seal_ruling` seals a ruling once in the deal's case book (`SealedRuling`, `RulingConflictError`). `evidencebook.cadence.verify_witness_receipt_time` (and `verify_witness_receipt_for_reader`) verify a witness receipt another party sent for its checkpoint and give its registration time, as Go's `VerifyWitnessReceiptTime` and `VerifyWitnessReceipt`.
+
+### Changed
+
+- `evidencebook.deal.v1.check_authorizations`: an act under a standing intent whose verdict carries no rules block needs the person's signature (`ActAuthorization.rules_not_recorded`), as Go's `xdealv1.CheckActs` does (Sherlock2's ruling ops bb59237c; evidencebook#983).
+
+- The store now comes from capsule-evidence's `capsule-emit-store`, which
+  `evidencebook` re-exports, module for module; `evidence` and `row_status` stay
+  here. It requires `capsule-emit>=0.18,<0.20`, and its direct reference to the
+  store means it cannot be uploaded to PyPI until the store is there. A range of
+  checkpoints is now also answered when asked for as `checkpoint_range`
+  ([capsule-evidence#537](https://github.com/action-state-group/capsule-evidence/issues/537)).
+
+- The subject convention v0 (evidencebook#116, #1013), byte for byte with Go: `Book.seal_subject_root` and `Book.close_subject` seal `subject_root` and `subject_close` records, and the book refuses what Go refuses (a second root for one id, any second root in a per-subject `log` book, a `log` root not at seq 1, a close that is not of exactly one root of the book or not the count the book computes, a second close, a record citing a field root without its id at the pointer, a member after its close, a member of two subjects). Statements are decoded as Go's `decodeStrict` decodes them (`encoding/json/v2`, evidencebook#1072: exact member names, each once; missing and `null` members as zero values; unknown members refused; strict RFC 3339 times and padded base64 bytes). The default authenticated indexes gain `subject_id`, whose root a checkpoint commits only once it holds a leaf, so a book with no subject writes what it did. Window and `book_close` records are left out of the indexes and a book ending in `book_close` commits no further index root, as in Go. The correlation reader takes a cited root's `subject_id` first. `evidencebook.subject.subjects_of_record` reads a record's subjects from a verified bundle's headers, and `evidencebook.subject_bundle.verify_subject_bundle` verifies `subject_bundle/0` in both forms over agent-action-capsule's Evidence Bundle verifier, checked against `testdata/subject`. Subject bundles are verified, not built.
+
+### Changed
+
+- `evidencebook.deal.v1.check_authorizations`: an act under a standing intent whose verdict's rules did not allow the act on their own needs the person's signature (`ActAuthorization.rules_not_evaluable`, read by the new `rules_unevaluated`), as Go's `xdealv1.CheckActs` does (evidencebook#982).
+
+### Added: an x-deal-v1 copy carries the offer it rests on (evidencebook#1065)
+
+- `ReportBook` has `offer`, the offer's sent pair. `StatusProvider.report_with_book` adds it to a keep or counterparty copy when `offer_pair` gives one, and `verify_report_bundle` checks it as Go's `VerifyReportBundle` does.
+- **Fixed.** `verify_sent` refuses at the sent stage a record its digest cannot be taken of (a float JCS refuses), as Go's `VerifySent` does, instead of raising `FloatInDigestError`.
+
+### Added: a settle record's `rail` (#1185)
+
+- The x-deal-v1 schema and the Go types table carry an optional `rail` on a settle record (`simulated`, or the id of the real rail the payment ran on), and `evidencebook.deal.v1.check` holds it to a token. A record without it is unchanged.
+
+### Added: a verdict's `received_history` on x-deal-v1 (evidencebook#666)
+
+- `evidencebook.deal.v1` reads the optional `received_history` member of a verdict body (with its `alone_deny`) beside v0's closed body, as Go does. The vendored x-deal-v1 schema and the Go types table carry it. A reader from an earlier release refuses a verdict that carries it. This is a scoped exception to the freeze, for this member only.
+
+### Added: an x-deal-v1 buyer's intent names the seller by commitment (evidencebook#1031)
+
+- `evidencebook.deal.v1` reads the optional `seller` member of an intent body beside v0's closed body, as Go does. The vendored x-deal-v1 schema and the Go types table carry it. A reader from an earlier release refuses an intent that carries it. A scoped exception to the freeze, for this member only.
+
+### Fixed (breaking): `evidencebook.deal.v1.payment_check` runs on the payment's own legs beside a refund (evidencebook#722)
+
+- A refund or remedy leg citing the offer's terms leg no longer stops the check with `refund_cites_offer`. That let a 1-unit refund turn a failing payment into "not checked".
+- The check now runs on the payment's own legs. Those refund legs, when not superseded, are listed in the new `PaymentResult.not_checked`, and a status row counts them in `check_not_checked`. This matches Go byte for byte, on the shared vectors.
+- A payment leg is now superseded only by a later payment leg answering the same terms leg that AAC's verifier reads beside the offer. Before, a refund, a leg of another terms leg, or a malformed leg carrying `supersedes` could take the payment leg out of the check, which read "not agreed" instead of failed. A refund is still superseded by any later leg of its side. `not_checked` is the dataclass's last field, so positional construction is unchanged.
+- `REASON_REFUND_CITES_OFFER` is removed.
+- This is a correctness fix to a function the package already has, not a new port.

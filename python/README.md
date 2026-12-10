@@ -3,7 +3,11 @@
 An evidence book over a Checkpointed Local Log, and the evidence request
 interaction (`draft-mih-agent-evidence-request-00`, profiles
 `evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
-`evidencebook`.
+`evidencebook`:
+
+```bash
+pip install capsule-evidencebook
+```
 
 The store is the package `capsule_emit_store` (distribution `capsule-emit-store`) in
 [capsule-evidence](https://github.com/action-state-group/capsule-evidence/tree/main/python-store),
