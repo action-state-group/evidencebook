@@ -39,7 +39,8 @@ All three come from the public
 repository, pinned at commit `9d653f41419d2d2bac4714137b763315947ec754`.
 Read them at that commit, not at the tip of `main`, which may have moved on.
 Sections 1 to 5 use these files. The personal-evidence part (§6) is written
-against a later revision of the profile, which §6.1 downloads separately.
+against a later revision of the interop profile, which §6.1 downloads
+separately.
 
 | Input | Path at the pinned commit |
 |---|---|
@@ -304,8 +305,12 @@ That is later than §1's commit, and the two files differ: for example, the
 later one pins the request draft at -01
 ([as posted](https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt)),
 while the host profile's own table of documents names -00, the §1 download.
-Use this revision wherever §6 refers to the interop profile. It is kept in
-`aac/personal/` so that it does not replace §1's copy.
+For §6, read the request draft at -01: the host profile numbers its
+`[ER §n]` citations by the revision the interop profile pins. The later
+interop profile says that a -00 request map is accepted unchanged under -01,
+which adds only `categories` (its §13). Use the later interop profile wherever
+§6 refers to the interop profile. It is kept in `aac/personal/` so that it
+does not replace §1's copy.
 
 Download both next to the §1 inputs, and check the files:
 
@@ -393,8 +398,9 @@ A case's `inputs` is either a History in the profile's one-file form (§8.2:
 its `reply`. The requests are the recipient's own (`recipient-1`, `mode`
 `asked`), but your verifier did not send them. For every History case:
 
-1. verify each exchange as the interop profile (the §6.1 revision) §7.3 describes, and apply the
-   host profile's §6.1 to decide whether each envelope is accepted;
+1. verify each exchange as §7.3 of the interop profile describes (the revision
+   this guide's §6.1 downloads), and apply the host profile's §6.1 to decide
+   whether each envelope is accepted;
 2. evaluate the seven History properties of the host profile's §6.2 over the
    accepted envelopes only;
 3. for an accepted History, derive each selected deal's state (host profile §5).
