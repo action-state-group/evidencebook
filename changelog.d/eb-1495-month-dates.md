@@ -3,3 +3,5 @@
   "Nov 4, 2026, 23:59 UTC". The terms and the report's `window_end` are unchanged
   The not-asked reason now reads
   "you asked for X, but this is Y" (evidencebook#1495).
+- The wording pack gains `card.terms.date.*` (five date conditions). A pinned pack that
+  lacks them falls back to the built-in pack with a notice, as for every added key.

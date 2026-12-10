@@ -268,7 +268,7 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 			continue
 		}
 		asked, this := d.a, d.b
-		asked, this = sayTerm(d.key, asked), sayTerm(d.key, this)
+		asked, this = sayPair(d.key, asked, this)
 		switch d.key {
 		case "item":
 			// Shortened only while the two still read apart.
@@ -320,6 +320,15 @@ func sayTerm(key, v string) string {
 		return readDay(v)
 	}
 	return v
+}
+
+// sayPair is a changed term's two values as a card says them: as written
+// when the month-first forms would read the same, so a change stays visible.
+func sayPair(key, a, b string) (string, string) {
+	if x, y := sayTerm(key, a), sayTerm(key, b); x != y || a == b {
+		return x, y
+	}
+	return a, b
 }
 
 // readDay is readDate for a value that is wholly a YYYY-MM-DD date; any

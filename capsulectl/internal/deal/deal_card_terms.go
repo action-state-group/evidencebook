@@ -190,17 +190,23 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 				old, had := was[c]
 				switch {
 				case !ok:
-					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, c, old)}))
+					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, c, sayTerm("conditions."+c, old))}))
 				case had && v != old:
-					said = append(said, withWas(cardConditionWords(w, c, v), sayTerm("conditions."+c, old)))
+					saidV, saidOld := sayPair("conditions."+c, v, old)
+					said = append(said, withWas(cardConditionWords(w, c, saidV), saidOld))
 				case !had:
-					said = append(said, cardConditionWords(w, c, v))
+					said = append(said, cardConditionWords(w, c, sayTerm("conditions."+c, v)))
 				}
 			}
 			continue
 		}
 		v, ok := proposed[k]
 		old, had := agreed[k]
+		if k == "terms.when" {
+			now, _ := v.(string)
+			was, _ := old.(string)
+			v, old = sayPair("when", now, was)
+		}
 		switch {
 		case !ok:
 			said = append(said, w.Line("card.terms.dropped", cli.V{"what": termWords(w, k, old, agreedCurrency)}))
@@ -218,10 +224,11 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 
 // cardConditionWords is one condition: a date condition has its own phrase
 // ("a check-out date of Oct 7, 2026"), with a value that is not a date as
-// written; every other is its name (its key, spaced) and value.
+// written; every other is its name (its key, spaced) and value. The value is
+// already said (sayTerm).
 func cardConditionWords(w cli.Wording, key, value string) string {
 	if slices.Contains(dateConditions, key) {
-		return w.Line("card.terms.date."+key, cli.V{"value": sayTerm("conditions."+key, value)})
+		return w.Line("card.terms.date."+key, cli.V{"value": value})
 	}
 	return w.Line("card.terms.condition", cli.V{"name": strings.ReplaceAll(key, "_", " "), "value": value})
 }
@@ -232,8 +239,6 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 	case "terms.price_minor", "terms.deposit_minor":
 		n, _ := v.(int64)
 		return spokenMoney(n, currency)
-	case "terms.when":
-		return sayTerm("when", fmt.Sprint(v))
 	case "recourse.rail":
 		s, _ := v.(string)
 		return railName(s)

@@ -449,14 +449,19 @@ func TestTheNotAskedCardSaysDatesMonthFirst(t *testing.T) {
 // The terms line says a date term month-first too, and no other.
 func TestTheTermsLineSaysDatesMonthFirst(t *testing.T) {
 	w := cli.BuiltinWording()
-	assert.Equal(t, "the timing: Oct 5, 2026", termWords(w, "terms.when", "2026-10-05", "USD"))
+	assert.Equal(t, "the timing: 2026-10-05", termWords(w, "terms.when", "2026-10-05", "USD"))
+	// Two ways of writing one day stay apart.
+	a, b := sayPair("conditions.check_out", "2026-10-05", "Oct 5, 2026")
+	assert.Equal(t, [2]string{"2026-10-05", "Oct 5, 2026"}, [2]string{a, b})
+	a, b = sayPair("when", "2026-10-07", "2026-10-05")
+	assert.Equal(t, [2]string{"Oct 7, 2026", "Oct 5, 2026"}, [2]string{a, b})
 	assert.Equal(t, "the place: 2026-10-05", termWords(w, "terms.place", "2026-10-05", "USD"))
 	for key, want := range map[string]string{
 		"check_in": "a check-in date of Oct 7, 2026", "check_out": "a check-out date of Oct 7, 2026",
 		"delivery_date": "a delivery date of Oct 7, 2026", "cancel_by": "a cancel-by date of Oct 7, 2026",
 		"due_by": "a due date of Oct 7, 2026",
 	} {
-		assert.Equal(t, want, cardConditionWords(w, key, "2026-10-07"))
+		assert.Equal(t, want, cardConditionWords(w, key, sayTerm("conditions."+key, "2026-10-07")))
 	}
 	assert.Equal(t, "a check-out date of 2026-10-05T11:00:00Z", cardConditionWords(w, "check_out", "2026-10-05T11:00:00Z"))
 	assert.Equal(t, "sku: 2026-10-07", cardConditionWords(w, "sku", "2026-10-07"))
