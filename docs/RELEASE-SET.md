@@ -130,6 +130,13 @@ version, and `capsulectl/go.mod` at the set's `capsulectl` commit requires every
 pinned set's release and runs `pins`, or with `--artifacts FILE...` runs `artifacts`: the Release set workflow runs the pins on every pull request,
 and the capsulectl release dry run and the release run both, over the built binaries and the core copied from capsule-cli.
 
+## Set 2
+
+Set 2 is capsule-cli v0.1.10 and capsulectl/v0.1.10 on capsule-viewer 0.35.0 (`go/v0.35.0` linked by the binaries,
+`ts/v0.35.0` on npm), with the same capsule-engine, capsule-emit, checkpointed-local-log and gate as set 1. It adds
+`capsule-collector-go`, the OpenTelemetry Collector component (`go/otelcollector` in capsule-evidence), as a commit on
+`main`: its only tag, `go/otelcollector/v0.1.0`, predates the modules the set names.
+
 ## Set 1
 
 Set 1 is the aligned release: capsule-cli v0.1.8 and capsulectl/v0.1.8, whose binaries (core, book, deal, engine, presentation)

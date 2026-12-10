@@ -1,0 +1,1 @@
+- Release set 2 (`release-set/release-set.json`): capsule-cli and capsulectl v0.1.10 on capsule-viewer 0.35.0, plus the OpenTelemetry Collector component (`capsule-collector-go`, a commit on capsule-evidence main).

@@ -1,0 +1,122 @@
+{
+  "schema": "release-set/v1",
+  "release_set": 1,
+  "components": {
+    "capsule-cli": {
+      "repo": "action-state-group/capsule-cli",
+      "tag": "v0.1.8",
+      "commit": "54a312f81f83b41f9711ea4543e4dbd87650d9c0",
+      "go_module": "github.com/action-state-group/capsule-cli",
+      "go_version": "v0.1.8",
+      "release": true,
+      "assets": {
+        "capsulectl-presentation-v0.1.8-darwin-arm64": "8dbc2ec7dabc2aa0fd03f6d054683d2df5d14e2cada87fa64f507be8d30eb95c",
+        "capsulectl-presentation-v0.1.8-linux-amd64": "475a43e19a522dd2f3b234d562bd2b58d14174259eb93e1ebe3d9d5450d4922e",
+        "capsulectl-presentation-v0.1.8-linux-arm64": "a8ae5e38ab1dcf971dbdab00224bfee4f8a2bcdeba1cfa995a5b6306994db0fc",
+        "capsulectl-v0.1.8-darwin-arm64": "efcdfd9f13309d90aceccf676acfaa276294fd7dab499cc90cb63d8b64f8abcb",
+        "capsulectl-v0.1.8-linux-amd64": "6bf29ebb446c68e6c70e7033c6a3cfd95801ad0050944c3da6777633f089dab4",
+        "capsulectl-v0.1.8-linux-arm64": "43f7fa2bd132d2ccec5a9a0df8c7cdde5bcde150af64754b21aa488696261f9e",
+        "capsulectl-v0.1.8.sigstore.json": "9fb38bf731e33f9eab015c4907207c4134096369b2b93c249bc2598c5a822894"
+      }
+    },
+    "capsulectl": {
+      "repo": "action-state-group/evidencebook",
+      "tag": "capsulectl/v0.1.8",
+      "commit": "898d6521b12ae794da6a5fc21432b84d35bb9efe",
+      "assets": {
+        "capsule-engine-v0.1.8-darwin-arm64": "0874284300732662f9c41a7f8647dc4d57887792320f82655134a3c5824da3d9",
+        "capsule-engine-v0.1.8-linux-amd64": "90555ce9e42bf44ae39e7092367d3782bfe78b5163994d59ead4f456d118ceca",
+        "capsule-engine-v0.1.8-linux-arm64": "b650d9c4db240eab3b22d0c98b3b559097d376812fbf4ee202cfad058aee5c99",
+        "capsulectl-book-v0.1.8-darwin-arm64": "2f8fd692fc740276bc6ea1477a9c87ad39297670595dc8e945eeb6bd4eab9e64",
+        "capsulectl-book-v0.1.8-linux-amd64": "dce2b6ac30e99def55ce50e0faa28508bd8b4f363d6e1d81d5cc2acad929049c",
+        "capsulectl-book-v0.1.8-linux-arm64": "c7d9c3385aee944b758138f8d76704940d568f3fb6c76bf4c4758fdb79645351",
+        "capsulectl-book-v0.1.8.sigstore.json": "c979c7958d3c080b9ee1978ef79407cfcded08a1635187addaf010ac77642f02",
+        "capsulectl-deal-v0.1.8-darwin-arm64": "dcae93642f0e736b1816d573a41948e0c6cec047c836cef506658d316496a2b5",
+        "capsulectl-deal-v0.1.8-linux-amd64": "b3438bb2fa0d14e2cae64ee844fd5084c0531574d043130da570eff4b4980252",
+        "capsulectl-deal-v0.1.8-linux-arm64": "68abbdc6ed38dd07627073f2ce9d77af6d6ab3aa52c9ef87ae714d4c8c4d352c",
+        "capsulectl-deal-v0.1.8.sigstore.json": "c979c7958d3c080b9ee1978ef79407cfcded08a1635187addaf010ac77642f02",
+        "capsulectl-v0.1.8-darwin-arm64": "efcdfd9f13309d90aceccf676acfaa276294fd7dab499cc90cb63d8b64f8abcb",
+        "capsulectl-v0.1.8-linux-amd64": "6bf29ebb446c68e6c70e7033c6a3cfd95801ad0050944c3da6777633f089dab4",
+        "capsulectl-v0.1.8-linux-arm64": "43f7fa2bd132d2ccec5a9a0df8c7cdde5bcde150af64754b21aa488696261f9e",
+        "capsulectl-v0.1.8.sigstore.json": "9fb38bf731e33f9eab015c4907207c4134096369b2b93c249bc2598c5a822894",
+        "deal-skill-v0.1.8.tar.gz": "7aca48b7fbb5bffe99c78ee8764c17db8dbae1722f8462a52c4c4069a18982b0",
+        "deal-view-v0.1.8.tar.gz": "f09d69066e1ee2c459b8368365a30077ab3413d0fcbc8a4bcd2777b59e1d2d27",
+        "standard-history-v0.1.8.tar.gz": "154fce851c064ec5e0e87a549797c776bef1180e82526feb8cc83017fb83212e"
+      },
+      "release": true
+    },
+    "capsule-engine": {
+      "repo": "action-state-group/capsule-engine",
+      "branch": "main",
+      "commit": "11c53a5988ecec80c311f81e5b81ca7cc1c5bbbe",
+      "go_module": "github.com/action-state-group/capsule-engine/go",
+      "go_version": "v0.9.1-0.20261208021541-11c53a5988ec"
+    },
+    "capsule-viewer-go": {
+      "repo": "action-state-group/capsule-viewer",
+      "tag": "go/v0.33.0",
+      "commit": "b609c97901e0b6ada2175dd7878f969c7401bb83",
+      "go_module": "github.com/action-state-group/capsule-viewer/go",
+      "go_version": "v0.33.0"
+    },
+    "capsule-viewer-ts": {
+      "repo": "action-state-group/capsule-viewer",
+      "tag": "ts/v0.33.1",
+      "commit": "7d9444df309105f0b9306a0598ea783a538f207b",
+      "npm": {
+        "package": "@action-state-group/capsule-viewer",
+        "version": "0.33.1",
+        "files": {
+          "dist/history-view.iife.js": "499a2c275124281d907f01027fbc263f61bad53da1f373415e59957f14350808"
+        }
+      }
+    },
+    "capsule-emit-go": {
+      "repo": "action-state-group/capsule-emit",
+      "branch": "main",
+      "commit": "436481442c370631fc5e7e1f4daec95aa89fe2a5",
+      "go_module": "github.com/action-state-group/capsule-emit/go",
+      "go_version": "v0.6.1-0.20261208130320-436481442c37"
+    },
+    "checkpointed-local-log-go": {
+      "repo": "action-state-group/checkpointed-local-log",
+      "branch": "main",
+      "commit": "57c1bd1d26ab5ee27bb9ce46d8695485f370f973",
+      "go_module": "github.com/action-state-group/checkpointed-local-log/go",
+      "go_version": "v0.4.1-0.20261208130915-57c1bd1d26ab"
+    },
+    "gate": {
+      "repo": "action-state-group/agent-action-capsule",
+      "tag": "go/v0.27.0",
+      "commit": "4203084308aa93d62ff904f9e0a4760f5baac7e8",
+      "go_module": "github.com/action-state-group/agent-action-capsule/go",
+      "go_version": "v0.27.0"
+    }
+  },
+  "packs": {
+    "repo": "action-state-group/evidencebook-skills",
+    "branch": "main",
+    "commit": "ed9553a6d7dece2f572700556964901433efaefa",
+    "catalog": "packs/catalog.json",
+    "catalog_sha256": "be8b93c482e5d8eba1bdcfe9603dbc16173c8bd58db87107842e04bbf0e2076e",
+    "packs": {
+      "asg/admission_baseline/1.2.0": "05a022a40f622aff2ac31c66c2375e107553810a3a32ea99cdda7ab3ecf5883e",
+      "asg/admission_muse_buyer/1.2.0": "3031d9dbd8840ee1d39cf28b5cc29712366d5dc5d2ad360c35cab69b001529bb",
+      "asg/admission_node_baseline/1.0.0": "e7bc80bb49038774a90d91a037ab7ea3479f78ee8e9fbbd589ba2339a7884526",
+      "demo/airline_support_admission/0.1.0": "9ea152d61225ed3583ac3391587b3d6d6bf411648128c2207ca7b207ce0aacf2",
+      "airline-support-outcomes": "a61a7f57a815136ca93f936c9e3cd53bf2bdc6402496e112d510220d9c187fc2",
+      "demo/ard_admission/2.1.0": "9aef28983015abb8f9dcf62d00d0f8cd3300073289612558e10ea690264a7999",
+      "ard-demo-deal-terms": "739c17399c90d9a648c7cdb92b29ab651e3c4e2dd5b78cef9cec3c981313ae5a",
+      "demo/ard_seller_admission/1.0.0": "84faec07f074c4a455aac9647fd8c4320f61357f9fb558967e31b38690175f74",
+      "coffee-beans-sale": "f38358ac22a3bd7ea860c04ba4bfa2f336b1fa1d1f3644c6cf3f90e8dd812e3f",
+      "eu-ai-act-obligations": "4a8d9c03cb3cd792291754c28bc5a1b7a5208177a300b605c3218effde4a30ef",
+      "asg/everyday-rules": "23881c8cb0d930a27ebb83ab9a093be45e1e759372685f53cc6a87a9f165190b",
+      "goose-record-keeping": "6f9866750bae33a8cb02a834cd63d0ad61c5e053a5865545e021f1335f5ef382",
+      "inference-deals": "678aac6674049c5ad06a4fafb0c244068d6fbf0c4f30e40f2945da4d17e214d7",
+      "sticker-sale": "655d47a5f3bfbc243a11ae4b02e4d1ba0f9cedcb43a148dd34193ed1981732e5",
+      "tau2-airline-policy/v1": "7dbf565d602dd3ca4bb734bbcc40d3bcd1687bf6ec1b399ccd03d5322b6cb18a",
+      "tau2-airline-outcomes/v1": "daeee79f8e4779ed859225763ef91c72989e49cabd549994dcc12fd13a466da0",
+      "agent-activity-starter": "9e9f680c6668c42f5a7f4cc11539f3e4acbd3a02f27e9cec1f2cfca66a56dc05"
+    }
+  }
+}
