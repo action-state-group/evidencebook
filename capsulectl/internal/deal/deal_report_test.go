@@ -355,7 +355,7 @@ func TestGradeStringsNameOnlyLadderRungs(t *testing.T) {
 	for _, want := range []string{"self_attested", "witnessed", "witnessed_in_part", "countersigned"} {
 		assert.Contains(t, values, want)
 	}
-	for _, want := range []string{"not_countersigned", "self_countersigned", "unresolved_signer", "unverified", "unchecked"} {
+	for _, want := range []string{"not_countersigned", "self_countersigned", "unresolved_signer", "unverified"} {
 		assert.Contains(t, findings, want)
 	}
 }

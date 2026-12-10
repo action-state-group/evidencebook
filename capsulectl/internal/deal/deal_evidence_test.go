@@ -917,7 +917,7 @@ func TestComposeNeedsTwoMembersAndDrawsNoPage(t *testing.T) {
 		text, err := dealInvoke(t, "", "--profile", "deal", "deal", "compose", "--deal", pair.id, "--output", out,
 			"--member", theirs.recordID, flag, filepath.Join(t.TempDir(), "x"))
 		require.Error(t, err, flag)
-		assert.Contains(t, text+err.Error(), "unknown flag: "+flag)
+		assert.Contains(t, text+err.Error(), "deal compose has no flag "+flag)
 		assert.NoFileExists(t, out)
 	}
 }
