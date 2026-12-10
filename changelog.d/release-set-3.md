@@ -1,0 +1,1 @@
+- Release set 3: capsule-cli v0.1.11 and capsulectl/v0.1.11, on capsule-emit `go/v0.7.0`, checkpointed-local-log `go/v0.5.0` and the agent-action-capsule gate at `c37f241b9d8c` ([docs/RELEASE-SET.md](docs/RELEASE-SET.md#set-3)).
