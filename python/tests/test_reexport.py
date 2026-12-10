@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The store under this package's names (capsule-evidence#537): every module of
 capsule_emit_store is the one ``evidencebook.<module>``, none is a copy here,
-and a range of checkpoints is answered in both subject forms."""
+a range of checkpoints is asked and answered as ``checkpoint_range``, and the
+distribution can be published: it requires no direct reference."""
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 import json
 import pkgutil
 from pathlib import Path
@@ -53,12 +55,27 @@ def test_a_checkpoint_range_this_package_asks_for_is_answered() -> None:
     assert out.state == eb.evidence.ARTIFACT and out.artifact, out.reason
 
 
-@pytest.mark.parametrize("form", ["checkpoints", "checkpoint_range"])
-def test_a_checkpoint_range_received_in_either_form_is_answered_in_it(form: str) -> None:
-    responder = many()
+def _range_request(responder: eb.Book, form: str) -> eb.Message:
     pin = responder.checkpoints()[-1].anchor_digest
-    octets = (f'{{"coverage":{{"expected_pin":"{pin}"}},"nonce":"n-1","profile":"evidence-interop/0",'
-              f'"subject":{{"{form}":[1,2]}}}}').encode()
-    reply, _ = responder.respond(eb.Message(octets), PEERS)
+    return eb.Message((f'{{"coverage":{{"expected_pin":"{pin}"}},"nonce":"n-1","profile":"evidence-interop/0",'
+                       f'"subject":{{"{form}":[1,2]}}}}').encode())
+
+
+def test_a_received_checkpoint_range_is_answered_in_its_form() -> None:
+    responder = many()
+    reply, _ = responder.respond(_range_request(responder, "checkpoint_range"), PEERS)
     assert reply.envelope is not None, reply.refusal
-    assert json.loads(reply.message.octets)["subject"] == {form: [1, 2]}
+    assert json.loads(reply.message.octets)["subject"] == {"checkpoint_range": [1, 2]}
+
+
+def test_a_range_under_the_old_checkpoints_form_is_refused() -> None:
+    # evidence request -03 section 3.1 gives a range its own token.
+    responder = many()
+    reply, _ = responder.respond(_range_request(responder, "checkpoints"), PEERS)
+    assert reply.envelope is None and reply.refusal.reason == "request_malformed"
+
+
+def test_the_distribution_requires_no_direct_reference() -> None:
+    # PyPI refuses an upload whose metadata holds one.
+    required = importlib.metadata.requires("capsule-evidencebook")
+    assert required and not [r for r in required if "@" in r]

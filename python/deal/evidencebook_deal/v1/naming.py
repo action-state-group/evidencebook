@@ -102,10 +102,14 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
     again, up to three times (Go ``nameRulingsIn``). A book with a record not
     readable now as x-deal-v1 is never written to."""
     attempt = 0
+    # Statements an append refused as busy. The store may have kept one and
+    # commits it with the next append, so a later read finds it sealed.
+    refused: set[str] = set()
     while True:
         own, whole = _read_own_book(book)
         if not whole:
             return
+        out.extend(o.record_id for o in own if digest(o.record) in refused and o.record_id not in out)
         held = shelf.held_by_deal(deal)
         ruling = _first_unnamed(shelf, held, ag["adjudicator"]["key_id"], deal, own)
         if not ruling:
@@ -117,6 +121,7 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
         try:
             rec = book.append_at(r.block["seq"], e)
         except BusyError:
+            refused.add(digest(r))
             if attempt < 3:
                 attempt += 1
                 continue  # the book moved: read it again

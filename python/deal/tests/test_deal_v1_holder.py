@@ -410,6 +410,43 @@ def test_naming_after_a_concurrent_write(tmp_path):
     assert rec.block["prev"]["digest"] == v1.digest(settle), "built again for its place"
 
 
+def test_naming_returns_a_statement_committed_by_a_retry(tmp_path, monkeypatch):
+    # The statement is stored, then the log is busy: the next append commits
+    # it, and its id is still returned.
+    from cll.log import ContentionError
+
+    from capsule_emit_store.book import Book
+
+    parties, pair, _ = _seller_before_the_ruling(tmp_path)
+    seller = parties["seller"]
+    real_commit = Book._commit
+    failed = []
+
+    def busy_once(self, record):
+        if not failed:
+            failed.append(record.record_id)
+            raise ContentionError("the log is busy")
+        return real_commit(self, record)
+
+    def arm():
+        monkeypatch.setattr(Book, "_commit", busy_once)
+
+    monkeypatch.setattr(v1_name_rulings, "_before_append", arm)
+    sealed = []
+    real_name = v1_name_rulings._name_books
+
+    def keep(shelf, want, at, out):
+        real_name(shelf, want, at, out)
+        sealed.extend(out)
+
+    monkeypatch.setattr(v1_name_rulings, "_name_books", keep)
+    seller.shelf.receive(pair, None)
+    book = seller.shelf.open(next(iter(seller.shelf.books())))
+    recs = book.records()
+    assert len(failed) == 1 and len(recs) == 2, "one naming statement"
+    assert sealed == [recs[1].record_id] == failed
+
+
 def test_naming_gives_up_after_four_tries(tmp_path):
     # The book moving at every append: read again three times, then the
     # naming's error is BusyError, and nothing is sealed.
