@@ -216,7 +216,7 @@ func inPeriod(ctx context.Context, shelf openedBook, entries []caseEntry, period
 			return nil, fmt.Errorf("case %s: %w", e.Case, err)
 		}
 		if !ok {
-			return nil, cli.InputError(fmt.Sprintf("case %s has no timed source row, so it cannot be placed in a period and a set of one period could not be shown complete: seal without --from/--to (a case book `book case publish` created has no source row)", e.Case))
+			return nil, cli.InputError(fmt.Sprintf("case %s has no timed source row, so it cannot be placed in a period and a set of one period could not be shown complete: seal without --from/--to", e.Case))
 		}
 		if !first.Before(start) && first.Before(end) {
 			kept = append(kept, e)

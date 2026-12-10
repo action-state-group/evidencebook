@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -95,6 +96,14 @@ func caseCommands() *cobra.Command {
 			if len(cli.MissingBindings(plain)) != 0 {
 				return cli.ErrPartial
 			}
+			// The book refuses a name given twice only when it appends.
+			names := map[string]bool{}
+			for _, a := range plain.Artifacts {
+				if names[a.Name] {
+					return cli.InputError(fmt.Sprintf("artifact %s is given more than once in the capsule-seal-request/v1 request (--request)", a.Name))
+				}
+				names[a.Name] = true
+			}
 			// --backfilled appends only to a book a backfill placed.
 			if !backfilled {
 				ctx = allowCaseBookCreation(ctx, p)
@@ -107,7 +116,8 @@ func caseCommands() *cobra.Command {
 		defer func() { err = errors.Join(err, t.Close()) }()
 		// Under the case shelf's writer lock, which t holds until it
 		// closes: no other publish can write this book's root meanwhile.
-		if err = publishRoot(ctx, t, p, caseID, person); err != nil {
+		imported := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
+		if err = publishRoot(ctx, t, p, caseID, person, imported && !backfilled); err != nil {
 			return err
 		}
 		if backfilled {
@@ -170,17 +180,30 @@ func caseCommands() *cobra.Command {
 }
 
 // publishRoot writes the root of a case book publish creates, and checks
-// --person against an existing one. person is "" without the flag.
-func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string) error {
+// --person against an existing one. person is "" without the flag; imported
+// is a request that says it is backfilled, which a book holding no import
+// record refuses: it would count as imported in a case set
+// (report.CheckCaseSet) though nothing was imported.
+func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string, imported bool) error {
 	host := bookOf(t)
 	if host == nil {
 		return cli.InputError("--case needs a case book")
 	}
 	book := host.opened.book
 	declared := backfillSourceRecord{Case: caseID, Person: person}
-	switch {
-	case book.Size() == 0 && person == "":
+	if book.Size() == 0 && person == "" {
 		return noCaseBookError(p)
+	}
+	if imported {
+		imports, err := backfillImports(ctx, book)
+		if err != nil {
+			return err
+		}
+		if len(imports) == 0 {
+			return cli.InputError("the request says provenance_mode backfilled, but this case book holds no import record: nothing was imported into it (`book backfill run --case-books` imports rows)")
+		}
+	}
+	switch {
 	case book.Size() == 0:
 		return placeCase(ctx, book, caseID, declared, time.Time{})
 	case person != "":

@@ -130,6 +130,9 @@ func TestPublishRefusesBeforeAnythingIsWritten(t *testing.T) {
 		"unsealable": {publishRequest(t, caseA, map[string]any{"capsule": map[string]any{"ActionID": caseA, "ActionType": "not-a-type", "Operator": "effects-operator", "Developer": "d", "Timestamp": "2026-09-27T19:00:00Z"}}),
 			[]string{"--person", "mia_li_3668"}, "action type must be"},
 		"backfilled": {good, []string{"--person", "mia_li_3668", "--backfilled"}, "no case book"},
+		"artifact twice": {publishRequest(t, caseA, map[string]any{"artifacts": []any{
+			map[string]any{"name": "note", "state": "present", "content": "aGk="}, map[string]any{"name": "note", "state": "present", "content": "aGk="}}}),
+			[]string{"--person", "mia_li_3668"}, "more than once"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := publishCase(t, p, caseA, tc.request, tc.args...)
@@ -207,6 +210,25 @@ func TestBackfillIntoAPublishCreatedCaseBook(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A request that says it is backfilled never creates a case book, nor goes
+// into one that holds no import record: nothing was imported.
+func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
+	p := freshProfile(t)
+	claim := publishRequest(t, caseA, map[string]any{"provenance_mode": map[string]any{
+		"mode": "backfilled", "source_ref": map[string]any{"type": "tau2-simulation", "digest_alg": "SHA-256", "digest": rawDigest("sim-1")},
+		"source_asserted_at": "2026-09-27T17:00:00Z", "import_batch": "none", "imported_at": "2026-09-27T19:00:00Z", "time_rung": "self_attested",
+	}})
+	_, err := publishCase(t, p, caseA, claim, "--person", "mia_li_3668")
+	require.ErrorContains(t, err, "holds no import record")
+	assert.Empty(t, caseList(t, p))
+
+	pub, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
+	require.NoError(t, err)
+	_, err = publishCase(t, p, caseA, claim)
+	require.ErrorContains(t, err, "holds no import record")
+	assert.Len(t, caseRecords(t, p, pub.LogID), 2)
 }
 
 // A case set over a publish-created book: a Result that reads backfill-only

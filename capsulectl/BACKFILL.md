@@ -281,9 +281,10 @@ created only by backfill, whose import records say why.
   pass naming another person, or none, is refused too.
 - The book begins at the book's clock, not at a stated time: a later pass,
   `--place-at-stated-time` included, commits into it at the book's clock.
-- It holds no source row, so `book case set seal --from/--to` refuses a set
-  that holds it; seal without `--from`/`--to`. Its published records are not
-  marked as imported unless their requests say `backfilled`.
+- While no pass has brought it a source row, `book case set seal --from/--to`
+  refuses a set that holds it; seal without `--from`/`--to`.
+- While it holds no import record, a request whose provenance_mode is
+  `backfilled` is refused: nothing in it was imported.
 - `--backfilled` (below) never creates a book.
 
 ### A case's records are committed at the case's stated time (`--place-at-stated-time`)
