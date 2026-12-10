@@ -328,9 +328,10 @@ rules and reads `NOT_CHECKED` above the stranger tier.
 request digest and the refusal's digest. The asker's admission pack maps it to NO or a lower tier,
 as Reference v3 §3A.6 says; this profile only defines when it is raised.
 
-**Who owns what.** The decision, a pure function of the inputs above, lives in evidencebook (Go,
-the Rust crate and Python) with shared vectors; the plugin's `policy_check` becomes a call into the
-crate with the same results on its existing tests (the plugin builds on the evidencebook crate, ops
+**Who owns what.** The decision, a pure function of the inputs above, is implemented in
+capsule-evidence's stores (Go `go/store`; Rust `rust/capsule-emit-store`, ported by PR 3) and
+re-exported by the evidencebook Go package and crate, on shared vectors. Python is frozen. The
+plugin's `policy_check` becomes a call into the crate with the same results on its existing tests (the plugin builds on the evidencebook crate, ops
 u462). Gathering the inputs stays with each asker's host: the plugin reads its own ledger, loop
 step 07 its fixtures, capsulectl its book.
 
@@ -397,7 +398,7 @@ reader that does not know it loses the stranger `MISMATCH` it has today.
 |---|---|---|---|
 | 1 | evidencebook | The profile text (`docs/disclosure-pack-profile-v0.md`), the member's JSON Schema, and shared vectors under `testdata/disclosure-pack/`: valid and refused members, both digests, each of today's five shapes read under §9, and the check cases of §7 | questions 1 to 5 |
 | 2 | evidencebook | Go: `DisclosurePolicy` reads and writes the member; the gate reads tiers and budgets from it; `SharePolicy` mapped by §9; `PolicyCheck` and the `policy_mismatch` finding | 1 |
-| 3 | evidencebook | The Rust crate and Python on the same vectors (`rust.yml`, the python job) | 1, 2 |
+| 3 | capsule-evidence, evidencebook | Rust only: `PolicyCheck` and the `disclosure-pack/0` member reader in `rust/capsule-emit-store`, on the same vectors; no responder gate change. Python is frozen | 1, 2 |
 | 4 | Mesh-LLM/capsules-plugin | reader: `policy_check` calls the crate and reads both member shapes | 3 (upstream review) |
 | 5 | evidence-network/loop | `site/watch.py` and step 07 read both shapes and the finding for every tier | 3 |
 | 6 | capsule-viewer | the History view's `sharing` reads both shapes | 1 |
