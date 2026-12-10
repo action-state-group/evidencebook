@@ -10,7 +10,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    # One line: paths-changed.sh reads it for pull requests too.
     paths: ["release-set/**", "scripts/release_set_drift.py", "scripts/test_release_set_drift.py", "scripts/check-release-set.sh", ".github/workflows/release-set.yml", "release-set.pin", "release-set-pins.json", "capsulectl/go.mod", "report/go.mod", "capsulectl/scripts/**", ".github/workflows/release.yml"]
 
 # A new push to a pull request cancels the run it supersedes; push and manual
@@ -40,7 +39,11 @@ jobs:
           if [[ "$EVENT" == pull_request ]]; then
             # -z: git would otherwise quote a non-ASCII path, and no pattern would match it.
             changed=$(set -o pipefail; git diff --no-renames --name-only -z HEAD^1 HEAD | tr '\0' '\n')
-            run=$(bash .github/scripts/paths-changed.sh .github/workflows/release-set.yml <<< "$changed")
+            # What the live read checks: the manifest and the checker, not this repository's pins.
+            run=false
+            if grep -qE '^(release-set/|scripts/(test_)?release_set_drift\.py$|\.github/workflows/release-set\.yml$)' <<< "$changed"; then
+              run=true
+            fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
