@@ -533,9 +533,8 @@ def loop_register_card(out_path: str) -> str:
     service = os.environ.get("GOOSE_CARD_SERVICE")
     if not service:
         raise Refused("no transparency service is configured: add GOOSE_CARD_SERVICE=<path to a service file> "
-                      "to this extension's args in the Goose config (an environment variable of that name also "
-                      "works where the provider passes the extension's environment on); registration is opt-in "
-                      "and has no default")
+                      "to this extension's args in the Goose config (or as an environment variable, where the "
+                      "provider passes it to the extension); registration is opt-in and has no default")
     n = node()
     staple = n._run("standard-history", "staple")["staple"]["reply"]
     card = n._file("card.json", json.dumps(staple, sort_keys=True, separators=(",", ":")))

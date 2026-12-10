@@ -86,7 +86,7 @@ payment reference is a value you observed.
 **Stop does not stop the agent when the provider is Claude Code (ACP).** Goose shows the turn as stopped but does
 not tell Claude Code to stop ([aaif-goose/goose#10619](https://github.com/aaif-goose/goose/issues/10619)), so the
 agent can go on calling these tools, which seal records and write files. This extension cannot tell such a call from
-any other. After you press Stop, do not take it that nothing happened: quit Goose, then ask `loop_probe` and look at
+any other. After you press Stop, do not assume nothing happened: quit Goose, start it again, then ask `loop_probe` and look at
 the output paths you gave to see what was done.
 
 | Step | Buyer | Seller |
@@ -112,12 +112,13 @@ the output paths you gave to see what was done.
 The final review of an act (`deal check`) pauses when the user must answer: a price the agent picked, a rail
 with no card protection. `loop_settle` and `loop_deal_deliver` then return `paused: true` and the card in `say`.
 The card says the agent picked the item unless `asked_item` was given when the deal was opened or answered. The
-node does not guess it from the user's words, and refuses an `asked_item` with a word they did not use.
+node does not guess it from the user's words, and refuses an `asked_item` with a word they did not use. It checks words only: it cannot tell that the user ruled an item
+out, so give `asked_item` only for an item the user asked for.
 Show it as it is, seal only what the user answers (`loop_deal_approve`), and call the tool again with the
 `check_id`. A leg or an act the tool seals returns `person_signature: missing` until the person has signed it: say "settled, as the agent's records show", never that the user signed. The scripted run plays the user: its answers are the script's, and its records say what the script said, not what a person consented to.
 
 Give `loop_deal_report` a new path each time: it refuses to write over a file. Keep your earlier reports; the agent
-asks you before renaming or moving one.
+is told to ask you before renaming or moving one; check that it did.
 
 `loop_settlement_disclosure` is step 06's count. It writes the node's signed `settlement-disclosure/v1`
 (`type`, `node`, `key_id`, `rail`, `through_sequence`, `settlements`, `sig`), which the loop compares with the rail's own
