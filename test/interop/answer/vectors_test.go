@@ -30,10 +30,11 @@ const (
 	// crates/checkpointed-local-log-v0.3.1, and the evidence-network/loop
 	// commit that holds the node's bundle, and the one that holds the two-node
 	// exchange (§7.4).
-	cllCommit     = "0f74297761f3a0b81d27a116f32ac556c0ecb59d"
-	loopCommit    = "cfeaf098bde73d31ed9b08a0ba38a56cd8c333f8"
-	dealCommit    = "5905bf0970c76e8bf419a47e86a1b151b018d47a"
-	vectorsSHA256 = "5dc5078642df32969dd91ab57371fd4a8f1900b1505ec55e77b44dabc509b10b"
+	cllCommit       = "0f74297761f3a0b81d27a116f32ac556c0ecb59d"
+	loopCommit      = "cfeaf098bde73d31ed9b08a0ba38a56cd8c333f8"
+	dealCommit      = "5905bf0970c76e8bf419a47e86a1b151b018d47a"
+	ipHistorySHA256 = "ca1502f0812cfbf8a0bc6d9adc6dcd01846ec7006a63dfb233c6261d9e4249e6"
+	vectorsSHA256   = "5dc5078642df32969dd91ab57371fd4a8f1900b1505ec55e77b44dabc509b10b"
 )
 
 type ipRow struct {
@@ -327,10 +328,12 @@ func TestGuideDownloadsTheHistoryProfilePin(t *testing.T) {
 	guide := read("docs", "THIRD-PARTY-VERIFIER.md")
 	section := guide[strings.Index(guide, "### 6.1 "):strings.Index(guide, "### 6.2 ")]
 	script := read("test", "cleanroom", "run.sh")
-	for _, c := range []struct{ name, text, download string }{
+	for _, c := range []struct{ name, text, download, check string }{
 		{"the guide's §6.1", section, "-o aac/personal/spec/interop-profile-v0.md \\\n" +
-			`  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md"`},
-		{"run.sh", script, `"$AAC_IP" spec/interop-profile-v0.md aac/personal/spec/interop-profile-v0.md`},
+			`  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md"`,
+			"echo '" + ipHistorySHA256 + "  aac/personal/spec/interop-profile-v0.md' | sha256sum -c - &&"},
+		{"run.sh", script, `"$AAC_IP" spec/interop-profile-v0.md aac/personal/spec/interop-profile-v0.md`,
+			"want_sha aac/personal/spec/interop-profile-v0.md " + ipHistorySHA256},
 	} {
 		set := regexp.MustCompile(`(?m)^AAC_IP=(\S+)`).FindAllStringSubmatch(c.text, -1)
 		if len(set) != 1 || set[0][1] != ipHistoryCommit {
@@ -338,6 +341,9 @@ func TestGuideDownloadsTheHistoryProfilePin(t *testing.T) {
 		}
 		if !strings.Contains(c.text, c.download) {
 			t.Errorf("%s does not download the profile with %s", c.name, c.download)
+		}
+		if !strings.Contains(c.text, c.check) {
+			t.Errorf("%s does not check the downloaded profile with %s", c.name, c.check)
 		}
 	}
 }

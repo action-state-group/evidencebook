@@ -110,10 +110,10 @@ done
 
 step "§6.1 the personal-evidence inputs"
 cd "$WORK"
+first=$(sha256 aac/spec/interop-profile-v0.md) # §1's copy, which §6.1 must not replace
 AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c # the Evidence Result document of §6.1; §1 to §5 stay on the earlier pin
 fetch action-state-group/agent-action-capsule "$AAC_PH" spec/evidence-result-v0.md aac/spec/evidence-result-v0.md
 AAC_IP=1456285979bd759b7828fd3ccc4a24296074e552 # the interop profile the host profile pins
-first=$(sha256 aac/spec/interop-profile-v0.md)
 fetch action-state-group/agent-action-capsule "$AAC_IP" spec/interop-profile-v0.md aac/personal/spec/interop-profile-v0.md
 want_sha aac/personal/spec/interop-profile-v0.md ca1502f0812cfbf8a0bc6d9adc6dcd01846ec7006a63dfb233c6261d9e4249e6
 want_sha aac/spec/interop-profile-v0.md "$first"
