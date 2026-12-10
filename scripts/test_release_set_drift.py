@@ -540,7 +540,7 @@ def test_deliberate_drift_a_component_that_falls_behind_the_set_fails(tmp_path, 
     assert len(errs) == 1 and "older than the set's v0.33.0" in errs[0]
 
 
-@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01", "v0.34.\u0660"])
+@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01", "v0.34.1\u0660"])
 def test_a_component_pin_that_is_no_version_fails(tmp_path, viewer):
     errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
     assert len(errs) == 1 and "not both versions" in errs[0]
