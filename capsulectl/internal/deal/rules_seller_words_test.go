@@ -43,4 +43,9 @@ func TestThePerDealReasonSaysSeller(t *testing.T) {
 		assert.Equal(t, []string{said}, packRuleWords(pack, f.Verdict), f.ID)
 	}
 	assert.ElementsMatch(t, []string{"r02-ordinary-purchase", "r06-new-merchant"}, seen)
+
+	// A payment refused on its recheck says the same words.
+	_, _, why := rulesChange(nil, rules)
+	assert.Contains(t, why, "r02-ordinary-purchase: "+said)
+	assert.Contains(t, why, "r06-new-merchant: "+said)
 }

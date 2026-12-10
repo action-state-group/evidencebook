@@ -181,7 +181,7 @@ func rulesChange(orig *dealRules, now dealRules) (refuse bool, verdict string, w
 		}
 		text := f.ID
 		if f.Reason != "" {
-			text += ": " + f.Reason
+			text += ": " + shownReason(f.Reason)
 		}
 		failing = append(failing, text)
 	}
