@@ -378,7 +378,7 @@ func packRuleWords(r *dealRules, verdict string) []string {
 		if isDeclaredRule(f) || f.Verdict != verdict {
 			continue
 		}
-		reason := checkerLine(f.Reason, packWordMax)
+		reason := checkerLine(shownReason(f.Reason), packWordMax)
 		if reason == "" {
 			return nil
 		}
