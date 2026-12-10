@@ -39,7 +39,7 @@ all-features = true
 [dev-dependencies]
 # The shelf lock tests (feature `shelf`).
 capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "923eea573dc65f934f872aa5a35beb902002db8a", features = ["sqlite"] }
-cll = { package = "checkpointed-local-log", version = "0.6.1" }
+checkpointed-local-log = "0.6.1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 ed25519-dalek = "2"
 tempfile = "3"
