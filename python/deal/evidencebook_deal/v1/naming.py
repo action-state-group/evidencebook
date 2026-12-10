@@ -11,6 +11,7 @@ own status reads the ruling whichever way it went.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -25,6 +26,10 @@ from .names import CANONICALIZATION, KIND_AGREEMENT, PROFILE, TYPE_AGREE, TYPE_R
 from .sent import SENT_LOG_PREFIX, verify_book
 
 __all__ = ["book_entry", "name_all_rulings", "name_rulings"]
+
+#: The store's refusal of an append whose record it stored and will commit
+#: with a later one; it is the only report of which record that is.
+_KEPT = re.compile(r"record ([0-9a-f]{64}) is stored but not yet committed; it keeps seq ")
 
 #: Tests only: run after a naming statement is built and before it is
 #: appended; what it raises is the naming's (Go ``nameRulingsBeforeAppend``).
@@ -102,14 +107,14 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
     again, up to three times (Go ``nameRulingsIn``). A book with a record not
     readable now as x-deal-v1 is never written to."""
     attempt = 0
-    # Statements refused because the log was busy. The store may have kept one
-    # and commits it with a later append, so a later read finds it sealed.
-    refused: set[str] = set()
+    # Records an append stored but could not commit: a later read finds one
+    # sealed once a later append has committed it.
+    kept: set[str] = set()
     while True:
         own, whole = _read_own_book(book)
         if not whole:
             return
-        _claim(own, refused, out)
+        _claim(own, kept, out)
         held = shelf.held_by_deal(deal)
         ruling = _first_unnamed(shelf, held, ag["adjudicator"]["key_id"], deal, own)
         if not ruling:
@@ -121,22 +126,21 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
         try:
             rec = book.append_at(r.block["seq"], e)
         except BusyError as exc:
-            # A cause is the log's contention. With none, another write took
-            # the place, and an equal statement there is that writer's.
-            if exc.__cause__ is not None:
-                refused.add(digest(r))
+            stored = _KEPT.match(str(exc))
+            if stored:
+                kept.add(stored[1])
             if attempt < 3:
                 attempt += 1
                 continue  # the book moved: read it again
-            _claim(_read_own_book(book)[0], refused, out)
+            _claim(_read_own_book(book)[0], kept, out)
             raise
         out.append(rec.record_id)
         attempt = 0
 
 
-def _claim(own: list[_Own], refused: set[str], out: list[str]) -> None:
-    """Adds to ``out`` the records of ``own`` that are refused statements."""
-    out.extend(o.record_id for o in own if digest(o.record) in refused and o.record_id not in out)
+def _claim(own: list[_Own], kept: set[str], out: list[str]) -> None:
+    """Adds to ``out`` the records of ``own`` that are in ``kept``."""
+    out.extend(o.record_id for o in own if o.record_id in kept and o.record_id not in out)
 
 
 @dataclass(frozen=True)

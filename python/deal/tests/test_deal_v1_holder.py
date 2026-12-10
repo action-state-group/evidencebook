@@ -509,6 +509,54 @@ def test_naming_does_not_claim_a_concurrent_writers_statement(tmp_path, monkeypa
     assert len(won) == 1 and sealed == []
 
 
+def test_naming_does_not_claim_a_statement_another_writer_has_pending(tmp_path, monkeypatch):
+    # Another writer's identical statement is stored and waits on the busy
+    # log; this one's append fails to commit it, so it stored nothing.
+    from cll.log import ContentionError
+
+    from capsule_emit_store.book import Book
+    from evidencebook.errors import BusyError
+
+    parties, pair, _ = _seller_before_the_ruling(tmp_path)
+    seller = parties["seller"]
+    real_open, real_commit = seller.shelf.open, Book._commit
+    failed = []
+
+    def busy_twice(self, record):
+        if len(failed) < 2:
+            failed.append(record.record_id)
+            raise ContentionError("the log is busy")
+        return real_commit(self, record)
+
+    class Beaten:
+        def __init__(self, book):
+            self._book = book
+
+        def __getattr__(self, name):
+            return getattr(self._book, name)
+
+        def append_at(self, seq, entry):
+            if not failed:
+                with pytest.raises(BusyError):
+                    self._book.append_at(seq, entry)
+            return self._book.append_at(seq, entry)
+
+    monkeypatch.setattr(v1_name_rulings, "_before_append",
+                        lambda: monkeypatch.setattr(Book, "_commit", busy_twice))
+    seller.shelf.open = lambda log_id: Beaten(real_open(log_id))
+    sealed = []
+    real_name = v1_name_rulings._name_books
+
+    def keep(shelf, want, at, out):
+        real_name(shelf, want, at, out)
+        sealed.extend(out)
+
+    monkeypatch.setattr(v1_name_rulings, "_name_books", keep)
+    seller.shelf.receive(pair, None)
+    recs = real_open(next(iter(seller.shelf.books()))).records()
+    assert len(failed) == 2 and len(recs) == 2 and sealed == []
+
+
 def test_naming_gives_up_after_four_tries(tmp_path):
     # The book moving at every append: read again three times, then the
     # naming's error is BusyError, and nothing is sealed.
