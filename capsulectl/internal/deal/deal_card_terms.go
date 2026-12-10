@@ -186,22 +186,27 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 			}
 			slices.Sort(names)
 			for _, c := range names {
-				name := strings.ReplaceAll(c, "_", " ")
 				v, ok := now[c]
 				old, had := was[c]
 				switch {
 				case !ok:
-					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, name, old)}))
+					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, c, sayTerm("conditions."+c, old))}))
 				case had && v != old:
-					said = append(said, withWas(cardConditionWords(w, name, v), old))
+					saidV, saidOld := sayPair("conditions."+c, v, old)
+					said = append(said, withWas(cardConditionWords(w, c, saidV), saidOld))
 				case !had:
-					said = append(said, cardConditionWords(w, name, v))
+					said = append(said, cardConditionWords(w, c, sayTerm("conditions."+c, v)))
 				}
 			}
 			continue
 		}
 		v, ok := proposed[k]
 		old, had := agreed[k]
+		if k == "terms.when" {
+			now, _ := v.(string)
+			was, _ := old.(string)
+			v, old = sayPair("when", now, was)
+		}
 		switch {
 		case !ok:
 			said = append(said, w.Line("card.terms.dropped", cli.V{"what": termWords(w, k, old, agreedCurrency)}))
@@ -217,9 +222,15 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 	return w.Line("card.terms.label", cli.V{"terms": listWords(said, "and")})
 }
 
-// cardConditionWords is one condition, by its name (its key, spaced) and value.
-func cardConditionWords(w cli.Wording, name, value string) string {
-	return w.Line("card.terms.condition", cli.V{"name": name, "value": value})
+// cardConditionWords is one condition: a date condition has its own phrase
+// ("a check-out date of Oct 7, 2026"), with a value that is not a date as
+// written; every other is its name (its key, spaced) and value. The value is
+// already said (sayTerm).
+func cardConditionWords(w cli.Wording, key, value string) string {
+	if slices.Contains(dateConditions, key) {
+		return w.Line("card.terms.date."+key, cli.V{"value": value})
+	}
+	return w.Line("card.terms.condition", cli.V{"name": strings.ReplaceAll(key, "_", " "), "value": value})
 }
 
 // termValue is one term's value alone, as the card says it.
