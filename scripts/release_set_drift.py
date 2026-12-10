@@ -57,7 +57,10 @@ GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}
               "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
 RELEASED = {"capsule-cli", "capsulectl"}
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-arm64")
-CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal")
+# R19: one capsulectl release carries the engine and the plugins; the presentation plugin is a capsule-cli release asset.
+CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine")
+CLI_BINARIES = ("capsulectl-presentation",)
+REQUIRED_ASSETS = {"capsulectl": CTL_BINARIES, "capsule-cli": CLI_BINARIES}
 PAGE_SCRIPT = "dist/history-view.iife.js"
 
 
@@ -146,9 +149,9 @@ def check_set(doc, committed: bool = False) -> list[str]:
             errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
         if name in RELEASED and not c.get("release") and not from_main:
             errs.append(f"{at}: must be a published release (release: true)")
-        if name == "capsulectl" and "tag" in c and not from_main:
+        if name in REQUIRED_ASSETS and "tag" in c and not from_main:
             ver = c["tag"].rsplit("/", 1)[-1]
-            want = [f"{b}-{ver}-{pl}" for b in CTL_BINARIES for pl in PLATFORMS]
+            want = [f"{b}-{ver}-{pl}" for b in REQUIRED_ASSETS[name] for pl in PLATFORMS]
             errs += [f"{at}: must list asset {a}" for a in want if a not in c.get("assets", {})]
         if name == "capsule-viewer-ts" and not from_main and PAGE_SCRIPT not in c.get("npm", {}).get("files", {}):
             errs.append(f"{at}: npm must list {PAGE_SCRIPT}")

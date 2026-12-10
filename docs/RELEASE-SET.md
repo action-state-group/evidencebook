@@ -18,8 +18,8 @@ A set has an integer version `release_set`, its `components`, and `packs`.
 | Component | What it is |
 |---|---|
 | `capsule-cli` | the neutral core's release (`vX.Y.Z`), owned by capsule-cli |
-| `capsulectl` | the release this repository builds (`capsulectl/vX.Y.Z`) with the plugins, and the assets it ships (capsulectl, the book and deal plugins, the skill and module archives), each with its sha256: the one release a product installs |
-| `capsule-engine` | the capsule-engine Go module release |
+| `capsulectl` | the release this repository builds (`capsulectl/vX.Y.Z`) with the plugins, and the assets it ships (capsulectl, the book and deal plugins, the engine, the skill and module archives), each with its sha256: the one release a product installs |
+| `capsule-engine` | the capsule-engine Go module the release's engine binaries are built from |
 | `capsule-viewer-go`, `capsule-viewer-ts` | the capsule-viewer Go module and the TypeScript page runtime |
 | `capsule-emit-go`, `checkpointed-local-log-go` | the Go modules the products link |
 | `gate` | the agent-action-capsule Go module that holds the one Result gate (`evidenceresult`), as a commit on its `main` |
@@ -42,8 +42,8 @@ The pack digests come from the one existing catalog; the set records them only s
 the single source.
 
 A set must carry what each check needs, so a manifest cannot pass by leaving one out: every component a Go binary links names its
-exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`; `capsulectl` lists the core, book and deal binaries for
-linux-amd64, linux-arm64 and darwin-arm64; `capsule-viewer-ts` names its npm package and the page script's digest
+exact `go_module`; `capsule-cli` and `capsulectl` are `release: true`; `capsulectl` lists the core, book, deal and engine binaries for
+linux-amd64, linux-arm64 and darwin-arm64, and `capsule-cli` lists the presentation plugin's for the same; `capsule-viewer-ts` names its npm package and the page script's digest
 (`dist/history-view.iife.js`). The committed manifest never has a `resolved` member; only a resolution writes one.
 
 The set's **digest** is the sha256 of its canonical JSON (sorted keys, no spacing, without `resolved`), the same for the file in
@@ -53,10 +53,8 @@ the repository, the copy a release carries and a resolved copy.
 
 A release-set pull request in this repository edits `release-set.json` to released tags (and the commits of components with no
 tag), and the check below passes in its CI. The tag `release-set/vN` and its GitHub release (carrying `release-set.json`) are
-cut once per batch, after the combined flow passes from the set and the change has been reviewed. A set already cut is never edited: the next version is the next number.
-
-Set 1 in the repository is a candidate built from the releases that exist today and is not tagged: see
-[What the first set shows](#what-the-first-set-shows).
+cut once per batch, after the combined flow passes from the set and the change has been reviewed. The release is created with
+`--latest=false`, so the repository's Latest stays the binaries. A set already cut is never edited: the next version is the next number.
 
 ## The check
 
@@ -108,16 +106,18 @@ A product keeps one JSON file for `pins`:
   its `source_commit` and its `sha256` (a spec or fixture copy, such as capsule-cli's contract cases) and still has that
   content. A copy that is renamed, edited and carries no marker is not found by this check.
 
-## What the first set shows
+## Set 1
 
-`go version -m` on the released `capsulectl/v0.1.5` assets (the fixtures under `release-set/fixtures` and the tests that use them):
+Set 1 is the aligned release: capsule-cli v0.1.8 and capsulectl/v0.1.8, whose binaries (core, book, deal, engine, presentation)
+link one agent-action-capsule gate (`go/v0.27.0`) and one version each of capsule-emit, checkpointed-local-log and, where
+linked, capsule-viewer (`go/v0.33.0`) and capsule-engine. The engine, capsule-emit and checkpointed-local-log are linked at
+commits on `main` that have no tag.
 
-- `capsulectl`, from capsule-cli v0.1.5, links agent-action-capsule `v0.26.1-0.20261201135150-8e1260794ba5`; the `book` and `deal`
-  plugins of the same release link `v0.26.1-0.20261203053514-44756b774920`. The gate differs inside one release, so
-  `artifacts` fails on it.
-- No released binary links capsule-engine; this repository's `capsulectl/go.mod` has it only as a `tool`.
+The viewer's two entries differ: Go is `go/v0.33.0`, TypeScript is `ts/v0.33.1`. `ts/v0.33.0` never reached npm
+([its publish run failed](https://github.com/action-state-group/capsule-viewer/actions/runs/48115512181)), and the page script
+the set records, `dist/history-view.iife.js`, is byte-identical in the published 0.32.0 and 0.33.1. The page runtime the
+released binaries embed (`evidence-graph.iife.js`) is part of the Go module, so the binaries' build information pins it.
 
-So set 1 cannot yet pass a real install check, and it is not tagged. The step that makes it pass builds one coordinated release
-of the core, the plugins and the engine from one aligned pin set, runs `artifacts` on the real downloaded assets, and runs a real
-evaluation with a catalog pack, the gate and a viewer page render through the normal install entry; that step then updates the
-set's entries to that release, and only then is `release-set/v1` tagged.
+The `go version -m` fixtures under `release-set/fixtures` are those of set 1's darwin-arm64 binaries and of
+`capsulectl/v0.1.5`, which linked two gate versions in one release; the tests use the older ones to show that `artifacts`
+fails on such a release.
