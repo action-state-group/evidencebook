@@ -40,7 +40,7 @@ var cliRefusals = map[dealapi.Code]cliRefusal{
 		return "deal " + a[0] + " is not an x-deal-v1 deal this profile holds: make or receive its offer first (`deal offer`, `deal receive`)"
 	}},
 	dealapi.CodeAdmitAgain: {2, func(a []string) string {
-		return fmt.Sprintf("deal %s already has an admission decision, %s, and `deal agree` cites that one: a deal has one, so to decide again, start a new deal", a[0], a[1])
+		return fmt.Sprintf("deal %s already has an admission decision, %s, and a deal has only one; `deal agree` uses that one. To decide again, start a new deal", a[0], a[1])
 	}},
 	dealapi.CodeAgreeUnknownOffer: {1, func(a []string) string {
 		return "this profile holds no offer with the digest " + a[0] + ": `deal receive FILE` takes one"

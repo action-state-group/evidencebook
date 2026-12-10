@@ -85,8 +85,8 @@ const libraryReusedOutput = "this capsule-engine output is already sealed"
 
 // reusedOutput does not say "sealed": the other decision may only be bound, by
 // a run that stopped before sealing it.
-const reusedOutput = "this capsule-engine output is already used by another admission decision, and one output is for one deal only: " +
-	"run `capsule-engine admission evaluate` (with --admit) again for this deal and pass its new output"
+const reusedOutput = "this capsule-engine output is already used by another admission decision, and an output can admit one deal only: " +
+	"run `capsule-engine admission evaluate --admit FILE` again for this deal and pass its new output"
 
 // admitErr is libErr, except that the two refusals of an admission decision
 // say why: capsule-cli prints only the class of a conflict that is not a Hint.

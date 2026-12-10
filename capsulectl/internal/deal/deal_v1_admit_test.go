@@ -138,7 +138,7 @@ func TestADealHasOneAdmissionDecision(t *testing.T) {
 	first := dealRun(t, "admit", "--deal", h.dealID, "--input", engineOutput(t, "GO", true, nil))["admit"].(string)
 	// Another decision (a fresh nonce, so another body) for the same deal.
 	assertPrintedRefusal(t, "deal "+h.dealID+" already has an admission decision, "+first+
-		", and `deal agree` cites that one: a deal has one, so to decide again, start a new deal",
+		", and a deal has only one; `deal agree` uses that one. To decide again, start a new deal",
 		"admit", "--deal", h.dealID, "--input", engineOutput(t, "GO", true, nil))
 
 	// --admit may name the deal's own admit, but no other.
