@@ -3,7 +3,9 @@ package deal
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -158,6 +160,11 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 		return ""
 	}
 	keys, agreed, proposed := state.cardChangedTerms(snap)
+	return changedTermsLine(w, keys, agreed, proposed)
+}
+
+// changedTermsLine says the keys' values in agreed and proposed.
+func changedTermsLine(w cli.Wording, keys []string, agreed, proposed map[string]interface{}) string {
 	// A new value is said in the proposal's currency, an agreed one (what
 	// it was, or what is dropped) in the agreed currency.
 	currency, _ := proposed["terms.currency"].(string)
@@ -193,7 +200,7 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, c, sayTerm("conditions."+c, old))}))
 				case had && v != old:
 					saidV, saidOld := sayPair("conditions."+c, v, old)
-					said = append(said, withWas(cardConditionWords(w, c, saidV), saidOld))
+					said = append(said, withWas(cardConditionWords(w, c, saidV), wasSaid(saidOld)))
 				case !had:
 					said = append(said, cardConditionWords(w, c, sayTerm("conditions."+c, v)))
 				}
@@ -211,7 +218,7 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 		case !ok:
 			said = append(said, w.Line("card.terms.dropped", cli.V{"what": termWords(w, k, old, agreedCurrency)}))
 		case had:
-			said = append(said, withWas(termWords(w, k, v, currency), termValue(w, k, old, agreedCurrency)))
+			said = append(said, withWas(termWords(w, k, v, currency), wasValue(w, k, old, agreedCurrency)))
 		default:
 			said = append(said, termWords(w, k, v, currency))
 		}
@@ -224,13 +231,16 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 
 // cardConditionWords is one condition: a date condition has its own phrase
 // ("a check-out date of Oct 7, 2026"), with a value that is not a date as
-// written; every other is its name (its key, spaced) and value. The value is
-// already said (sayTerm).
+// written; every other is its name (its key, spaced) and its quoted value.
+// The value is already read (sayTerm).
 func cardConditionWords(w cli.Wording, key, value string) string {
 	if slices.Contains(dateConditions, key) {
+		if !isMonthFirst.MatchString(value) {
+			value = bareSaid(value)
+		}
 		return w.Line("card.terms.date."+key, cli.V{"value": value})
 	}
-	return w.Line("card.terms.condition", cli.V{"name": strings.ReplaceAll(key, "_", " "), "value": value})
+	return w.Line("card.terms.condition", cli.V{"name": conditionName(key), "value": escapeSaid(value, '"')})
 }
 
 // termValue is one term's value alone, as the card says it.
@@ -238,10 +248,18 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 	switch key {
 	case "terms.price_minor", "terms.deposit_minor":
 		n, _ := v.(int64)
-		return spokenMoney(n, currency)
+		if currency == "" || isCurrencyCode.MatchString(currency) {
+			return spokenMoney(n, currency)
+		}
+		return spokenMoney(n, "") + " " + bracketed(strings.ToUpper(currency))
+	case "terms.currency":
+		return bareSaid(fmt.Sprint(v))
 	case "recourse.rail":
 		s, _ := v.(string)
-		return railName(s)
+		if name, ok := railNames[normRail(s)]; ok {
+			return name
+		}
+		return bareSaid(s)
 	case "recourse.refundable":
 		if b, _ := v.(bool); !b {
 			return w.Line("card.terms.not_refundable", nil)
@@ -255,6 +273,8 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 func termWords(w cli.Wording, key string, v interface{}, currency string) string {
 	value := termValue(w, key, v, currency)
 	switch key {
+	case "terms.item", "terms.when", "terms.place":
+		value = escapeSaid(value, '"') // said inside the template's quotes
 	case "recourse.refundable":
 		return value
 	case "terms.price_minor", "terms.deposit_minor":
@@ -263,4 +283,80 @@ func termWords(w cli.Wording, key string, v interface{}, currency string) string
 		key = "terms.rail"
 	}
 	return w.Line("card."+key, cli.V{"value": value})
+}
+
+// The terms line is one sentence a yes answers, so no term's own text may
+// read as another term or start a line (evidencebook#1498). Text said inside
+// a template's quotes is escaped; text said bare is bracketed when it could
+// be read as part of the sentence.
+var (
+	isCurrencyCode = regexp.MustCompile(`^[A-Za-z]{3}$`)
+	isMonthFirst   = regexp.MustCompile(`^[A-Z][a-z]{2} \d{1,2}, \d{4}$`)
+)
+
+// escapeSaid is s with a backslash before a backslash or the closing mark it
+// is said inside, and every unprintable character (a line break) written out.
+func escapeSaid(s string, closer rune) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\\' || r == closer:
+			b.WriteRune('\\')
+			b.WriteRune(r)
+		case !strconv.IsPrint(r):
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func bracketed(s string) string { return "[" + escapeSaid(s, ']') + "]" }
+
+func isPrintable(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) < 0
+}
+
+// bareSaid is a value said with no quotes around it: as written, unless it
+// holds punctuation or an "and" that the list of terms is joined with.
+func bareSaid(s string) string {
+	if s != "" && isPrintable(s) && !strings.ContainsAny(s, `",()[]\`) && !slices.Contains(strings.Fields(s), "and") {
+		return s
+	}
+	return bracketed(s)
+}
+
+// wasSaid is an old text value inside "(was …)", which only a ")" ends.
+func wasSaid(s string) string {
+	if s != "" && isPrintable(s) && !strings.Contains(s, ")") && !strings.HasPrefix(s, "[") {
+		return s
+	}
+	return bracketed(s)
+}
+
+// wasValue is a term's agreed value as "(was …)" says it. A free-text term
+// is its own words; every other value termValue already makes safe.
+func wasValue(w cli.Wording, key string, v interface{}, currency string) string {
+	value := termValue(w, key, v, currency)
+	switch key {
+	case "terms.item", "terms.when", "terms.place":
+		return wasSaid(value)
+	}
+	return value
+}
+
+// conditionName is a condition's key, spaced. One that would read as another
+// term ("the item", "dropping …") or hold the list's "and" is quoted as
+// written instead.
+func conditionName(key string) string {
+	words := strings.Split(key, "_")
+	switch {
+	case !tokenPattern.MatchString(key),
+		key == "the_item", key == "the_place", key == "the_timing",
+		words[0] == "dropping", slices.Contains(words, "and"):
+		return `"` + escapeSaid(key, '"') + `"`
+	}
+	return strings.Join(words, " ")
 }

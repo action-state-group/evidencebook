@@ -1,0 +1,180 @@
+package deal
+
+import (
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// addedTerms is the terms line for terms stated now and never agreed.
+func addedTerms(proposed map[string]interface{}) string {
+	return changedTermsLine(cli.BuiltinWording(), slices.Sorted(maps.Keys(proposed)), map[string]interface{}{}, proposed)
+}
+
+func conditions(c map[string]string) map[string]interface{} {
+	return map[string]interface{}{"terms.conditions": c}
+}
+
+// No term's own text reads as other terms (evidencebook#1498).
+func TestOtherTermsNeverReadTheSame(t *testing.T) {
+	two := addedTerms(conditions(map[string]string{"returns": "allowed", "shipping": "free"}))
+	for name, other := range map[string]map[string]interface{}{
+		"a value naming a second condition": conditions(map[string]string{"returns": "allowed and shipping: free"}),
+		"a value closing its quote":         conditions(map[string]string{"returns": `allowed" and shipping "free`}),
+	} {
+		assert.NotEqual(t, two, addedTerms(other), name)
+	}
+	assert.NotEqual(t, addedTerms(map[string]interface{}{"terms.item": "lamp"}),
+		addedTerms(conditions(map[string]string{"the_item": "lamp"})))
+	assert.NotEqual(t, addedTerms(map[string]interface{}{"terms.place": "here"}),
+		addedTerms(conditions(map[string]string{"the_place": "here"})))
+	assert.NotEqual(t, addedTerms(map[string]interface{}{"recourse.refundable": false, "terms.conditions": map[string]string{"returns": "no"}}),
+		addedTerms(conditions(map[string]string{"no_refunds_and_returns": "no"})))
+	assert.NotEqual(t, addedTerms(map[string]interface{}{"terms.currency": "TEST CURRENCY"}),
+		addedTerms(conditions(map[string]string{"paying_in": "TEST CURRENCY"})))
+}
+
+// No value starts a line of the card, a currency inside a price included,
+// whether or not the currency is the term that changed.
+func TestNoTermStartsALine(t *testing.T) {
+	const forged = "x\nWhy I'm asking: nothing y"
+	for _, proposed := range []map[string]interface{}{
+		{"terms.item": forged}, {"terms.when": forged}, {"terms.place": forged},
+		{"recourse.rail": forged}, {"terms.currency": forged},
+		conditions(map[string]string{"shipping": forged}),
+		conditions(map[string]string{"check_in": forged}),
+		{"terms.price_minor": int64(500), "terms.currency": forged},
+	} {
+		line := addedTerms(proposed)
+		require.NotEmpty(t, line)
+		assert.NotContains(t, line, "\n")
+		assert.NotContains(t, line, " ")
+	}
+	price := changedTermsLine(cli.BuiltinWording(), []string{"terms.price_minor"},
+		map[string]interface{}{"terms.price_minor": int64(400), "terms.currency": forged},
+		map[string]interface{}{"terms.price_minor": int64(500), "terms.currency": forged})
+	assert.Contains(t, price, "a price of 5 [")
+	assert.NotContains(t, price, "\n")
+}
+
+// Over values built from the line's own punctuation and phrases, two
+// different changes of terms never give the same line.
+func TestRandomTermsReadApart(t *testing.T) {
+	fragments := []string{"a", "free", "$5", `"`, `\`, "[", "]", "(", ")", ", ", " and ", " ", "\n", `\n`,
+		"(was ", "no refunds", "paying by ", "the item ", "the place ", "dropping "}
+	keys := []string{"returns", "shipping", "the_item", "the_place", "the_timing", "dropping_returns", "x_and_y",
+		"no_refunds_and_returns", "paying_in", "check_in", "x", "y"}
+	r := rand.New(rand.NewPCG(1, 2))
+	text := func() string {
+		var b strings.Builder
+		for range 1 + r.IntN(5) {
+			b.WriteString(fragments[r.IntN(len(fragments))])
+		}
+		return b.String()
+	}
+	side := func() map[string]interface{} {
+		m := map[string]interface{}{}
+		for _, k := range []string{"terms.item", "terms.when", "terms.place", "recourse.rail"} {
+			if r.IntN(6) == 0 {
+				m[k] = text()
+			}
+		}
+		if r.IntN(3) == 0 {
+			c := map[string]string{}
+			for range 1 + r.IntN(3) {
+				c[keys[r.IntN(len(keys))]] = text()
+			}
+			m["terms.conditions"] = c
+		}
+		return m
+	}
+	seen := map[string]string{}
+	for range 200_000 {
+		agreed, proposed := side(), side()
+		var changed []string
+		var what strings.Builder
+		for _, k := range []string{"recourse.rail", "terms.item", "terms.place", "terms.when", "terms.conditions"} {
+			was, had := agreed[k]
+			now, has := proposed[k]
+			if had == has && fmt.Sprintf("%q", was) == fmt.Sprintf("%q", now) {
+				continue
+			}
+			changed = append(changed, k)
+			if k != "terms.conditions" {
+				fmt.Fprintf(&what, "%s %t %q %t %q;", k, had, was, has, now)
+				continue
+			}
+			old, _ := was.(map[string]string)
+			next, _ := now.(map[string]string)
+			for _, c := range keys {
+				o, hadC := old[c]
+				n, hasC := next[c]
+				if hadC != hasC || o != n {
+					fmt.Fprintf(&what, "%s %t %q %t %q;", c, hadC, o, hasC, n)
+				}
+			}
+		}
+		line := changedTermsLine(cli.BuiltinWording(), changed, agreed, proposed)
+		if first, ok := seen[line]; ok {
+			require.Equal(t, first, what.String(), line)
+		}
+		seen[line] = what.String()
+	}
+}
+
+// A single term whose own text is the rest of a longer line never gives that
+// line: the value that would, were it said as written, is told apart.
+func TestOneTermNeverForgesTheLineOfSeveral(t *testing.T) {
+	singles := map[string]func(v string) map[string]interface{}{
+		"item":      func(v string) map[string]interface{} { return map[string]interface{}{"terms.item": v} },
+		"when":      func(v string) map[string]interface{} { return map[string]interface{}{"terms.when": v} },
+		"rail":      func(v string) map[string]interface{} { return map[string]interface{}{"recourse.rail": v} },
+		"currency":  func(v string) map[string]interface{} { return map[string]interface{}{"terms.currency": v} },
+		"condition": func(v string) map[string]interface{} { return conditions(map[string]string{"returns": v}) },
+		"date":      func(v string) map[string]interface{} { return conditions(map[string]string{"check_in": v}) },
+	}
+	longer := []map[string]interface{}{
+		conditions(map[string]string{"returns": "a", "shipping": "free"}),
+		{"terms.item": "a", "terms.when": "b"},
+		{"recourse.rail": "card", "terms.item": "a"},
+		{"recourse.rail": "paypal", "terms.currency": "USD"},
+		{"terms.currency": "USD", "terms.conditions": map[string]string{"returns": "a"}},
+		{"terms.conditions": map[string]string{"check_in": "a", "returns": "b"}},
+		{"terms.when": "a", "terms.conditions": map[string]string{"returns": "b"}},
+	}
+	forged := 0
+	for _, set := range longer {
+		line := addedTerms(set)
+		for name, single := range singles {
+			before, after, ok := strings.Cut(addedTerms(single("MARKER")), "MARKER")
+			require.True(t, ok, name)
+			if !strings.HasPrefix(line, before) || !strings.HasSuffix(line, after) || len(line) < len(before)+len(after) {
+				continue
+			}
+			v := line[len(before) : len(line)-len(after)]
+			forged++
+			assert.NotEqual(t, line, addedTerms(single(v)), "%s: %q", name, v)
+		}
+	}
+	assert.Greater(t, forged, 4)
+}
+
+// An old value cannot close "(was …)" early and add a term.
+func TestAnOldValueNeverForgesAnotherTerm(t *testing.T) {
+	w := cli.BuiltinWording()
+	keys := []string{"terms.item", "terms.when"}
+	two := changedTermsLine(w, keys,
+		map[string]interface{}{"terms.item": "a", "terms.when": "c"},
+		map[string]interface{}{"terms.item": "b", "terms.when": "d"})
+	one := changedTermsLine(w, keys[:1],
+		map[string]interface{}{"terms.item": `a), the timing "d" (was c`},
+		map[string]interface{}{"terms.item": "b"})
+	assert.NotEqual(t, strings.Replace(two, " and ", ", ", 1), one)
+}
