@@ -1,0 +1,144 @@
+{
+  "component": "capsulectl",
+  "set_pin": {
+    "file": "release-set.pin",
+    "pattern": "^release_set=(\\d+)$",
+    "digest_pattern": "^manifest_sha256=([0-9a-f]{64})$"
+  },
+  "pins": [
+    {
+      "component": "capsule-cli",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-cli"
+    },
+    {
+      "component": "capsule-engine",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-engine/go"
+    },
+    {
+      "component": "capsule-viewer-go",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-viewer/go"
+    },
+    {
+      "component": "capsule-emit-go",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-emit/go"
+    },
+    {
+      "component": "checkpointed-local-log-go",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/checkpointed-local-log/go"
+    },
+    {
+      "component": "gate",
+      "file": "capsulectl/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/agent-action-capsule/go"
+    },
+    {
+      "component": "capsule-cli",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-cli"
+    },
+    {
+      "component": "capsule-engine",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-engine/go"
+    },
+    {
+      "component": "capsule-viewer-go",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-viewer/go"
+    },
+    {
+      "component": "capsule-emit-go",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/capsule-emit/go"
+    },
+    {
+      "component": "checkpointed-local-log-go",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/checkpointed-local-log/go"
+    },
+    {
+      "component": "gate",
+      "file": "report/go.mod",
+      "kind": "gomod",
+      "module": "github.com/action-state-group/agent-action-capsule/go"
+    }
+  ],
+  "install_globs": [
+    ".github/workflows/release.yml",
+    "capsulectl/scripts/*.sh"
+  ],
+  "component_names": [
+    "capsule-cli",
+    "capsule-engine",
+    "capsule-viewer",
+    "capsule-emit",
+    "checkpointed-local-log",
+    "agent-action-capsule"
+  ],
+  "ignore": [
+    {
+      "path": ".github/workflows/release.yml",
+      "reason": "takes every component version from capsulectl/go.mod, which the go.mod pins read"
+    },
+    {
+      "path": "capsulectl/scripts/check-deal-pages.sh",
+      "reason": "installs capsulectl-deal v0.1.4, the last release that opens the deals its fixtures need; every other version comes from capsulectl/go.mod"
+    },
+    {
+      "path": "capsulectl/scripts/check-engine-assets.sh",
+      "reason": "takes every component version from capsulectl/go.mod, which the go.mod pins read"
+    },
+    {
+      "path": "capsulectl/scripts/check-portability.sh",
+      "reason": "installs capsulectl-deal v0.1.4, the last release that opens the deals its fixtures need; every other version comes from capsulectl/go.mod"
+    },
+    {
+      "path": "capsulectl/scripts/interop-resolved.sh",
+      "reason": "records the resolved stack of an interop run in a comment; installs no pinned component"
+    },
+    {
+      "path": "capsulectl/scripts/presentation-goldens/build-fixtures.sh",
+      "reason": "installs capsulectl-deal v0.1.4, the last release that opens the deals its fixtures need; every other version comes from capsulectl/go.mod"
+    },
+    {
+      "path": "capsulectl/scripts/release-build.sh",
+      "reason": "takes every component version from capsulectl/go.mod, which the go.mod pins read"
+    },
+    {
+      "path": "capsulectl/scripts/release-core-assets.sh",
+      "reason": "takes every component version from capsulectl/go.mod, which the go.mod pins read"
+    },
+    {
+      "path": "capsulectl/scripts/release-settings.sh",
+      "reason": "repository settings; names capsule-cli's script only"
+    },
+    {
+      "path": "capsulectl/scripts/studio-replay-v1.sh",
+      "reason": "a replay of the checkout's build; installs no component at a version"
+    },
+    {
+      "path": "capsulectl/scripts/test-check-engine-assets.sh",
+      "reason": "takes every component version from capsulectl/go.mod, which the go.mod pins read"
+    },
+    {
+      "path": "capsulectl/scripts/test-release-core-assets.sh",
+      "reason": "a test with a stubbed download and made-up versions"
+    }
+  ]
+}

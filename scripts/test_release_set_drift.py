@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +49,13 @@ def cli_go_mod(d: dict, **versions) -> bytes:
     return ("module x\n\nrequire (\n" + "".join(f"\t{m} {v}\n" for m, v in mods.items() if v) + ")\n").encode()
 
 
+def ctl_go_mod(d: dict, **versions) -> bytes:
+    """capsulectl/go.mod as the set's cut should find it: every set module, as cli_go_mod writes capsule-cli's."""
+    mods = {c["go_module"]: versions.get(n.replace("-", "_"), c["go_version"])
+            for n, c in d["components"].items() if "go_module" in c}
+    return ("module x\n\nrequire (\n" + "".join(f"\t{m} {v}\n" for m, v in mods.items() if v) + ")\n").encode()
+
+
 class FakeRemote(rsd.Remote):
     """Answers from tables so each test can break one thing: tags, heads, ancestors, releases, npm, catalog bytes."""
 
@@ -56,6 +64,7 @@ class FakeRemote(rsd.Remote):
         self.tags, self.heads, self.ancestors, self.rels, self.npms, self.reads = {}, {}, set(), {}, {}, []
         self.catalog = catalog_bytes(d)
         self.go_mod = cli_go_mod(d)
+        self.ctl_go_mod = ctl_go_mod(d)
         for c in list(d["components"].values()) + [d["packs"]]:
             if "tag" in c:
                 self.tags[(c["repo"], c["tag"])] = c["commit"]
@@ -83,7 +92,7 @@ class FakeRemote(rsd.Remote):
         return self.rels.get((repo, tag))
 
     def file(self, repo, commit, path):
-        return self.go_mod if path == "go.mod" else self.catalog
+        return {"go.mod": self.go_mod, "capsulectl/go.mod": self.ctl_go_mod}.get(path, self.catalog)
 
     def npm(self, package, version, paths):
         return self.npms[(package, version)]
@@ -582,7 +591,6 @@ def test_a_component_lookup_that_cannot_be_read_never_passes(tmp_path):
 
 @pytest.mark.parametrize("mutate", [
     lambda c: c.update(component="capsule-nothing"),
-    lambda c: c.update(component="capsulectl"),
     lambda c: c.update(component="gate"),
     lambda c: c["pins"][0].update(field="tag"),
     lambda c: c["pins"][0].update(module=EMIT_MOD),
@@ -1061,3 +1069,151 @@ def test_a_path_or_a_tag_checkout_is_not_a_branch(tmp_path, line):
     cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.33.0\n# capsule-viewer\n{line}\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert _check(tmp_path, cfg) == []
+
+
+# ---- this repository as the builder of capsulectl -------------------------------------------------------------------------
+@pytest.mark.parametrize("name,version", [("capsule_viewer_go", "v0.34.0"), ("capsule_cli", None), ("capsule_engine", "v0.9.0")])
+def test_a_cut_whose_capsulectl_go_mod_differs_from_the_set_fails(name, version):
+    d = doc()
+    remote = FakeRemote(d)
+    remote.ctl_go_mod = ctl_go_mod(d, **{name: version})
+    errs = rsd.verify_online(d, remote)
+    assert len(errs) == 1 and errs[0].startswith(f"{name.replace('_', '-')}: capsulectl ")
+
+
+def test_the_repository_that_builds_capsulectl_may_run_ahead_and_not_behind(tmp_path):
+    cfg, remote, lister = _component(tmp_path, viewer="v0.33.1")
+    cfg["component"] = "capsulectl"
+    assert _run(tmp_path, cfg, remote, lister) == []
+    cfg, remote, lister = _component(tmp_path, viewer="v0.32.0")
+    cfg["component"] = "capsulectl"
+    assert any("older than the set" in e for e in _run(tmp_path, cfg, remote, lister))
+
+
+VIEWER_VERSION = SET["components"]["capsule-viewer-go"]["go_version"]
+
+
+def _from_viewer(module, version):
+    return "https://github.com/" + VIEWER_REPO, NEW
+
+
+def _built(tmp_path, viewer=VIEWER_VERSION, on_main=True):
+    p = tmp_path / "capsulectl-deal-v0.0.0-ci-linux-amd64"
+    p.write_bytes(b"built here")
+    remote = FakeRemote(SET)
+    if on_main:
+        remote.ancestors.add((VIEWER_REPO, NEW))
+    return p, lambda _: {VIEWER_MOD: viewer}, remote
+
+
+def _built_errors(p, info, remote, component="capsulectl", lister=_from_viewer):
+    return rsd.check_artifacts(SET, [p], info=info, component=component, remote=remote, lister=lister)
+
+
+@pytest.mark.parametrize("viewer", [VIEWER_VERSION, "v0.34.0", "v0.34.1-0.20261209000000-" + NEW[:12]])
+def test_a_built_binary_may_link_an_equal_or_newer_module(tmp_path, viewer):
+    assert _built_errors(*_built(tmp_path, viewer=viewer)) == []
+
+
+@pytest.mark.parametrize("kwargs,fragment", [
+    ({"viewer": "v0.32.0"}, "older than the set"),
+    ({"viewer": "v0.34.0", "on_main": False}, "is not on"),
+    ({"viewer": "(replaced)"}, "not both versions"),
+])
+def test_deliberate_drift_a_built_binary_behind_off_main_or_replaced_fails(tmp_path, kwargs, fragment):
+    errs = _built_errors(*_built(tmp_path, **kwargs))
+    assert len(errs) == 1 and fragment in errs[0]
+
+
+def test_a_built_binary_whose_newer_module_cannot_be_looked_up_never_passes(tmp_path):
+    def offline(module, version):
+        raise rsd.Cannot("offline")
+
+    with pytest.raises(rsd.Cannot):
+        _built_errors(*_built(tmp_path, viewer="v0.34.0"), lister=offline)
+
+
+def test_without_a_component_a_newer_linked_module_is_still_drift(tmp_path):
+    assert len(_built_errors(*_built(tmp_path, viewer="v0.34.0"), component=None)) == 1
+
+
+def test_a_component_binary_still_needs_a_set_module_and_a_listed_assets_digest(tmp_path):
+    p, _, remote = _built(tmp_path)
+    errs = _built_errors(p, lambda _: {}, remote)
+    assert len(errs) == 1 and "links none of the modules" in errs[0]
+    asset = tmp_path / "capsulectl-v0.1.8-linux-amd64"
+    asset.write_bytes(b"not the released bytes")
+    errs = _built_errors(asset, lambda _: {VIEWER_MOD: VIEWER_VERSION}, remote)
+    assert len(errs) == 1 and "sha256" in errs[0]
+
+
+# ---- artifacts --pins, through the command line --------------------------------------------------------------------------
+def _cli_artifacts(tmp_path, monkeypatch, component, d=SET, digest=None):
+    cfg, remote, _ = _component(tmp_path)
+    if component is None:
+        del cfg["component"]
+    else:
+        cfg["component"] = component
+    remote.ancestors.add((VIEWER_REPO, NEW))
+    (tmp_path / "release-set.pin").write_text(f"release_set=1\nmanifest_sha256={digest or rsd.manifest_digest(d)}\n")
+    (tmp_path / "pins.json").write_text(json.dumps(cfg))
+    (tmp_path / "set.json").write_text(json.dumps(d))
+    binary = tmp_path / "capsulectl-deal-v0.0.0-ci-linux-amd64"
+    binary.write_bytes(b"built here")
+    monkeypatch.setattr(rsd.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+        a, 0, f"x: go1.27\n\tdep\t{VIEWER_MOD}\tv0.34.0\th1:x\n", ""))
+    monkeypatch.setattr(rsd.check_artifacts, "__defaults__", (rsd.build_info, None, None, _from_viewer))
+    return rsd.main(["artifacts", str(tmp_path / "set.json"), str(binary), "--pins", str(tmp_path / "pins.json"),
+                     "--root", str(tmp_path)], remote=remote)
+
+
+def test_artifacts_with_a_component_pin_file_accepts_a_newer_module(tmp_path, monkeypatch):
+    assert _cli_artifacts(tmp_path, monkeypatch, "capsulectl") == 0
+
+
+def test_artifacts_with_a_consumers_pin_file_stays_strict(tmp_path, monkeypatch):
+    assert _cli_artifacts(tmp_path, monkeypatch, None) == 1
+
+
+def test_artifacts_refuses_a_set_pin_with_another_digest(tmp_path, monkeypatch, capsys):
+    assert _cli_artifacts(tmp_path, monkeypatch, "capsulectl", digest="0" * 64) == 1
+    assert "pins manifest digest" in capsys.readouterr().err
+
+
+def test_a_component_never_compares_artifacts_with_a_resolved_set(tmp_path, monkeypatch, capsys):
+    d = copy.deepcopy(SET)
+    d["resolved"] = {"from": "release-set/v1", "manifest_sha256": rsd.manifest_digest(SET)}
+    assert _cli_artifacts(tmp_path, monkeypatch, "capsulectl", d=d) == 2
+    assert "published set" in capsys.readouterr().err
+
+
+# ---- scripts/check-release-set.sh -----------------------------------------------------------------------------------------
+def _script(tmp_path, manifest, *args):
+    """The script with a stand-in ``gh`` whose last argument is the download directory, and ``manifest`` as the asset."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    gh = bin_dir / "gh"
+    gh.write_text('#!/bin/sh\neval "dir=\\${$#}"\ncp "$MANIFEST" "$dir/release-set.json"\n')
+    gh.chmod(0o755)
+    env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", MANIFEST=str(tmp_path / "manifest.json"))
+    script = Path(__file__).resolve().parent / "check-release-set.sh"
+    return subprocess.run([str(script), *args], env=env, capture_output=True, text=True, timeout=300)
+
+
+def test_the_script_refuses_a_manifest_that_is_not_the_pinned_one(tmp_path):
+    d = copy.deepcopy(SET)
+    d["packs"]["commit"] = "b" * 40
+    got = _script(tmp_path, d)
+    assert got.returncode == 1 and "pins manifest digest" in got.stderr, got.stderr
+    binary = tmp_path / "capsulectl-deal-v0.0.0-ci-linux-amd64"
+    binary.write_bytes(b"not a Go binary")
+    got = _script(tmp_path, d, "--artifacts", str(binary))
+    assert got.returncode != 0 and "no artifact is" not in got.stdout, got.stderr
+
+
+def test_the_script_passes_on_this_checkout_and_refuses_a_bad_call(tmp_path):
+    got = _script(tmp_path, SET)
+    assert got.returncode == 0, got.stderr
+    assert _script(tmp_path, SET, "--artifacts").returncode == 2
+

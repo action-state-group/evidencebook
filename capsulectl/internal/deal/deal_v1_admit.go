@@ -5,7 +5,6 @@ package deal
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
 	dealapi "github.com/action-state-group/evidencebook/deal"
@@ -79,10 +78,6 @@ func dealAdmitCommand() *cobra.Command {
 	return cmd
 }
 
-// The library's refusal of an engine output another admit already carries has
-// no Code, so it is recognized by how it starts.
-const libraryReusedOutput = "this capsule-engine output is already sealed"
-
 // reusedOutput does not say "sealed": the other decision may only be bound, by
 // a run that stopped before sealing it.
 const reusedOutput = "this capsule-engine output is already used by another admission decision, and an output can admit one deal only: " +
@@ -96,7 +91,7 @@ func admitErr(err error) error {
 		switch {
 		case conflict.Code == dealapi.CodeAdmitAgain:
 			return cli.Hint(cli.ErrConflict, cliReason(conflict.Code, conflict.Args, conflict.Reason))
-		case strings.HasPrefix(conflict.Reason, libraryReusedOutput):
+		case conflict.Code == dealapi.CodeAdmitOutputReused:
 			return cli.Hint(cli.ErrConflict, reusedOutput)
 		}
 	}

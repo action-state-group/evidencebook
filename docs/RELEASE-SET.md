@@ -67,7 +67,7 @@ invalid. Exit 2: something could not be read, so a check never passes without co
 | `resolve --release OUT` | reads the numerically greatest published `release-set/vN` (across every page of releases) once, refuses a manifest that does not say that number or is invalid, and writes it to `OUT` with the tag's commit and the manifest's sha256 |
 | `resolve --main SET OUT` | reads each repository's `main` once (two components of one repository get one commit) and writes the same shape: each entry a full commit on `main`, `go_module` kept, the packs read from the catalog at the new commit |
 | `pins SET PINS [--root DIR]` | compares a product's own files with the set (see below) |
-| `artifacts SET FILE...` | compares installed assets and npm files by sha256, and Go binaries by their module versions (`go version -m`): a binary must link at least one module the set names and every one it links must match (a resolved `main` set accepts any pseudo-version of the commit); a replaced module fails; a file that is neither a listed asset nor a Go binary exits 2 |
+| `artifacts SET FILE... [--pins PINS]` | compares installed assets and npm files by sha256, and Go binaries by their module versions (`go version -m`): a binary must link at least one module the set names and every one it links must match (a resolved `main` set accepts any pseudo-version of the commit); a replaced module fails; a file that is neither a listed asset nor a Go binary exits 2. With `--pins` the product's set pin is checked too, and a component's binaries may link newer modules (below) |
 | `pack SET PRINTED.json` | compares a compiled pack, as `scripts/pack_compile.py compile` prints it (`pack_id`, `definition_digest`), with the set's packs |
 
 ### The two ways a run resolves
@@ -108,18 +108,27 @@ A product keeps one JSON file for `pins`:
 
 ### A component's own pin file
 
-capsule-cli is itself in the set, and built from the set's Go modules, so its main moves to a newer module before any
-set can carry it. Its pin file says `"component": "capsule-cli"`, and then each `gomod` pin passes when it equals the
-set, or when it is newer by semantic version, `go list` accepts it from the source repository (which checks a
-pseudo-version's base and timestamp) and its commit is on that repository's `main`. No other component name is accepted.
-A version behind the set, a replaced module, one module required at two versions, a branch name, a missing tag or a
-commit off `main` exits 1; a lookup that cannot be read exits 2. Each `gomod` pin names its own component's `go_module`,
-with no `field`, and the set is the manifest file as a release publishes it (a `resolve` output is refused). Regex pins
-and the other products stay strict. This mode needs `go` and `git` as well as Python.
+capsule-cli is itself in the set, and this repository builds `capsulectl`, which is too. Both are built from the set's Go
+modules, so their main moves to a newer module before any set can carry it. Their pin file says `"component": "capsule-cli"`
+or `"component": "capsulectl"`, and then each `gomod` pin passes when it equals the set, or when it is newer by semantic
+version, `go list` accepts it from the source repository (which checks a pseudo-version's base and timestamp) and its commit
+is on that repository's `main`. No other component name is accepted. A version behind the set, a replaced module, one module
+required at two versions, a branch name, a missing tag or a commit off `main` exits 1; a lookup that cannot be read exits 2.
+Each `gomod` pin names its own component's `go_module`, with no `field`, and the set is the manifest file as a release
+publishes it (a `resolve` output is refused). `artifacts --pins` applies the same rule to the modules a built binary links;
+a listed asset still needs its sha256. Regex pins and the other products stay strict. This mode needs `go` and `git` as well
+as Python.
 
-Because capsule-cli may run ahead of a set, the cut holds it: `manifest --online` fails unless the `go.mod` at the set's
-`capsule-cli` commit requires each Go module it builds with (viewer, emit, checkpointed-local-log, the gate) at the
-set's version.
+Because a component may run ahead of a set, the cut holds it: `manifest --online` fails unless the `go.mod` at the set's
+`capsule-cli` commit requires each Go module it builds with (viewer, emit, checkpointed-local-log, the gate) at the set's
+version, and `capsulectl/go.mod` at the set's `capsulectl` commit requires every Go module of the set at its version.
+
+### This repository's own pins
+
+[`release-set.pin`](../release-set.pin) and [`release-set-pins.json`](../release-set-pins.json) hold `capsulectl/go.mod` and
+`report/go.mod` against the set. [`scripts/check-release-set.sh`](../scripts/check-release-set.sh) reads the manifest from the
+pinned set's release and runs `pins`, or with `--artifacts FILE...` runs `artifacts`: the Release set workflow runs the pins,
+and the capsulectl release dry run and the release run both, over the built binaries and the core copied from capsule-cli.
 
 ## Set 1
 

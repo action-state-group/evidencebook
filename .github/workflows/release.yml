@@ -113,6 +113,16 @@ jobs:
             || { echo "capsule-cli has no release $core"; exit 1; }
           test "$draft" = false || { echo "capsule-cli $core is not published"; exit 1; }
           echo "CORE_VERSION=$core" >> "$GITHUB_ENV"
+      - name: The pins are not behind the release set
+        # Before anything is built or staged: the check reads every file of
+        # the checkout, and staged binaries would read as vendored copies.
+        # With the step above, the tag is a capsule-cli release at or above
+        # the set's.
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: scripts/check-release-set.sh
       - name: Vet
         run: go vet ./...
       - name: Build release assets
@@ -160,6 +170,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/release-core-assets.sh "$VERSION" dist
+      - name: The built and copied binaries are not behind the release set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ../scripts/check-release-set.sh --artifacts dist/{capsulectl,capsulectl-book,capsulectl-deal,capsule-engine}-"$VERSION"-{linux-amd64,linux-arm64,darwin-arm64}
       - name: Check SHA256SUMS lists every asset
         run: |
           (cd dist && sha256sum -c SHA256SUMS)

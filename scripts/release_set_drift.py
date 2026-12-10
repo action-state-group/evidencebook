@@ -11,7 +11,7 @@ or the file is invalid, 2 something could not be read, so no check passes withou
     release_set_drift.py resolve --release OUT                 the newest published release set, read once, written to OUT
     release_set_drift.py resolve --main SET OUT                each component of SET at its main, read once, written to OUT
     release_set_drift.py pins SET PINS [--root DIR]            a product's pins and forbidden references against SET
-    release_set_drift.py artifacts SET FILE...                 installed binaries and assets against SET
+    release_set_drift.py artifacts SET FILE... [--pins PINS]   installed binaries and assets against SET
     release_set_drift.py pack SET COMPILER_OUTPUT.json         a compiled pack's definition digest against SET's packs
 """
 from __future__ import annotations
@@ -362,21 +362,26 @@ def verify_online(doc: dict, remote: Remote) -> list[str]:
     return errs
 
 
+# The components that are built from the set's Go modules, and whose own pin check lets their main run ahead of a set:
+# component name -> (its go.mod at the commit the set names, the set modules that go.mod must require).
+AHEAD_COMPONENTS = {"capsule-cli": ("go.mod", CLI_REQUIRES), "capsulectl": ("capsulectl/go.mod", tuple(GO_MODULES))}
+
+
 def _component_modules_online(components: dict, remote: Remote) -> list[str]:
-    """capsule-cli is itself built from the set's Go modules, and its own pin check lets its main run ahead of a set. So a
-    set is held to this when it is cut: the go.mod at the capsule-cli commit it names requires each of those modules at the
-    set's version."""
-    cli = components["capsule-cli"]
-    text = remote.file(cli["repo"], cli["commit"], "go.mod").decode("utf-8", "replace")
+    """So a set is held to this when it is cut: the go.mod at the commit it names for each such component requires every
+    set module it builds with at the set's version."""
     errs: list[str] = []
-    for name, c in components.items():
-        if name == "capsule-cli" or "go_module" not in c:
-            continue
-        got = gomod_version(text, c["go_module"])
-        if got is None and name not in CLI_REQUIRES:
-            continue
-        if got != c.get("go_version"):
-            errs.append(f"{name}: capsule-cli {cli['commit'][:12]} requires {c['go_module']} {got or 'not at all'}, the set says {c.get('go_version')}")
+    for builder, (path, required) in AHEAD_COMPONENTS.items():
+        b = components[builder]
+        text = remote.file(b["repo"], b["commit"], path).decode("utf-8", "replace")
+        for name, c in components.items():
+            if name == builder or "go_module" not in c:
+                continue
+            got = gomod_version(text, c["go_module"])
+            if got is None and name not in required:
+                continue
+            if got != c.get("go_version"):
+                errs.append(f"{name}: {builder} {b['commit'][:12]} requires {c['go_module']} {got or 'not at all'}, the set says {c.get('go_version')}")
     return errs
 
 
@@ -569,14 +574,15 @@ def read_pin(root: Path, pin: dict) -> str:
 
 
 def check_component(doc: dict, cfg: dict) -> str | None:
-    """capsule-cli when this product is it, or None for a product that only consumes the set. capsule-cli is upstream of the
-    set, so its go.mod pins may be newer than the set; the pin file may then only hold each go.mod module against that
-    module's own entry, and only against a published manifest."""
+    """The component this product is (capsule-cli, or capsulectl for the repository that builds it), or None for a product
+    that only consumes the set. A component is built from the set's modules before any set can carry a newer one, so its
+    go.mod pins may be newer than the set; the pin file may then only hold each go.mod module against that module's own
+    entry, and only against a published manifest."""
     name = cfg.get("component")
     if name is None:
         return None
-    if name != "capsule-cli":  # only capsule-cli is held to the set again when a set is cut (_component_modules_online)
-        raise Cannot(f"the pin file's component {name!r}: only capsule-cli may run ahead of the set")
+    if name not in AHEAD_COMPONENTS:  # only these are held to the set again when a set is cut
+        raise Cannot(f"the pin file's component {name!r}: only {' and '.join(AHEAD_COMPONENTS)} may run ahead of the set")
     if "resolved" in doc:
         raise Cannot("a component compares with a published set, not a resolved one")
     for pin in cfg["pins"]:
@@ -608,6 +614,21 @@ def ahead_error(doc: dict, pin: dict, got: str, want: str, remote: Remote, liste
     return None
 
 
+def check_set_pin(doc: dict, cfg: dict, root: Path, set_sha256: str) -> list[str]:
+    """The product's one set pin names this set and its digest."""
+    sp = cfg.get("set_pin") or {}
+    if not sp.get("digest_pattern"):
+        raise Cannot("the pin file names no set_pin with its digest_pattern, so it would compare nothing")
+    errs: list[str] = []
+    got = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["pattern"]})
+    if got != str(doc["release_set"]):
+        errs.append(f"{sp['file']} pins release set {got}, the set is {doc['release_set']}")
+    dgot = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["digest_pattern"]})
+    if dgot != set_sha256:
+        errs.append(f"{sp['file']} pins manifest digest {dgot}, the set's digest is {set_sha256}")
+    return errs
+
+
 def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: Remote | None = None, lister=go_origin) -> list[str]:
     """Each declared pin equals the set's entry (a moving reference is named as such); the one set pin names this set and its
     digest; a component's own go.mod pins may also be newer (check_component); every file matching the install globs
@@ -618,13 +639,8 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: R
     if not cfg.get("set_pin") or not cfg.get("pins") or not cfg["set_pin"].get("digest_pattern"):
         raise Cannot("the pin file names no set_pin (with its digest_pattern) or no pins, so it would compare nothing")
     component = check_component(doc, cfg)
+    errs += check_set_pin(doc, cfg, root, set_sha256)
     sp = cfg["set_pin"]
-    got = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["pattern"]})
-    if got != str(doc["release_set"]):
-        errs.append(f"{sp['file']} pins release set {got}, the set is {doc['release_set']}")
-    dgot = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["digest_pattern"]})
-    if dgot != set_sha256:
-        errs.append(f"{sp['file']} pins manifest digest {dgot}, the set's digest is {set_sha256}")
     covered = {p["file"] for p in cfg["pins"]}
     for pin in cfg["pins"]:
         got = read_pin(root, pin)
@@ -727,11 +743,14 @@ def parse_build_info(text: str) -> dict[str, str]:
     return mods
 
 
-def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
+def check_artifacts(doc: dict, files: list[Path], info=build_info, component: str | None = None,
+                    remote: Remote | None = None, lister=go_origin) -> list[str]:
     """A file named as an asset or npm file of the set must have its sha256. A Go binary must link at least one module the set
     names, and every one it links must be the set's version (a tag entry's go_version; a resolved main entry's any
     pseudo-version of its commit); a binary that links none of them, or has one replaced, fails rather than passing silently.
-    A file that is neither a listed asset nor a Go binary cannot be compared (exit 2)."""
+    A file that is neither a listed asset nor a Go binary cannot be compared (exit 2). For a component (see
+    check_component) a linked module may also be newer than the set, as its go.mod pin may; listed assets still need
+    their sha256."""
     errs: list[str] = []
     if not files:
         raise Cannot("no file to compare")
@@ -758,7 +777,11 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
             n, c = mods[module]
             want = c.get("go_version")
             ok = have[module] == want if want else is_pseudo(have[module], c["commit"])
-            if not ok:
+            if not ok and component:
+                pin = {"component": n, "module": module}
+                if why := ahead_error(doc, pin, have[module], want or "", remote or Remote(), lister):
+                    errs.append(f"{f.name}: {n} {why}")
+            elif not ok:
                 errs.append(f"{f.name}: links {module} {have[module]}, the set's {n} carries {want or 'a pseudo-version of ' + c['commit'][:12]}")
     return errs
 
@@ -807,6 +830,8 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
     a = sub.add_parser("artifacts")
     a.add_argument("set")
     a.add_argument("files", nargs="+")
+    a.add_argument("--pins", help="the product's pin file: checks its set pin, and for a component accepts newer modules")
+    a.add_argument("--root", default=".")
     k = sub.add_parser("pack")
     k.add_argument("set")
     k.add_argument("compiled")
@@ -842,15 +867,23 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
             return report(["a resolved set without the digest its resolution recorded cannot be trusted"], "")
         if rec and rec != digest:
             return report([f"the resolved set was edited after it was resolved: it digests to {digest}, resolution recorded {rec}"], "")
-        if ns.cmd == "pins":
+        cfg = {}
+        if ns.cmd in ("pins", "artifacts") and ns.pins:
             try:
                 cfg = json.loads(Path(ns.pins).read_text())
             except (OSError, ValueError) as exc:
                 raise Cannot(f"cannot read the pin file {ns.pins}: {exc}") from exc
+        if ns.cmd == "pins":
             ok = "no pin is behind or off" if cfg.get("component") else "every pin equals"
             return report(check_pins(doc, cfg, Path(ns.root), digest, remote), f"{ok} release set {doc['release_set']}")
         if ns.cmd == "artifacts":
-            return report(check_artifacts(doc, [Path(f) for f in ns.files]), f"every artifact equals release set {doc['release_set']}")
+            errs, component = [], None
+            if ns.pins:
+                component = check_component(doc, cfg)
+                errs = check_set_pin(doc, cfg, Path(ns.root), digest)
+            errs += check_artifacts(doc, [Path(f) for f in ns.files], component=component, remote=remote)
+            ok = "no artifact is behind or off" if component else "every artifact equals"
+            return report(errs, f"{ok} release set {doc['release_set']}")
         return report(check_pack(doc, Path(ns.compiled)), f"the pack equals release set {doc['release_set']}")
     except Cannot as exc:
         print(f"cannot compare: {exc}", file=sys.stderr)
