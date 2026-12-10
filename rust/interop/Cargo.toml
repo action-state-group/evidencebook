@@ -23,5 +23,5 @@ tempfile = "3"
 agent-action-capsule = { version = "0.15.0", default-features = false, features = ["strict", "inference-history"] }
 base64 = "0.22"
 capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "923eea573dc65f934f872aa5a35beb902002db8a", features = ["sqlite"] }
-cll = { package = "checkpointed-local-log", version = "0.6.0" }
+checkpointed-local-log = "0.6.0"
 rusqlite = { version = "0.40", features = ["bundled"] }
