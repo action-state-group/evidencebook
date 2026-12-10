@@ -366,6 +366,8 @@ func TestV1OpenReason(t *testing.T) {
 			"a: the payment check failed"},
 		{"remedy not counted", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &notCounted, true)},
 			"a: ruled, and the remedy record received is not counted"},
+		{"remedy not counted, none held", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &notCounted, false)},
+			"a: ruled, and the remedy is not yet made"},
 		{"nobody said", []xdealv1.ReportRow{row("a", rowstatus.NoStatement, nil, nil, false)},
 			"a: neither side has said, and it was due 2026-11-01T00:00:00Z"},
 		{"disagreement", []xdealv1.ReportRow{row("a", rowstatus.InDisagreement, nil, nil, false)}, "a: the two sides disagree"},

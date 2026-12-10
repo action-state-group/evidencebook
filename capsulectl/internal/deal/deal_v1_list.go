@@ -267,7 +267,9 @@ func v1RowOpenReason(row xdealv1.ReportRow) string {
 		if row.Remedy != nil && (*row.Remedy == rowstatus.RemedyNone || *row.Remedy == rowstatus.RemedyMade) {
 			return ""
 		}
-		if row.Remedy != nil && *row.Remedy == xdealv1.RemedyNotCounted {
+		// not_counted is set by the ruling's amount alone: only RemedyMade
+		// says a record of the remedy is held.
+		if row.Remedy != nil && *row.Remedy == xdealv1.RemedyNotCounted && row.RemedyMade {
 			return "ruled, and the remedy record received is not counted"
 		}
 		return "ruled, and the remedy is not yet made"
