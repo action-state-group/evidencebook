@@ -181,7 +181,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 		"$760 · on the card rail · refundable · over your $400 per-order limit\n"+
 		"Saying yes also agrees to a price of $760 (was $380) and check out: 2026-10-07 (was 2026-10-05).\n"+
 		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for.\n"+
-		"Good to know: I chose item double room, 2 nights for you.", check["card"])
+		"Good to know: I chose double room, 2 nights for you.", check["card"])
 	assert.Equal(t, "Not what you asked: check_out 2026-10-05 → 2026-10-07\n"+
 		"Over your limit of $400.00 ($760.00)", differenceTexts(check))
 	assert.Equal(t, "dates 2026-10-03 · place Tokyo", attributeWords(check, "asked_attributes"))
@@ -194,7 +194,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 	assert.Equal(t, "PAUSED FOR YOU\n"+
 		"Cancel the double room, 2 nights with Example Hotel Shinjuku (hotel.example)?\n"+
 		"Why I'm asking: it's not what you asked for.\n"+
-		"Good to know: I chose item double room, 2 nights for you.", cancel["card"])
+		"Good to know: I chose double room, 2 nights for you.", cancel["card"])
 	assert.Equal(t, "You didn't ask for this: cancelling", differenceTexts(cancel))
 	assert.Equal(t, "dates 2026-10-03 · place Tokyo · check out 2026-10-05", attributeWords(cancel, "asked_attributes"))
 	assert.Equal(t, "item double room, 2 nights", attributeWords(cancel, "picked_by_agent"))
@@ -389,7 +389,7 @@ func TestDealRefundabilityChangePauses(t *testing.T) {
 		"$380 · on the card rail · not refundable · within your $400 per-order limit\n"+
 		"Saying yes also agrees to no refunds (was refunds allowed).\n"+
 		"Why I'm asking: the way to get your money back changed.\n"+
-		"Good to know: I chose item double room, 2 nights for you.", check["card"])
+		"Good to know: I chose double room, 2 nights for you.", check["card"])
 	assert.Equal(t, "No longer refundable (agreed as refundable)", differenceTexts(check))
 	assert.Equal(t, "dates 2026-10-03 · place Tokyo · check out 2026-10-05", attributeWords(check, "asked_attributes"))
 	assert.Equal(t, "item double room, 2 nights", attributeWords(check, "picked_by_agent"))
@@ -648,7 +648,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Equal(t, "pause", check["verdict"])
 		assert.Contains(t, differenceTexts(check), "Not what you asked: item funny otter sticker → "+item)
 		assert.Contains(t, differenceTexts(check), pickedSize)
-		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for; I picked size small 3.8in x 2.4in, not you.")
+		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for; I picked size small 3.8in x 2.4in; you didn't name that.")
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)")
 		assert.Empty(t, attrs(check["asked_attributes"]), "the item differs from the ask, so it is not the user's")
 	})
@@ -662,7 +662,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)", "an unverifiable reference price stays a claim")
 		assert.Equal(t, []string{"item " + item}, attrs(check["asked_attributes"]))
 		assert.Equal(t, []string{"size small 3.8in x 2.4in"}, attrs(check["picked_by_agent"]))
-		assert.Contains(t, check["approval_text"], "Why I'm asking: I picked size small 3.8in x 2.4in, not you.", "the pick the check paused on is the agent's, never the user's")
+		assert.Contains(t, check["approval_text"], "Why I'm asking: I picked size small 3.8in x 2.4in; you didn't name that.", "the pick the check paused on is the agent's, never the user's")
 		// The receipt keeps them apart too: the report's check item, and
 		// the page and email it renders.
 		dealID := check["deal_id"].(string)

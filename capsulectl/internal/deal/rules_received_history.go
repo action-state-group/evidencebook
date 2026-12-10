@@ -305,7 +305,7 @@ func runRulesGivenHistory(ctx context.Context, p cli.Profile, role string, input
 	if err != nil {
 		return dealRules{}, err
 	}
-	rules := rulesGivenHistory(runRulesChecker(ctx, p, role, checked, history, keep))
+	rules := rulesGivenHistory(runPinnedChecker(ctx, p, role, checked, history, keep, true))
 	rules.ReceivedHistory = boundHistory(rules, h, inputSHA256)
 	if rules.Status == "evaluated" && rules.Verdict == "deny" {
 		without := runRulesChecker(ctx, p, role, input, history, false)

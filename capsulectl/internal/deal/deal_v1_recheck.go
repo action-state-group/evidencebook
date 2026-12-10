@@ -80,7 +80,10 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 	now := evaluateDeal(state, snap)
 	var added []string
 	for _, d := range now.Differences {
-		if !slices.ContainsFunc(orig.Differences, func(o dealDifference) bool { return o.Question == d.Question && o.Rule == d.Rule }) {
+		// Which of the two pick rules said it is not what was paid.
+		if !slices.ContainsFunc(orig.Differences, func(o dealDifference) bool {
+			return o.Question == d.Question && (o.Rule == d.Rule || isPickRule(o.Rule) && isPickRule(d.Rule) && o.Field == d.Field)
+		}) {
 			added = append(added, d.Text)
 		}
 	}

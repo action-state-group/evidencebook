@@ -60,11 +60,11 @@ func TestRepeatedCyclesCarryTheirTimes(t *testing.T) {
 	assert.Equal(t, "2026-10-04T18:37:00Z", checks[1]["at"])
 }
 
-// What the user's opening sentence named (dates, place, fare) reads as
-// theirs in the report; a flight number they never said is the agent's. The
-// check itself keeps every attribute the agent picked: the report re-reads
-// it, the check's verdict is untouched.
-func TestAttributesNamedInTheOpeningAreTheUsers(t *testing.T) {
+// What the user's opening sentence named (dates, place, fare) the check
+// seals as unrecorded, not as the agent's pick; a flight number they never
+// said is the agent's. The report repeats what the check sealed
+// (evidencebook#1473).
+func TestAttributesNamedInTheOpeningAreNotSaidToBeAnyonesPick(t *testing.T) {
 	dealFixture(t)
 	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
 		"intent":{"verbatim":"book me Southwest HOU to SJC Oct 21 to Oct 24, Basic fare","allowed":["pay"]},
@@ -72,19 +72,49 @@ func TestAttributesNamedInTheOpeningAreTheUsers(t *testing.T) {
 		"terms":{"item":"WN 1234","when":"Oct 21 to Oct 24","place":"HOU/SJC","price_minor":55880,"currency":"USD","conditions":{"fare":"Basic"}},
 		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":55880,"authorized_max_minor":55880,"terms":{"item":"WN 1234","when":"Oct 21 to Oct 24","place":"HOU/SJC","price_minor":55880,"conditions":{"fare":"Basic"}},"recourse":{"rail":"card","refundable":true}}`))
-	var picked []string
-	for _, a := range check["picked_by_agent"].([]any) {
-		picked = append(picked, a.(map[string]any)["field"].(string))
+	assert.ElementsMatch(t, []string{"item"}, attributeFields(check["picked_by_agent"]))
+	assert.ElementsMatch(t, []string{"when", "place", "conditions.fare"}, attributeFields(check["picked_unattributed"]))
+	text := checkLine(t, id)
+	assert.Contains(t, text, "the agent picked, not you: item WN 1234")
+	assert.Contains(t, text, "no record that you named: dates Oct 21 to Oct 24 · place HOU/SJC · fare Basic")
+	assert.NotContains(t, text, "you asked for")
+}
+
+// A negation in the user's words ("not WN 1234") never makes the value
+// theirs: it is only not said to be the agent's pick, on card and report.
+func TestANegatedValueIsNeverSaidToBeAskedFor(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"book me a flight, but not WN 1234","allowed":["pay"]},
+		"who":{"name":"Southwest Airlines","domain":"southwest.example"},
+		"terms":{"item":"WN 1234","price_minor":55880,"currency":"USD"},
+		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
+	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":55880,"authorized_max_minor":55880,"terms":{"item":"WN 1234","price_minor":55880},"recourse":{"rail":"card","refundable":true}}`))
+	assert.ElementsMatch(t, []string{"item"}, attributeFields(check["picked_unattributed"]))
+	text := checkLine(t, id)
+	assert.Contains(t, text, "no record that you named: item WN 1234")
+	assert.NotContains(t, text, "you asked for")
+}
+
+func attributeFields(list any) []string {
+	var fields []string
+	items, _ := list.([]any)
+	for _, a := range items {
+		fields = append(fields, a.(map[string]any)["field"].(string))
 	}
-	assert.ElementsMatch(t, []string{"item", "when", "place", "conditions.fare"}, picked, "the check keeps what it judged")
+	return fields
+}
+
+// checkLine is the report's line about the deal's one check.
+func checkLine(t *testing.T, id string) string {
+	t.Helper()
 	var text string
 	for _, d := range dealRun(t, "report", "--deal", id)["did"].([]any) {
 		if item := d.(map[string]any); item["kind"] == "check" {
 			text = item["text"].(string)
 		}
 	}
-	assert.Contains(t, text, "you asked for: dates Oct 21 to Oct 24 · place HOU/SJC · fare Basic")
-	assert.Contains(t, text, "the agent picked, not you: item WN 1234")
+	return text
 }
 
 // A number the agent picked is never made the user's by a digit that only
@@ -100,7 +130,7 @@ func TestADigitInADateDoesNotSettleAMaterialPick(t *testing.T) {
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":9000,"authorized_max_minor":9000,"terms":{"item":"show ticket","quantity":2,"when":"Oct 2","price_minor":9000},"recourse":{"rail":"card","refundable":true}}`))
 	assert.Equal(t, "pause", check["verdict"])
 	assert.Equal(t, false, check["proceed"])
-	assert.Contains(t, check["card"], "I picked quantity 2")
+	assert.Contains(t, check["card"], "I have no record that you named quantity 2")
 }
 
 // Facts before epistemics: on the page, what was done and your side's moves

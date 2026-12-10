@@ -473,8 +473,9 @@ func attributeProvenance(asked, proposed dealTerms) (yours, agents []cli.Materia
 // namedInWords reports whether every word of value appears in words, the
 // user's own: "HOU/SJC" in "HOU to SJC", "Oct 21 to Oct 24" in "Oct 21 to
 // Oct 24", but not a flight number the user never said. Small joining words
-// are not needed. It is a reading aid for the report only: a single word
-// (the "2" in "Oct 2") can match by chance, so it never decides a check.
+// are not needed. A single word (the "2" in "Oct 2") can match by chance, so
+// a match never makes an attribute the user's: it only keeps the check from
+// saying the agent picked it (evidencebook#1473, splitNamed).
 func namedInWords(value, words string) bool {
 	token := regexp.MustCompile(`[\p{L}\p{N}]+`)
 	said := map[string]bool{}
@@ -1106,6 +1107,8 @@ type dealState struct {
 	// pickerUnknown is the host saying, on this check, that it does not know
 	// who picked what the user never named (`deal check --picker-unknown`).
 	pickerUnknown bool
+	// words are the user's own so far: the opening, then each sealed intent.
+	words string
 	// checked is, by check sealed under rule inputs "3" on, the proposal it
 	// evaluated and the terms its card named: what an approval of it may
 	// adopt (adoptChecked).
@@ -1130,7 +1133,7 @@ func foldDeal(events []sealedEvent) (dealState, error) {
 	}
 	o := *events[0].Event.Open
 	o.Intent = withBoundsCommit(o.Intent, events[0].Event.Nonces)
-	s := dealState{open: o, intent: o.Intent, agreed: o.Terms, who: o.Who, terms: o.Terms, recourse: o.Recourse, agreedRecourse: o.Recourse, claims: slices.Clone(o.Claims), whoSource: map[string]string{}}
+	s := dealState{words: o.Intent.Verbatim, open: o, intent: o.Intent, agreed: o.Terms, who: o.Who, terms: o.Terms, recourse: o.Recourse, agreedRecourse: o.Recourse, claims: slices.Clone(o.Claims), whoSource: map[string]string{}}
 	if o.Who != (dealWho{}) {
 		s.leg, s.legFirst, s.route, s.routeSet = true, o.Who, o.Who, true
 	}
@@ -1146,6 +1149,7 @@ func foldDeal(events []sealedEvent) (dealState, error) {
 				s.foldIntentJourney(withBoundsCommit(*e.Intent, se.Event.Nonces))
 				continue
 			}
+			s.words += " " + e.Intent.Verbatim
 			s.intent = laterIntent(s.intent, withBoundsCommit(*e.Intent, se.Event.Nonces))
 		case "agent_move":
 			s.foldAgentMove(*e.AgentMove)
@@ -1585,11 +1589,15 @@ func evaluateDeal(s dealState, snap dealSnapshot) dealCheckResult {
 
 	// 1. Asked?
 	intent := s.intent
+	// Who named each attribute is decided here, once, and sealed: the card
+	// and the report repeat it (evidencebook#1473). The recorded terms make
+	// an attribute the user's; the user's own words alone never do, and only
+	// keep it from being said to be the agent's pick.
 	r.Asked, r.Picked = attributeProvenance(intent.Asked, proposed)
-	picks := r.Picked
 	if s.pickerUnknown {
-		r.Picked, picks = s.splitDelegated(r.Picked)
-		r.Unattributed = picks
+		r.Picked, r.Unattributed = s.splitDelegated(r.Picked)
+	} else {
+		r.Picked, r.Unattributed = s.splitNamed(r.Picked)
 	}
 	// The predicate deciding these pauses is the one pinned when the deal
 	// opened, or the check says it is not: a re-pin mid-deal is never
@@ -1601,18 +1609,21 @@ func evaluateDeal(s dealState, snap dealSnapshot) dealCheckResult {
 	// the check, so "proceed" is never true on an empty card. Which picks are
 	// material is the materiality predicate's to say, not this code's; with
 	// none configured, every pick is (fail safe).
-	for i, a := range picks {
-		// The item the user handed the agent to choose, as it chose it:
-		// its pick under their words, said on the card, never a pause.
-		if s.delegatedPick(a) {
-			picks[i].Delegated = true
-			continue
-		}
-		if s.materiality.IsMaterial(a) {
-			if s.pickerUnknown {
-				add("asked", "unattributed_pick", a.Field, fmt.Sprintf("I have no record that you named %s %s", a.Label, a.Value))
-			} else {
-				add("asked", "agent_picked", a.Field, fmt.Sprintf("I picked %s %s; you didn't choose it", a.Label, a.Value))
+	for n, list := range [][]cli.MaterialityAttribute{r.Picked, r.Unattributed} {
+		unknown := n == 1
+		for i, a := range list {
+			// The item the user handed the agent to choose, as it chose it:
+			// its pick under their words, said on the card, never a pause.
+			if s.delegatedPick(a) {
+				list[i].Delegated = true
+				continue
+			}
+			if s.materiality.IsMaterial(a) {
+				if unknown {
+					add("asked", "unattributed_pick", a.Field, "I have no record that you named "+pickPhrase(a))
+				} else {
+					add("asked", "agent_picked", a.Field, "I picked "+pickPhrase(a)+"; you didn't choose it")
+				}
 			}
 		}
 	}
@@ -2545,13 +2556,8 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 		}
 	}
 	changedWho(open.Who, openID)
-	// The user's own words so far: the opening, then each sealed intent.
-	userWords := open.Intent.Verbatim
 	for _, se := range events {
 		e := se.Event
-		if e.Intent != nil {
-			userWords += " " + e.Intent.Verbatim
-		}
 		if legStartOf(e) {
 			first, legID = legWho([]sealedEvent{se}), se.CapsuleID
 			if first.Payee == "" {
@@ -2631,36 +2637,18 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 			// What the user chose and what the agent chose for them, told
 			// apart as the approval text tells them, so a choice the agent
 			// made never reads as the user's.
-			// The check sealed what it judged; the report only re-reads, in
-			// the user's own words so far, what the agent picked: an
-			// attribute those words name (dates, a place, a fare in the
-			// opening sentence) is shown as the user's. The verdict, and any
-			// pause for a material pick, stay as the check sealed them.
-			yours, picked := slices.Clone(e.Check.Asked), []cli.MaterialityAttribute{}
-			for _, a := range e.Check.Picked {
-				if namedInWords(a.Value, userWords) {
-					yours = append(yours, a)
-				} else {
-					picked = append(picked, a)
-				}
-			}
+			// The check sealed who named each attribute (attributeProvenance),
+			// and the report says exactly that, so it never disagrees with
+			// the card (evidencebook#1473).
 			var who []string
-			var unattributed []cli.MaterialityAttribute
-			for _, a := range e.Check.Unattributed {
-				if namedInWords(a.Value, userWords) {
-					yours = append(yours, a)
-				} else {
-					unattributed = append(unattributed, a)
-				}
+			if len(e.Check.Asked) > 0 {
+				who = append(who, "you asked for: "+attributeText(e.Check.Asked))
 			}
-			if len(yours) > 0 {
-				who = append(who, "you asked for: "+attributeText(yours))
+			if len(e.Check.Picked) > 0 {
+				who = append(who, "the agent picked, not you: "+attributeText(e.Check.Picked))
 			}
-			if len(picked) > 0 {
-				who = append(who, "the agent picked, not you: "+attributeText(picked))
-			}
-			if len(unattributed) > 0 {
-				who = append(who, "no record that you named: "+attributeText(unattributed))
+			if len(e.Check.Unattributed) > 0 {
+				who = append(who, "no record that you named: "+attributeText(e.Check.Unattributed))
 			}
 			if len(who) > 0 {
 				text += " (" + strings.Join(who, "; ") + ")"
@@ -3422,6 +3410,21 @@ const (
 )
 
 func isPickRule(rule string) bool { return rule == ruleAgentPicked || rule == ruleUnattributedPick }
+
+// splitNamed keeps in agents the picks the agent made that the user's words
+// do not hold, and says of the rest only that there is no record the user
+// named them. The delegated item stays the agent's pick, under their words.
+func (s dealState) splitNamed(picks []cli.MaterialityAttribute) (agents, unknown []cli.MaterialityAttribute) {
+	agents = []cli.MaterialityAttribute{}
+	for _, a := range picks {
+		if !s.delegatedPick(a) && namedInWords(a.Value, s.words) {
+			unknown = append(unknown, a)
+		} else {
+			agents = append(agents, a)
+		}
+	}
+	return agents, unknown
+}
 
 // delegatedPick reports whether a is the item the user handed the agent to
 // choose, as it chose it.

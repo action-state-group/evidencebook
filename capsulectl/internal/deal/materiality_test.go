@@ -45,7 +45,7 @@ func flightCheck(t *testing.T) map[string]any {
 func pausedOn(check map[string]any) []string {
 	var fields []string
 	for _, d := range check["differences"].([]any) {
-		if m := d.(map[string]any); m["rule"] == "agent_picked" {
+		if m := d.(map[string]any); isPickRule(m["rule"].(string)) {
 			fields = append(fields, m["field"].(string))
 		}
 	}
@@ -75,7 +75,7 @@ func TestNoMaterialityPredicateFailsSafe(t *testing.T) {
 	assert.Equal(t, "pause", check["verdict"])
 	assert.ElementsMatch(t, []string{"item", "when", "place", "conditions.fare"}, pausedOn(check))
 	assert.Contains(t, differenceTexts(check), "I picked dates Oct 21 to Oct 24; you didn't choose it")
-	assert.Contains(t, check["card"], "I picked item WN 1234, dates Oct 21 to Oct 24, place HOU/SJC and fare Basic, not you.")
+	assert.Contains(t, check["card"], "I picked WN 1234, dates Oct 21 to Oct 24, place HOU/SJC and fare Basic; you didn't name that.")
 	assert.NotContains(t, check["card"], "Good to know", "no pick is set aside as minor")
 
 	materialityFixture(t, "--materiality", neutralMateriality)
@@ -96,7 +96,7 @@ func TestADigitInADateStillPausesWithNoPredicate(t *testing.T) {
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":9000,"authorized_max_minor":9000,"terms":{"item":"show ticket","quantity":2,"when":"Oct 2","price_minor":9000},"recourse":{"rail":"card","refundable":true}}`))
 	assert.Equal(t, "pause", check["verdict"])
 	assert.Contains(t, pausedOn(check), "quantity")
-	assert.Contains(t, differenceTexts(check), "I picked quantity 2")
+	assert.Contains(t, differenceTexts(check), "I have no record that you named quantity 2")
 	assert.Contains(t, check["card"], "quantity 2")
 }
 
@@ -107,8 +107,8 @@ func TestThePredicateDecidesWhichPicksPause(t *testing.T) {
 	pin(t, writePredicate(t, `{"type":"materiality-predicate/v0","name":"dates only","version":"1","material":[{"field":"when"}]}`))
 	check := flightCheck(t)
 	assert.Equal(t, []string{"when"}, pausedOn(check))
-	assert.Contains(t, check["card"], "Why I'm asking: I picked dates Oct 21 to Oct 24, not you.")
-	assert.Contains(t, check["card"], "Good to know: I chose item WN 1234 for you.")
+	assert.Contains(t, check["card"], "Why I'm asking: I picked dates Oct 21 to Oct 24; you didn't name that.")
+	assert.Contains(t, check["card"], "Good to know: I chose WN 1234 for you.")
 
 	pin(t, writePredicate(t, `{"type":"materiality-predicate/v0","name":"nothing","version":"1","material":[]}`))
 	check = flightCheck(t)

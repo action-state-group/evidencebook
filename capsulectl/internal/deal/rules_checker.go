@@ -98,6 +98,10 @@ type dealRules struct {
 	Input *agentact.RulesInput `json:"-"`
 	// InputID is that record's id, the verdict's rules_input.
 	InputID string `json:"-"`
+	// Matched is the earlier act a repeat matched, from a run that asked for
+	// it (askMatched). It can name a deal with another counterparty, so it is
+	// never sealed or shared: json:"-" keeps it out of every record.
+	Matched string `json:"-"`
 }
 
 // dealRulesHistory states the history a checker was given: how many earlier
@@ -111,6 +115,16 @@ type dealRulesHistory struct {
 	// were left out), so the card tells the same window apart: never
 	// sealed or sent.
 	Since time.Time `json:"-"`
+	// sent is, by the capsule_id of each record sent, the act it stands for,
+	// so a matched id resolves to a deal on this device alone.
+	sent map[string]sentAct
+}
+
+// sentAct is an act of the history sent to a checker.
+type sentAct struct {
+	deal, id string
+	at       time.Time
+	v1       bool
 }
 
 // externalCheckResult is the neutral shape a checker prints.
@@ -198,6 +212,20 @@ func parseExternalCheck(out []byte) (externalCheckResult, error) {
 // keep asks for what the run read (dealRules.Input): the files its arguments
 // name are then handed to it as private copies (keptArguments).
 func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, keep bool) dealRules {
+	return runPinnedChecker(ctx, p, role, input, history, keep, false)
+}
+
+// matchedFlag asks capsule-engine's guard check which earlier act a repeat
+// matched (capsule-engine#376).
+const matchedFlag = "--matched-capsule-id"
+
+// guardCheckUsageLine starts the one line an older guard check prints for
+// arguments it does not know.
+const guardCheckUsageLine = "usage: capsule-engine guard check"
+
+// runPinnedChecker is runRulesChecker; askMatched also asks a `guard check`
+// which earlier act a repeat matched, for the interactive check's own run.
+func runPinnedChecker(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, keep, askMatched bool) dealRules {
 	pin := p.RulesChecker
 	if len(pin.Command) == 0 {
 		return dealRules{Status: "not_configured"}
@@ -225,18 +253,41 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 	if keep {
 		arguments, kept = keptArguments(arguments, filepath.Dir(copied), input)
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, copied, arguments...)
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
-	cmd.Stdin = bytes.NewReader(input)
+	run := func(args []string) (stdout, stderr bytes.Buffer, timedOut bool, err error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, copied, args...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
+		cmd.Stdin = bytes.NewReader(input)
+		cmd.Stdout, cmd.Stderr = &limitedWriter{w: &stdout, n: cli.RulesMaxOutput}, &limitedWriter{w: &stderr, n: 4096}
+		cli.KillGroupOnCancel(cmd)
+		cmd.WaitDelay = time.Second
+		err = cmd.Run()
+		return stdout, stderr, ctx.Err() == context.DeadlineExceeded, err
+	}
+	asked := false
+	if askMatched && len(arguments) >= 2 {
+		// Right after "guard check", ahead of any "--". The arguments kept
+		// for a re-run (keptArguments) never carry it.
+		if _, e := agentact.ParseGuardCheck(pin.Command[1:]); e == nil {
+			asked = true
+		}
+	}
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &limitedWriter{w: &stdout, n: cli.RulesMaxOutput}, &limitedWriter{w: &stderr, n: 4096}
-	cli.KillGroupOnCancel(cmd)
-	cmd.WaitDelay = time.Second
-	err = cmd.Run()
+	var timedOut bool
+	if asked {
+		stdout, stderr, timedOut, err = run(slices.Concat(arguments[:2], []string{matchedFlag}, arguments[2:]))
+		// An older engine refuses the flag with its usage line alone; any
+		// other failure is the check's own answer.
+		if err != nil && !timedOut && strings.Contains(stderr.String(), guardCheckUsageLine) {
+			asked = false
+		}
+	}
+	if !asked {
+		stdout, stderr, timedOut, err = run(arguments)
+	}
 	switch {
-	case ctx.Err() == context.DeadlineExceeded:
+	case timedOut:
 		return notEvaluated("timeout", "the rules checker did not answer within "+timeout.String())
 	case err != nil:
 		why := strings.TrimSpace(stderr.String())
@@ -254,11 +305,104 @@ func runRulesChecker(ctx context.Context, p cli.Profile, role string, input []by
 	}
 	rules := dealRules{Status: "evaluated", RulesetID: result.RulesetID, Kind: pin.Kind, DefinitionDigest: result.DefinitionDigest, CheckerSHA256: pin.SHA256,
 		Verdict: result.Verdict, Tier: result.Tier, Grade: result.Grade, Findings: result.Findings, History: history, Input: kept}
+	if asked {
+		rules.Matched = matchedCapsuleID(stdout.Bytes())
+	}
 	// The notice is read only from the run that was given cards (receivedNotice).
 	if result.Notice != nil {
 		rules.Notice = result.Notice.Line
 	}
 	return rules
+}
+
+// matchedCapsuleID is the first finding's matched_capsule_id in an output
+// parseExternalCheck accepted, "" when none has one. It is read apart from
+// dealRulesFinding, which is sealed.
+func matchedCapsuleID(out []byte) string {
+	var r struct {
+		Findings []struct {
+			Matched string `json:"matched_capsule_id"`
+		} `json:"findings"`
+	}
+	if json.Unmarshal(out, &r) != nil {
+		return ""
+	}
+	for _, f := range r.Findings {
+		if f.Matched != "" {
+			return f.Matched
+		}
+	}
+	return ""
+}
+
+// matchedDealLine names the person's own earlier deal behind a matched id,
+// from the history that was sent: "" when the id was not sent or nothing but
+// the date can be said. It is shown, never sealed or shared.
+func (s *dealSession) matchedDealLine(ctx context.Context, history *dealRulesHistory, matched string) string {
+	if history == nil || matched == "" {
+		return ""
+	}
+	sent, ok := history.sent[matched]
+	if !ok {
+		return ""
+	}
+	// Read without loading the deal: the check is working on its own.
+	if sent.v1 {
+		events, err := s.v1Events(ctx, sent.deal)
+		if err != nil || len(events) == 0 || events[0].Event.Open == nil {
+			return ""
+		}
+		for _, se := range events {
+			if act := se.Event.Act; se.CapsuleID == sent.id && act != nil {
+				return earlierDealLine(*act, *events[0].Event.Open, sent.at, cli.Clock())
+			}
+		}
+		return ""
+	}
+	open, err := s.index.steps(ctx, stepFilter{DealID: sent.deal, N: 1})
+	if err != nil || len(open) != 1 {
+		return ""
+	}
+	act, err := s.index.steps(ctx, stepFilter{CapsuleID: sent.id})
+	if err != nil || len(act) != 1 {
+		return ""
+	}
+	var first, paid dealEvent
+	if json.Unmarshal([]byte(open[0].Local), &first) != nil || first.Open == nil ||
+		json.Unmarshal([]byte(act[0].Local), &paid) != nil || paid.Act == nil {
+		return ""
+	}
+	return earlierDealLine(*paid.Act, *first.Open, sent.at, cli.Clock())
+}
+
+// earlierDealLine is the words Sherlock2 approved for it (evidencebook#1474):
+// "The earlier one, in another deal: $60 to Lamp Shop, Oct 21."
+func earlierDealLine(act dealAct, open dealOpen, at, now time.Time) string {
+	payee := act.Payee
+	if payee == "" {
+		payee = open.Who.Name
+	}
+	var what string
+	if act.AmountMinor != nil {
+		currency := act.Currency
+		if currency == "" {
+			currency = open.Terms.Currency
+		}
+		what = spokenMoney(*act.AmountMinor, currency)
+		if payee != "" {
+			what += " to " + payee
+		}
+	} else if payee != "" {
+		what = actionNames[act.Action] + " with " + payee
+	}
+	if what == "" {
+		return ""
+	}
+	at, layout := at.Local(), "Jan 2"
+	if at.Year() != now.Local().Year() {
+		layout = "Jan 2, 2006"
+	}
+	return "The earlier one, in another deal: " + what + ", " + at.Format(layout) + "."
 }
 
 // privateExecutableCopy reads the executable at path once (under a trusted
@@ -1111,6 +1255,13 @@ func (s *dealSession) rulesHistory(ctx context.Context) ([]interface{}, *dealRul
 		acts, scope.Complete = acts[:rulesHistoryMax], false
 	}
 	history := []interface{}{}
+	scope.sent = map[string]sentAct{}
+	keep := func(record map[string]interface{}, a act) {
+		if id, ok := record["capsule_id"].(string); ok {
+			scope.sent[id] = sentAct{a.deal, a.id, a.at, a.v1}
+		}
+		history = append(history, record)
+	}
 	items := map[string]string{}
 	v1Events := map[string][]sealedEvent{}
 	for _, a := range acts {
@@ -1135,7 +1286,7 @@ func (s *dealSession) rulesHistory(ctx context.Context) ([]interface{}, *dealRul
 			if record == nil {
 				continue
 			}
-			history = append(history, record)
+			keep(record, a)
 			continue
 		}
 		record, complete, err := s.v0HistoryAct(ctx, a.id)
@@ -1158,7 +1309,7 @@ func (s *dealSession) rulesHistory(ctx context.Context) ([]interface{}, *dealRul
 		if item != "" {
 			record["item_ref"] = item
 		}
-		history = append(history, record)
+		keep(record, a)
 	}
 	scope.Acts = len(history)
 	return history, scope, nil
