@@ -137,6 +137,8 @@ Set 3 is capsule-cli v0.1.11 and capsulectl/v0.1.11 on capsule-emit `go/v0.7.0`,
 agent-action-capsule commit `c37f241b9d8c` for the gate. capsule-viewer, capsule-engine and the packs are those of set 2.
 `capsule-collector-go` is set 2's entry too: its commit still requires set 2's emit and gate modules, and the Collector can
 only move its pins to set 3 once set 3 is published, so a later set carries that commit.
+Until then, the Collector at the commit this set names passes `pins` against set 2 only; to check the Collector against set 3, use
+the capsule-evidence commit that moves its modules to set 3.
 
 ## Set 2
 
