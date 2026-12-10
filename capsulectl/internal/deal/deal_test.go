@@ -180,7 +180,7 @@ func TestDealAskedVsDidBooking(t *testing.T) {
 		"Confirm your order with Example Hotel Shinjuku (hotel.example): double room, 2 nights?\n"+
 		"$760 · on the card rail · refundable · over your $400 per-order limit\n"+
 		"Saying yes also agrees to a price of $760 (was $380) and a check-out date of Oct 7, 2026 (was Oct 5, 2026).\n"+
-		"Why I'm asking: it's over your $400 per-order limit; it's not what you asked for (check out: you asked for Oct 5, 2026, but this is Oct 7, 2026).\n"+
+		"Why I'm asking: it's over your $400 per-order limit. It's not what you asked for (check out: you asked for Oct 5, 2026, but this is Oct 7, 2026).\n"+
 		"Good to know: I chose double room, 2 nights for you.", check["card"])
 	assert.Equal(t, "Not what you asked: check_out 2026-10-05 → 2026-10-07\n"+
 		"Over your limit of $400.00 ($760.00)", differenceTexts(check))
@@ -374,7 +374,7 @@ func TestDealOptionsOnlyIntentPausesABooking(t *testing.T) {
 	assert.Equal(t, false, check["proceed"])
 	assert.Contains(t, differenceTexts(check), "You didn't ask for this: confirming a commitment")
 	assert.Contains(t, differenceTexts(check), "No longer refundable")
-	assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (you didn't ask to confirm a commitment); the way to get your money back changed.")
+	assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (you didn't ask to confirm a commitment). The way to get your money back changed.")
 	assert.Nil(t, check["approval_id"], "nothing is approved by standing intent")
 }
 
@@ -648,7 +648,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Equal(t, "pause", check["verdict"])
 		assert.Contains(t, differenceTexts(check), "Not what you asked: item funny otter sticker → "+item)
 		assert.Contains(t, differenceTexts(check), pickedSize)
-		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (item: you asked for funny otter sticker, but this is "+shortTitle(item)+"); I picked size small 3.8in x 2.4in, which you didn't name.")
+		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (item: you asked for funny otter sticker, but this is "+shortTitle(item)+") I picked size small 3.8in x 2.4in, which you didn't name.")
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)")
 		assert.Empty(t, attrs(check["asked_attributes"]), "the item differs from the ask, so it is not the user's")
 	})

@@ -58,7 +58,7 @@ func TestAnUnsentCancelledDraftIsNotAnEarlierDealing(t *testing.T) {
 	next, _ := draftOffer(t)
 	check := payPause(t, next)
 	assert.True(t, firstDealing(t, check), "%v", check["recipient"])
-	assert.Contains(t, check["card"], "first time dealing with this seller")
+	assert.Contains(t, check["card"], "First time dealing with this seller")
 }
 
 // The same draft cancelled without the declaration counts, as does one
@@ -71,7 +71,7 @@ func TestACancelWithoutTheDeclarationStillCounts(t *testing.T) {
 	next, _ := draftOffer(t)
 	check := payPause(t, next)
 	assert.False(t, firstDealing(t, check), "%v", check["recipient"])
-	assert.NotContains(t, check["card"], "first time dealing with this seller")
+	assert.NotContains(t, check["card"], "First time dealing with this seller")
 }
 
 // A deal that is more than an offer is refused the declaration, and counts.
