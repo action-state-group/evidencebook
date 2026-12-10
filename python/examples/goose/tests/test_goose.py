@@ -97,6 +97,27 @@ def test_a_goose_deal_counts_with_a_value_band_on_the_card(run, node):
     assert json.loads((run / "offer.json").read_text())["agent_input"]["body"]["terms"]["price_minor"] == 50
 
 
+@pytest.mark.parametrize("node", ["buyer", "seller"])
+def test_a_finished_deal_read_by_a_new_process_has_its_amount_and_a_passed_payment_check(run, node):
+    """What ``loop_probe`` shows after a restart (evidencebook#1463). The deal is ``open``, not settled: both sides
+    said each row was met, and a row stays ``agreed_so_far`` until its contest window (SETTLE_WITHIN) ends."""
+    def deal(*verb: str) -> dict:
+        done = subprocess.run([os.environ.get("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), "--profile",
+                               f"goose-{node}", *verb], capture_output=True, text=True,
+                              env={**os.environ, "HOME": str(run / node)})
+        assert done.returncode == 0, done.stdout + done.stderr
+        return json.loads(done.stdout)
+
+    listed = deal("list", "--json")
+    entry, = listed if isinstance(listed, list) else listed["deals"]
+    assert entry["summary"]["amount"] == {"amount_minor": 50, "currency": "USD", "basis": "offer_terms"}
+    assert entry["payment_rows"] == 1 and "$0.50 in the offer" in entry["summary"]["text"]
+    assert entry["state"] == "open"
+    report = deal("report", "--deal", entry["deal_id"], "--read-only")["report"]
+    row = next(r for r in report["rows"] if r["id"] == "paid_as_agreed")
+    assert (row["check"], row["status"], row["value"]) == ("passed", "agreed_so_far", "met")
+
+
 @pytest.mark.skipif(not GO, reason="GOOSE_GO_CHECK is not set")
 def test_go_accepts_the_model_call_capsule(run):
     done = subprocess.run(["go", "run", "./test/interop/goose-capsule", str(run / "buyer-model-call.json")],
@@ -237,6 +258,7 @@ def test_registering_a_card_without_a_service_sends_nothing(node, monkeypatch, t
     monkeypatch.setattr(ls, "_node", node)
     out = json.loads(ls.loop_register_card(str(tmp_path / "statement.json")))
     assert out["ok"] is False and "opt-in" in out["error"]
+    assert "GOOSE_CARD_SERVICE=<path to a service file> to this extension's args" in out["error"]
     assert not (tmp_path / "statement.json").exists()
 
 
@@ -309,9 +331,9 @@ def test_an_argument_that_is_not_a_goose_setting_is_refused(arg):
     assert done.returncode != 0 and "GOOSE_NAME=VALUE" in done.stderr
 
 
-def _agreed(pair):
+def _agreed(pair, asked="sell tokens", asked_item=""):
     buyer, seller, deal, offer, tmp = pair
-    seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
+    seller.respond(str(offer), asked, str(tmp / "s.json"), asked_item)
     buyer.receive(str(tmp / "s.json"))
     buyer.agree(deal, str(tmp / "b.json"))
     seller.receive(str(tmp / "b.json"))
@@ -377,6 +399,43 @@ def test_an_intent_sealed_before_its_index_was_noted_is_not_a_dead_end(pair):
 
 
 # -- step 06: the settlement disclosure ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("asked, asked_item, picked", [
+    ("buy 1k tokens of inference from the seller", "inference: 1k tokens", False),
+    ("buy 1k tokens of inference from the seller", "", True),
+    ("don't buy inference, 1k tokens or any other: choose yourself", "", True),
+], ids=["named", "left-to-the-agent", "words-alone-name-nothing"])
+def test_a_card_calls_the_item_the_agents_pick_only_when_the_user_did_not_name_it(tmp_path, asked, asked_item, picked):
+    """The buyer's payment card and the seller's delivery card (evidencebook#1463)."""
+    buyer, seller = (gn.Node.open(tmp_path / n, operator=f"goose-{n}") for n in ("buyer", "seller"))
+    try:
+        buyer.note(gn.ADMITTED, {"peer": seller.key_id, "decision": "GO"}, once="peer")
+        seller.note(gn.ADMITTED, {"peer": buyer.key_id, "decision": "GO"}, once="peer")
+        deal = buyer.open_deal(seller.key_id, "inference: 1k tokens", 50, "USD", "lightning", asked, False,
+                               str(tmp_path / "offer.json"), asked_item)["deal_id"]
+        _agreed((buyer, seller, deal, tmp_path / "offer.json", tmp_path), asked.replace("buy", "sell"), asked_item)
+        for node, paused in ((buyer, buyer.pay(deal, "reference-a", str(tmp_path / "leg.json"))),
+                             (seller, seller.deliver(deal, str(tmp_path / "delivery.json")))):
+            # a delivery whose item the user named has nothing to ask about, so it may not pause at all
+            card = _card(node, paused) if paused.get("paused") else ""
+            assert ("I picked item inference: 1k tokens, not you" in card) is picked
+            if node is buyer:
+                assert paused["paused"], "money on this rail can't be pulled back: the payment still asks"
+    finally:
+        buyer.close()
+        seller.close()
+
+
+def test_an_asked_item_the_user_never_said_is_refused_before_anything_is_sealed(pair, tmp_path):
+    buyer, seller, deal, offer, tmp = pair
+    with pytest.raises(Refused, match="not in the user's words"):
+        buyer.open_deal(seller.key_id, "desk lamp", 50, "USD", "lightning", "buy me a lamp", False,
+                        str(tmp_path / "second.json"), "desk lamp")
+    assert not (tmp_path / "second.json").exists()
+    with pytest.raises(Refused, match="not in the user's words"):
+        seller.respond(str(offer), "sell it", str(tmp / "s.json"), "tokens")
+    assert not (tmp / "s.json").exists() and not seller.notes(gn.DEAL_CONTEXT)
 
 
 def _verifies(doc: dict) -> bool:

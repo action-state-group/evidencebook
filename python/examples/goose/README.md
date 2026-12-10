@@ -83,18 +83,24 @@ Every tool returns one JSON object. A refusal is `{"ok": false, "error": ...}`. 
 The deal's files are what you move to the other party over your own channel. Nothing here moves money: a
 payment reference is a value you observed.
 
+**Stop does not stop the agent when the provider is Claude Code (ACP).** Goose shows the turn as stopped but does
+not tell Claude Code to stop ([aaif-goose/goose#10619](https://github.com/aaif-goose/goose/issues/10619)), so the
+agent can go on calling these tools, which seal records and write files. This extension cannot tell such a call from
+any other. After you press Stop, do not take it that nothing happened: quit Goose, then ask `loop_probe` and look at
+the output paths you gave to see what was done.
+
 | Step | Buyer | Seller |
 |---|---|---|
 | 12 | `loop_join` | `loop_join` |
 | 01 | `loop_seal` (a model call you made: provider, model id, prompt, completion) | |
 | 04 | `loop_admit` (the seller's key from its `loop_join`, `GO`) | `loop_admit` (the buyer's key, `GO`) |
-| 05 | `loop_deal_open` (item, price, rail, the user's words): the offer file | |
-| 04 | `loop_deal_bundle` (your decision on the peer and your record of the deal, one bundle, both disclosed: the deal's terms and peer, never your words) | |
-| 05 | | `loop_deal_respond` (keeps the offer, runs the admission, agrees): the agreement file |
+| 05 | `loop_deal_open` (item, price, rail, the user's words, and `asked_item` if the user named the item): the offer file | |
+| 04 | `loop_deal_bundle` (your decision on the peer and your record of the deal, one bundle, both disclosed: the deal's terms, rail and peer, never your words; the tool also returns the rail) | |
+| 05 | | `loop_deal_respond` (keeps the offer, runs the admission, agrees; `asked_item` as for the buyer): the agreement file |
 | 05 | `loop_deal_reconcile` (keeps the seller's agreement), then `loop_deal_agree`: the agreement file | `loop_deal_reconcile` (keeps the buyer's agreement) |
 | 06 | `loop_settle` (the payment reference you saw on the rail). A pause returns the card to show the user; `loop_deal_approve` seals their answer, then `loop_settle` again with the `check_id`: the payer leg | `loop_deal_reconcile` (keeps it), then `loop_deal_received` (what you received): the payee leg |
 | 06 | `loop_deal_reconcile` (keeps the payee leg), then `loop_settlement_disclosure` (your signed count of settlements on the rail) | `loop_settlement_disclosure` |
-| 06 | | `loop_deal_deliver` (a commit review that pauses the same way, then the act): the delivery file |
+| 06 | | `loop_deal_deliver` (a commit review that pauses the same way when there is something to ask, then the act): the delivery file |
 | 06 | `loop_deal_reconcile` (keeps the delivery), `loop_deal_close` (`received` or `not_received`: the statement) | `loop_deal_close` |
 | 06 | `loop_deal_reconcile` (keeps the seller's statement), then `loop_deal_report` (waits for the tick that covers the deal) | the same for the buyer's |
 | 09 | not built on x-deal-v1 yet: [#830](https://github.com/action-state-group/evidencebook/issues/830) | |
@@ -105,8 +111,13 @@ payment reference is a value you observed.
 
 The final review of an act (`deal check`) pauses when the user must answer: a price the agent picked, a rail
 with no card protection. `loop_settle` and `loop_deal_deliver` then return `paused: true` and the card in `say`.
+The card says the agent picked the item unless `asked_item` was given when the deal was opened or answered. The
+node does not guess it from the user's words, and refuses an `asked_item` with a word they did not use.
 Show it as it is, seal only what the user answers (`loop_deal_approve`), and call the tool again with the
 `check_id`. A leg or an act the tool seals returns `person_signature: missing` until the person has signed it: say "settled, as the agent's records show", never that the user signed. The scripted run plays the user: its answers are the script's, and its records say what the script said, not what a person consented to.
+
+Give `loop_deal_report` a new path each time. If a file is already there, the agent asks you before renaming,
+moving or overwriting it.
 
 `loop_settlement_disclosure` is step 06's count. It writes the node's signed `settlement-disclosure/v1`
 (`type`, `node`, `key_id`, `rail`, `through_sequence`, `settlements`, `sig`), which the loop compares with the rail's own
@@ -174,7 +185,7 @@ Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange
 - The events are not encrypted (binding §8, N-3). Use a relay that authenticates its readers.
 
 The other tools are `loop_book` (a node book's checkpoint), `loop_probe` (the deals this profile holds and the node book's
-checkpoint), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
+checkpoint; a deal both sides have closed still reads `open` until its contest window, seven days from the offer, ends), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
 
 ## Not here
 
@@ -225,7 +236,8 @@ CI runs it on every bundle the scripted run writes (`python/examples/goose/tests
 
 A card can be registered on a transparency service, so that a relying party you give the card statement to, and that accepts the service, can check that your key stated this
 card no later than a time. This is off until you name a service: there is no default service, and with
-`GOOSE_CARD_SERVICE` unset `loop_register_card` refuses and nothing is sent. The card is complete without it, and a
+`GOOSE_CARD_SERVICE` unset `loop_register_card` refuses and nothing is sent. With Claude Code (ACP) set it in the
+extension's `args`, as below: an environment setting does not reach the node. The card is complete without it, and a
 registration that fails changes nothing about the card, but the service may have logged the statement anyway (the error says so). It runs `capsulectl-book card register` (`GOOSE_CAPSULECTL_BOOK`
 names another binary), over the node's `history_card/2`.
 
