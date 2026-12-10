@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -21,9 +20,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-# The Basic level's table and pack stay in agent-action-capsule (personal-history-basic-v0 is held
-# there): AAC_ROOT names a checkout of it (agent-action-capsule#853).
-AAC = Path(os.environ.get("AAC_ROOT", ROOT))
 VECTORS = ROOT / "testdata" / "history-frame-v0"
 GENERATOR = ROOT / "python" / "scripts" / "generate_history_frame_v0_vectors.py"
 SPEC = ROOT / "spec" / "history-frame-v0.md"
@@ -86,9 +82,8 @@ def test_instances_match_documents_and_spec() -> None:
         "personal_history_outcome/1", "inference-service-history/0", "inference-service-history/1",
         "inference-service-history/2"]
     for x in DATA["instances"]:
-        base = ROOT if (ROOT / x["table"]).exists() else AAC
-        table = json.loads((base / x["table"]).read_text(encoding="utf-8"))
-        pack = json.loads((base / x["pack"]).read_text(encoding="utf-8"))
+        table = json.loads((ROOT / x["table"]).read_text(encoding="utf-8"))
+        pack = json.loads((ROOT / x["pack"]).read_text(encoding="utf-8"))
         assert digest(table) == x["table_digest"], x["table"]
         assert digest(pack) == x["pack_digest"], x["pack"]
         assert table["instance"] == pack["instance"] == x["instance"]

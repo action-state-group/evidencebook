@@ -18,10 +18,10 @@ import (
 // vectors/interop-profile-v0/vectors.json, vendored unchanged in testdata.
 const (
 	aacCommit = "9d653f41419d2d2bac4714137b763315947ec754"
-	// historyCommit is the AAC commit of the regenerated personal-history
-	// corpus, which §6 of the guide reads (test/interop/personal-history pins
-	// the same commit).
-	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
+	// historyCommit is the AAC commit of the Evidence Result document that
+	// §6 of the guide reads (test/interop/personal-history pins the same
+	// commit).
+	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c"
 	regeneratedCommit = "e706487d37561a7e7aae5c169d7c45e76305973b"
 	// The guide's §7: checkpointed-local-log at tag
 	// crates/checkpointed-local-log-v0.3.1, and the evidence-network/loop
@@ -126,7 +126,7 @@ func TestGuideQuotesTheVectors(t *testing.T) {
 		}
 		history := 0
 		for _, m := range append(pins, set.FindAllStringSubmatch(string(script), -1)...) {
-			// §6.1 reads the regenerated History corpus at its own, later AAC
+			// §6.1 reads the Evidence Result document at its own, later AAC
 			// commit; run.sh holds that pin as AAC_PH.
 			if p.name == "AAC" && m[1] == historyCommit {
 				history++
@@ -137,7 +137,7 @@ func TestGuideQuotesTheVectors(t *testing.T) {
 			}
 		}
 		if want := map[bool]int{true: 1, false: 0}[p.name == "AAC"]; history != want {
-			t.Errorf("%s is set to the History corpus's commit %d times, want %d", p.name, history, want)
+			t.Errorf("%s is set to the Evidence Result commit %d times, want %d", p.name, history, want)
 		}
 		if n := len(set.FindAllStringSubmatch(string(script), -1)); n != 1 {
 			t.Errorf("run.sh sets %s %d times, want 1", p.name, n)

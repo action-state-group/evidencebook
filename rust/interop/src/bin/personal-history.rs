@@ -9,8 +9,8 @@
 //! It makes exactly the calls `test/interop/personal-history/main.go` makes,
 //! in the same order, against a fresh book with the same keys and the same
 //! clock, and writes the same JSON. The corpus pins that run's SHA-256
-//! (`vectors/personal-history-basic-v0/manifest.json` `responder.run_sha256`
-//! in agent-action-capsule), so an equal hash means every record, checkpoint,
+//! (`testdata/personal-history-basic-v0/manifest.json` `responder.run_sha256`),
+//! so an equal hash means every record, checkpoint,
 //! derivation and reply this crate produced is Go's, byte for byte.
 //!
 //! The keys are test keys. Never use them for anything else.

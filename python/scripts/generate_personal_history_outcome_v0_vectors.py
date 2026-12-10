@@ -4,7 +4,7 @@
 
 The level is ``spec/personal-agent-history-outcome-v0.md`` (``personal_history_outcome/1``); its §12
 lists these cases. They are built from the Basic level run in
-``vectors/personal-history-basic-v0/responder-run.json``, which this script reads and never
+``testdata/personal-history-basic-v0/responder-run.json``, which this script reads and never
 rewrites:
 
 - one positive per outcome source (§5): the holder's own record, the other party's half, a native

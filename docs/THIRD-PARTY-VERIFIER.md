@@ -283,36 +283,32 @@ selection. The request's `derivation` is the SHA-256 of that document.
 
 ### 6.1 The inputs
 
-They come from the same public repository as §1, at the later commit
-`2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0`, which regenerated the vectors for the sealer's time marker (evidencebook#1336).
+The host profile and its vectors are in the `evidencebook` clone of §2:
 
-| Input | Path at this commit |
+| Input | Path in `evidencebook` |
 |---|---|
 | The host profile | `spec/personal-agent-history-profile-v0.md` |
-| Its conformance vectors | `vectors/personal-history-basic-v0/` (`vectors.json`, 23 cases, with `README.md` explaining how to read it) |
-| The responder run the vectors are built from | `vectors/personal-history-basic-v0/responder-run.json` |
-| The program that produced that run | `vectors/personal-history-basic-v0/producer/main.go` |
+| Its conformance vectors | `testdata/personal-history-basic-v0/` (`vectors.json`, 23 cases, with `README.md` explaining how to read it) |
+| The responder run the vectors are built from | `testdata/personal-history-basic-v0/responder-run.json` |
+| The program that produced that run | `testdata/personal-history-basic-v0/producer/main.go` |
 
-Download them next to the §1 inputs:
+The Evidence Result document the profile takes its claim, sufficiency and
+verdict from, `spec/evidence-result-v0.md`, is in the §1 repository, at the
+later commit `2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c`. Download it next to
+the §1 inputs, and check the vectors:
 
 ```bash
 cd ~/eb-verifier-test
-AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0
-for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
-  vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
-  vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
-  vectors/personal-history-basic-v0/producer/main.go vectors/personal-history-basic-v0/SHA256SUMS; do
-  curl -fsSL --create-dirs -o "aac/$f" \
-    "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/$f"
-done
-(cd aac/vectors/personal-history-basic-v0 && sha256sum -c SHA256SUMS)
+AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c
+curl -fsSL --create-dirs -o aac/spec/evidence-result-v0.md \
+  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/spec/evidence-result-v0.md"
+cd evidencebook
+(cd testdata/personal-history-basic-v0 && sha256sum -c SHA256SUMS)
 ```
 
 On macOS, use `shasum -a 256 -c SHA256SUMS`. All five files should report
 `OK`. `vectors.json` has SHA-256
 `abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050`.
-`spec/evidence-result-v0.md` is the Evidence Result document the profile takes
-its claim, sufficiency and verdict from.
 
 ### 6.2 Reproduce the responder run
 
@@ -325,7 +321,7 @@ eighth, and registers the Basic level definition for one recipient. Then it
 asks for each deal as the requester each exchange names. Its clock is fixed and
 its keys are test keys, so every run on every machine gives the same bytes.
 
-Its `main.go` is the `producer/main.go` you downloaded, byte for byte; it also has a
+Its `main.go` is the corpus's `producer/main.go`, byte for byte; it also has a
 `-correlated` flag that adds a second run, which is not the corpus's. Without the flag
 the output is the corpus run, byte for byte.
 
@@ -333,7 +329,7 @@ In the `evidencebook` clone of §2:
 
 ```bash
 cd ~/eb-verifier-test/evidencebook
-PH=../aac/vectors/personal-history-basic-v0
+PH=testdata/personal-history-basic-v0
 cmp "$PH/producer/main.go" test/interop/personal-history/main.go
 go run ./test/interop/personal-history > run/responder-run.json
 cmp "$PH/responder-run.json" run/responder-run.json
@@ -761,7 +757,7 @@ finding. Report it even if you think the mistake is ours.
 
 evidencebook's continuous integration checks this responder with a Python
 reference verifier from the agent-action-capsule project. It also reproduces the
-§6.2 run and runs the agent-action-capsule test for the History vectors, which
+§6.2 run and runs this repository's test for the History vectors, which
 uses that reference verifier and a History evaluator of its own. Those, and
 evidencebook's Go code, are the implementations this test is meant to be
 independent of. So, for §7, are capsule-cli (`capsulectl`) and the

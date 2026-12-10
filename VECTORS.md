@@ -40,16 +40,15 @@ repository runs there, over its own copy of the set.
 ## Checked in CI from other repositories
 
 CI also runs sets it does not vendor, at the agent-action-capsule commits pinned
-in `.github/workflows/ci.yml`: the interop profile's conformance vectors, the
-Personal-Agent History vectors (rebuilt byte for byte from this responder's run),
+in `.github/workflows/ci.yml`: the interop profile's conformance vectors
 and registry conformance. The workflow names each pin.
 
 ## Company-side sets (`testdata/`, moved from agent-action-capsule)
 
 The company's specs (`spec/`) and their vector sets, moved here from agent-action-capsule
 ([agent-action-capsule#853](https://github.com/action-state-group/agent-action-capsule/issues/853)): byte for byte agent-action-capsule `vectors/<set>/` at
-`8fc903a2719bd2ef2c39d7690021994dd8d38040` (for `judge` the JSON; its README is rewritten for this repository), each with its own `SHA256SUMS`. `scripts/check_vector_index.py` checks every set's
-checksums and case count (16 sets, 447 cases) and that this table lists it; the `company-specs` job of `ci.yml` runs it with the tests. The verifier libraries (`go/`, `python/agent_action_capsule`, `rust/agent-action-capsule`, `ts/src`) stay in agent-action-capsule; the tests and generators here import them.
+`8fc903a2719bd2ef2c39d7690021994dd8d38040` (for `judge` the JSON; its README is rewritten for this repository; `personal-history-basic-v0` at `c37f241b`), each with its own `SHA256SUMS`. `scripts/check_vector_index.py` checks every set's
+checksums and case count (17 sets, 470 cases) and that this table lists it; the `company-specs` job of `ci.yml` runs it with the tests. The verifier libraries (`go/`, `python/agent_action_capsule`, `rust/agent-action-capsule`, `ts/src`) stay in agent-action-capsule; the tests and generators here import them.
 
 | Path | What it is (cases) | Owning spec | Read by |
 |---|---|---|---|
@@ -62,6 +61,7 @@ checksums and case count (16 sets, 447 cases) and that this table lists it; the 
 | `testdata/standard-history-v0/` | `standard_history/1` to `/5` cards, 88 | `spec/standard-history-v0.md` | `standardhistory/`, `python/tests/test_standard_history_v0_vectors.py`, `ts/test/standard-history-reader.test.ts` |
 | `testdata/standard-history-reader/` | the reference checks' input handling, 26 | `spec/standard-history-v0.md` §6 | `standardhistory/`, `python/tests/test_standard_history_reader_vectors.py`, `ts/test/standard-history-reader.test.ts` |
 | `testdata/card-registration-v0/` | card registration, 49 | `spec/standard-history-v0.md` §13 | `python/tests/test_card_registration_v0_vectors.py`, `ts/test/card-registration-vectors.test.ts`, `capsulectl/internal/book/card_test.go`, `witness/card_vectors_test.go`, `rust/evidencebook-deal/tests/card_registration_vectors.rs` |
+| `testdata/personal-history-basic-v0/` | Personal Agent History, Basic, 23 | `spec/personal-agent-history-profile-v0.md` | `test/interop/personal-history/`, `python/tests/test_personal_history_basic_v0_vectors.py`, `python/tests/test_personal_history_outcome_v0_vectors.py` |
 | `testdata/personal-history-outcome-v0/` | Personal Agent History, Outcome, 29 | `spec/personal-agent-history-outcome-v0.md` | `personalhistoryoutcome/`, `python/tests/test_personal_history_outcome_v0_vectors.py` |
 | `testdata/inference-service-history-v0/` | inference-service history profile, 27 | `spec/inference-service-history-profile-v0.md` | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v0_vectors.py` |
 | `testdata/inference-service-history-v0-interop-v1/` | the profile over `evidence-interop/1`, 28 | `spec/inference-service-history-profile-v0.md` | `inferencehistory/`, `rust/evidencebook-deal/tests/inference_history_*.rs`, `python/tests/test_inference_service_history_v0_interop_v1_vectors.py` |

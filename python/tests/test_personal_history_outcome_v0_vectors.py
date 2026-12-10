@@ -25,7 +25,6 @@ import ast
 import copy
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -55,10 +54,7 @@ from agent_action_capsule.interop_profile import (  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "testdata" / "personal-history-outcome-v0"
-# The Basic level's corpus stays in agent-action-capsule (held there): AAC_ROOT names a checkout of it
-# (agent-action-capsule#853).
-AAC = Path(os.environ.get("AAC_ROOT", ROOT))
-BASIC_VECTORS = AAC / "vectors" / "personal-history-basic-v0"
+BASIC_VECTORS = ROOT / "testdata" / "personal-history-basic-v0"
 X402 = ROOT / "testdata" / "adapters-x402"
 GENERATOR = ROOT / "python" / "scripts" / "generate_personal_history_outcome_v0_vectors.py"
 HAND_WRITTEN = ("README.md",)
@@ -589,7 +585,7 @@ def test_corpus_shape_and_pins():
     assert DATA["count"] == len(ALL_CASES) == 29 and len(REJECTED) == 2
     assert DATA["history"] == NAME
     assert sha(DATA["contract"]["document_jcs"].encode()) == DATA["contract"]["contract_digest"]
-    run = AAC / "vectors" / DATA["run"]["path"]
+    run = ROOT / "testdata" / DATA["run"]["path"]
     assert sha(run.read_bytes()) == DATA["run"]["sha256"]
     for case in ALL_CASES:
         assert case["pins"]["contract_digest"] == DATA["contract"]["contract_digest"]

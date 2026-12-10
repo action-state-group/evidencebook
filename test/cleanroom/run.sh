@@ -110,19 +110,15 @@ done
 
 step "§6.1 the personal-evidence inputs"
 cd "$WORK"
-AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0 # the regenerated History corpus (§6); §1 to §5 stay on the earlier pin
-for f in spec/personal-agent-history-profile-v0.md spec/evidence-result-v0.md \
-  vectors/personal-history-basic-v0/README.md vectors/personal-history-basic-v0/manifest.json \
-  vectors/personal-history-basic-v0/vectors.json vectors/personal-history-basic-v0/responder-run.json \
-  vectors/personal-history-basic-v0/producer/main.go vectors/personal-history-basic-v0/SHA256SUMS; do
-  fetch action-state-group/agent-action-capsule "$AAC_PH" "$f" "aac/$f"
-done
-checksums aac/vectors/personal-history-basic-v0 || fail "§6.1 checksums"
-want_sha aac/vectors/personal-history-basic-v0/vectors.json abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050
+AAC_PH=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c # the Evidence Result document of §6.1; §1 to §5 stay on the earlier pin
+fetch action-state-group/agent-action-capsule "$AAC_PH" spec/evidence-result-v0.md aac/spec/evidence-result-v0.md
+[ -s "$EB/spec/personal-agent-history-profile-v0.md" ] || fail "§6.1: no host profile in the clone"
+PH=$EB/testdata/personal-history-basic-v0
+checksums "$PH" || fail "§6.1 checksums"
+want_sha "$PH/vectors.json" abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050
 
 step "§6.2 reproduce the responder run"
 cd "$EB"
-PH=$WORK/aac/vectors/personal-history-basic-v0
 cmp "$PH/producer/main.go" test/interop/personal-history/main.go ||
   fail "main.go differs from the corpus producer"
 go run ./test/interop/personal-history > run/responder-run.json

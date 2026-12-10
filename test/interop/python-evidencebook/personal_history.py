@@ -7,7 +7,7 @@ repository's Python package instead of Go's Book.Respond.
 It makes exactly the calls test/interop/personal-history/main.go makes, in
 the same order, against a fresh in-memory book with the same keys and the
 same clock, and writes the same JSON. The corpus pins that run's SHA-256
-(vectors/personal-history-basic-v0/manifest.json responder.run_sha256), so
+(testdata/personal-history-basic-v0/manifest.json responder.run_sha256), so
 an equal hash means every record, checkpoint, derivation and reply this
 package produced is Go's, byte for byte.
 
