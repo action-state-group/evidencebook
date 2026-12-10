@@ -104,12 +104,14 @@ func TestBackfillOnlyResultSurvivesALostOriginal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := backfillProfile(t)
 			backfillPinClock(t, "2026-09-27T19:05:00Z")
-			lost, err := publishCase(t, p, caseA, publishRequest(t, "judgment", nil), "--person", "mia_li_3668")
-			require.NoError(t, err)
+			// Case B's rows are pinned and none retained, so the conversation
+			// published below is the book's only Capsule marked backfilled.
 			pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
 			require.NoError(t, err)
-			a := caseOf(t, pass, caseA)
-			cited, err := publishCase(t, p, caseA, caseConversationRequest(t, a.ImportBatch, a.ImportedAt))
+			c := caseOf(t, pass, caseB)
+			lost, err := publishCase(t, p, caseB, publishRequest(t, "judgment", nil))
+			require.NoError(t, err)
+			cited, err := publishCase(t, p, caseB, caseConversationRequest(t, c.ImportBatch, c.ImportedAt))
 			require.NoError(t, err)
 			gone := lost.CapsuleID
 			if loseCited {
@@ -122,10 +124,11 @@ func TestBackfillOnlyResultSurvivesALostOriginal(t *testing.T) {
 					kept += line
 				}
 			}
+			require.NotEqual(t, string(mustRead(t, path)), kept, "the Capsule's line is gone")
 			require.NoError(t, os.WriteFile(path, []byte(kept), 0o600))
 			doc := resultDoc(testClaim("claim-1", "met", cited.CapsuleID))
 			doc["coverage_report"] = backfillOnlyCoverage("req-claim-1", "claim-1", cited.CapsuleID)
-			_, _, err = runResultBuild(t, p, doc, "--case", caseA)
+			_, _, err = runResultBuild(t, p, doc, "--case", caseB)
 			require.NoError(t, err)
 		})
 	}
