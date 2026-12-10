@@ -2,7 +2,7 @@
 
 An evidence book over a Checkpointed Local Log, and the evidence request
 interaction (`draft-mih-agent-evidence-request-00`, profiles
-`evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
+`evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Install it with pip, and import it as
 `evidencebook`:
 
 ```bash
@@ -19,7 +19,7 @@ It implements the same semantics as the Go module in this repository: for
 the same calls it seals the same records, issues the same checkpoints and
 answers with the same reply octets. The exception: the store here also writes the
 link types `amends`, `disputes` and `resolves` when a caller asks for them, and
-the Go and Rust stores this repository pins do not read those yet.
+the evidencebook Go and Rust modules do not read those yet.
 
 ## Asking, receiving and responding
 
@@ -143,5 +143,6 @@ the shelf, `shelf-interlock`).
 ## Deal record profiles
 
 The x-deal-v0 and x-deal-v1 deal record profiles are a separate distribution,
-`capsule-evidencebook-deal` (import `evidencebook_deal`), in [`deal/`](deal/README.md).
+`capsule-evidencebook-deal` (import `evidencebook_deal`, not on PyPI yet), in
+[`deal/`](https://github.com/action-state-group/evidencebook/tree/main/python/deal).
 This package neither imports nor ships them, and needs neither `jsonschema` nor `idna`.

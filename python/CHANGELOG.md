@@ -7,7 +7,7 @@
 The first release on PyPI. 0.1.0 requires `agent-action-capsule` 0.20, `checkpointed-local-log` 0.10, `capsule-emit`
 0.21 and `capsule-emit-store` 0.0.2 or a later 0.0 release, and its books answer `standard_history/1` when opened with
 a `StandardHistorySource`. The entries below record the development before this release: a version range or a "not yet"
-in one of them describes that point in time.
+in one of them describes that point in time. `capsule-evidencebook-deal`, named below, is not on PyPI yet.
 
 - The x-deal-v1 status value carries the first act (#575): `start["first_act"]` is `{"time": <status time>}` or `None`, as Go's `StatusStart.FirstAct`; every status value's commitment changes.
 - The Goose reference's `loop_book_bundle` takes `disclose` (capsule-emit#407): the bundle then reveals the header of the
@@ -433,7 +433,7 @@ A date inside a check's text ("2 nights from 2026-12-10") is no longer refused a
 
 ### Changed: `evidencebook.deal.v1.start` reads an offerer that counts no acceptor agreement as awaiting (#878)
 
-- An offerer that holds no acceptor agreement it counts now reads as awaiting before agree_by and not started after, as an acceptor does, instead of an error (Steven's ruling u217). One holding an acceptor agreement on another offer or rows is still refused. The shared vectors `offerer-holds-none` cover it.
+- An offerer that holds no acceptor agreement it counts now reads as awaiting before agree_by and not started after, as an acceptor does, instead of an error. One holding an acceptor agreement on another offer or rows is still refused. The shared vectors `offerer-holds-none` cover it.
 
 ### Fixed: a Goose node's commitment no longer fails the `verify --history` anchor check (evidencebook#1462)
 
@@ -464,7 +464,7 @@ A date inside a check's text ("2 nights from 2026-12-10") is no longer refused a
 
 ### Changed
 
-- `evidencebook.deal.v1.check_authorizations`: an act under a standing intent whose verdict carries no rules block needs the person's signature (`ActAuthorization.rules_not_recorded`), as Go's `xdealv1.CheckActs` does (Sherlock2's ruling ops bb59237c; evidencebook#983).
+- `evidencebook.deal.v1.check_authorizations`: an act under a standing intent whose verdict carries no rules block needs the person's signature (`ActAuthorization.rules_not_recorded`), as Go's `xdealv1.CheckActs` does (evidencebook#983).
 
 - The store now comes from capsule-evidence's `capsule-emit-store`, which
   `evidencebook` re-exports, module for module; `evidence` and `row_status` stay
