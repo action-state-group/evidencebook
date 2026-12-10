@@ -34,6 +34,9 @@ History is counted in (§5).
 | RES | `spec/evidence-result-v0.md` | claim, sufficiency and verdict |
 | HF | `spec/history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
 
+`spec/interop-profile-v0.md`, `spec/interop-profile-v1.md`, `spec/evidence-result-v0.md` and the
+commit below are in `action-state-group/agent-action-capsule`, not in this repository.
+
 Section numbers for ER and EL are those of the rendered `.txt` of the revision IP pins. A
 requirement written `[IP §6.5]` is taken from IP; `[PA-n]` marks one this profile adds.
 
