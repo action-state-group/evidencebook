@@ -276,7 +276,8 @@ def loop_admit(peer_key_id: str, decision: str, reason: str = "") -> str:
 def loop_deal_bundle(deal_id: str, out_path: str) -> str:
     """Write an Evidence Bundle of this node's record of a deal's context to ``out_path``: that record, the
     admission it cites (this node's GO, sealed before the deal), both disclosed: the deal's terms, its peer and the
-    admission's decision are in the bundle, the user's words are not (they are in a record the bundle does not
+    admission's decision and the rail this node recorded (a seller's is always ``lightning``: an offer names none)
+    are in the bundle, the user's words are not (they are in a record the bundle does not
     cite). The deal's own records stay in the deal's book."""
     n = node()
     context = n.context(deal_id)

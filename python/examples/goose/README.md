@@ -95,7 +95,7 @@ the output paths you gave to see what was done.
 | 01 | `loop_seal` (a model call you made: provider, model id, prompt, completion) | |
 | 04 | `loop_admit` (the seller's key from its `loop_join`, `GO`) | `loop_admit` (the buyer's key, `GO`) |
 | 05 | `loop_deal_open` (item, price, rail, the user's words, and `asked_item` if the user named the item): the offer file | |
-| 04 | `loop_deal_bundle` (your decision on the peer and your record of the deal, one bundle, both disclosed: the deal's terms, rail and peer, never your words; for the buyer the tool also returns the rail) | |
+| 04 | `loop_deal_bundle` (your decision on the peer and your record of the deal, one bundle, both disclosed: the deal's terms, peer and the rail this node recorded, never your words; a seller records `lightning`, the only rail this node pays on, since an offer names none; for the buyer the tool also returns the rail) | |
 | 05 | | `loop_deal_respond` (keeps the offer, runs the admission, agrees; `asked_item` as for the buyer): the agreement file |
 | 05 | `loop_deal_reconcile` (keeps the seller's agreement), then `loop_deal_agree`: the agreement file | `loop_deal_reconcile` (keeps the buyer's agreement) |
 | 06 | `loop_settle` (the payment reference you saw on the rail). A pause returns the card to show the user; `loop_deal_approve` seals their answer, then `loop_settle` again with the `check_id`: the payer leg | `loop_deal_reconcile` (keeps it), then `loop_deal_received` (what you received): the payee leg |
