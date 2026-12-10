@@ -46,12 +46,17 @@ func TestTheCardCollapsesReasons(t *testing.T) {
 		{"a rules escalation alone speaks", dealCheckResult{Differences: diffs("rules_escalate")}, pay, []string{"your rules ask for your OK on this"}},
 		{"rules not checked", dealCheckResult{Differences: diffs("rules_not_checked")}, pay, []string{"I couldn't check this against your rules"}},
 		{"a first dealing never stands in for the rules", dealCheckResult{Differences: diffs("terms_changed", "rules_escalate"), Recipient: firstTime}, pay, []string{"the terms changed since you agreed"}},
+		{"a pick and an escalated first dealing say both (evidencebook#953)", dealCheckResult{Differences: diffs("agent_picked", "rules_escalate"), Recipient: firstTime}, pay, []string{"I picked 200 conference badges, which you didn't name", "first time dealing with this seller"}},
+		{"a pick and an escalation to someone known say only the pick", dealCheckResult{Differences: diffs("agent_picked", "rules_escalate")}, pay, []string{"I picked 200 conference badges, which you didn't name"}},
+		{"two higher reasons keep a first dealing out", dealCheckResult{Differences: diffs("payee_or_contact_changed", "agent_picked", "rules_escalate"), Recipient: firstTime}, pay, []string{"the payee or contact changed since you first talked", "I picked 200 conference badges, which you didn't name"}},
+		{"both kinds of pick are one reason", dealCheckResult{Differences: diffs("agent_picked", "unattributed_pick", "rules_escalate"), Recipient: firstTime}, pay, []string{"I picked 200 conference badges, which you didn't name, and I have no record that you named size small", "first time dealing with this seller"}},
+		{"both kinds of pick are whole as the second reason", dealCheckResult{Differences: diffs("payee_or_contact_changed", "agent_picked", "unattributed_pick")}, pay, []string{"the payee or contact changed since you first talked", "I picked 200 conference badges, which you didn't name, and I have no record that you named size small"}},
 		{"at most two", dealCheckResult{Differences: diffs("payee_or_contact_changed", "pay_before_seeing", "over_limit", "not_asked")}, pay, []string{"the payee or contact changed since you first talked", "you haven't seen the item yet"}},
 		{"a changed way back", dealCheckResult{Differences: diffs("recourse_changed")}, pay, []string{"the way to get your money back changed"}},
 		{"a rail with no way back, as agreed", dealCheckResult{Differences: diffs("irreversible_rail")}, pay, []string{"money paid this way can't be pulled back"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, cardWhy(w, tc.r, tc.snap, cardFacts{limit: "$2 per-order limit", payee: "shop"}))
+			assert.Equal(t, tc.want, cardWhy(w, tc.r, tc.snap, cardFacts{limit: "$2 per-order limit", payee: "shop", picked: "200 conference badges", unnamed: "size small"}))
 		})
 	}
 	// Every row says something in the built-in pack.
@@ -80,7 +85,7 @@ func TestDefaultsAreNotPicks(t *testing.T) {
 	r := dealCheckResult{Picked: []cli.MaterialityAttribute{{Field: "quantity", Label: "quantity", Value: "1"}, {Field: "conditions.shipping", Label: "shipping", Value: "Free shipping"}}}
 	assert.Empty(t, cardGoodToKnow(w, r))
 	r.Picked = append(r.Picked, cli.MaterialityAttribute{Field: "item", Label: "item", Value: "Fawn Sticker"})
-	assert.Equal(t, "I chose item Fawn Sticker for you.", cardGoodToKnow(w, r))
+	assert.Equal(t, "I chose Fawn Sticker for you.", cardGoodToKnow(w, r))
 	assert.Equal(t, "Listed at $3.00 (not checked).", cardGoodToKnow(w, dealCheckResult{Unverified: []string{"Listed at $3.00"}}))
 }
 

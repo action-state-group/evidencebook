@@ -99,7 +99,7 @@ func TestTheReceiptSaysDeclaredRulesQuietly(t *testing.T) {
 	report := dealRun(t, "report", "--deal", id)
 	raw, err := json.Marshal(report["did"])
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "Checked before paying: no differences, under example-rules/1.0.0, pack abababababab (you asked for: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
+	assert.Contains(t, string(raw), "Checked before paying: no differences, under example-rules/1.0.0, pack abababababab (no record that you named: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
 	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.NotContains(t, shared, "in the ruleset")
 }
@@ -116,20 +116,20 @@ func TestTheReceiptNamesWhatFlaggedTheCheckBeforeWhatIsNotYetChecked(t *testing.
 	report := dealRun(t, "report", "--deal", id)
 	raw, err := json.Marshal(report["did"])
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "Checked before paying: flagged, under example-rules/1.0.0, pack abababababab (first payment to this merchant; over your per-purchase limit) (you asked for: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
+	assert.Contains(t, string(raw), "Checked before paying: flagged, under example-rules/1.0.0, pack abababababab (first payment to this merchant; over your per-purchase limit) (no record that you named: item otter sticker); not yet checked: r14, r24, r25 (in the ruleset, not measured by this checker)")
 	_, shared := sharedCopy(t, id, dealprofile.AudienceCounterparty, "the shop")
 	assert.NotContains(t, shared, "per-purchase limit", "a shared copy does not name the user's rules")
 	assert.NotContains(t, shared, "not yet checked")
 	_, adjudicator := sharedCopy(t, id, dealprofile.AudienceAdjudicator, "the shop's support desk")
 	assert.Contains(t, adjudicator, "not yet checked: r14, r24, r25", "an adjudicator keeps the not-yet-checked note")
-	assert.Contains(t, adjudicator, "you asked for: item otter sticker", "and who chose what")
+	assert.Contains(t, adjudicator, "no record that you named: item otter sticker", "and who chose what")
 	assert.NotContains(t, adjudicator, "per-purchase limit", "and not the user's rules' reasons")
 
 	// Nothing caused a flag: the not-yet-checked note stands on its own.
 	id, _ = checkWithRules(t, "allow", passFinding+","+declaredFindings)
 	raw, err = json.Marshal(dealRun(t, "report", "--deal", id)["did"])
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "Checked before paying: no differences, under example-rules/1.0.0, pack abababababab (you asked for: item otter sticker); not yet checked: r14, r24, r25")
+	assert.Contains(t, string(raw), "Checked before paying: no differences, under example-rules/1.0.0, pack abababababab (no record that you named: item otter sticker); not yet checked: r14, r24, r25")
 }
 
 // A flag caused only by a rule the checker could not evaluate says so, so the
@@ -141,7 +141,7 @@ func TestAFlagFromARuleThatCouldNotBeEvaluatedSaysSo(t *testing.T) {
 	require.Equal(t, "pause", check["verdict"])
 	raw, err := json.Marshal(dealRun(t, "report", "--deal", id)["did"])
 	require.NoError(t, err)
-	assert.Contains(t, string(raw), "Checked before paying: flagged, under example-rules/1.0.0, pack abababababab (the record states no terms (could not be checked)) (you asked for: item otter sticker); not yet checked: r14, r24, r25")
+	assert.Contains(t, string(raw), "Checked before paying: flagged, under example-rules/1.0.0, pack abababababab (the record states no terms (could not be checked)) (no record that you named: item otter sticker); not yet checked: r14, r24, r25")
 }
 
 // An allow with a measured rule the checker could not evaluate pauses for

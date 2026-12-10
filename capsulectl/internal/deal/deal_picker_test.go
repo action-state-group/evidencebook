@@ -48,7 +48,7 @@ func TestAnUnknownPickerIsNeverSaid(t *testing.T) {
 	known := pickerDeal(t, pickerOpen)
 	before := dealRun(t, "check", "--deal", known, "--input", writeJSON(t, pickerPay))
 	require.Equal(t, "pause", before["verdict"])
-	assert.Contains(t, before["card"], "I picked item Fawn Sticker, not you")
+	assert.Contains(t, before["card"], "I picked Fawn Sticker, which you didn't name")
 	assert.Equal(t, []string{"agent_picked"}, rules(before))
 	assert.NotContains(t, before, "picked_unattributed")
 
@@ -56,7 +56,7 @@ func TestAnUnknownPickerIsNeverSaid(t *testing.T) {
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, pickerPay), "--picker-unknown")
 	require.Equal(t, before["verdict"], check["verdict"])
 	assert.Equal(t, optionLabels(before), optionLabels(check))
-	assert.Contains(t, check["card"], "Why I'm asking: I have no record that you named item Fawn Sticker.")
+	assert.Contains(t, check["card"], "Why I'm asking: I have no record that you named Fawn Sticker.")
 	assert.Equal(t, []string{"unattributed_pick"}, rules(check))
 	assert.Empty(t, check["picked_by_agent"])
 	assert.Equal(t, []any{map[string]any{"field": "item", "label": "item", "value": "Fawn Sticker"}}, check["picked_unattributed"])
@@ -87,7 +87,7 @@ func TestAnUnknownPickBesideAnotherPauseIsGoodToKnow(t *testing.T) {
 	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":250,"authorized_max_minor":250,"terms":{"item":"Fawn Sticker","price_minor":175},"recourse":{"rail":"card","refundable":true}}`), "--picker-unknown")
 	require.Equal(t, "pause", check["verdict"])
 	assert.NotContains(t, rules(check), ruleUnattributedPick)
-	assert.Contains(t, check["card"], "Good to know: I have no record that you named item Fawn Sticker.")
+	assert.Contains(t, check["card"], "Good to know: I have no record that you named Fawn Sticker.")
 	assertNoPickerClaim(t, check)
 }
 

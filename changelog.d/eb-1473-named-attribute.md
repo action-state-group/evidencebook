@@ -1,0 +1,3 @@
+- capsulectl deal: the card and the report give one answer to who named an attribute, decided once when the check is sealed. A value only the user's own words contain reads "I have no record that you named …", never as the agent's pick or as asked for. A check sealed earlier keeps the attribution it recorded (#1473).
+- capsulectl deal: the pick on the card reads "I picked …, which you didn't name" with no generic "item" label, and a first-time seller is said beside the pick when the rules asked (#953).
+- capsulectl deal: when the pinned `guard check` reports the earlier act a repeat matched, the check output names the user's own earlier deal in `rules_matched_deal`; it is never sealed or shared (#1474).

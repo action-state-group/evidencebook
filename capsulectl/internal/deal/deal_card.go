@@ -64,6 +64,7 @@ type cardFacts struct {
 	// finding a fail, so a deny can be put down to it; a not_evaluable s13
 	// beside another rule's deny says nothing about why that rule denied.
 	acceptanceRefused bool
+	unnamed           string
 }
 
 // cardReasons is the collapse table, in priority order: a card shows the
@@ -156,6 +157,7 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 		rules[d.Rule], questions[d.Question] = true, true
 	}
 	var why []string
+	pickSaid := false
 	for _, row := range cardReasons {
 		applies := row.when != nil && row.when(r, snap, f)
 		for _, rule := range row.rules {
@@ -168,11 +170,15 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 			continue
 		}
 		// A first dealing is said only beside the rules' own reason, never
-		// in its place.
-		if row.key == "card.why.first_dealing" && !slices.Contains(why, w.Line("card.why.rules_ask", nil)) && !slices.Contains(why, w.Line("card.why.limit_failed", cli.V{"limit": f.brokenLimit})) {
+		// in its place; or beside the agent's pick when the rules asked too,
+		// whose reason the pick takes the place of (evidencebook#953).
+		if row.key == "card.why.first_dealing" && !(pickSaid && rules["rules_escalate"]) && !slices.Contains(why, w.Line("card.why.rules_ask", nil)) && !slices.Contains(why, w.Line("card.why.limit_failed", cli.V{"limit": f.brokenLimit})) {
 			continue
 		}
 		what := f.picked
+		if row.key == "card.why.unattributed_pick" {
+			what = f.unnamed
+		}
 		if row.key == "card.why.first_disclosure.some" {
 			what = f.told
 		}
@@ -184,8 +190,18 @@ func cardWhy(w cli.Wording, r dealCheckResult, snap dealSnapshot, f cardFacts) [
 		} else {
 			text = w.Line(row.key, cli.V{"limit": limitWords(row.key, f), "floor": f.floor, "what": what, "days": strconv.Itoa(cli.RulesHistoryDays), "payee": f.payee})
 		}
-		if text != "" && !slices.Contains(why, text) {
+		// The two kinds of pick are one reason, assembled whole before the
+		// cap is counted: neither takes the other reasons' place.
+		if row.key == "card.why.unattributed_pick" && pickSaid {
+			continue
+		}
+		if row.key == "card.why.agent_picked" && rules[ruleUnattributedPick] && text != "" {
+			text += ", and " + w.Line("card.why.unattributed_pick", cli.V{"what": f.unnamed})
+		}
+		switch {
+		case text != "" && !slices.Contains(why, text):
 			why = append(why, text)
+			pickSaid = pickSaid || row.key == "card.why.agent_picked" || row.key == "card.why.unattributed_pick"
 		}
 		// A refusal for an acceptance past the window ends on what to do:
 		// nothing is said after it.
@@ -506,7 +522,7 @@ func checkCard(w cli.Wording, state dealState, snap dealSnapshot, r dealCheckRes
 	// pickup area needs none).
 	acceptanceOld := isShare(snap.Action) && snap.DisclosingTo == "counterparty" && slices.ContainsFunc(snap.Disclosing, func(c string) bool { return c != "pickup_area" }) &&
 		state.saleThread() && state.acceptanceOutsideHistory(state.historySince) && acceptanceRuleVerdict(r.Rules) != ""
-	ask.Why = cardWhy(w, r, snap, cardFacts{brokenLimit: broken, limit: limit, floor: floor, picked: pickedWords(r), told: disclosureWords(w, told), payee: payee, askedOver: askedOver, acceptanceOld: acceptanceOld, acceptanceRefused: acceptanceOld && acceptanceRuleVerdict(r.Rules) == "fail"})
+	ask.Why = cardWhy(w, r, snap, cardFacts{brokenLimit: broken, limit: limit, floor: floor, picked: pickedWords(r, r.Picked), unnamed: pickedWords(r, r.Unattributed), told: disclosureWords(w, told), payee: payee, askedOver: askedOver, acceptanceOld: acceptanceOld, acceptanceRefused: acceptanceOld && acceptanceRuleVerdict(r.Rules) == "fail"})
 	ask.GoodToKnow = cardGoodToKnow(w, r)
 	// A share before a payment is the first of two stops; the charge is not
 	// known yet, so the line names none.
@@ -675,22 +691,31 @@ func pickPausedOn(r dealCheckResult, field string) bool {
 // pickedWords are the agent's paused picks, as one phrase.
 // A default (quantity 1, free shipping) is named only when it is the one
 // pick the check paused on.
-func pickedWords(r dealCheckResult) string {
+func pickedWords(r dealCheckResult, picks []cli.MaterialityAttribute) string {
 	var said, defaults []string
-	for _, a := range slices.Concat(r.Picked, r.Unattributed) {
+	for _, a := range picks {
 		if !pickPausedOn(r, a.Field) {
 			continue
 		}
 		if isDefaultPick(a) {
-			defaults = append(defaults, a.Label+" "+a.Value)
+			defaults = append(defaults, pickPhrase(a))
 		} else {
-			said = append(said, a.Label+" "+a.Value)
+			said = append(said, pickPhrase(a))
 		}
 	}
 	if len(said) == 0 {
 		said = defaults
 	}
 	return listWords(said, "and")
+}
+
+// pickPhrase names a pick for a person: its value, with the label that gives
+// it meaning ("size small"), but never the generic "item" (evidencebook#953).
+func pickPhrase(a cli.MaterialityAttribute) string {
+	if a.Field == "item" {
+		return a.Value
+	}
+	return a.Label + " " + a.Value
 }
 
 // cardGoodToKnow is at most one line: a choice the agent made that did not
@@ -703,7 +728,7 @@ func cardGoodToKnow(w cli.Wording, r dealCheckResult) string {
 			if isDefaultPick(a) || pickPausedOn(r, a.Field) {
 				continue
 			}
-			return w.Line(key, cli.V{"what": a.Label + " " + a.Value})
+			return w.Line(key, cli.V{"what": pickPhrase(a)})
 		}
 	}
 	if len(r.Unverified) > 0 {

@@ -300,12 +300,12 @@ func rulesGivenHistory(r dealRules) dealRules {
 // deny is checked against a run without the History, so History alone never
 // denies (D1 condition 1). A run without the History that does not answer
 // cannot show the deny is not History's alone, so the check asks.
-func runRulesGivenHistory(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, h *receivedHistory, keep bool) (dealRules, error) {
+func runRulesGivenHistory(ctx context.Context, p cli.Profile, role string, input []byte, history *dealRulesHistory, h *receivedHistory, keep, askMatched bool) (dealRules, error) {
 	checked, inputSHA256, err := withReceivedHistory(input, h)
 	if err != nil {
 		return dealRules{}, err
 	}
-	rules := rulesGivenHistory(runRulesChecker(ctx, p, role, checked, history, keep))
+	rules := rulesGivenHistory(runPinnedChecker(ctx, p, role, checked, history, keep, askMatched))
 	rules.ReceivedHistory = boundHistory(rules, h, inputSHA256)
 	if rules.Status == "evaluated" && rules.Verdict == "deny" {
 		without := runRulesChecker(ctx, p, role, input, history, false)

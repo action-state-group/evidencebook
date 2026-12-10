@@ -2377,7 +2377,7 @@ func dealCheckCommand() *cobra.Command {
 			// disclosed record) and the profile's recent acts. One verdict and
 			// one prompt with the check's own differences.
 			rules := dealRules{Status: "not_configured"}
-			var notice, unavailable string
+			var notice, unavailable, earlier string
 			if len(s.p.RulesChecker.Command) > 0 {
 				input, history, err := s.rulesInput(ctx, snapped.CapsuleID, events)
 				if err != nil {
@@ -2387,12 +2387,13 @@ func dealCheckCommand() *cobra.Command {
 				// counterparty's verified History (D1 (a)); the cards' notice
 				// run below reads the input without it, as before.
 				if receivedHist != nil {
-					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist, s.v1); err != nil {
+					if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, receivedHist, s.v1, true); err != nil {
 						return err
 					}
 				} else {
-					rules = runRulesChecker(ctx, s.p, dealRole(events), input, history, s.v1)
+					rules = runPinnedChecker(ctx, s.p, dealRole(events), input, history, s.v1, true)
 				}
+				earlier = s.matchedDealLine(ctx, history, rules.Matched)
 				rules.Notice = ""
 				if len(received) > 0 {
 					// The sealed rules above come from a run given no cards.
@@ -2480,6 +2481,11 @@ func dealCheckCommand() *cobra.Command {
 			}
 			out["materiality"] = result.Materiality
 			out["rules"] = rulesShown(words, result.Rules, state, snap, events)
+			// The person's own earlier deal a repeat matched: shown, never
+			// sealed or shared.
+			if earlier != "" {
+				out["rules_matched_deal"] = earlier
+			}
 			// The checker's line about the received cards: shown, never sealed.
 			if notice != "" {
 				out["rules_notice"] = notice

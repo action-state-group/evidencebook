@@ -80,7 +80,10 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 	now := evaluateDeal(state, snap)
 	var added []string
 	for _, d := range now.Differences {
-		if !slices.ContainsFunc(orig.Differences, func(o dealDifference) bool { return o.Question == d.Question && o.Rule == d.Rule }) {
+		// Which of the two pick rules said it is not what was paid.
+		if !slices.ContainsFunc(orig.Differences, func(o dealDifference) bool {
+			return o.Question == d.Question && (o.Rule == d.Rule || isPickRule(o.Rule) && isPickRule(d.Rule) && o.Field == d.Field)
+		}) {
 			added = append(added, d.Text)
 		}
 	}
@@ -127,7 +130,7 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 		if !slices.Equal(h.historySHA256(), sealed.HistorySHA256) || inputSHA256 != sealed.InputSHA256 {
 			return cli.InputError("--history is not the History check " + checkDigest + " read: its digests differ from the ones its verdict sealed. Nothing was sent")
 		}
-		if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, h, false); err != nil {
+		if rules, err = runRulesGivenHistory(ctx, s.p, dealRole(events), input, history, h, false, false); err != nil {
 			return err
 		}
 	} else {
