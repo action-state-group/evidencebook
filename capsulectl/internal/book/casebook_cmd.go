@@ -84,8 +84,8 @@ func caseCommands() *cobra.Command {
 		ctx := c.Context()
 		claimsImport := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
 		if c.Flags().Changed("person") {
-			if _, why := casePersonRefusal(caseID, person); why != "" {
-				return cli.InputError("--person with --case: " + why)
+			if field, why := casePersonRefusal(caseID, person); why != "" {
+				return cli.InputError("--" + field + " " + why) // field is "person" or "case", each a flag
 			}
 			// Before the case shelf or a root is written: a request that
 			// cannot be published leaves nothing behind, since a root is
