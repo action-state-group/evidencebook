@@ -79,11 +79,16 @@ func TestAnUnknownPickerIsNeverSaid(t *testing.T) {
 	assertNoPickerClaim(t, report)
 }
 
-// Beside another reason to pause, an unknown pick that does not pause is the
-// good-to-know line.
+// Beside another reason to pause, an unknown pick the predicate does not
+// pause on is the good-to-know line.
 func TestAnUnknownPickBesideAnotherPauseIsGoodToKnow(t *testing.T) {
-	r := dealCheckResult{Unattributed: []cli.MaterialityAttribute{{Field: "item", Label: "item", Value: "Fawn Sticker"}}}
-	assert.Equal(t, "I have no record that you named item Fawn Sticker.", cardGoodToKnow(cli.BuiltinWording(), r))
+	dealFixture(t) // the neutral predicate: an item pick alone does not pause
+	id := dealRun(t, "open", "--input", writeJSON(t, pickerOpen))["deal_id"].(string)
+	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":250,"authorized_max_minor":250,"terms":{"item":"Fawn Sticker","price_minor":175},"recourse":{"rail":"card","refundable":true}}`), "--picker-unknown")
+	require.Equal(t, "pause", check["verdict"])
+	assert.NotContains(t, rules(check), ruleUnattributedPick)
+	assert.Contains(t, check["card"], "Good to know: I have no record that you named item Fawn Sticker.")
+	assertNoPickerClaim(t, check)
 }
 
 // Acting on an unknown pick without the user's answer is an anomaly: the
