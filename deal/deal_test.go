@@ -420,6 +420,47 @@ func TestParseAdmissionRefusesWhatAnAgreementCannotCite(t *testing.T) {
 	}
 }
 
+// One capsule-engine output is one record: a second deal's Admit of it is
+// refused, whether the first deal's admit is in the journal or only bound (a
+// run that stopped before it sealed).
+func TestAdmitReusedOutputIsCoded(t *testing.T) {
+	for _, sealed := range []bool{true, false} {
+		t.Run(map[bool]string{true: "sealed", false: "bound, not sealed"}[sealed], func(t *testing.T) {
+			ctx := t.Context()
+			buyer, seller := newSide(t, "buyer"), newSide(t, "seller")
+			sk := seller.keyID()
+			var deals []string
+			for _, key := range []string{"o1", "o2"} {
+				offer, err := buyer.store.Offer(ctx, offerTo(t, &sk), key)
+				require.NoError(t, err)
+				seller.receiveSent(offer.Pair, nil)
+				deals = append(deals, offer.DealID)
+			}
+			a, err := ParseAdmission(engineOutput(t, "GO", true, nil), seller.now)
+			require.NoError(t, err)
+
+			var first string
+			if sealed {
+				// Only the journal holds it: the binding is removed.
+				first, err = seller.store.Admit(ctx, deals[0], a)
+				require.NoError(t, err)
+				_, err = seller.store.cfg.DB.ExecContext(ctx, `DELETE FROM deal_v1_admits WHERE deal_id=?`, deals[0])
+			} else {
+				// Only the binding holds it: what an interrupted Admit leaves.
+				first, err = seller.store.bindAdmit(ctx, deals[0], a.payload, false)
+			}
+			require.NoError(t, err)
+
+			_, err = seller.store.Admit(ctx, deals[1], a)
+			var ce *ConflictError
+			require.ErrorAs(t, err, &ce)
+			assertCoded(t, err, CodeAdmitOutputReused, first)
+			assert.Equal(t, "this capsule-engine output is already sealed, as admit "+first+
+				": one output is one record, so run `capsule-engine admission evaluate --admit FILE` again for this deal", ce.Reason)
+		})
+	}
+}
+
 func TestAdmit(t *testing.T) {
 	ctx := t.Context()
 	buyer, seller := newSide(t, "buyer"), newSide(t, "seller")
