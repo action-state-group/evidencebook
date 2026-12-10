@@ -523,6 +523,19 @@ def test_an_asset_listed_by_both_releases_must_have_one_digest():
     assert len(errs) == 1 and "asset capsulectl-v0.1.8-linux-amd64 is listed with another digest" in errs[0]
 
 
+def test_an_npm_file_and_a_release_asset_of_one_name_must_have_one_digest():
+    d = doc()
+    d["components"]["capsulectl"]["assets"]["history-view.iife.js"] = "0" * 64
+    errs = rsd.check_set(d)
+    assert len(errs) == 1 and "history-view.iife.js is listed with another digest" in errs[0]
+
+
+def test_a_hand_edited_resolution_cannot_skip_the_release_checks():
+    d = doc()
+    d["resolved"] = {"from": "main"}
+    assert any("capsulectl: a set resolved from main carries no tag" in e for e in rsd.check_set(d))
+
+
 def test_the_released_v0_1_8_artifacts_equal_the_set(tmp_path):
     for name in ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine", "capsulectl-presentation"):
         d, (p,) = staged(tmp_path, f"{name}-v0.1.8-darwin-arm64")

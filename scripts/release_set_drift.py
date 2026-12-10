@@ -145,6 +145,8 @@ def check_set(doc, committed: bool = False) -> list[str]:
     from_main = doc.get("resolved", {}).get("from") == "main"  # a set resolved from main has no tags, releases or npm files
     for name, c in doc["components"].items():
         at = f"components.{name}"
+        if from_main and ("tag" in c or "release" in c or "assets" in c or "npm" in c):
+            errs.append(f"{at}: a set resolved from main carries no tag, release, assets or npm files")
         if name in GO_MODULES and c.get("go_module") != GO_MODULES[name]:
             errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
         if name in GO_MODULES and "go_version" not in c and not from_main:
@@ -190,10 +192,15 @@ def _release_errs(components: dict) -> list[str]:
         errs.append(f"components: capsule-cli {versions['capsule-cli']} and capsulectl {versions['capsulectl']} are not one version")
     seen: dict[str, str] = {}
     for name, c in components.items():
-        for a, digest in c.get("assets", {}).items():
+        for a, digest in _listed_files(c):
             if seen.setdefault(a, digest) != digest:
                 errs.append(f"components.{name}: asset {a} is listed with another digest elsewhere")
     return errs
+
+
+def _listed_files(c: dict) -> list[tuple[str, str]]:
+    """The (file name, sha256) pairs an entry lists, release assets and npm files, as `artifacts` matches them."""
+    return list(c.get("assets", {}).items()) + [(Path(p).name, d) for p, d in c.get("npm", {}).get("files", {}).items()]
 
 
 # ---- the remote: every read of GitHub and npm goes through this, so tests replace it -------------------------------------
@@ -597,10 +604,8 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
         raise Cannot("no file to compare")
     assets: dict[str, tuple[str, str]] = {}
     for n, c in doc["components"].items():
-        for a, d in c.get("assets", {}).items():
+        for a, d in _listed_files(c):
             assets[a] = (n, d)
-        for p, d in c.get("npm", {}).get("files", {}).items():
-            assets[Path(p).name] = (n, d)
     mods = {c["go_module"]: (n, c) for n, c in doc["components"].items() if "go_module" in c}
     for f in files:
         if f.name in assets:
