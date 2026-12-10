@@ -102,14 +102,14 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
     again, up to three times (Go ``nameRulingsIn``). A book with a record not
     readable now as x-deal-v1 is never written to."""
     attempt = 0
-    # Statements an append refused as busy. The store may have kept one and
-    # commits it with the next append, so a later read finds it sealed.
+    # Statements refused because the log was busy. The store may have kept one
+    # and commits it with a later append, so a later read finds it sealed.
     refused: set[str] = set()
     while True:
         own, whole = _read_own_book(book)
         if not whole:
             return
-        out.extend(o.record_id for o in own if digest(o.record) in refused and o.record_id not in out)
+        _claim(own, refused, out)
         held = shelf.held_by_deal(deal)
         ruling = _first_unnamed(shelf, held, ag["adjudicator"]["key_id"], deal, own)
         if not ruling:
@@ -120,14 +120,23 @@ def _name_rulings_in(shelf: Any, book: Any, ag: dict, deal: str, at: datetime, o
             _before_append()
         try:
             rec = book.append_at(r.block["seq"], e)
-        except BusyError:
-            refused.add(digest(r))
+        except BusyError as exc:
+            # A cause is the log's contention. With none, another write took
+            # the place, and an equal statement there is that writer's.
+            if exc.__cause__ is not None:
+                refused.add(digest(r))
             if attempt < 3:
                 attempt += 1
                 continue  # the book moved: read it again
+            _claim(_read_own_book(book)[0], refused, out)
             raise
         out.append(rec.record_id)
         attempt = 0
+
+
+def _claim(own: list[_Own], refused: set[str], out: list[str]) -> None:
+    """Adds to ``out`` the records of ``own`` that are refused statements."""
+    out.extend(o.record_id for o in own if digest(o.record) in refused and o.record_id not in out)
 
 
 @dataclass(frozen=True)
