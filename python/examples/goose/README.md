@@ -96,7 +96,7 @@ the output paths you gave to see what was done.
 | 04 | `loop_admit` (the seller's key from its `loop_join`, `GO`) | `loop_admit` (the buyer's key, `GO`) |
 | 05 | `loop_deal_open` (item, price, rail, the user's words, and `asked_item` if the user named the item): the offer file | |
 | 04 | `loop_deal_bundle` (your decision on the peer and your record of the deal, one bundle, both disclosed: the deal's terms, peer and the rail this node recorded, never your words; a seller records `lightning`, the only rail this node pays on, since an offer names none; for the buyer the tool also returns the rail) | |
-| 05 | | `loop_deal_respond` (keeps the offer, runs the admission, agrees; `asked_item` as for the buyer): the agreement file |
+| 05 | | `loop_deal_respond` (keeps the offer, runs the admission, agrees; `asked_item` as for the buyer, from the seller's own user, whether or not the buyer passed one): the agreement file |
 | 05 | `loop_deal_reconcile` (keeps the seller's agreement), then `loop_deal_agree`: the agreement file | `loop_deal_reconcile` (keeps the buyer's agreement) |
 | 06 | `loop_settle` (the payment reference you saw on the rail). A pause returns the card to show the user; `loop_deal_approve` seals their answer, then `loop_settle` again with the `check_id`: the payer leg | `loop_deal_reconcile` (keeps it), then `loop_deal_received` (what you received): the payee leg |
 | 06 | `loop_deal_reconcile` (keeps the payee leg), then `loop_settlement_disclosure` (your signed count of settlements on the rail) | `loop_settlement_disclosure` |
@@ -188,7 +188,7 @@ Step 07 over the mailbox (binding `nostr-mailbox-v0`, experimental; the exchange
 - The events are not encrypted (binding §8, N-3). Use a relay that authenticates its readers.
 
 The other tools are `loop_book` (a node book's checkpoint), `loop_probe` (the deals this profile holds and the node book's
-checkpoint; a deal both sides closed with `received` reads `not_checkpointed` until the next tick covers it, then `open` until its contest window, seven days from the offer, ends), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
+checkpoint; a deal both sides closed with `received` reads `not_checkpointed` until the next tick covers it, then `open` until its contest window, seven days from the offer, ends, which `loop_probe` states in `open_reason`), and `loop_ask` and `loop_ask_reply` (an evidence request you send, and its verified answer).
 
 ## Not here
 

@@ -64,7 +64,8 @@ jobs:
               gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${prerelease[@]}" \
                 --notes "$package $version. See $changelog."
             fi
-            if gh workflow run "$workflow" --ref "$tag"; then
+            # The full ref, so a branch named like the tag cannot take the run.
+            if gh workflow run "$workflow" --ref "refs/tags/$tag"; then
               echo "Tagged $tag and dispatched $workflow." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "::error::could not dispatch $workflow on $tag" >&2; failed=1

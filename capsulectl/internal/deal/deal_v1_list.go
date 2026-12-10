@@ -13,6 +13,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/action-state-group/evidencebook/rowstatus"
 )
 
 // v1 deal states in `deal list` (evidencebook#626 B4a). A deal with no own
@@ -135,7 +136,7 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 		}
 	}
 	if hasBook {
-		state, asOf, err := s.v1ListState(ctx, d)
+		state, asOf, openReason, err := s.v1ListState(ctx, d)
 		if err != nil {
 			// One deal's report failure names the deal, in plain words
 			// where they are known (a clock off), as deal report does.
@@ -146,6 +147,8 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 		}
 		l.State, sum.Outcome, l.OutcomeAsOf = state, state, asOf
 		switch state {
+		case v1ListOpen:
+			l.OpenReason = openReason
 		case v1ListSettled:
 			l.SettledNote = v1ListSettledNote
 		case v1ListNotCheckpointed:
@@ -191,25 +194,71 @@ func v1OfferSummary(l *dealListing, sum *dealSummary, of *xdealv1.ProposeBody) {
 // v1ListState computes the deal's status now from a keep copy that is never
 // sealed: settled or open, or not_checkpointed while the book is past its
 // checkpoint. Any other failure (a corrupt book, a record timed after now)
-// is an error, never a state.
-func (s *dealSession) v1ListState(ctx context.Context, d *v1Deal) (string, string, error) {
+// is an error, never a state. For open it also says why (v1OpenReason).
+func (s *dealSession) v1ListState(ctx context.Context, d *v1Deal) (state, asOf, openReason string, _ error) {
 	nonce := make([]byte, 32)
 	if _, err := rand.Read(nonce); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	asOf := cli.Clock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
+	asOf = cli.Clock().UTC().Truncate(time.Second).Format("2006-01-02T15:04:05Z")
 	prov := &xdealv1.StatusProvider{Shelf: s.shelf, OfferPair: s.sentOfferPair}
 	snap, err := v1ListSnapshot(ctx, prov, d.OwnLogID, xdealv1.ReportCopy{Audience: dealprofile.AudienceKeep, Nonce: hex.EncodeToString(nonce), AsOf: asOf})
 	if err != nil {
 		if strings.Contains(err.Error(), "has no checkpoint at its size") {
-			return v1ListNotCheckpointed, asOf, nil
+			return v1ListNotCheckpointed, asOf, "", nil
 		}
-		return "", "", err
+		return "", "", "", err
 	}
 	if snap.Report.Settled {
-		return v1ListSettled, asOf, nil
+		return v1ListSettled, asOf, "", nil
 	}
-	return v1ListOpen, asOf, nil
+	return v1ListOpen, asOf, v1OpenReason(snap.Report), nil
+}
+
+// v1OpenReason is why a report is not settled (xdealv1 design §9): the deal
+// has not started, or each row that keeps it open, by its id.
+func v1OpenReason(r xdealv1.Report) string {
+	if r.Start.State != xdealv1.StateStarted {
+		return "the deal has not started (" + strings.ReplaceAll(r.Start.State, "_", " ") + ")"
+	}
+	var why []string
+	for _, row := range r.Rows {
+		if w := v1RowOpenReason(row); w != "" {
+			why = append(why, row.ID+": "+w)
+		}
+	}
+	return strings.Join(why, "; ")
+}
+
+// v1RowOpenReason is why one row keeps its deal open, or "" when it does not.
+func v1RowOpenReason(row xdealv1.ReportRow) string {
+	switch row.Status {
+	case rowstatus.NotReached, rowstatus.Uncontested:
+		return ""
+	case rowstatus.Agreed:
+		if row.Value != nil && *row.Value == xdealv1.ValueNotMet && !row.RemedyMade {
+			return "both sides say it was not met and no remedy is recorded"
+		}
+		return ""
+	case rowstatus.AgreedSoFar:
+		return "both sides say the same so far; it stays open until the contest window ends " + row.WindowEnd
+	case rowstatus.Waiting:
+		return "only one side has said; the contest window ends " + row.WindowEnd
+	case rowstatus.NotDue:
+		return "not due yet (due " + row.Due + ")"
+	case rowstatus.NoStatement:
+		return "neither side has said, and it was due " + row.Due
+	case rowstatus.InDisagreement:
+		return "the two sides disagree"
+	case rowstatus.InDispute:
+		return "in dispute"
+	case rowstatus.Ruled:
+		if row.Remedy != nil && (*row.Remedy == rowstatus.RemedyNone || *row.Remedy == rowstatus.RemedyMade) {
+			return ""
+		}
+		return "ruled, and the remedy is not yet made"
+	}
+	return "its status is " + row.Status
 }
 
 // v1SummaryText is the summary's line, as dealSummaryOf writes v0's.

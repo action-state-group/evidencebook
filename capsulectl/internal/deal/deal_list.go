@@ -55,7 +55,10 @@ type dealListing struct {
 	OutcomeAsOf     string `json:"outcome_as_of,omitempty"`
 	// SettledNote is said beside a settled v1 deal, and CheckpointNote
 	// explains not_checkpointed (Sherlock2, #733).
-	SettledNote    string `json:"settled_note,omitempty"`
+	SettledNote string `json:"settled_note,omitempty"`
+	// OpenReason says why a v1 deal is open, row by row (v1OpenReason), so a
+	// reader does not guess (evidencebook#1470).
+	OpenReason     string `json:"open_reason,omitempty"`
 	CheckpointNote string `json:"checkpoint_note,omitempty"`
 	// OwnLegs are an x-deal-v1 deal's own payment legs as its own book
 	// holds them (v1OwnLegs), read without a checkpoint: an empty list on a

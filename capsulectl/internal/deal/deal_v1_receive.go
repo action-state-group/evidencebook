@@ -336,7 +336,7 @@ func recordWords(o *evidencebook.RecordOutcome) string {
 	case o.Stored && o.Counted:
 		return "kept, and counted"
 	case o.Stored && o.AskForBook:
-		return "kept, but an earlier record from the other side is missing: ask them to send it again"
+		return "kept, but an earlier record from the other side has not arrived: keep any other files from them first, and ask them to send it again only if none is left"
 	case o.Stored:
 		return "kept"
 	}

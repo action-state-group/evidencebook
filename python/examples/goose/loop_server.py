@@ -177,7 +177,11 @@ def loop_join(node_id: str = "", commitment_dir: str = "") -> str:
 
 @_tool
 def loop_probe() -> str:
-    """The deals this profile holds with their state, and the node book's newest checkpoint."""
+    """The deals this profile holds with their state, and the node book's newest checkpoint.
+
+    A deal that is ``open`` says why in ``open_reason``: repeat that reason and do not guess another. ``reconcile``
+    ``null`` means the deal has no verified terms result to report; it does not mean a file you received was not
+    kept or did not count."""
     n = node()
     return _out(ok=True, step="12", deals=n._run("list", "--json"), node_book=n.checkpoint(gn.NODE_BOOK))
 
@@ -299,7 +303,8 @@ def loop_deal_open(peer_key_id: str, item: str, price_minor: int, currency: str,
     this node deals in.
 
     ``asked_item``: when the user named what to buy, pass it here, with their words, written as ``item``. A
-    card then does not call it your pick. Leave it empty when they did not choose it (they left it to you, only
+    card then does not call it your pick. It is yours alone: the seller passes its own to ``loop_deal_respond``
+    from what its user said. Leave it empty when they did not choose it (they left it to you, only
     listed options, or ruled it out): the card then says you picked it."""
     done = node().open_deal(peer_key_id, item, price_minor, currency, rail, asked, refundable, _path(out_path),
                             asked_item)
@@ -312,7 +317,8 @@ def loop_deal_respond(request_file: str, asked: str, out_path: str, asked_item: 
     GO), seal what the user asked and agree. The agreement is written to ``out_path`` for the buyer.
 
     ``asked`` is what the user themselves said, never a sentence you write for them.
-    ``asked_item``: when the user named what to sell, pass it here, with their words, written as the offer's item.
+    ``asked_item``: when the user named what to sell, pass it here, with their words, written as the offer's item,
+    whether or not the buyer's node passed one.
     Leave it empty when they did not: a card then says you picked it."""
     done = node().respond(_path(request_file), asked, _path(out_path), asked_item)
     return _out(ok=True, step="05", file=out_path, **done)

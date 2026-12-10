@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/action-state-group/evidencebook/rowstatus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,6 +101,7 @@ func TestAV1DealIsListed(t *testing.T) {
 	assert.Equal(t, "open", l["state"])
 	assert.Equal(t, "open", l["summary"].(map[string]any)["outcome"])
 	assert.NotEmpty(t, l["outcome_as_of"])
+	assert.Contains(t, l["open_reason"], "paid_as_agreed: not due yet", "an open deal says why")
 	assert.True(t, strings.HasPrefix(l["log_id"].(string), "deal/"))
 
 	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
@@ -119,6 +121,7 @@ func TestAV1DealIsListed(t *testing.T) {
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
 	deals, _ = v1List(t)
 	assert.Equal(t, "not_checkpointed", deals[h.dealID]["state"])
+	assert.NotContains(t, deals[h.dealID], "open_reason")
 	assert.Contains(t, deals[h.dealID]["checkpoint_note"], "the next cadence tick covers it (about every 5m)")
 	assert.Contains(t, deals[h.dealID]["summary"].(map[string]any)["text"], "counterparty: no name recorded (key only)")
 	stdout, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
@@ -166,6 +169,7 @@ func TestAV1ListSettledAndErrors(t *testing.T) {
 	}
 	deals, _ := v1List(t)
 	assert.Equal(t, "settled", deals[h.dealID]["state"])
+	assert.NotContains(t, deals[h.dealID], "open_reason")
 	assert.Contains(t, deals[h.dealID]["settled_note"], "no act carries the person's own signature yet")
 	_, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
 	assert.Contains(t, stderr, "settled: computed from the agent's records")
@@ -331,4 +335,45 @@ func TestAV1ListOwnLegsNameEachLegsReferenceType(t *testing.T) {
 	deals, _ = v1List(t)
 	assert.Equal(t, []any{map[string]any{"leg": "payer", "status": "settled", "payment_ref_type": "x402.transaction"}}, deals[x.dealID]["own_legs"])
 	assert.NotContains(t, deals[offered["deal_id"].(string)], "own_legs", "no book: no member")
+}
+
+// open_reason names each row that keeps a deal open, by its status, value
+// and remedy (evidencebook#1470).
+func TestV1OpenReason(t *testing.T) {
+	started := xdealv1.StartResult{State: xdealv1.StateStarted}
+	met, notMet := xdealv1.ValueMet, "not_met"
+	none, due := rowstatus.RemedyNone, rowstatus.RemedyDue
+	row := func(id, status string, value, remedy *string, remedyMade bool) xdealv1.ReportRow {
+		return xdealv1.ReportRow{ID: id, Status: status, Value: value, Remedy: remedy, RemedyMade: remedyMade,
+			Due: "2026-11-01T00:00:00Z", WindowEnd: "2026-11-04T00:00:00Z"}
+	}
+	for _, c := range []struct {
+		name string
+		rows []xdealv1.ReportRow
+		want string
+	}{
+		{"window", []xdealv1.ReportRow{row("a", rowstatus.AgreedSoFar, &met, nil, false)},
+			"a: both sides say the same so far; it stays open until the contest window ends 2026-11-04T00:00:00Z"},
+		{"one side", []xdealv1.ReportRow{row("a", rowstatus.Waiting, &met, nil, false)},
+			"a: only one side has said; the contest window ends 2026-11-04T00:00:00Z"},
+		{"not due", []xdealv1.ReportRow{row("a", rowstatus.NotDue, nil, nil, false)},
+			"a: not due yet (due 2026-11-01T00:00:00Z)"},
+		{"nobody said", []xdealv1.ReportRow{row("a", rowstatus.NoStatement, nil, nil, false)},
+			"a: neither side has said, and it was due 2026-11-01T00:00:00Z"},
+		{"disagreement", []xdealv1.ReportRow{row("a", rowstatus.InDisagreement, nil, nil, false)}, "a: the two sides disagree"},
+		{"dispute", []xdealv1.ReportRow{row("a", rowstatus.InDispute, nil, nil, false)}, "a: in dispute"},
+		{"ruled remedy due", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &due, false)},
+			"a: ruled, and the remedy is not yet made"},
+		{"ruled, no remedy", []xdealv1.ReportRow{row("a", rowstatus.Ruled, nil, &none, false)}, ""},
+		{"not met beside a window", []xdealv1.ReportRow{
+			row("a", rowstatus.Agreed, &notMet, nil, false), row("b", rowstatus.AgreedSoFar, &met, nil, false)},
+			"a: both sides say it was not met and no remedy is recorded; b: both sides say the same so far; it stays open until the contest window ends 2026-11-04T00:00:00Z"},
+		{"not met, remedy made", []xdealv1.ReportRow{row("a", rowstatus.Agreed, &notMet, nil, true)}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, v1OpenReason(xdealv1.Report{Start: started, Rows: c.rows}))
+		})
+	}
+	assert.Equal(t, "the deal has not started (awaiting agreement)",
+		v1OpenReason(xdealv1.Report{Start: xdealv1.StartResult{State: xdealv1.StateAwaitingAgreement}}))
 }

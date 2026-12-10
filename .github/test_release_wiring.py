@@ -54,6 +54,15 @@ def test_python_publisher_checks_the_tag_and_package() -> None:
     assert "ref:" not in text  # the checkout takes the triggering ref and SHA, not a short tag name
 
 
+def test_rust_publisher_checks_out_the_triggering_tag() -> None:
+    text = (GITHUB / "workflows" / "publish-rust.yml").read_text()
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    steps = [s for s in re.split(r"(?m)^      - ", code) if "actions/checkout@" in s]
+    assert len(steps) == code.count("actions/checkout@") == 2
+    for step in steps:
+        assert not re.search(r"""\bref["']?[ \t]*:""", step)  # a short tag name would let a same-named branch win
+
+
 def test_release_notes_name_each_packages_own_changelog() -> None:
     text = (GITHUB / "workflows" / "tag-release.yml").read_text()
     assert "python) changelog=python/CHANGELOG.md" in text
@@ -84,8 +93,8 @@ def test_tag_release_dispatches_every_package_before_failing(tmp_path: Path) -> 
     assert result.returncode == 1, result.stderr
     dispatched = [line for line in calls.read_text().splitlines() if line.startswith("workflow run")]
     assert dispatched == [
-        "workflow run publish-python.yml --ref python/v0.1.0",
-        "workflow run publish-rust.yml --ref crates/evidencebook-v0.0.7",
+        "workflow run publish-python.yml --ref refs/tags/python/v0.1.0",
+        "workflow run publish-rust.yml --ref refs/tags/crates/evidencebook-v0.0.7",
     ]
     assert "could not dispatch publish-python.yml" in result.stderr
 
