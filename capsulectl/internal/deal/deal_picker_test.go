@@ -103,7 +103,7 @@ func TestAnUnknownPickInASharedAnomaly(t *testing.T) {
 	report := dealRun(t, "report", "--deal", id, "--email", email)
 	dealRun(t, "report", "--deal", id, "--share", "counterparty", "--to", "the shop", "--html", shared)
 	assertNoPickerClaim(t, report)
-	for file, says := range map[string]string{email: "I have no record that you named", shared: "something the record does not show was named in the request"} {
+	for file, says := range map[string]string{email: "I have no record that you named", shared: "A choice the request did not name, with no record of who made it"} {
 		raw, err := os.ReadFile(file)
 		require.NoError(t, err)
 		assertNoPickerClaim(t, string(raw))
