@@ -37,7 +37,7 @@ fn corpus_sizes() {
             list(&v, "check").len(),
             list(&v, "history").len()
         ),
-        (135, 117, 81)
+        (135, 137, 81)
     );
 }
 

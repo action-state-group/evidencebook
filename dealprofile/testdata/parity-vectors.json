@@ -1125,6 +1125,109 @@
       "stage": "schema"
     },
     {
+      "name": "a hex digest: sha256:",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: sha256-",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: a model name",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"local-gguf/sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: a member name",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\":1}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: a phone in a member name beside it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"555-0100 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\":1}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: digits straight after the prefix",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256-5550102044cccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: two digests, the second after a letter",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb xsha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: 63 hex digits",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: 65 hex digits",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: upper case hex",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAA5550102044BBBBBBBBBBBBBBBBBBBBBBBBBB\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: an upper case digit after 64",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbbA\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: digits either side of one",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"1234 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 5678\"}}",
+      "stage": "schema"
+    },
+    {
+      "name": "a hex digest: another algorithm",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: no prefix, in text",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"hash aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: a phone before it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"call 555-0100 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: a phone after it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb call 555-0100\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: a phone glued to it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa555-0100\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: a phone joined to it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-555-0100\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: an email beside it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb a@b.co\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: a local value inside it",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
+      "local_values": [
+        "5550102044"
+      ],
+      "stage": "personal_data"
+    },
+    {
       "name": "text \"hello\"",
       "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"hello\"}}",
       "stage": "schema"
