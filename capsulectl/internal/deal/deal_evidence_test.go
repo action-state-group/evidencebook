@@ -228,8 +228,18 @@ func dealCopiesRoundTrip(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			party(t, set.composer.config)
+			// The composer's keep copy, with the words the buyer asked, is in no
+			// member: what is composed is what was served and recorded.
+			keepPath := filepath.Join(t.TempDir(), "keep.json")
+			dealRun(t, "report", "--deal", id, "--bundle", keepPath)
+			report, _, _ := DealSealedReport(exactBundle(t, string(mustRead(t, keepPath))))
+			asked := report["asked_opening"].(map[string]any)["text"].(string)
+			require.NotEmpty(t, asked)
 			path, err := composeMembers(t, id, set.members...)
 			require.NoError(t, err, path)
+			composedText := string(mustRead(t, path))
+			assert.NotContains(t, composedText, asked)
+			assert.NotContains(t, composedText, `"audience":"keep"`, "no keep-audience report is a member")
 			result, err := verifyWithDirectory(t, path, "")
 			require.NoError(t, err)
 			assert.Equal(t, "VALID", result["verdict"], result)

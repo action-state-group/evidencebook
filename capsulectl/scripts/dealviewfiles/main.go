@@ -2,8 +2,7 @@
 
 // Command dealviewfiles writes the files capsulectl-deal's handshake states
 // into DIR (capsulectl-deal.d/ in the release's deal-view-VERSION.tar.gz):
-// capsule-viewer's x-deal-v0 receipt modules and stylesheets, and the deal
-// view's composed module. The bytes are the ones the binary embeds, so the
+// capsule-viewer's x-deal-v0 receipt modules and stylesheets. The bytes are the ones the binary embeds, so the
 // archive and the handshake have one source (scripts/release-build.sh;
 // scripts/check-deal-view-archive.sh checks the archive against a built
 // binary's handshake).

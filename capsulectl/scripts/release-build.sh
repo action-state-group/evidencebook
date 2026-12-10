@@ -25,8 +25,7 @@
 #   deal-skill-VERSION.tar.gz, the skills/deal tree;
 #   deal-view-VERSION.tar.gz, the presentation modules' files as the core
 #     reads them beside the deal launcher (capsulectl-deal.d/: capsule-viewer's
-#     x-deal-v0 receipt scripts and stylesheets, and the deal view's composed
-#     module), the bytes the binary embeds and its handshake states;
+#     x-deal-v0 receipt scripts and stylesheets), the bytes the binary embeds and its handshake states;
 #   SHA256SUMS over all of them.
 # Every archive is deterministic (sorted entries, fixed mtime, owner 0:0,
 # gzip -n). It needs GNU tar: TAR names it, else `tar` when that is GNU tar,

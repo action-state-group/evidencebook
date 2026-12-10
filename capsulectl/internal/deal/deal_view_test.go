@@ -98,17 +98,30 @@ func TestADealViewNotUnpackedIsRefusedAndTheCommandsStay(t *testing.T) {
 	assert.True(t, strings.Contains(stdout, `"canary"`), "the plugin's verbs are still listed")
 }
 
-// A composed/v1 bundle, the plugin installed, resolves to the generic page:
-// the composed deal view is gone, and asking for it by name is refused and
-// writes nothing (evidencebook#869).
+// A composed/v1 bundle `deal compose` writes, the plugin installed, resolves
+// to the generic page: the composed deal view is gone, and asking for it by
+// name is refused and writes nothing (evidencebook#869).
 func TestAComposedBundleHasNoDealViewModule(t *testing.T) {
+	pair := closedPair(t, received, received)
+	party(t, pair.buyer.config)
+	own := askFor(t, pair.buyer, pair.buyer, pair.id, map[string]any{"min_freshness": map[string]any{"size": 1}})
+	theirs := askFor(t, pair.buyer, pair.seller, pair.id, map[string]any{"min_freshness": map[string]any{"size": 1}})
+	party(t, pair.buyer.config)
+	bundle, err := composeMembers(t, pair.id, own, theirs)
+	require.NoError(t, err, bundle)
+
 	installDealView(t)
-	bundle := filepath.Join(presentationDir, "3-bilateral-composed", "bundle.json")
 	id, err := passList(t, bundle, "*", "html")
 	require.NoError(t, err)
 	assert.Equal(t, passNoAggregate, id)
+	b, _, err := passBuild(t, bundle)
+	require.NoError(t, err)
+	for _, m := range b.Modules {
+		assert.NotContains(t, m["id"], "capsulectl.deal-view")
+	}
 	out := filepath.Join(t.TempDir(), "page.html")
 	stdout, err := invoke(t, "", "presentation", "build", "--bundle", bundle, "--module", "capsulectl.deal-view-composed/v0", "--out", out)
 	require.Error(t, err, stdout)
+	assert.Contains(t, stdout+err.Error(), "no installed plugin offers a presentation module with that id")
 	assert.NoFileExists(t, out)
 }
