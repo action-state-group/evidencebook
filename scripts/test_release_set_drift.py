@@ -540,7 +540,7 @@ def test_deliberate_drift_a_component_that_falls_behind_the_set_fails(tmp_path, 
     assert len(errs) == 1 and "older than the set's v0.33.0" in errs[0]
 
 
-@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01"])
+@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01", "v0.34.\u0660"])
 def test_a_component_pin_that_is_no_version_fails(tmp_path, viewer):
     errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
     assert len(errs) == 1 and "not both versions" in errs[0]
@@ -680,6 +680,12 @@ def test_a_cut_whose_capsule_cli_go_mod_lacks_one_module_fails(name):
 def test_two_requires_of_one_module_do_not_hide_each_other(first, second):
     text = f"module x\nrequire {VIEWER_MOD} {first}\nrequire {VIEWER_MOD} {second}\n"
     assert rsd.gomod_version(text, VIEWER_MOD) == "(required at two versions)"
+
+
+def test_a_pseudo_version_with_a_non_ascii_digit_is_not_one():
+    commit = "436481442c37"
+    assert rsd.is_pseudo(f"v0.6.1-0.20261208130320-{commit}", commit)
+    assert not rsd.is_pseudo(f"v0.6.1-0.2026120813032\u0660-{commit}", commit)
 
 
 def test_a_cut_holds_capsule_cli_to_any_other_set_module_it_requires():

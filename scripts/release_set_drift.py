@@ -73,7 +73,7 @@ def is_pseudo(version: str, commit: str) -> bool:
     # Numbers have no leading zero, as in Go's semver (golang.org/x/mod/semver). Forms: vX.0.0-TIMESTAMP-C (no earlier
     # version), vX.Y.Z-PRE.0.TIMESTAMP-C (after a prerelease), vX.Y.Z-0.TIMESTAMP-C (after a release).
     pre = rf"(?:{_IDENT}(?:\.{_IDENT})*\.)?"
-    return bool(re.fullmatch(rf"(?:v{_NUM}\.0\.0-|v{_NUM}\.{_NUM}\.{_NUM}-{pre}0\.)\d{{14}}-" + commit[:12], version))
+    return bool(re.fullmatch(rf"(?:v{_NUM}\.0\.0-|v{_NUM}\.{_NUM}\.{_NUM}-{pre}0\.)\d{{14}}-" + commit[:12], version, re.ASCII))
 
 
 class Cannot(Exception):
@@ -86,7 +86,7 @@ class Drift(Exception):
 
 # ---- versions: Go's semver precedence and what Go says a version is ----------------------------------------------------
 _NUM, _IDENT = r"(?:0|[1-9]\d*)", r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"  # golang.org/x/mod/semver
-SEMVER = re.compile(rf"^v({_NUM})\.({_NUM})\.({_NUM})(?:-({_IDENT}(?:\.{_IDENT})*))?(?:\+incompatible)?$")
+SEMVER = re.compile(rf"^v({_NUM})\.({_NUM})\.({_NUM})(?:-({_IDENT}(?:\.{_IDENT})*))?(?:\+incompatible)?$", re.ASCII)  # Go reads ASCII digits only
 
 
 def semver_key(version: str):
