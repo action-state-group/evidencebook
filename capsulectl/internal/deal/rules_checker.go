@@ -627,7 +627,7 @@ func ruleCauses(r *dealRules) []string {
 		if isDeclaredRule(f) || f.Verdict != "fail" && f.Verdict != "not_evaluable" || r.Verdict == "allow" && f.Verdict != "not_evaluable" {
 			continue
 		}
-		cause := strings.TrimSpace(f.Reason)
+		cause := strings.TrimSpace(shownReason(f.Reason))
 		if cause == "" {
 			cause = f.ID
 		}
@@ -1785,6 +1785,15 @@ func shownReason(reason string) string {
 		return said
 	}
 	return reason
+}
+
+// shownDifference is a sealed difference's text as a person reads it: the
+// text holds a finding's reason inside "<id>: <reason>".
+func shownDifference(text string) string {
+	for checker, said := range sellerReasons {
+		text = strings.ReplaceAll(text, checker, said)
+	}
+	return text
 }
 
 // findingWords is one finding said for a person, in the words the card uses

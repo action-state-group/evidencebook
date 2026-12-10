@@ -49,3 +49,23 @@ func TestThePerDealReasonSaysSeller(t *testing.T) {
 	assert.Contains(t, why, "r02-ordinary-purchase: "+said)
 	assert.Contains(t, why, "r06-new-merchant: "+said)
 }
+
+// An x-deal-v0 report's lines read the sealed differences, which keep the
+// checker's words; the lines say "seller" (evidencebook#1447).
+func TestTheReportLinesSaySeller(t *testing.T) {
+	legacyDeals(t)
+	dealFixture(t)
+	pinEverydayLimits(t, 7000, 10000)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"an otter sticker for at most 5 dollars","max_total_minor":500,"allowed":["pay"]},
+		"who":{"name":"Sticker Marketplace","domain":"stickers.example"},
+		"terms":{"item":"otter sticker","price_minor":454,"currency":"USD"},
+		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
+	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, stickerPay))
+	require.Contains(t, differenceTexts(check), "no earlier payment to this merchant")
+
+	report, err := json.Marshal(dealRun(t, "report", "--deal", id))
+	require.NoError(t, err)
+	assert.Contains(t, string(report), "no earlier payment to this seller")
+	assert.NotContains(t, string(report), "no earlier payment to this merchant")
+}
