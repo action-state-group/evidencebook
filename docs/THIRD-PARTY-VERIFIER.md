@@ -306,9 +306,9 @@ in the same repository, at commit `1456285979bd759b7828fd3ccc4a24296074e552`.
 That is later than §1's commit, and the two files differ: for example, the
 later one pins the request draft at -01
 ([as posted](https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt)),
-while the host profile's own table of documents names -00, the §1 download.
-For §6, read the request draft at -01: the host profile numbers its
-`[ER §n]` citations by the revision the interop profile pins. The later
+not -00, the §1 download.
+For §6, read the request draft at -01: the host profile's table names that
+revision, and its `[ER §n]` citations are numbered by it. The later
 interop profile says that a -00 request map is accepted unchanged under -01,
 which adds only `categories` (its §13). Use the later interop profile wherever
 §6 refers to the interop profile. It is kept in `aac/personal/` so that it
