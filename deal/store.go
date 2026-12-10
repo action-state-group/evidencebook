@@ -197,10 +197,10 @@ func addMissingColumns(ctx context.Context, db *sql.DB) error {
 // (admit, intent, input, reason) and the message is Field followed by
 // Reason, so a command line can put its own flag name in front.
 //
-// Code, when set, names a refusal whose message names a call of this
-// package, and Args holds the values that message names, in the order the
-// Code's doc lists. A caller with its own names for those calls, such as a
-// command line, can word the refusal itself from Code and Args.
+// Code, when set, names the refusal (see [Code]), and Args holds the values
+// its message names, in the order the Code's doc lists. A caller with its own
+// words, such as a command line, can word the refusal itself from Code and
+// Args.
 type InputError struct {
 	Field, Reason string
 	Code          Code
@@ -240,14 +240,15 @@ func codedConflict(code Code, reason string, args ...string) error {
 	return &ConflictError{Reason: reason, Code: code, Args: args}
 }
 
-// Code names a refusal of this package whose message names a call of this
-// package, or asks for the same call again. The values are for the caller's own process: a program may match on
+// Code names a refusal of this package that a caller may need to tell apart
+// or reword, such as one whose message names a call of this package or a
+// command, or asks for the same call again. The values are for the caller's own process: a program may match on
 // them or word the refusal in its own terms, but they are not vocabulary to
 // write into output, a record or a message. The constants are stable:
 // renaming or removing one breaks a caller that matches on it.
 type Code string
 
-// The coded refusals: 29. Each lists, in order, the Args its message names.
+// The coded refusals: 30. Each lists, in order, the Args its message names.
 const (
 	// CodeCancelAgain: the offer is already cancelled. No Args.
 	CodeCancelAgain Code = "cancel-again"
@@ -267,6 +268,9 @@ const (
 	// CodeAdmitAgain (a ConflictError): the deal already has another
 	// admission decision. Args: the deal id, the decision's digest.
 	CodeAdmitAgain Code = "admit-again"
+	// CodeAdmitOutputReused (a ConflictError): another admit already carries
+	// this capsule-engine output. Args: that admit's digest.
+	CodeAdmitOutputReused Code = "admit-output-reused"
 	// CodeAgreeUnknownOffer: the profile holds no offer with this digest.
 	// Args: the offer digest.
 	CodeAgreeUnknownOffer Code = "agree-unknown-offer"

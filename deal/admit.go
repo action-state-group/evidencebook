@@ -152,7 +152,7 @@ func (s *Store) sealAdmit(ctx context.Context, dealID string, payload []byte) (s
 		case sameAdmitBody(stored, payload):
 			payload = stored
 		case held:
-			return "", codedConflict(CodeAdmitAgain, "deal "+dealID+" already has an admission decision, "+digest+", and Store.Agree cites that one: a deal has one, so to decide again, start a new deal", dealID, digest)
+			return "", codedConflict(CodeAdmitAgain, "deal "+dealID+" already has an admission decision, "+digest+", and a deal has only one; Store.Agree uses that one. To decide again, start a new deal", dealID, digest)
 		default:
 			if digest, err = s.bindAdmit(ctx, dealID, payload, true); err != nil {
 				return "", err
@@ -188,7 +188,7 @@ func (s *Store) bindAdmit(ctx context.Context, dealID string, payload []byte, re
 	if other, err := s.admitWithNonce(ctx, nonce); err != nil {
 		return "", err
 	} else if other != "" {
-		return "", conflictf("this capsule-engine output is already sealed, as admit %s: one output is one record, so run `capsule-engine admission evaluate --admit FILE` again for this deal", other)
+		return "", codedConflict(CodeAdmitOutputReused, "this capsule-engine output is already used by admit "+other+", and an output can admit one deal only: run `capsule-engine admission evaluate --admit FILE` again for this deal", other)
 	}
 	_, digest, err := xdealv1.Encode(payload)
 	if err != nil {
