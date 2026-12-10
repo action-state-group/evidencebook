@@ -26,7 +26,7 @@
       "prev": {
         "type": "deal-record",
         "digest_alg": "SHA-256",
-        "digest": "b78fbf797649c085134520f3d1dfa88cbb8885b64f5787982d8ba1c57e2e0ac4"
+        "digest": "f8eab6c4e1634df24e0b168091bd7f9e6e25ef38d936d6ba566d0e97d406503e"
       },
       "baseline_ref": {
         "type": "deal-record",
@@ -38,13 +38,13 @@
           "rel": "about",
           "type": "deal-record",
           "digest_alg": "SHA-256",
-          "digest": "b78fbf797649c085134520f3d1dfa88cbb8885b64f5787982d8ba1c57e2e0ac4"
+          "digest": "f8eab6c4e1634df24e0b168091bd7f9e6e25ef38d936d6ba566d0e97d406503e"
         },
         {
           "rel": "authorized_by",
           "type": "deal-record",
           "digest_alg": "SHA-256",
-          "digest": "61a07c9d31772561ad4af15b172195163f748546fe4cce9e752cbd3c0246c805"
+          "digest": "beb4b399c046d6c5af2a46321bf235998831c098ffb6ae2b93f64e1083f4342e"
         }
       ]
     },
@@ -62,7 +62,7 @@
       "evaluation_ref": {
         "type": "record",
         "digest_alg": "SHA-256",
-        "digest": "61a07c9d31772561ad4af15b172195163f748546fe4cce9e752cbd3c0246c805"
+        "digest": "beb4b399c046d6c5af2a46321bf235998831c098ffb6ae2b93f64e1083f4342e"
       }
     }
   },
@@ -83,7 +83,7 @@
         "prev": {
           "type": "deal-record",
           "digest_alg": "SHA-256",
-          "digest": "61a07c9d31772561ad4af15b172195163f748546fe4cce9e752cbd3c0246c805"
+          "digest": "beb4b399c046d6c5af2a46321bf235998831c098ffb6ae2b93f64e1083f4342e"
         }
       },
       "body": {
@@ -104,7 +104,7 @@
         "prev": {
           "type": "deal-record",
           "digest_alg": "SHA-256",
-          "digest": "936943298284e3c6cb721725ec38bc6d17c7e1cdb82c8924c665d5c4c48c36d7"
+          "digest": "cdcf0a546d851b42bbaecf0d8e1180c87d3a768c1ee2968f2ba45ae51671b2ee"
         },
         "baseline_ref": {
           "type": "deal-record",

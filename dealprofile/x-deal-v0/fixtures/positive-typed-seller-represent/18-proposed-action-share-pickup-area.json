@@ -11,7 +11,7 @@
     "prev": {
       "type": "record",
       "digest_alg": "SHA-256",
-      "digest": "f6a9d088d3ef9a6c9991aed9bc7d30b20204a67259f5017e547aad2159614156"
+      "digest": "b5ba4bd63f4517c294ca8183e5903b7950422dc814233e1dd5df117d031c3f9f"
     },
     "chain_root": {
       "type": "record",
@@ -29,5 +29,5 @@
       "recipient_told_before": false
     }
   },
-  "expected_digest": "e98b71ebb84c041b764074d7a8571468e8b5bb7b493be4fbf6a245c90f873c00"
+  "expected_digest": "d95eac7482192f6e3840713c4f8cf7e02f31e51fe60266b8f80fa58cdf0f4c50"
 }

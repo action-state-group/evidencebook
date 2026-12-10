@@ -64,3 +64,35 @@ func TestExternalCheckResultNotice(t *testing.T) {
 		assert.Error(t, s.Validate(d), name)
 	}
 }
+
+// TestExternalCheckResultMatchedCapsuleID holds matched_capsule_id to a
+// finding, as 64 lowercase hex.
+func TestExternalCheckResultMatchedCapsuleID(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("x-deal-v0", "external-check-result-v0.schema.json"))
+	require.NoError(t, err)
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	require.NoError(t, err)
+	c := jsonschema.NewCompiler()
+	require.NoError(t, c.AddResource("external-check-result-v0.schema.json", doc))
+	s, err := c.Compile("external-check-result-v0.schema.json")
+	require.NoError(t, err)
+	id := strings.Repeat("b", 64)
+	head := `{"schema":"external-check-result/v0","ruleset_id":"asg/x","definition_digest":"` + strings.Repeat("a", 64) + `","verdict":"allow",`
+	finding := func(member string) string {
+		return head + `"findings":[{"id":"dedupe","verdict":"fail",` + member + `}]}`
+	}
+	for name, tc := range map[string]struct {
+		doc   string
+		valid bool
+	}{
+		"on a finding": {finding(`"matched_capsule_id":"` + id + `"`), true},
+		"too short":    {finding(`"matched_capsule_id":"abc"`), false},
+		"upper case":   {finding(`"matched_capsule_id":"` + strings.ToUpper(id) + `"`), false},
+		"not a string": {finding(`"matched_capsule_id":1`), false},
+		"top level":    {head + `"findings":[],"matched_capsule_id":"` + id + `"}`, false},
+	} {
+		d, err := jsonschema.UnmarshalJSON(strings.NewReader(tc.doc))
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.valid, s.Validate(d) == nil, name)
+	}
+}
