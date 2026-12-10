@@ -44,6 +44,8 @@ __all__ = ["Node", "Refused", "NODE_BOOK", "JOINED", "ADMITTED", "DEAL_CONTEXT",
 NODE_BOOK = "goose/node"
 #: The record types of the node book. They are this node's own names (capsulectl refuses a library name).
 JOINED, ADMITTED, DEAL_CONTEXT, MODEL_CALL = "goose_joined", "goose_admitted", "goose_deal_context", "goose_model_call"
+#: Words that make a phrase's order carry meaning ("USD for EUR" is not "EUR for USD").
+ORDERED = frozenset({"to", "from", "for", "into", "not", "but", "without", "than", "per", "vs"})
 #: What the user asked, and the digest of the intent sealed from it: kept apart from the deal's context, which a
 #: bundle may disclose (loop_deal_bundle), so the words never leave with it.
 DEAL_WORDS, DEAL_INTENT, DEAL_ADMIT = "goose_deal_words", "goose_deal_intent", "goose_deal_admit"
@@ -78,6 +80,26 @@ def _counterparty(name: str) -> dict:
     """The other side of a deal (``the buyer`` or ``the seller``), named once, at the intent. A check passes no
     ``who``: it reads what the deal records, so only a recorded change reads to the user as a changed payee."""
     return {"name": name, "domain": name.replace(" ", "-") + ".invalid"}
+
+
+def _named_by_the_user(asked_item: str, asked: str) -> None:
+    """Refuse an ``asked_item`` with a word the user never said. It does not decide whether the user named the
+    item (the caller says that, by giving it); it keeps the intent to the user's own words (evidencebook#1463)."""
+    def words(text: str) -> set[str]:
+        return set(re.findall(r"[^\W_]+", text.casefold()))
+    if asked_item and not (words(asked_item) and words(asked_item) <= words(asked)):
+        raise Refused("asked_item holds a word that is not in the user's words (asked): give it only for an item the "
+                      "user named, and leave it empty otherwise")
+
+
+def _same_item(a: str, b: str) -> bool:
+    """Whether two phrases name one item: the same words, whatever the case, punctuation, articles or "of"
+    ("a sticker pack" and "sticker pack"; "1k tokens of inference" and "inference: 1k tokens"). With a word of
+    :data:`ORDERED` in either, the order counts too."""
+    one, two = ([w for w in re.findall(r"[^\W_]+", t.casefold()) if w not in ("a", "an", "the", "of")] for t in (a, b))
+    if ORDERED & {*one, *two}:
+        return one == two
+    return sorted(one) == sorted(two)
 
 
 class Node:
@@ -259,14 +281,16 @@ class Node:
         """The node's own account of a deal it holds: its role, peer, terms, and the words it was asked in."""
         for record in self.notes(DEAL_CONTEXT):
             if record["statement"].get("deal_id") == deal_id:
-                words = next((r["statement"]["asked"] for r in self.notes(DEAL_WORDS)
-                              if r["statement"]["deal_id"] == deal_id), "")
-                return {"record_id": record["record_id"], "asked": words, **record["statement"]}
+                words = next((r["statement"] for r in self.notes(DEAL_WORDS)
+                              if r["statement"]["deal_id"] == deal_id), {})
+                return {"record_id": record["record_id"], "asked": words.get("asked", ""),
+                        "asked_item": words.get("asked_item", ""), **record["statement"]}
         raise Refused(f"this node holds no deal {deal_id}")
 
     def _remember(self, deal_id: str, role: str, peer: str, terms: dict, asked: str, rail: str, admission: str,
-                  offer: str) -> dict:
-        self.note(DEAL_WORDS, {"deal_id": deal_id, "asked": asked}, once="deal_id", subject_ref=deal_id)
+                  offer: str, asked_item: str = "") -> dict:
+        words = {"deal_id": deal_id, "asked": asked, **({"asked_item": asked_item} if asked_item else {})}
+        self.note(DEAL_WORDS, words, once="deal_id", subject_ref=deal_id)
         return self.note(DEAL_CONTEXT, {"deal_id": deal_id, "role": role, "peer": peer, **terms, "rail": rail,
                                         "offer": offer}, once="deal_id", cites=(admission,), subject_ref=deal_id)
 
@@ -317,9 +341,10 @@ class Node:
         return admit
 
     def open_deal(self, peer: str, item: str, price_minor: int, currency: str, rail: str, asked: str,
-                  refundable: bool, out: str) -> dict:
+                  refundable: bool, out: str, asked_item: str = "") -> dict:
         """Open a deal as the buyer: the offer to ``peer`` at these terms, written to ``out`` for the peer to
         keep with ``deal receive``. The user's words stay on this node."""
+        _named_by_the_user(asked_item, asked)  # before anything is sealed
         now = datetime.now(timezone.utc)
         terms = {"item": item, "price_minor": price_minor, "currency": currency, "refundable": refundable}
         decided = self._decision(peer, terms)
@@ -331,6 +356,9 @@ class Node:
                  "pack_digest": decided["pack"]["digest"], "agree_by": _iso(now + AGREE_WITHIN),
                  "terms_rows": {"rows": [{"id": ROW, "owed_by": "buyer",
                                           "owed": {"amount_minor": price_minor, "currency": currency},
+                                          # puts the amount in the offer file, so the payment is checked
+                                          # against it and the deal lists its amount (evidencebook#1463)
+                                          "recomputed": True,
                                           "due": {"at": _iso(now + PAY_WITHIN)},
                                           "window_end": {"at": _iso(now + SETTLE_WITHIN)}},
                                          {"id": DELIVERED, "owed_by": "seller", "owed": {},
@@ -339,16 +367,17 @@ class Node:
                  "adjudicator": None, "forums": [], "witnesses": []}
         done = self._run("offer", "--input", self._file("offer.json", offer), "--out", out)
         gate = self.admission(peer)
-        self._remember(done["deal_id"], "buyer", peer, terms, asked, rail, gate["record_id"], done["offer"])
+        self._remember(done["deal_id"], "buyer", peer, terms, asked, rail, gate["record_id"], done["offer"],
+                       asked_item)
         return {"deal_id": done["deal_id"], "offer": done["offer"]}
 
     def _intent(self, deal_id: str, asked: str, rail: str, who: str, kind: str, allowed: list[str],
-                limit: int | None, refundable: bool = False) -> str:
+                limit: int | None, refundable: bool = False, asked_item: str = "", item: str = "") -> str:
         with self._lock:
-            return self._intent_once(deal_id, asked, rail, who, kind, allowed, limit, refundable)
+            return self._intent_once(deal_id, asked, rail, who, kind, allowed, limit, refundable, asked_item, item)
 
     def _intent_once(self, deal_id: str, asked: str, rail: str, who: str, kind: str, allowed: list[str],
-                     limit: int | None, refundable: bool) -> str:
+                     limit: int | None, refundable: bool, asked_item: str, item: str) -> str:
         sealed = next((r["statement"]["intent"] for r in self.notes(DEAL_INTENT)
                        if r["statement"]["deal_id"] == deal_id), None)
         if sealed:
@@ -356,6 +385,10 @@ class Node:
         said = {"verbatim": asked, "allowed": allowed}
         if limit is not None:
             said["max_total_minor"] = limit
+        if asked_item:  # the item the user named is not the agent's pick (evidencebook#1463)
+            # capsulectl compares this with the offer's item letter for letter: the same item in the user's own
+            # phrase is sealed as the offer writes it, and a different one stays, so the card says so
+            said["asked"] = {"item": item if _same_item(asked_item, item) else asked_item}
         opening = {"type": kind, "who": _counterparty(who),
                    "recourse": {"rail": rail, "refundable": refundable}}
         try:
@@ -371,9 +404,10 @@ class Node:
         self.note(DEAL_INTENT, {"deal_id": deal_id, "intent": intent}, once="deal_id", subject_ref=deal_id)
         return intent
 
-    def respond(self, offer_file: str, asked: str, out: str) -> dict:
+    def respond(self, offer_file: str, asked: str, out: str, asked_item: str = "") -> dict:
         """As the seller: keep the buyer's offer, decide on it, seal what the user asked and agree. The
         agreement is written to ``out`` for the buyer."""
+        _named_by_the_user(asked_item, asked)  # before anything is kept or sealed
         try:
             offer = json.loads(Path(offer_file).read_text())
             terms, peer = self._offer_terms(offer), offer["record"]["key_id"]
@@ -387,8 +421,11 @@ class Node:
         deal_id = self._run("receive", offer_file)["deal_id"]
         self._admit(deal_id, peer, terms)
         gate = self.admission(peer)
-        self._remember(deal_id, "seller", peer, terms, asked, "lightning", gate["record_id"], self._digest(offer))
-        self._intent(deal_id, asked, "lightning", "the buyer", "service", ["commit"], None)
+        self._remember(deal_id, "seller", peer, terms, asked, "lightning", gate["record_id"], self._digest(offer),
+                       asked_item)
+        ctx = self.context(deal_id)  # as first kept: a retry seals the same intent, whatever it passes
+        self._intent(deal_id, ctx["asked"], ctx["rail"], "the buyer", "service", ["commit"], None,
+                     asked_item=ctx["asked_item"], item=ctx["item"])
         done = self._run("agree", self._digest(offer), "--out", out)
         return {"deal_id": deal_id, "agreement": done["agreement"]}
 
@@ -398,7 +435,7 @@ class Node:
         terms = {k: ctx[k] for k in ("item", "price_minor", "currency", "refundable")}
         self._admit(deal_id, ctx["peer"], terms)
         intent = self._intent(deal_id, ctx["asked"], ctx["rail"], "the seller", "purchase", ["pay"], ctx["price_minor"],
-                              ctx["refundable"])
+                              ctx["refundable"], ctx["asked_item"], ctx["item"])
         done = self._run("agree", ctx["offer"], *(["--intent", intent] if intent else []), "--out", out)
         return {"deal_id": deal_id, "agreement": done["agreement"]}
 

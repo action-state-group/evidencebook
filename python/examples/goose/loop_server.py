@@ -276,11 +276,15 @@ def loop_admit(peer_key_id: str, decision: str, reason: str = "") -> str:
 def loop_deal_bundle(deal_id: str, out_path: str) -> str:
     """Write an Evidence Bundle of this node's record of a deal's context to ``out_path``: that record, the
     admission it cites (this node's GO, sealed before the deal), both disclosed: the deal's terms, its peer and the
-    admission's decision are in the bundle, the user's words are not (they are in a record the bundle does not
+    admission's decision and the rail this node recorded (a seller's is always ``lightning``: an offer names none)
+    are in the bundle, the user's words are not (they are in a record the bundle does not
     cite). The deal's own records stay in the deal's book."""
     n = node()
-    n.bundle(gn.NODE_BOOK, n.context(deal_id)["record_id"], _path(out_path), disclose=True)
-    return _out(ok=True, step="04", deal_id=deal_id, file=out_path)
+    context = n.context(deal_id)
+    n.bundle(gn.NODE_BOOK, context["record_id"], _path(out_path), disclose=True)
+    # an offer names no rail, so only the buyer, who gave it, has one to report
+    rail = {"rail": context["rail"]} if context["role"] == "buyer" else {}
+    return _out(ok=True, step="04", deal_id=deal_id, file=out_path, **rail)
 
 
 # -- 05 Deal --------------------------------------------------------------------------------
@@ -288,20 +292,29 @@ def loop_deal_bundle(deal_id: str, out_path: str) -> str:
 
 @_tool
 def loop_deal_open(peer_key_id: str, item: str, price_minor: int, currency: str, rail: str, asked: str,
-                   out_path: str, refundable: bool = False) -> str:
+                   out_path: str, refundable: bool = False, asked_item: str = "") -> str:
     """Open a deal as the buyer with an admitted peer: the offer at these terms (one payment row, due in a day),
     written to ``out_path`` for the seller. ``asked`` is the user's own words; they stay on this node. The
     price is in minor units of ``currency`` (a 3-letter code), and the admission pack decides which prices
-    this node deals in."""
-    done = node().open_deal(peer_key_id, item, price_minor, currency, rail, asked, refundable, _path(out_path))
+    this node deals in.
+
+    ``asked_item``: when the user named what to buy, pass it here, with their words, written as ``item``. A
+    card then does not call it your pick. Leave it empty when they did not choose it (they left it to you, only
+    listed options, or ruled it out): the card then says you picked it."""
+    done = node().open_deal(peer_key_id, item, price_minor, currency, rail, asked, refundable, _path(out_path),
+                            asked_item)
     return _out(ok=True, step="05", file=out_path, **done)
 
 
 @_tool
-def loop_deal_respond(request_file: str, asked: str, out_path: str) -> str:
+def loop_deal_respond(request_file: str, asked: str, out_path: str, asked_item: str = "") -> str:
     """Answer a buyer's offer as the seller: keep it, run the admission on the buyer (it must be admitted with
-    GO), seal what the user asked and agree. The agreement is written to ``out_path`` for the buyer."""
-    done = node().respond(_path(request_file), asked, _path(out_path))
+    GO), seal what the user asked and agree. The agreement is written to ``out_path`` for the buyer.
+
+    ``asked`` is what the user themselves said, never a sentence you write for them.
+    ``asked_item``: when the user named what to sell, pass it here, with their words, written as the offer's item.
+    Leave it empty when they did not: a card then says you picked it."""
+    done = node().respond(_path(request_file), asked, _path(out_path), asked_item)
     return _out(ok=True, step="05", file=out_path, **done)
 
 
@@ -379,7 +392,8 @@ def loop_deal_close(deal_id: str, status: str, out_path: str) -> str:
 def loop_deal_report(deal_id: str, out_path: str, wait_seconds: int = 0) -> str:
     """Write this node's report of the deal as an Evidence Bundle (``deal report --bundle``) to ``out_path``.
     A report rests on a checkpoint: with ``wait_seconds`` the tool waits for the cadence tick that covers the
-    deal (a tick is due about every 5 minutes)."""
+    deal (a tick is due about every 5 minutes). Give a new path each time, since an existing file is refused: never
+    rename or move a file the user already has without asking them first."""
     done = node().report(deal_id, _path(out_path), float(wait_seconds))
     return _out(ok=True, step="06", **done)
 
@@ -519,8 +533,9 @@ def loop_register_card(out_path: str) -> str:
     right, not that this is the holder's only card, and ``anchor_inclusion`` stays NOT_CHECKED."""
     service = os.environ.get("GOOSE_CARD_SERVICE")
     if not service:
-        raise Refused("no transparency service is configured: set GOOSE_CARD_SERVICE to a service file; "
-                      "registration is opt-in and has no default")
+        raise Refused("no transparency service is configured: add GOOSE_CARD_SERVICE=<path to a service file> "
+                      "to this extension's args in the Goose config (or as an environment variable, where the "
+                      "provider passes it to the extension); registration is opt-in and has no default")
     n = node()
     staple = n._run("standard-history", "staple")["staple"]["reply"]
     card = n._file("card.json", json.dumps(staple, sort_keys=True, separators=(",", ":")))
