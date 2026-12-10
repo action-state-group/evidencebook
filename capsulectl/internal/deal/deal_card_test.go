@@ -451,7 +451,14 @@ func TestTheTermsLineSaysDatesMonthFirst(t *testing.T) {
 	w := cli.BuiltinWording()
 	assert.Equal(t, "the timing: Oct 5, 2026", termWords(w, "terms.when", "2026-10-05", "USD"))
 	assert.Equal(t, "the place: 2026-10-05", termWords(w, "terms.place", "2026-10-05", "USD"))
-	assert.Equal(t, "Oct 7, 2026", sayTerm("conditions.check_out", "2026-10-07"))
+	for key, want := range map[string]string{
+		"check_in": "a check-in date of Oct 7, 2026", "check_out": "a check-out date of Oct 7, 2026",
+		"delivery_date": "a delivery date of Oct 7, 2026", "cancel_by": "a cancel-by date of Oct 7, 2026",
+		"due_by": "a due date of Oct 7, 2026",
+	} {
+		assert.Equal(t, want, cardConditionWords(w, key, "2026-10-07"))
+	}
+	assert.Equal(t, "check out: after 11am", cardConditionWords(w, "check_out", "after 11am"))
 	assert.Equal(t, "2026-10-07", sayTerm("conditions.sku", "2026-10-07"))
 }
 

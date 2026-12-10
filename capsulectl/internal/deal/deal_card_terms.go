@@ -186,18 +186,15 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 			}
 			slices.Sort(names)
 			for _, c := range names {
-				name := strings.ReplaceAll(c, "_", " ")
 				v, ok := now[c]
 				old, had := was[c]
-				// Compared as written above and here; said as a card says it.
-				saidV, saidOld := sayTerm("conditions."+c, v), sayTerm("conditions."+c, old)
 				switch {
 				case !ok:
-					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, name, saidOld)}))
+					said = append(said, w.Line("card.terms.dropped", cli.V{"what": cardConditionWords(w, c, old)}))
 				case had && v != old:
-					said = append(said, withWas(cardConditionWords(w, name, saidV), saidOld))
+					said = append(said, withWas(cardConditionWords(w, c, v), sayTerm("conditions."+c, old)))
 				case !had:
-					said = append(said, cardConditionWords(w, name, saidV))
+					said = append(said, cardConditionWords(w, c, v))
 				}
 			}
 			continue
@@ -219,9 +216,14 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 	return w.Line("card.terms.label", cli.V{"terms": listWords(said, "and")})
 }
 
-// cardConditionWords is one condition, by its name (its key, spaced) and value.
-func cardConditionWords(w cli.Wording, name, value string) string {
-	return w.Line("card.terms.condition", cli.V{"name": name, "value": value})
+// cardConditionWords is one condition: a date condition holding a date has
+// its own phrase ("a check-out date of Oct 7, 2026"), every other is its name
+// (its key, spaced) and value.
+func cardConditionWords(w cli.Wording, key, value string) string {
+	if said := sayTerm("conditions."+key, value); said != value {
+		return w.Line("card.terms.date."+key, cli.V{"value": said})
+	}
+	return w.Line("card.terms.condition", cli.V{"name": strings.ReplaceAll(key, "_", " "), "value": value})
 }
 
 // termValue is one term's value alone, as the card says it.
