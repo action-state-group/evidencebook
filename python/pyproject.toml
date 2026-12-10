@@ -10,8 +10,8 @@ version = "0.1.0.dev0"
 description = "An evidence book over a Checkpointed Local Log, and the evidence request interaction (draft-mih-agent-evidence-request-00, profiles evidence-interop/0 and evidence-interop/1) on both sides of it."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0 AND BSD-3-Clause"
+license-files = ["LICENSE", "LICENSE-BSD-3-Clause"]
 authors = [{ name = "Action State Group" }]
 keywords = ["evidence", "scitt", "checkpointed-local-log", "agent-action-capsule"]
 classifiers = [
