@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -69,6 +70,30 @@ func readWording(path, digest string) (*report.Wording, error) {
 type reportCheckWordingResult struct {
 	WordingSHA256 string `json:"wording_sha256"`
 	Entries       int    `json:"entries"`
+	// CheckedBy names the viewer version whose rules the pack passed: a
+	// newer viewer may refuse it.
+	CheckedBy string `json:"checked_by"`
+}
+
+// wordingChecker is the viewer module this binary was built with, as the
+// build records it.
+func wordingChecker() string {
+	const module = "github.com/action-state-group/capsule-viewer/go"
+	version := "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path != module {
+				continue
+			}
+			if dep.Replace != nil {
+				dep = dep.Replace
+			}
+			if dep.Version != "" {
+				version = dep.Version
+			}
+		}
+	}
+	return "capsule-viewer/go " + version
 }
 
 // reportCheckWordingCommand is `report check-wording`: the viewer's own check
@@ -89,7 +114,7 @@ func reportCheckWordingCommand() *cobra.Command {
 		if err != nil {
 			return cli.Hint(cli.ErrInput, "--wording "+err.Error())
 		}
-		return cli.Output(c, reportCheckWordingResult{WordingSHA256: wording.SHA256, Entries: len(entries)})
+		return cli.Output(c, reportCheckWordingResult{WordingSHA256: wording.SHA256, Entries: len(entries), CheckedBy: wordingChecker()})
 	}}
 	cmd.Flags().String("wording", "", "The aac.wording-pack/v0 wording pack file to check; needs --wording-digest")
 	cmd.Flags().String("wording-digest", "", "Lowercase hex SHA-256 of the --wording file's bytes")

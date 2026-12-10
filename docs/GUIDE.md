@@ -197,7 +197,8 @@ On the command line these are `capsulectl book report build --seal` and
 `capsulectl book report check-wording` checks a wording pack and its digest
 before anything is written, with the viewer's own check, the one `report build
 --wording` runs. It reads only the pack file, needs no profile, and a refused
-pack exits 2 with the reason. It is not `report check`, which compares a page
+pack exits 2 with the reason. An accepted pack's output names the viewer that
+checked it (`checked_by`); a newer viewer may refuse a pack this one accepts. It is not `report check`, which compares a page
 file with the page's seal in a book.
 
 Pass the digest published with the pack, here in `pack.sha256`. A digest

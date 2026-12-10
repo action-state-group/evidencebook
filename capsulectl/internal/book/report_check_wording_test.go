@@ -45,7 +45,7 @@ func TestReportCheckWording(t *testing.T) {
 			stdout, _, err := invokeSplit(t, append([]string{"report", "check-wording"}, tc.args...)...)
 			if tc.want == "" {
 				require.NoError(t, err)
-				assert.JSONEq(t, `{"spec_version":"capsule-cli-result/v1","voice":"silent","wording_sha256":"`+digest+`","entries":1}`, stdout)
+				assert.JSONEq(t, `{"spec_version":"capsule-cli-result/v1","voice":"silent","wording_sha256":"`+digest+`","entries":1,"checked_by":"`+wordingChecker()+`"}`, stdout)
 			} else {
 				require.ErrorIs(t, err, cli.ErrInput)
 				assert.Contains(t, err.Error(), tc.want)

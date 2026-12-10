@@ -256,7 +256,7 @@ assert_no_record "${sizes[@]}" "book report build"
 printf '%s' '{"wording_pack_version":"aac.wording-pack/v0","id":"skill-demo/v0","locale":"en","entries":{"page.title":"Skill demo"}}' >"$work/wording.json"
 wording_digest=$(shasum -a 256 "$work/wording.json" | cut -d' ' -f1)
 "$bin" book report check-wording --wording "$work/wording.json" --wording-digest "$wording_digest" >"$work/check-wording.json"
-jq -e '.entries==1' "$work/check-wording.json" >/dev/null || {
+jq -e '.entries==1 and (.checked_by|test("^capsule-viewer/go v[0-9]"))' "$work/check-wording.json" >/dev/null || {
   echo "FAIL: report check-wording should accept the demo wording pack" >&2; exit 1; }
 set +e
 "$bin" book report check-wording --wording "$work/wording.json" --wording-digest "$(printf '0%.0s' {1..64})" >/dev/null 2>&1
