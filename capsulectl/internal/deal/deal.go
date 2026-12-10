@@ -2146,6 +2146,7 @@ func dealCheckCommand() *cobra.Command {
 		if staleAfter < time.Minute {
 			return cli.InputError("--stale-after must be at least one minute")
 		}
+		pickerUnknown, _ := c.Flags().GetBool("picker-unknown")
 		received, err := readReceivedCards(c)
 		if err != nil {
 			return err
@@ -2361,6 +2362,7 @@ func dealCheckCommand() *cobra.Command {
 			}
 			state.memory = memory
 			state.materiality = predicate
+			state.pickerUnknown = pickerUnknown
 			// An earlier card promised to ask again before paying: the pay
 			// pauses for it, so the user's answer is sealed (capsule-cli#344).
 			state.promisedAsk = promisedPay(events, state, snap)
@@ -2473,6 +2475,9 @@ func dealCheckCommand() *cobra.Command {
 			out["unverified"] = result.Unverified
 			out["asked_attributes"] = result.Asked
 			out["picked_by_agent"] = result.Picked
+			if len(result.Unattributed) > 0 {
+				out["picked_unattributed"] = result.Unattributed
+			}
 			out["materiality"] = result.Materiality
 			out["rules"] = rulesShown(words, result.Rules, state, snap, events)
 			// The checker's line about the received cards: shown, never sealed.
@@ -2512,6 +2517,7 @@ func dealCheckCommand() *cobra.Command {
 	}}
 	cmd.Flags().String("deal", "", dealFlagHelp)
 	cmd.Flags().String("input", "", "Snapshot JSON: the action and exactly what is about to happen")
+	cmd.Flags().Bool("picker-unknown", false, "Say it when you do not know whether the user or you picked what the user's recorded request does not name: the card and the report then say only that there is no record of the user naming it. The check pauses as it would without it")
 	cmd.Flags().Duration("stale-after", 15*time.Minute, "How long the check stays current; the approval text says when it goes stale")
 	cmd.Flags().String("received", "", "A JSON array of cards received about the counterparty, handed to the rules checker in a second run read for its notice only: never stored, sealed or shared")
 	cmd.Flags().StringArray("history", nil, "On an x-deal-v1 deal: the counterparty's stapled "+historyCardStaple2+", exactly as received, verified under --counterparty-key before any check runs and handed to the rules checker whose verdict is sealed. A document that does not verify refuses the check")

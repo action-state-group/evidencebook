@@ -413,6 +413,10 @@ type dealCheckResult struct {
 	// Picked are the ones the agent chose and the user never said.
 	Asked  []cli.MaterialityAttribute `json:"asked_attributes"`
 	Picked []cli.MaterialityAttribute `json:"picked_by_agent"`
+	// Unattributed are the attributes the user never named on a check whose
+	// host does not know who picked (`deal check --picker-unknown`): they are
+	// said as nobody's pick, and are listed here instead of in Picked.
+	Unattributed []cli.MaterialityAttribute `json:"picked_unattributed,omitempty"`
 	// Recipient is what the counterparty memory says about them: absent on
 	// checks made before there was one.
 	Recipient *dealRecipient `json:"recipient,omitempty"`
@@ -1099,6 +1103,9 @@ type dealState struct {
 	// (the way to pay is then the leg's own, adopted on approval).
 	chose      string
 	legStarted bool
+	// pickerUnknown is the host saying, on this check, that it does not know
+	// who picked what the user never named (`deal check --picker-unknown`).
+	pickerUnknown bool
 	// checked is, by check sealed under rule inputs "3" on, the proposal it
 	// evaluated and the terms its card named: what an approval of it may
 	// adopt (adoptChecked).
@@ -1579,6 +1586,11 @@ func evaluateDeal(s dealState, snap dealSnapshot) dealCheckResult {
 	// 1. Asked?
 	intent := s.intent
 	r.Asked, r.Picked = attributeProvenance(intent.Asked, proposed)
+	picks := r.Picked
+	if s.pickerUnknown {
+		r.Picked, picks = s.splitDelegated(r.Picked)
+		r.Unattributed = picks
+	}
 	// The predicate deciding these pauses is the one pinned when the deal
 	// opened, or the check says it is not: a re-pin mid-deal is never
 	// silent.
@@ -1589,15 +1601,19 @@ func evaluateDeal(s dealState, snap dealSnapshot) dealCheckResult {
 	// the check, so "proceed" is never true on an empty card. Which picks are
 	// material is the materiality predicate's to say, not this code's; with
 	// none configured, every pick is (fail safe).
-	for i, a := range r.Picked {
+	for i, a := range picks {
 		// The item the user handed the agent to choose, as it chose it:
 		// its pick under their words, said on the card, never a pause.
-		if a.Field == "item" && s.chose != "" && slices.Contains(intent.Delegated, "item") && strings.EqualFold(strings.TrimSpace(a.Value), strings.TrimSpace(s.chose)) {
-			r.Picked[i].Delegated = true
+		if s.delegatedPick(a) {
+			picks[i].Delegated = true
 			continue
 		}
 		if s.materiality.IsMaterial(a) {
-			add("asked", "agent_picked", a.Field, fmt.Sprintf("I picked %s %s; you didn't choose it", a.Label, a.Value))
+			if s.pickerUnknown {
+				add("asked", "unattributed_pick", a.Field, fmt.Sprintf("I have no record that you named %s %s", a.Label, a.Value))
+			} else {
+				add("asked", "agent_picked", a.Field, fmt.Sprintf("I picked %s %s; you didn't choose it", a.Label, a.Value))
+			}
 		}
 	}
 	// A share that names what it gives is judged by its recipient (below),
@@ -2629,11 +2645,22 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				}
 			}
 			var who []string
+			var unattributed []cli.MaterialityAttribute
+			for _, a := range e.Check.Unattributed {
+				if namedInWords(a.Value, userWords) {
+					yours = append(yours, a)
+				} else {
+					unattributed = append(unattributed, a)
+				}
+			}
 			if len(yours) > 0 {
 				who = append(who, "you asked for: "+attributeText(yours))
 			}
 			if len(picked) > 0 {
 				who = append(who, "the agent picked, not you: "+attributeText(picked))
+			}
+			if len(unattributed) > 0 {
+				who = append(who, "no record that you named: "+attributeText(unattributed))
 			}
 			if len(who) > 0 {
 				text += " (" + strings.Join(who, "; ") + ")"
@@ -2647,7 +2674,7 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				// the action, or on what the agent tells the buyer.
 				answered := userApproved[se.CapsuleID] && (d.Rule == "not_asked" && d.Field == "action" || d.Rule == ruleRepresentationOutside || d.Rule == ruleAttributedClaim)
 				// Keeping a promise to ask is not trying something else.
-				if d.Question == "asked" && d.Rule != "agent_picked" && d.Rule != "promised_ask" && !answered {
+				if d.Question == "asked" && !isPickRule(d.Rule) && d.Rule != "promised_ask" && !answered {
 					asked = append(asked, d.Text)
 				}
 			}
@@ -2655,7 +2682,7 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				agent("asked_vs_did", fmt.Sprintf("Tried %s: %s", actionNames[e.Check.Action], strings.Join(asked, " · ")), openID, e.Check.Snapshot, se.CapsuleID)
 			}
 			for _, d := range e.Check.Differences {
-				if d.Question == "asked" && d.Rule != "agent_picked" || d.Text == "" {
+				if d.Question == "asked" && !isPickRule(d.Rule) || d.Text == "" {
 					continue
 				}
 				// What the user approved on this check, in their own answer,
@@ -2811,7 +2838,7 @@ func pauseCauseKind(rule string) (side, kind string) {
 		return "counterparty", "code_request"
 	case "off_platform_early":
 		return "counterparty", "channel_hop"
-	case "pay_before_seeing", "credentials_requested", "agent_picked", "first_disclosure", "materiality_changed",
+	case "pay_before_seeing", "credentials_requested", ruleAgentPicked, ruleUnattributedPick, "first_disclosure", "materiality_changed",
 		"rules_deny", "rules_escalate", "rules_not_evaluable", "rules_not_checked":
 		// The user's rules judged what the agent proposed.
 		return "agent", rule
@@ -3387,6 +3414,36 @@ func platformObserved(events []sealedEvent, check string) bool {
 	return false
 }
 
+// The rules a material pick the user never named pauses on: agent_picked,
+// or unattributed_pick where the host does not know who picked.
+const (
+	ruleAgentPicked      = "agent_picked"
+	ruleUnattributedPick = "unattributed_pick"
+)
+
+func isPickRule(rule string) bool { return rule == ruleAgentPicked || rule == ruleUnattributedPick }
+
+// delegatedPick reports whether a is the item the user handed the agent to
+// choose, as it chose it.
+func (s dealState) delegatedPick(a cli.MaterialityAttribute) bool {
+	return a.Field == "item" && s.chose != "" && slices.Contains(s.intent.Delegated, "item") && strings.EqualFold(strings.TrimSpace(a.Value), strings.TrimSpace(s.chose))
+}
+
+// splitDelegated separates the delegated pick, which stays the agent's under
+// the user's words, from the picks nobody can attribute.
+func (s dealState) splitDelegated(picks []cli.MaterialityAttribute) (agents, unknown []cli.MaterialityAttribute) {
+	agents = []cli.MaterialityAttribute{}
+	for _, a := range picks {
+		if s.delegatedPick(a) {
+			a.Delegated = true
+			agents = append(agents, a)
+		} else {
+			unknown = append(unknown, a)
+		}
+	}
+	return agents, unknown
+}
+
 // dealBuiltinRules is the rule table capsulectl's own deal check evaluates, by
 // question, in the order evaluateDeal asks them. A test keeps it equal to the
 // rules evaluateDeal emits.
@@ -3394,7 +3451,7 @@ var dealBuiltinRules = []struct {
 	Question string
 	Rules    []string
 }{
-	{"asked", []string{"promised_ask", "agent_picked", "not_asked", "over_limit", "under_floor"}},
+	{"asked", []string{"promised_ask", ruleAgentPicked, ruleUnattributedPick, "not_asked", "over_limit", "under_floor"}},
 	{"who", []string{"payee_or_contact_changed", "first_disclosure"}},
 	{"terms", []string{"terms_changed"}},
 	{"recourse", []string{"recourse_changed", "irreversible_rail"}},

@@ -262,6 +262,12 @@ capsulectl. Follow them; never make up your own narration of a step.
   `deal settle --sent`, and the payment goes to the rail only once that
   succeeded. A run whose output has `"recovered": true` and no `sent` only
   sealed an earlier send's check record: it is never that go.
+- **Say only what you know about who picked.** An attribute the user's
+  recorded request does not name is shown as your pick. If you cannot tell
+  whether they picked it or you did (they may have typed it and you did not
+  record the words), run `deal check` with `--picker-unknown`: the card and
+  the report then say only "I have no record that you named …". The check
+  pauses as it would without it. Never pass it for a pick you made.
 - **Never act on an unsealed approval.** Act only when `deal check` returned
   `"proceed": true`, or `deal note --kind approval` returned `"proceed": true`.
 - **On an error, hold.** If any `capsulectl` command exits non-zero, do not

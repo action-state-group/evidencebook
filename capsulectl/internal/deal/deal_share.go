@@ -1391,6 +1391,7 @@ var dealShareAnomaly = map[string]string{
 	"rules_escalate":           "Your own rules asked for your approval",
 	"rules_not_evaluable":      "Your own rules could not be fully checked",
 	"rules_not_checked":        "Your own rules were not checked",
+	ruleUnattributedPick:       "Flagged: something the record does not show was named in the request",
 }
 
 // dealSharePrivateKind is the kind a shared copy gives a step that only the
