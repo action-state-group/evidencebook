@@ -1,0 +1,218 @@
+# Disclosure pack profile v0 (`disclosure-pack/0`)
+
+Status: draft v0. This profile fixes the `policy` member of the signed
+`disclosure-policy/0` file that a holder's evidence commitment pins. The member's
+structure is [`schemas/disclosure-pack.schema.json`](../schemas/disclosure-pack.schema.json);
+shared vectors are in [`testdata/disclosure-pack/`](../testdata/disclosure-pack/).
+The key words MUST, MUST NOT and MAY are to be read as in RFC 2119.
+
+This version defines the document, the vectors and the check. No reader or
+responder in this repository applies it yet.
+
+## 1. The document
+
+The envelope stays `disclosure-policy/0`: `{profile, key_id, policy, sig}`, with
+`sig` an Ed25519 signature over the JCS (RFC 8785) form of the object without
+`sig`. A commitment names the file by `lcap.policy_uri` and
+`lcap.policy_digest`. Nothing is added to the commitment or to the evidence
+request manifest, which carries no digest.
+
+A `policy` member that follows this profile has `"profile": "disclosure-pack/0"`.
+A member without it is one of the earlier shapes and is read as before (§8).
+
+A person's default:
+
+```json
+{
+  "profile": "disclosure-pack/0",
+  "baseline": "disclosure-baseline@1",
+  "private": ["amounts", "counterparty_identities", "exact_timestamps", "free_text",
+              "other_customers", "payload_content", "reasoning",
+              "name", "contact", "asked_of_you_log", "shop_purchases", "pre_book_history"],
+  "tiers": {
+    "stranger":       {"answers": ["checkpoints", "checkpoint_range", "history_card/1", "history_card/2"],
+                       "budget": {"asks": 3, "per": "P7D", "shared": true, "placeholder": true}},
+    "identified":     {"answers": ["standard_history/5"],
+                       "budget": {"asks": null, "per": "P7D", "placeholder": true}},
+    "counterparty":   {"answers": ["record", "exchange", "correlation", "deal_half", "adjudication"],
+                       "budget": {"asks": null, "per": "P7D", "placeholder": true}},
+    "under_contract": {"answers": []}
+  },
+  "judged": [],
+  "max_request_bytes": 65536
+}
+```
+
+**Holder settings that are not disclosure** MAY go in a `settings` object of the
+member. The profile does not interpret it and a checker ignores it, but it is
+inside the member, so the policy digest covers it.
+
+### 1.1 Two digests
+
+- The **file digest** is `lcap.policy_digest`: the SHA-256 of the signed file's
+  bytes. A new signature, key or serialization changes it.
+- The **policy digest** is the SHA-256 of the JCS form of the `policy` member. It
+  changes only when the member says something different.
+
+A reader that holds the file recomputes the policy digest from the member.
+
+## 2. Private classes
+
+`disclosure-baseline@1`'s private list is `payload_content`, `amounts`,
+`counterparty_identities`, `free_text`, `reasoning`, `other_customers` and
+`exact_timestamps`. A member's `private` MUST contain all seven and MAY add more.
+A holder narrows only by adding a class or by answering less within a tier. No
+member, request, catalog entry, contract or pack removes a class.
+
+A person's default also lists `name`, `contact`, `asked_of_you_log`,
+`shop_purchases` and `pre_book_history`.
+
+### 2.1 Entitled parties
+
+A private class is disclosed only to the party entitled to it. This table is part
+of the profile: no member, tier or request adds a row.
+
+| Class | Entitled party |
+|---|---|
+| `amounts`, `exact_timestamps`, `payload_content`, `free_text` of one deal | the counterparty of that deal, for that deal only |
+| `counterparty_identities`: the counterparty's own identity, never another's | that counterparty |
+| `amounts`, `exact_timestamps`, `payload_content`, `free_text` of one deal's records, the identities of that deal's two parties, and the referee material | the adjudicator the deal names |
+| `amounts` and `exact_timestamps` of the holder's own payment legs: side, amount sent or received with the receive fee, routing fee, payment reference, status, observed time and the terms leg paid; never a preimage, never the counterparty's legs | a countersigner the holder engages, after the countersign sign-up step has said so before the holder agreed, and while the countersigner's directory row says the same |
+| `payload_content` of a `declared_count` record | a countersigner, only when the holder opts in for that countersign and that record kind; never by default and never as a standing setting; the countersigner refuses a payload whose digest does not match the sealed record |
+| any class, for the holder's own copy | the holder |
+
+The two countersigner rows are separate consents. A countersigner is not an asker
+of any tier.
+
+## 3. Tiers
+
+A responder decides a requester's tier from its own records and the transport's
+authentication, never from what the requester declares.
+
+| Tier | Ceiling: what a member may list | Default |
+|---|---|---|
+| `stranger` | `checkpoints`, `checkpoint_range`, `history_card/1`, `history_card/2` | all four |
+| `identified` | the stranger ceiling, `standard_history/5`, Service History derivations and `exchange_corroboration/1` | a person: `standard_history/5`; a node: `exchange_corroboration/1` |
+| `counterparty` | the identified ceiling, `record`, `exchange`, `correlation`, `deal_half`, `adjudication` | all of it |
+| `under_contract` | `range`, `full_history`, only when a signed contract's `evidence_obligations` names them | empty |
+
+- `answers` lists each derivation by its name on the wire: a registered token, or
+  the SHA-256 of the derivation's definition document for those named that way
+  (`exchange_corroboration/1` and Service History).
+- The schema admits any 64-character hex digest in `identified` and
+  `counterparty`, because it cannot hold the definitions. A signer or adopter
+  MUST refuse a digest unless it holds the definition document with that digest
+  and the document is `exchange_corroboration/1` or a Service History definition
+  it serves. A checker that cannot resolve a digest reads every question about it
+  as `NOT_CHECKED`.
+- A token outside its tier's ceiling is refused. Each tier also answers what the
+  tiers below it list, so narrowing a lower tier never widens a higher one.
+- A counterparty is answered Service History derivations and
+  `exchange_corroboration/1` whatever the `identified` tier lists. Every other
+  derivation follows the holder's list. `record`, `exchange` and `correlation`
+  are answered only when every record the subject names names the requester.
+- `standard_history/1` and the personal-history derivations are not in any
+  ceiling. A responder that serves `standard_history/1` today keeps answering it
+  under its own `standard_history` setting.
+- A ceiling is what a member may list, not a promise that every responder answers
+  each entry. A holder lists only what it answers; a node that refuses
+  `history_card/1` does not list it.
+- A responder whose unranged `checkpoints` or `history_card/1` answer no longer
+  fits stops listing it and signs the file again, so both digests change.
+- `range` and `full_history` are refused today under every setting, and
+  `evidence_obligations` is not specified yet, so `under_contract` is empty.
+
+## 4. Budgets
+
+- Each tier has `budget: {asks, per, placeholder}`: at most `asks` requests in any
+  `per` (an ISO 8601 duration in days, hours, minutes or seconds), counted per
+  authenticated requester. Strangers have no identity, so their budget is one
+  shared bucket and a finite one carries `"shared": true`. `asks: null` sets no
+  limit.
+- `budget` is required on every tier whose `answers` is not empty and on
+  `stranger`, `identified` and `counterparty`. It MAY be absent on an empty
+  `under_contract`.
+- Every budget carries `"placeholder": true`: each default is a placeholder still
+  to be calibrated, and a member with a budget without it is refused.
+- `max_request_bytes` caps one request. It is not a budget.
+- The stranger tier's own answers are never counted: a budget counts a
+  requester's asks for what its tier does not list. For the other tiers a budget
+  counts every ask.
+- A responder counts asks as it admits them, on its own clock, and does not count
+  an ask it refuses at the limit. Past a budget it sends a signed
+  `policy_declined`. `capacity_exceeded` stays the responder's own load.
+
+## 5. Judged rows
+
+`judged` lists rows by `{id, pack, version, digest}`. A judged row reads typed
+fields only, never free text from the requester. Its only effects are to refuse
+one request or to cap a tier for it; it never widens a tier and never produces a
+refusal verdict alone. Running a row needs a pinned judge in a published pack,
+which does not exist yet. Until a responder can run a row it MUST refuse to sign
+or adopt a member whose `judged` is not empty. A reader still reads such a member,
+with every answer a row could change `NOT_CHECKED`.
+
+## 6. `policy_mismatch`
+
+A refusal is checked against the policy in force when the request was made, as
+the asker retained it: the commitment digest, the file digest and the `policy`
+member. A later fetch never changes it. The result is `MATCH`, `MISMATCH` or
+`NOT_CHECKED`. A tier is never taken from a label: the asker shows it from
+evidence it holds.
+
+| Input | Without it |
+|---|---|
+| the retained policy | `NOT_CHECKED` |
+| the request was authenticated (the asker's own signature on it) | the stranger tier only |
+| for each record the subject names, a record signed by the responder that names the asker as its counterparty | `identified` for that subject, and `NOT_CHECKED` for `no_such_subject` |
+| a declared purpose, where a tier's entry requires one (none does in v0) | `MATCH` for a refusal of that derivation |
+| a signed contract whose `evidence_obligations` names the subject (not specified yet) | `NOT_CHECKED` for `under_contract` |
+| no judged row applies | `NOT_CHECKED` |
+
+An asker cannot know the responder's count, so a budget never decides the check:
+a `policy_declined` of a request that a finite budget of its tier counts is
+`NOT_CHECKED`.
+
+- `MISMATCH` when the policy lists the subject or derivation for a tier the asker
+  has shown it holds, every input above is met, and the refusal withholds it:
+  `derivation_unsupported`; `no_such_subject` for a subject the responder's own
+  signed record proves; or, under `evidence-interop/1`, `not_authorized`, and
+  `policy_declined` of a request no finite budget counts.
+- `MATCH` when neither that tier nor a lower one lists it, when a required purpose
+  is missing, when the commitment does not list the subject form, when the reason
+  blames the request, or when a policy refusal under `evidence-interop/1` is of
+  record bodies the policy gives no one.
+- `NOT_CHECKED` otherwise, including: no policy held; `capacity_exceeded`; and
+  `policy_declined` or `not_authorized` under `evidence-interop/0` or of a request
+  over the size limit.
+
+A `MISMATCH` is the finding `policy_mismatch`. It names the policy file digest,
+the request digest and the refusal's digest. What an asker does with it is its
+admission pack's to say.
+
+## 7. Migration
+
+| Earlier member | Reading under this profile |
+|---|---|
+| `history_segments: counterparties` or `prospective` | `counterparty` lists `record`, `exchange`, `correlation` |
+| `history_segments: off` | `counterparty` lists none of them |
+| `history_segments: peers` | narrowed to `counterparties`; a responder says that the setting was narrowed |
+| `record_at_completion: counterparty` / `off`; `receipt` | sending the record is the holder's act and stays a holder setting; `counterparty` lists `deal_half` when on |
+| `adjudications: deliver_to_subjects` / `off` | `counterparty` lists `adjudication` or not |
+| `standard_history: on` / `off` | `identified` lists `standard_history/5` or not |
+| `share_standard_history` | `identified` lists the Service History derivations or not |
+| `share_exchange_corroboration` | `identified` lists `exchange_corroboration/1` or not; `counterparty` gets it either way, and it never releases `record` or `exchange` bodies |
+| `advertise_evidence_requests`, `witness` | not disclosure; stay settings |
+| `stranger_safe` | `stranger.answers` |
+| `share_deal_half`, `share_deal_file` | `counterparty` lists `deal_half` |
+| `under_contract: named_by_contract` | `under_contract` lists its ceiling once `evidence_obligations` exists |
+| `unsigned_asks_per_week` | the stranger budget, per `P7D`, shared; `0` becomes `asks: null` |
+| `never` | `private` (`items` is `payload_content`, `amounts_beyond_bands` is `amounts`, `counterparties_except_to_themselves` is `counterparty_identities`, `messages` is `free_text`, `rules` is `reasoning`; the other names are added as they are; `forum_exception_holders_own_copy_only` is the holder row of §2.1) |
+
+A sealed earlier policy keeps its own name and digest; nothing rewrites it.
+
+## 8. Reading earlier shapes
+
+Until a holder signs a `disclosure-pack/0` member, a reader checks an earlier
+member by the rules it used before, and reads `NOT_CHECKED` above the stranger
+tier.
