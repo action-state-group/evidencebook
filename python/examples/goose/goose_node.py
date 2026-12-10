@@ -230,14 +230,6 @@ class Node:
             args += ["--out", out]
         return self._run(*args)
 
-    def checkpoint_statement(self, book_id: str) -> bytes:
-        """The COSE statement of a book's newest checkpoint."""
-        out = self._out("checkpoint.cose")
-        self.checkpoint(book_id, out)
-        data = Path(out).read_bytes()
-        Path(out).unlink()
-        return data
-
     def bundle(self, book_id: str, record_id: str, out: str, *, at: str = "", disclose: bool = False,
                witness_receipt: str = "", witness_directory: str = "") -> dict:
         """An Evidence Bundle of one record of a node book under a checkpoint, verified before it is written."""
