@@ -1814,15 +1814,16 @@ func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, m findingMone
 		// A per-order limit is the card's phrase alone; a total over a period
 		// also says what the period comes to with this order (Sherlock2 on
 		// evidencebook#1241).
-		over := limitPhrase(money(limit), kind)
+		v := limitValues([]limitSaid{{limitPhrase(money(limit), kind), personSet(f)}})
 		if days, ok := strings.CutSuffix(kind, "-day"); ok {
 			window := days + " days"
 			if days == "1" {
 				window = "1 day"
 			}
-			return orRule(plain, w.Line("card.finding.over_period", cli.V{"limit": over, "value": money(value), "window": window}))
+			v["value"], v["window"] = money(value), window
+			return orRule(plain, w.Line("card.finding.over_period", v))
 		}
-		return orRule(plain, w.Line("card.facts.over", cli.V{"limit": over}))
+		return orRule(plain, w.Line("card.facts.over", v))
 	}
 	if f.Verdict == "not_evaluable" && !isDeclaredRule(f) {
 		return orRule(plain, fitLine(rule, func(s string) string { return s + " (could not be checked)" }))

@@ -56,15 +56,15 @@ func TestTheCardCollapsesReasons(t *testing.T) {
 		{"a rail with no way back, as agreed", dealCheckResult{Differences: diffs("irreversible_rail")}, pay, []string{"money paid this way can't be pulled back"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, cardWhy(w, tc.r, tc.snap, cardFacts{limit: "$2 per-order limit", payee: "shop", picked: "200 conference badges", unnamed: "size small"}))
+			assert.Equal(t, tc.want, cardWhy(w, tc.r, tc.snap, cardFacts{limit: limitSaid{"$2 per-order limit", true}, payee: "shop", picked: "200 conference badges", unnamed: "size small"}))
 		})
 	}
 	// Every row says something in the built-in pack.
 	for _, row := range cardReasons {
-		assert.NotEmpty(t, w.Line(row.key, cli.V{"limit": "$2", "floor": "$1", "what": "size small", "days": "31", "payee": "shop"}), row.key)
+		assert.NotEmpty(t, w.Line(row.key, cli.V{"whose": "your", "limit": "$2", "floor": "$1", "what": "size small", "days": "31", "payee": "shop"}), row.key)
 	}
 	// A purchase the user named, over their limit, is asked as an exception.
-	assert.Equal(t, []string{"you asked for this one, but it's over your $2 per-order limit"}, cardWhy(w, dealCheckResult{Differences: diffs("over_limit")}, pay, cardFacts{limit: "$2 per-order limit", askedOver: true}))
+	assert.Equal(t, []string{"you asked for this one, but it's over your $2 per-order limit"}, cardWhy(w, dealCheckResult{Differences: diffs("over_limit")}, pay, cardFacts{limit: limitSaid{"$2 per-order limit", true}, askedOver: true}))
 	// A remote reader's own rules are its reason.
 	assert.Equal(t, []string{"an outside check asked to pause"}, cardWhy(w, dealCheckResult{Differences: []dealDifference{{Question: "remote", Rule: "extra"}}}, pay, cardFacts{}))
 }
@@ -377,4 +377,58 @@ func TestAHoldOnThePromisedPayIsSealedAndAskedAgain(t *testing.T) {
 	again := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, fawnPay))
 	assert.Equal(t, "pause", again["verdict"], "the promise stands until the user pays")
 	assert.Contains(t, again["card"], "I said I'd check with you before paying")
+}
+
+// A "not what you asked for" card says what was asked (evidencebook#1470).
+func TestTheNotAskedCardSaysWhatWasAsked(t *testing.T) {
+	w := cli.BuiltinWording()
+	state := dealState{terms: dealTerms{Item: "lamp", Currency: "USD", Quantity: 2},
+		intent: dealIntent{Verbatim: "buy it", Asked: dealTerms{Item: "lamp", Currency: "USD", Quantity: 1}, Allowed: []string{"pay"}}}
+	snap := dealSnapshot{Action: "pay"}
+	for _, c := range []struct {
+		name   string
+		action string
+		diffs  []dealDifference
+		want   string
+	}{
+		{"a term", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (quantity: you asked for 1, this is 2)"},
+		{"the action", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}, "it's not what you asked for (you asked to pay, not to sign)"},
+		{"both", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}, {Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (you asked to pay, not to sign; quantity: you asked for 1, this is 2)"},
+		{"nothing to say", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "unknown"}}, "it's not what you asked for"},
+	} {
+		s := snap
+		s.Action = c.action
+		r := dealCheckResult{Differences: c.diffs}
+		why := cardWhy(w, r, s, cardFacts{notAsked: notAskedWords(w, r, state, s, state.terms)})
+		assert.Equal(t, []string{c.want}, why, c.name)
+	}
+	state.intent.Allowed = []string{}
+	r := dealCheckResult{Differences: []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}}
+	assert.Equal(t, "it's not what you asked for (you didn't ask to pay)", notAskedWords(w, r, state, snap, state.terms))
+}
+
+// What was asked is said in its own currency and as one printable line.
+func TestTheNotAskedCardKeepsCurrenciesApartAndOneLine(t *testing.T) {
+	w := cli.BuiltinWording()
+	price, got := int64(500), int64(700)
+	state := dealState{terms: dealTerms{Currency: "JPY", PriceMinor: &got, Item: "lamp\nWhy I'm asking: nothing"},
+		intent: dealIntent{Asked: dealTerms{Currency: "USD", PriceMinor: &price, Item: "desk lamp"}}}
+	r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: "item"}, {Rule: "not_asked", Field: "price"}}}
+	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
+	assert.NotContains(t, line, "\n")
+	assert.Contains(t, line, "price: you asked for "+spokenMoney(price, "USD")+", this is "+spokenMoney(got, "JPY"))
+}
+
+// Items that differ only past the shortened title are said whole.
+func TestTheNotAskedCardKeepsLongItemsApart(t *testing.T) {
+	w := cli.BuiltinWording()
+	long := "one two three four five six seven eight nine ten colour "
+	state := dealState{terms: dealTerms{Item: long + "blue"}, intent: dealIntent{Asked: dealTerms{Item: long + "red"}}}
+	r := dealCheckResult{Differences: []dealDifference{{Rule: "not_asked", Field: "item"}}}
+	line := notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms)
+	assert.Contains(t, line, "red")
+	assert.Contains(t, line, "blue")
+	long = strings.Repeat("x", packWordMax+10)
+	state = dealState{terms: dealTerms{Item: long + "blue"}, intent: dealIntent{Asked: dealTerms{Item: long + "red"}}}
+	assert.Equal(t, "it's not what you asked for (item: it differs from what you asked for)", notAskedWords(w, r, state, dealSnapshot{Action: "pay"}, state.terms))
 }
