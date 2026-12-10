@@ -34,11 +34,12 @@ Add to ``~/.config/goose/config.yaml``::
         name: goose_loop
         description: "Goose loop steps on a capsulectl deal profile"
         cmd: python3
-        args: ["/path/to/python/examples/goose/loop_server.py"]
+        args: ["/path/to/python/examples/goose/loop_server.py", "GOOSE_HOME=~/.goose-evidence",
+               "GOOSE_OPERATOR=acme-co"]
         timeout: 60
-        envs:
-          GOOSE_HOME: "~/.goose-evidence"
-          GOOSE_OPERATOR: "acme-co"
+
+The settings are arguments because a Goose provider that starts the extension itself (Claude Code ACP does) does
+not pass it the block's ``envs``.
 
 Every tool returns one JSON object. A refusal is ``{"ok": false, "error": ...}`` and seals nothing.
 Nothing here moves money, and nothing opens a connection unless the caller sets GOOSE_CARD_SERVICE
@@ -68,6 +69,19 @@ import goose_node as gn
 import mailbox_exchange as mx
 import settlement as st
 from ctl import Refused
+
+
+def _settings(args: list[str]) -> None:
+    """Put each ``GOOSE_NAME=VALUE`` argument in the environment, over what is already there."""
+    for arg in args:
+        name, equals, value = arg.partition("=")
+        if not equals or not name.startswith("GOOSE_"):
+            raise SystemExit(f"loop_server.py takes GOOSE_NAME=VALUE arguments, not {arg!r}")
+        os.environ[name] = value
+
+
+if __name__ == "__main__":
+    _settings(sys.argv[1:])
 
 HOME = os.environ.get("GOOSE_HOME", "~/.goose-evidence")
 #: The endpoint a commitment gives when the node is asked through its Nostr mailbox.

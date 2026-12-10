@@ -8,15 +8,19 @@ and by the loop's own commitment checker; and the refusals a tool makes before i
 ``GOOSE_LOOP_SCRIPTS`` is the loop checkout's ``scripts/`` (the commitment checker); each skips when unset."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from conftest import needs_binaries
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 import commitment as cm
 import goose_node as gn
@@ -266,6 +270,77 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
     buyer.bundle(gn.NODE_BOOK, buyer.context(deal)["record_id"], str(bundle), disclose=True)
     assert "buy tokens" not in bundle.read_text()
     assert json.loads(bundle.read_text())["disclosures"], "the context and the decision it cites are disclosed"
+
+
+def test_settings_given_as_arguments_reach_the_node_when_the_provider_passes_no_envs(tmp_path):
+    """Claude Code ACP starts the extension without the config block's ``envs``: the node's settings are the
+    server's arguments, and two nodes keep two homes (evidencebook#624). Neither program is on the child's
+    ``PATH``, so joining and opening a deal run the ones the arguments name."""
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GOOSE_")}
+    clean["PATH"] = "/usr/bin:/bin"
+    programs = [f"{var}={shutil.which(os.environ.get(var, default))}" for var, default in
+                (("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), ("GOOSE_CAPSULE_ENGINE", "capsule-engine"))]
+
+    async def calls(name: str, *tools: tuple[str, dict]) -> list[dict]:
+        args = [str(HERE / "loop_server.py"), f"GOOSE_HOME={tmp_path / name}", f"GOOSE_OPERATOR=goose-{name}",
+                "GOOSE_NO_WITNESS=1", *programs]
+        async with stdio_client(StdioServerParameters(command=sys.executable, args=args, env=clean)) as (r, w):
+            async with ClientSession(r, w) as session:
+                await session.initialize()
+                return [json.loads((await session.call_tool(tool, given)).content[0].text) for tool, given in tools]
+
+    seller, = asyncio.run(calls("seller", ("loop_join", {})))
+    assert seller["ok"], seller
+    buyer, admitted, opened = asyncio.run(calls(
+        "buyer", ("loop_join", {}),
+        ("loop_admit", {"peer_key_id": seller["key_id"], "decision": "GO"}),
+        ("loop_deal_open", {"peer_key_id": seller["key_id"], "item": "tokens", "price_minor": 50, "currency": "USD",
+                            "rail": "lightning", "asked": "buy tokens", "out_path": str(tmp_path / "offer.json")})))
+    assert buyer["ok"] and admitted["ok"] and opened["ok"], (buyer, admitted, opened)
+    assert buyer["key_id"] != seller["key_id"]
+    assert Path(buyer["home"]).is_relative_to(tmp_path / "buyer")
+    assert Path(seller["home"]).is_relative_to(tmp_path / "seller")
+
+
+@pytest.mark.parametrize("arg", ["--home=x", "PATH=/tmp", "GOOSE_HOME"])
+def test_an_argument_that_is_not_a_goose_setting_is_refused(arg):
+    done = subprocess.run([sys.executable, str(HERE / "loop_server.py"), arg], capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, timeout=60)
+    assert done.returncode != 0 and "GOOSE_NAME=VALUE" in done.stderr
+
+
+def _agreed(pair):
+    buyer, seller, deal, offer, tmp = pair
+    seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
+    buyer.receive(str(tmp / "s.json"))
+    buyer.agree(deal, str(tmp / "b.json"))
+    seller.receive(str(tmp / "b.json"))
+
+
+def _card(node, paused) -> str:
+    return (node.home / "cards" / f"{paused['check_id']}.txt").read_text() + paused["say"]
+
+
+@pytest.mark.parametrize("recorded", ["{}.invalid", None], ids=["recorded-with-a-space", "as-named-now"])
+def test_a_deal_with_the_same_counterparty_throughout_shows_no_payee_change(pair, monkeypatch, recorded):
+    """Neither the buyer's payment card nor the seller's delivery card says the payee or contact changed, also on a
+    deal whose intent recorded the website as ``the seller.invalid``, as earlier nodes did (evidencebook#624)."""
+    buyer, seller, deal, offer, tmp = pair
+    if recorded:
+        monkeypatch.setattr(gn, "_counterparty", lambda name: {"name": name, "domain": recorded.format(name)})
+    _agreed(pair)
+    monkeypatch.undo()
+    for node, paused in ((buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json"))),
+                         (seller, seller.deliver(deal, str(tmp / "delivery.json")))):
+        assert "payee or contact changed" not in _card(node, paused)
+
+
+def test_a_recorded_change_of_the_counterpartys_website_still_shows_on_the_card(pair):
+    buyer, seller, deal, offer, tmp = pair
+    _agreed(pair)
+    change = {"source": "the seller's message", "who": {"domain": "elsewhere.invalid"}}
+    buyer._run("note", "--deal", deal, "--kind", "change", "--input", buyer._file("change.json", change))
+    assert "payee or contact changed" in _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
 
 
 def test_a_payment_resumed_with_another_reference_is_refused(pair):

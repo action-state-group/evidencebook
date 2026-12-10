@@ -52,12 +52,18 @@ extensions:
     name: goose_loop
     description: "Goose loop steps on a capsulectl deal profile"
     cmd: /path/to/.venv/bin/python
-    args: ["/path/to/python/examples/goose/loop_server.py"]
+    args:
+      - "/path/to/python/examples/goose/loop_server.py"
+      - "GOOSE_HOME=~/.goose-evidence"
+      - "GOOSE_OPERATOR=acme-co"
     timeout: 60
-    envs:
-      GOOSE_HOME: "~/.goose-evidence"
-      GOOSE_OPERATOR: "acme-co"
 ```
+
+Give the node's settings (every `GOOSE_*` variable below) as `GOOSE_NAME=VALUE` arguments after the script, not as `envs`:
+a Goose provider that starts the extension itself (Claude Code ACP does) does not pass it the block's `envs`, so the
+node would not find its programs, and two nodes would share one home. A program that is not on `PATH` is named by its
+full path, for example `GOOSE_CAPSULECTL_DEAL=/usr/local/bin/capsulectl-deal`. Two nodes on one machine are two
+extension blocks, each with its own `GOOSE_HOME` and `GOOSE_OPERATOR`. The node refuses any other argument.
 
 On first use the node runs `deal init --dir $GOOSE_HOME/deal` under the profile `GOOSE_OPERATOR` (the AAC
 operator of everything it seals) and declares itself a person's agent for the History card. That creates, with
@@ -230,10 +236,17 @@ party: a service the holder operates confers nothing. If you run it, the node is
 Action State Group counts for you is your relying party's choice; a relying party should list only a service it holds
 independent of the holder. Its `keys` entry is the key the service published (its `/.well-known/did.json`); you decide whether to trust it.
 
+In Goose, add `GOOSE_CARD_SERVICE=<path>` to the node's `args`, restart Goose, and after a finished tick call
+`loop_register_card out_path=/tmp/goose-run/buyer-card-statement.json`:
+
+```yaml
+      - "GOOSE_CARD_SERVICE=/path/to/python/examples/goose/card-service.example.json"
+```
+
+For the scripted run, set `GOOSE_CARD_SERVICE` in the shell:
+
 ```bash
 export GOOSE_CARD_SERVICE=python/examples/goose/card-service.example.json
-# in Goose, after a finished tick:
-#   loop_register_card out_path=/tmp/goose-run/buyer-card-statement.json
 ```
 
 `loop_register_card` writes the card statement, with the service's Receipt, to `out_path`; keep it beside the card.
