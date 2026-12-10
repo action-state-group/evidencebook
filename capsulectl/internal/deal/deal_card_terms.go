@@ -254,20 +254,19 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 		}
 		return spokenMoney(n, "") + " " + quoted(strings.ToUpper(currency))
 	case "terms.currency":
-		return bareSaid(fmt.Sprint(v))
+		if s := fmt.Sprint(v); isCurrencyCode.MatchString(s) {
+			return s
+		}
+		return quoted(fmt.Sprint(v))
 	case "recourse.rail":
 		s, _ := v.(string)
 		if name, ok := railNames[normRail(s)]; ok {
 			return name
 		}
-		// An unknown rail never reads as a known one ("wire transfer" is
-		// not "wire", which the rules know has no recourse).
-		for _, name := range railNames {
-			if strings.EqualFold(name, s) {
-				return quoted(s)
-			}
-		}
-		return bareSaid(s)
+		// An unknown rail is always quoted, so no look-alike ("wire
+		// transfer" for "wire", a Cyrillic letter in "PayPal") reads as a
+		// rail the rules know.
+		return quoted(s)
 	case "recourse.refundable":
 		if b, _ := v.(bool); !b {
 			return w.Line("card.terms.not_refundable", nil)
@@ -313,7 +312,7 @@ func escapeSaid(s string) string {
 			b.WriteRune('\\')
 			b.WriteRune(r)
 		case !isSayable(runes, i):
-			q := strconv.QuoteRune(r)
+			q := strconv.QuoteRuneToASCII(r)
 			b.WriteString(q[1 : len(q)-1])
 		default:
 			b.WriteRune(r)
@@ -327,14 +326,22 @@ func quoted(s string) string { return `"` + escapeSaid(s) + `"` }
 // isSayable is whether a card says runes[i] as written: a letter, mark,
 // number, punctuation, symbol or any space. A line break, control or bidi
 // override is not. A zero-width joiner is only between two non-ASCII runes,
-// where emoji and several scripts spell with it; anywhere else it would be an
-// unseen difference ("PayPal" and "PayPal" plus a joiner).
+// and a variation selector only next to one, where emoji and several scripts
+// spell with them; anywhere else they would be an unseen difference ("PayPal"
+// and "PayPal" plus a joiner).
 func isSayable(runes []rune, i int) bool {
-	if r := runes[i]; r != '\u200c' && r != '\u200d' {
+	joins := func(r rune) bool { return r > unicode.MaxASCII && unicode.IsGraphic(r) && !unicode.IsSpace(r) }
+	base := func(j int) bool {
+		return j >= 0 && j < len(runes) && joins(runes[j]) && !unicode.Is(unicode.Variation_Selector, runes[j])
+	}
+	switch r := runes[i]; {
+	case r == '\u200c' || r == '\u200d':
+		return i > 0 && i+1 < len(runes) && joins(runes[i-1]) && joins(runes[i+1])
+	case unicode.Is(unicode.Variation_Selector, r):
+		return base(i-1) || base(i+1)
+	default:
 		return unicode.IsGraphic(r)
 	}
-	joins := func(r rune) bool { return r > unicode.MaxASCII && unicode.IsGraphic(r) && !unicode.IsSpace(r) }
-	return i > 0 && i+1 < len(runes) && joins(runes[i-1]) && joins(runes[i+1])
 }
 
 func isPrintable(s string) bool {

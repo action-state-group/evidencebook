@@ -87,7 +87,7 @@ func TestAConditionNameNeverOpensLikeAnotherTerm(t *testing.T) {
 func TestOrdinaryTextOfAnyLanguageReadsAsWritten(t *testing.T) {
 	for _, v := range []string{"東京\u3000ホテル", "Café\u00a0crème 10\u202f€", "family 👨\u200d👩 mug"} {
 		assert.Contains(t, addedTerms(map[string]interface{}{"terms.item": v}), `the item "`+v+`"`)
-		assert.Contains(t, addedTerms(map[string]interface{}{"recourse.rail": v}), "paying by "+v+".")
+		assert.Contains(t, addedTerms(map[string]interface{}{"recourse.rail": v}), `paying by "`+v+`".`)
 	}
 	assert.NotContains(t, addedTerms(map[string]interface{}{"terms.item": "a\u202eb"}), "\u202e")
 }
@@ -106,6 +106,25 @@ func TestAnUnseenJoinerIsWrittenOut(t *testing.T) {
 	for _, v := range []string{"family 👨\u200d👩 mug", "🏳\ufe0f\u200d🌈", "می\u200cخواهم"} {
 		assert.Contains(t, addedTerms(map[string]interface{}{"terms.item": v}), v)
 	}
+}
+
+// A variation selector nobody can see is written out, and a look-alike of a
+// known rail or currency is quoted.
+func TestALookAlikeNeverReadsAsAKnownValue(t *testing.T) {
+	for _, key := range []string{"recourse.rail", "terms.currency", "terms.item"} {
+		for _, v := range []string{"PayPal\ufe0f", "USD\ufe0f", "lamp\ufe0f\ufe0f", "lamp\U000e0100"} {
+			line := addedTerms(map[string]interface{}{key: v})
+			assert.NotContains(t, line, "\ufe0f", "%s %q", key, v)
+			assert.NotContains(t, line, "\U000e0100", "%s %q", key, v)
+		}
+	}
+	for _, v := range []string{"❤\ufe0f", "1\ufe0f\u20e3"} {
+		assert.Contains(t, addedTerms(map[string]interface{}{"terms.item": v}), v)
+	}
+	assert.Contains(t, addedTerms(map[string]interface{}{"recourse.rail": "\u0420ayPal"}), "paying by \"\u0420ayPal\"")
+	assert.Contains(t, addedTerms(map[string]interface{}{"terms.currency": "U\u0405D"}), "paying in \"U\u0405D\"")
+	assert.Contains(t, addedTerms(map[string]interface{}{"recourse.rail": "paypal"}), "paying by PayPal.")
+	assert.Contains(t, addedTerms(map[string]interface{}{"terms.currency": "EUR"}), "paying in EUR.")
 }
 
 // No value starts a line of the card, a currency inside a price included,
@@ -202,6 +221,7 @@ func TestOneTermNeverForgesTheLineOfSeveral(t *testing.T) {
 	singles := map[string]func(v string) map[string]interface{}{
 		"item":      func(v string) map[string]interface{} { return map[string]interface{}{"terms.item": v} },
 		"when":      func(v string) map[string]interface{} { return map[string]interface{}{"terms.when": v} },
+		"place":     func(v string) map[string]interface{} { return map[string]interface{}{"terms.place": v} },
 		"rail":      func(v string) map[string]interface{} { return map[string]interface{}{"recourse.rail": v} },
 		"currency":  func(v string) map[string]interface{} { return map[string]interface{}{"terms.currency": v} },
 		"condition": func(v string) map[string]interface{} { return conditions(map[string]string{"returns": v}) },
@@ -210,6 +230,8 @@ func TestOneTermNeverForgesTheLineOfSeveral(t *testing.T) {
 	longer := []map[string]interface{}{
 		conditions(map[string]string{"returns": "a", "shipping": "free"}),
 		{"terms.item": "a", "terms.when": "b"},
+		{"terms.place": "a", "terms.when": "b"},
+		{"terms.place": "a", "terms.item": "b"},
 		{"recourse.rail": "card", "terms.item": "a"},
 		{"recourse.rail": "paypal", "terms.currency": "USD"},
 		{"terms.currency": "USD", "terms.conditions": map[string]string{"returns": "a"}},
