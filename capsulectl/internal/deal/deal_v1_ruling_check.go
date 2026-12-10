@@ -14,10 +14,11 @@ import (
 )
 
 // `deal ruling check` reports whether a case's row is decided by the records
-// of the side the dispute is raised against (xdealv1.DecideCaseOwedBy): its own
-// latest statement on the row, in a record it signed, says not_met. It seals
-// nothing; the adjudicator still rules with `deal ruling`, which takes
-// --decided-by to rule only on what the check decides.
+// of the side that owes it, as the signed offer's owed_by names that side
+// (xdealv1.DecideCaseOwedBy): its own latest statement on the row, in a record
+// it signed, says not_met. A dispute that side signed itself needs a person.
+// It seals nothing; the adjudicator still rules with `deal ruling`, which
+// takes --decided-by to rule only on what the check decides.
 
 // readCaseInputs reads the dispute file (its record) and the case-opening
 // copies, as `deal ruling` and `deal ruling check` both take them.
