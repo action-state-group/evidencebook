@@ -12,7 +12,7 @@ name: Rust CI
 on:
   push:
     branches: [main]
-    paths: ["rust/**", "testdata/refusal-interop/**", "testdata/evidence-request/**", "testdata/shelf/**", "testdata/card-registration-v0/**", "testdata/inference-service-history-*/**", "testdata/staple/**", "testdata/history-card-2/**", "testdata/standard-history-respond/**", "testdata/mesh-history/**", "testdata/row-status/**", "testdata/personal-history-basic-v0/**", "python/scripts/**", "python/tests/test_personal_history_basic_v0_vectors.py", "spec/history-frame/**", "spec/personal-agent-history-profile-v0.md", "testdata/deal-v1/**", "testdata/subject/**", "rowstatus/**", "test/interop/shelf/**", "test/interop/subject/**", "test/interop/personal-history/**", "test/interop/responder/**", "test/interop/python-profile/**", "test/interop/python-personal/**", "dealprofile/**", "*.go", "go.mod", "go.sum", ".github/workflows/rust.yml", ".github/scripts/check_crate_metadata.py"]
+    paths: ["rust/**", "testdata/refusal-interop/**", "testdata/evidence-request/**", "testdata/shelf/**", "testdata/card-registration-v0/**", "testdata/inference-service-history-*/**", "testdata/staple/**", "testdata/history-card-2/**", "testdata/standard-history-respond/**", "testdata/mesh-history/**", "testdata/row-status/**", "testdata/personal-history-basic-v0/**", "python/scripts/generate_personal_history_basic_v0_vectors.py", "python/scripts/history_frame.py", "python/tests/test_personal_history_basic_v0_vectors.py", "spec/history-frame/personal-history-basic-1-*.json", "spec/personal-agent-history-profile-v0.md", "testdata/deal-v1/**", "testdata/subject/**", "rowstatus/**", "test/interop/shelf/**", "test/interop/subject/**", "test/interop/personal-history/**", "test/interop/responder/**", "test/interop/python-profile/**", "test/interop/python-personal/**", "dealprofile/**", "*.go", "go.mod", "go.sum", ".github/workflows/rust.yml", ".github/scripts/check_crate_metadata.py"]
   # Every pull request, so `Rust result` can be a required check; the changes job
   # skips the rest when the pull request touches none of the push paths.
   pull_request:
@@ -188,8 +188,8 @@ jobs:
         with:
           path: evidencebook
           persist-credentials: false
-      # The profile's reference verifier and vectors and the History corpus,
-      # at AAC's default branch head at run time (the step after records it).
+      # The profile's reference verifier and vectors, at AAC's default branch
+      # head at run time (the step after records it).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule

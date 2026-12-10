@@ -757,7 +757,7 @@ finding. Report it even if you think the mistake is ours.
 
 evidencebook's continuous integration checks this responder with a Python
 reference verifier from the agent-action-capsule project. It also reproduces the
-§6.2 run and runs the agent-action-capsule test for the History vectors, which
+§6.2 run and runs this repository's test for the History vectors, which
 uses that reference verifier and a History evaluator of its own. Those, and
 evidencebook's Go code, are the implementations this test is meant to be
 independent of. So, for §7, are capsule-cli (`capsulectl`) and the
