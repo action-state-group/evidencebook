@@ -13,7 +13,8 @@ responder in this repository applies it yet.
 
 The envelope stays `disclosure-policy/0`: `{profile, key_id, policy, sig}`, with
 `sig` an Ed25519 signature over the JCS (RFC 8785) form of the object without
-`sig`. A commitment names the file by `lcap.policy_uri` and
+`sig`. The whole member MUST have a JCS form, so every integer in it, `settings`
+included, is within ±(2^53−1). A commitment names the file by `lcap.policy_uri` and
 `lcap.policy_digest`. Nothing is added to the commitment or to the evidence
 request manifest, which carries no digest.
 
@@ -97,7 +98,8 @@ authentication, never from what the requester declares.
 | `under_contract` | `range`, `full_history`, only when a signed contract's `evidence_obligations` names them | empty |
 
 - `answers` lists each derivation by its name on the wire: a registered token, or
-  the SHA-256 of the derivation's definition document for those named that way
+  the SHA-256 of the JCS form of the derivation's definition document for those
+  named that way
   (`exchange_corroboration/1` and Service History).
 - The schema admits any 64-character hex digest in `identified` and
   `counterparty`, because it cannot hold the definitions. A signer or adopter
@@ -107,9 +109,10 @@ authentication, never from what the requester declares.
   as `NOT_CHECKED`.
 - A token outside its tier's ceiling is refused. Each tier also answers what the
   tiers below it list, so narrowing a lower tier never widens a higher one.
-- A counterparty is answered Service History derivations and
-  `exchange_corroboration/1` whatever the `identified` tier lists. Every other
-  derivation follows the holder's list. `record`, `exchange` and `correlation`
+- A counterparty is answered the Service History derivations and
+  `exchange_corroboration/1` that the responder serves, whatever the
+  `identified` tier lists; a member lists in `counterparty` the ones it serves,
+  and none it does not. Every other derivation follows the holder's list. `record`, `exchange` and `correlation`
   are answered only when every record the subject names names the requester.
 - `standard_history/1` and the personal-history derivations are not in any
   ceiling. A responder that serves `standard_history/1` today keeps answering it
@@ -120,12 +123,13 @@ authentication, never from what the requester declares.
 - A responder whose unranged `checkpoints` or `history_card/1` answer no longer
   fits stops listing it and signs the file again, so both digests change.
 - `range` and `full_history` are refused today under every setting, and
-  `evidence_obligations` is not specified yet, so `under_contract` is empty.
+  `evidence_obligations` is not specified yet, so until it is, a signer or
+  adopter MUST refuse a non-empty `under_contract.answers`.
 
 ## 4. Budgets
 
 - Each tier has `budget: {asks, per, placeholder}`: at most `asks` requests in any
-  `per` (an ISO 8601 duration in days, hours, minutes or seconds), counted per
+  `per` (a nonzero ISO 8601 duration in days, hours, minutes or seconds), counted per
   authenticated requester. Strangers have no identity, so their budget is one
   shared bucket and a finite one carries `"shared": true`. `asks: null` sets no
   limit.
@@ -146,8 +150,8 @@ authentication, never from what the requester declares.
 
 `judged` lists rows by `{id, pack, version, digest}`. A judged row reads typed
 fields only, never free text from the requester. Its only effects are to refuse
-one request or to cap a tier for it; it never widens a tier and never produces a
-refusal verdict alone. Running a row needs a pinned judge in a published pack,
+one request or to cap a tier for it; it never widens a tier and never produces
+an admission NO on its own. Running a row needs a pinned judge in a published pack,
 which does not exist yet. Until a responder can run a row it MUST refuse to sign
 or adopt a member whose `judged` is not empty. A reader still reads such a member,
 with every answer a row could change `NOT_CHECKED`.

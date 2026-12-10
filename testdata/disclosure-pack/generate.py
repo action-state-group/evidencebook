@@ -27,11 +27,15 @@ PERSON_ADDS = ["name", "contact", "asked_of_you_log", "shop_purchases", "pre_boo
 COUNTERPARTY = ["record", "exchange", "correlation", "deal_half", "adjudication"]
 # The definition documents these vectors treat as held (Mesh's exchange_corroboration/1,
 # service_history/3 and /4), and one well-formed digest nothing resolves.
+# Each is the SHA-256 of the JCS form of the named file in Mesh-LLM/capsules-plugin at
+# 3398f9774190cbae6c7e2d1a5af00d54d6b809f5.
 CORROBORATION = "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
 SERVICE_3 = "1021d0c12dbea1c1ff288edc30d4f05197c64e7615796f41d17ade7467ea5780"
 SERVICE_4 = "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b"
 UNRESOLVED = "ab" * 32
-KNOWN = [CORROBORATION, SERVICE_3, SERVICE_4]
+KNOWN = [{"digest": d, "definition": f"Mesh-LLM/capsules-plugin derivations/{f}"}
+         for d, f in [(CORROBORATION, "exchange-corroboration-1.json"), (SERVICE_3, "service-history-3.json"),
+                      (SERVICE_4, "service-history-4.json")]]
 
 
 def budget(asks=None, shared=None):
@@ -104,8 +108,9 @@ VALID = [
     valid("a judged row", edit(PERSON, put("judged", [{"id": "purpose-fits-ask", "pack": "example-judge",
                                                        "version": "0.1.0", "digest": "cd" * 32}])),
           False, "no responder can run a row yet"),
-    valid("under_contract granted, with its budget", edit(PERSON, put("tiers", "under_contract",
-                                                                      {"answers": ["range"], "budget": budget()}))),
+    valid("under_contract listed, with its budget", edit(PERSON, put("tiers", "under_contract",
+                                                                      {"answers": ["range"], "budget": budget()})),
+          False, "evidence_obligations is not specified yet, so under_contract is signed empty"),
     valid("empty under_contract with a budget", edit(PERSON, put("tiers", "under_contract",
                                                                  {"answers": [], "budget": budget()}))),
     valid("unlimited stranger budget without shared", edit(PERSON, put("tiers", "stranger", "budget", budget()))),
@@ -153,6 +158,12 @@ REFUSED = [
     refused("shared above the stranger tier", "tiers/identified/budget",
             put("tiers", "identified", "budget", "shared", True)),
     refused("negative asks", "tiers/stranger/budget/asks", put(*S, "budget", "asks", -1)),
+    refused("a zero period", "tiers/stranger/budget/per", put(*S, "budget", "per", "PT0S")),
+    refused("a period with a trailing newline", "tiers/stranger/budget/per", put(*S, "budget", "per", "P7D\n")),
+    refused("a period in other digits", "tiers/stranger/budget/per", put(*S, "budget", "per", "P\u0661D")),
+    refused("asks past 2^53-1", "tiers/stranger/budget/asks", put(*S, "budget", "asks", 2**53)),
+    refused("a digest with a trailing newline", "tiers/identified/answers",
+            put("tiers", "identified", "answers", [CORROBORATION + "\n"])),
     refused("a period in weeks", "tiers/stranger/budget/per", put(*S, "budget", "per", "P1W")),
     refused("no request bytes", "max_request_bytes", put("max_request_bytes", 0)),
     refused("a judged row without a digest", "judged/0",
@@ -217,8 +228,11 @@ def shape(name, policy, **reads):
     return {"name": name, "policy": policy, "policy_digest": sha(rfc8785.dumps(policy)), "reads": reads}
 
 
-def person_reads(budget_asks):
-    return {"private_adds": PERSON_ADDS, "stranger_budget": budget(budget_asks, True) if budget_asks else budget(),
+def person_reads(budget_asks, name="evidencebook default v1", holder="person"):
+    held = disclosure(name, holder)
+    return {"settings": {k: held[k] for k in ["name", "holder", "round", "window", "staple", "more_than_standard",
+                                              "receipt", "asked_log_retention_days"]},
+            "private_adds": PERSON_ADDS, "stranger_budget": budget(budget_asks, True) if budget_asks else budget(),
             "identified": ["standard_history/5"], "counterparty": ["deal_half"], "under_contract": []}
 
 
@@ -234,7 +248,7 @@ SHAPES = [
           stranger=["history_card/2"], counterparty=["deal_half"]),
     shape("goose example", {"stranger_safe": ["history_card/2"], "share_deal_file": "counterparty"},
           stranger=["history_card/2"], counterparty=["deal_half"]),
-    shape("loop join.sh SharePolicy", share_policy(standard_history="on"), identified=["standard_history/5"],
+    shape("loop join.sh default SharePolicy", share_policy(), identified=["standard_history/5"],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"]),
     shape("SharePolicy set to peers", share_policy(history_segments="peers", standard_history="off"), identified=[],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"], narrowed=["history_segments"]),
@@ -243,8 +257,9 @@ SHAPES = [
           identified=[], counterparty=[]),
     shape("DisclosurePolicy person default", disclosure("evidencebook default v1", "person"), **person_reads(3)),
     shape("DisclosurePolicy sealed under the earlier default name", disclosure("Action State default v1", "person"),
-          **person_reads(3)),
-    shape("DisclosurePolicy node default", disclosure("evidencebook default v1", "node"), **person_reads(0)),
+          **person_reads(3, "Action State default v1")),
+    shape("DisclosurePolicy node default", disclosure("evidencebook default v1", "node"),
+          **person_reads(0, holder="node")),
     shape("DisclosurePolicy named_by_contract", disclosure("evidencebook default v1", "person",
                                                            under_contract="named_by_contract"), **person_reads(3)),
 ]
@@ -274,6 +289,8 @@ def held(counterparty="asker", signed_by="responder", record=H):
 
 def case(name, kept, req, reason, expect, **evidence):
     c = {"name": name, "retained": kept, "request": req, "reason": reason, "expect": expect}
+    if expect == "MISMATCH":  # the finding names the policy file in force at ask time
+        c["finding"] = {"policy_digest": kept["policy_digest"]}
     if evidence:
         c["evidence"] = evidence
     return c
@@ -310,8 +327,8 @@ CHECKS += [
     case("plugin: capacity_exceeded under /0", P, CARD, "capacity_exceeded", "NOT_CHECKED"),
     case("plugin: capacity_exceeded under /1", P, CARD_V1, "capacity_exceeded", "NOT_CHECKED"),
     case("plugin: request_unauthenticated blames the request", P, CARD_V1, "request_unauthenticated", "MATCH"),
-    case("plugin: policy_declined of a request over the size limit", P, CARD_V1, "policy_declined", "NOT_CHECKED",
-         over_size_limit=True),
+    case("plugin: policy_declined of a request over the size limit", P, {**CARD_V1, "nonce": "x" * 16384},
+         "policy_declined", "NOT_CHECKED"),
     case("plugin: a record refused under /1 depends on who asks", P, request("record", H, v1=True), "not_authorized",
          "NOT_CHECKED"),
     *[case(f"plugin: {r} blames the request", P, CARD, r, "MATCH")
@@ -355,11 +372,11 @@ CHECKS += [
          subject_records=[H], records=[held(signed_by="asker")]),
     case("a subject the responder does not hold", K, REC, "no_such_subject", "NOT_CHECKED", authenticated=True,
          subject_records=[H], records=[]),
-    # No v0 entry requires a purpose; the requirement is given as an input.
-    case("a required purpose is missing", K, REC, "derivation_unsupported", "MATCH", authenticated=True,
-         subject_records=[H], records=[held()], purpose_required=True),
-    case("a required purpose is present", K, REC, "derivation_unsupported", "MISMATCH", authenticated=True,
-         subject_records=[H], records=[held()], purpose_required=True, purpose="settle a dispute"),
+    # No v0 entry requires a purpose, so one given or not changes nothing.
+    case("no purpose given, none required", K, REC, "derivation_unsupported", "MISMATCH", authenticated=True,
+         subject_records=[H], records=[held()]),
+    case("a purpose given, none required", K, {**REC, "purpose": "settle a dispute"}, "derivation_unsupported",
+         "MISMATCH", authenticated=True, subject_records=[H], records=[held()]),
 ]
 STD = request("full_history", derivation="standard_history/5", v1=True)
 LIMITED = retained(edit(PERSON, put("tiers", "identified", "budget", budget(10))))
@@ -369,7 +386,7 @@ CHECKS += [
     case("policy_declined under asks: null", K, STD, "policy_declined", "MISMATCH", authenticated=True),
     case("policy_declined of a stranger tier answer, never counted", K, CARD_V1, "policy_declined", "MISMATCH"),
     case("identified tier needs an authenticated request", K, STD, "derivation_unsupported", "MATCH"),
-    case("counterparty asks standard_history/1 with it off", retained(edit(PERSON, put("tiers", "identified",
+    case("a counterparty asks standard_history/1, which no tier lists", retained(edit(PERSON, put("tiers", "identified",
                                                                                          "answers", []))),
          request("full_history", derivation="standard_history/1", v1=True), "derivation_unsupported", "MATCH",
          authenticated=True, subject_records=[H], records=[held()]),

@@ -68,6 +68,8 @@ def test_digests_and_signature(case):
     assert sha(octets) == case["file_digest"]
     assert sha(rfc8785.dumps(doc["policy"])) == case["policy_digest"]
     VALIDATOR.validate(doc["policy"])
+    assert set(doc) == {"profile", "key_id", "policy", "sig"} and doc["profile"] == "disclosure-policy/0"
+    assert (doc["sig"]["alg"], doc["sig"]["canon"]) == ("Ed25519", "jcs")
     value = doc.pop("sig")["value"]
     Ed25519PublicKey.from_public_bytes(bytes.fromhex(doc["key_id"])).verify(
         base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)), rfc8785.dumps(doc))
@@ -100,6 +102,9 @@ def test_check_case_is_well_formed(case):
     assert case["expect"] in {"MATCH", "MISMATCH", "NOT_CHECKED"}
     assert case["reason"] and case["request"]["subject"]
     kept = case["retained"]
+    assert ("finding" in case) == (case["expect"] == "MISMATCH")
+    if "finding" in case:
+        assert case["finding"]["policy_digest"] == kept["policy_digest"]
     if kept is not None:
         assert re.fullmatch("[0-9a-f]{64}", kept["policy_digest"])
         if "profile" in kept["policy"]:

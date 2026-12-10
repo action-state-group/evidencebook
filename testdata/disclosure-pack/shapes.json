@@ -123,14 +123,13 @@
   }
  },
  {
-  "name": "loop join.sh SharePolicy",
+  "name": "loop join.sh default SharePolicy",
   "policy": {
    "record_at_completion": "counterparty",
    "history_segments": "counterparties",
-   "adjudications": "deliver_to_subjects",
-   "standard_history": "on"
+   "adjudications": "deliver_to_subjects"
   },
-  "policy_digest": "4c21a173e85f8a5be96b82a550dd1f5501454cacd07e487be9ac708386df3c36",
+  "policy_digest": "8228137cc4e94a7d0d320bbeb415822ec217e6f3e4936845f30c9c78da830d13",
   "reads": {
    "identified": [
     "standard_history/5"
@@ -211,6 +210,16 @@
   },
   "policy_digest": "0e5713ff75bb1d4f788a20bc2d29e0ee427447a4b5063d8ea4ab62b2d3ef90eb",
   "reads": {
+   "settings": {
+    "name": "evidencebook default v1",
+    "holder": "person",
+    "round": 0,
+    "window": "3",
+    "staple": "off",
+    "more_than_standard": "ask_me",
+    "receipt": "always",
+    "asked_log_retention_days": 0
+   },
    "private_adds": [
     "name",
     "contact",
@@ -263,6 +272,16 @@
   },
   "policy_digest": "6c6a5290b5325544e837e725ee3192c459e04937300c0f923530ddeb39fcf3e9",
   "reads": {
+   "settings": {
+    "name": "Action State default v1",
+    "holder": "person",
+    "round": 0,
+    "window": "3",
+    "staple": "off",
+    "more_than_standard": "ask_me",
+    "receipt": "always",
+    "asked_log_retention_days": 0
+   },
    "private_adds": [
     "name",
     "contact",
@@ -315,6 +334,16 @@
   },
   "policy_digest": "32bf2a9a3c325672082063c2f2999a6c295c4d86e8044f8079c07dccc5ed5bd8",
   "reads": {
+   "settings": {
+    "name": "evidencebook default v1",
+    "holder": "node",
+    "round": 0,
+    "window": "12",
+    "staple": "on",
+    "more_than_standard": "operator_decides",
+    "receipt": "always",
+    "asked_log_retention_days": 0
+   },
    "private_adds": [
     "name",
     "contact",
@@ -366,6 +395,16 @@
   },
   "policy_digest": "65a22a9865b4fe878aab918da9ec301a696d6261b9753d6d29d6635130293ca3",
   "reads": {
+   "settings": {
+    "name": "evidencebook default v1",
+    "holder": "person",
+    "round": 0,
+    "window": "3",
+    "staple": "off",
+    "more_than_standard": "ask_me",
+    "receipt": "always",
+    "asked_log_retention_days": 0
+   },
    "private_adds": [
     "name",
     "contact",
