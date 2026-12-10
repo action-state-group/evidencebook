@@ -243,6 +243,41 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 	assert.Len(t, caseRecords(t, p, pub.LogID), size)
 }
 
+// A request that says it is backfilled, published without --backfilled,
+// names the batch and time of an import record of the case book that imported
+// rows (evidencebook#1517); the record keeps the book's clock.
+func TestPublishBackfilledClaimNamesAnImportedBatch(t *testing.T) {
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
+	require.NoError(t, err)
+	a := caseOf(t, pass, caseA)
+	size := len(caseRecords(t, p, a.LogID))
+
+	for name, claim := range map[string]struct{ batch, at string }{
+		"another batch": {"backfill:again#2", a.ImportedAt},
+		"another time":  {a.ImportBatch, "2026-09-27T19:06:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := publishCase(t, p, caseA, caseConversationRequest(t, claim.batch, claim.at))
+			require.ErrorContains(t, err, "no row was imported")
+			assert.Contains(t, err.Error(), claim.batch, "the refusal names the batch it could not match")
+			assert.Len(t, caseRecords(t, p, a.LogID), size)
+		})
+	}
+
+	request := caseConversationRequest(t, a.ImportBatch, a.ImportedAt)
+	pub, err := publishCase(t, p, caseA, request)
+	require.NoError(t, err)
+	records := caseRecords(t, p, a.LogID)
+	require.Len(t, records, size+1)
+	assert.Nil(t, records[size].Header.Placement, "committed at the book's clock")
+	again, err := publishCase(t, p, caseA, request)
+	require.NoError(t, err)
+	assert.Equal(t, pub.CapsuleID, again.CapsuleID)
+	assert.Len(t, caseRecords(t, p, a.LogID), size+1)
+}
+
 // A case set over a publish-created book: a Result that reads backfill-only
 // is refused, so its page draws no Imported stamp over publish-sealed records
 // (alone, or beside an imported case); and with no source row, a set of one

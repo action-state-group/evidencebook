@@ -282,6 +282,12 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 // keys (the book's signing key among them). A profile without a namespace
 // has none, and a record that needs one is refused.
 func bookOriginals(ctx context.Context, p cli.Profile) (cli.ArtifactStore, error) {
+	return openBookOriginals(ctx, p, true)
+}
+
+// openBookOriginals is bookOriginals; without create, a missing artifacts
+// file is refused rather than made.
+func openBookOriginals(ctx context.Context, p cli.Profile, create bool) (cli.ArtifactStore, error) {
 	if p.Namespace == "" {
 		return noOriginals{profile: p.Name}, nil
 	}
@@ -296,8 +302,10 @@ func bookOriginals(ctx context.Context, p cli.Profile) (cli.ArtifactStore, error
 	if err != nil {
 		return nil, err
 	}
-	if err = store.Init(ctx); err != nil {
-		return nil, err
+	if create {
+		if err = store.Init(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return durableOriginals(p, store)
 }

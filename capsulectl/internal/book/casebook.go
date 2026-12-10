@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/report"
 	"github.com/spf13/cobra"
 )
 
@@ -185,11 +187,21 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 		return openedBook{}, err
 	}
 	clock := &monotonicClock{}
-	shelf, err := evidencebook.OpenSQLiteShelf(ctx, caseShelfConfig(p, signer, checkpointKey, artifacts, clock))
+	// The artifact store indexes its file when it is opened, and the core
+	// opens its own before this open takes the shelf's writer lock, so it
+	// may not hold what a process waited for wrote (evidencebook#1516).
+	late := &lockedOriginals{ArtifactStore: artifacts}
+	shelf, err := evidencebook.OpenSQLiteShelf(ctx, caseShelfConfig(p, signer, checkpointKey, late, clock))
 	if err != nil {
 		return openedBook{}, bookError(err)
 	}
 	fail := func(err error) (openedBook, error) { return openedBook{}, errors.Join(err, shelf.Release()) }
+	if _, none := artifacts.(noOriginals); !none {
+		// Under the lock, which no other writer of this shelf now holds.
+		if late.ArtifactStore, err = openBookOriginals(ctx, p, false); err != nil {
+			return fail(err)
+		}
+	}
 	if !create && !creating && !strings.HasSuffix(p.LogID, casePassSuffix) {
 		// The pass book opens empty (no pass yet); a case book only once
 		// a pass or a publish --person created it.
@@ -213,8 +225,12 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 			return fail(err)
 		}
 	}
-	return openedBook{book: book, store: sealedStore{book: book}, caseShelf: shelf, caseClock: clock, originals: artifacts, lastCommit: clock.floor}, nil
+	return openedBook{book: book, store: sealedStore{book: book}, caseShelf: shelf, caseClock: clock, originals: late, lastCommit: clock.floor}, nil
 }
+
+// lockedOriginals is the case shelf's artifact store, replaced once the
+// shelf's writer lock is held.
+type lockedOriginals struct{ cli.ArtifactStore }
 
 // createCaseKey marks, on one open's context, the case book log id that
 // open may create. It is never on caseViews, which every open in the process
@@ -297,6 +313,45 @@ func caseView(c *cobra.Command, p cli.Profile) (cli.Profile, error) {
 		return p, err
 	}
 	return caseProfile(p, logID), nil
+}
+
+// checkCaseBookBackfillOnly refuses, before anything is sealed, a Result over
+// one case book that reads backfill-only (report.ResultBackfillOnly, the
+// page's Imported line) when the book holds no published Capsule marked
+// backfilled (evidencebook#1519): the case set's rule (evidencebook#1227),
+// under which the holder's own records may sit beside the imported ones.
+func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidencebook.Book, artifacts cli.ArtifactStore, result []byte) error {
+	if !onCaseShelf(p) || !report.ResultBackfillOnly(result) {
+		return nil
+	}
+	for _, kind := range []string{recordTypeOwn, recordTypePublished} {
+		records, err := book.Query(ctx, evidencebook.Filter{RecordType: kind})
+		if err != nil {
+			return err
+		}
+		for _, r := range records {
+			capsuleID, ok := capsuleIDOf(r)
+			if !ok {
+				continue
+			}
+			held, err := artifacts.Get(ctx, capsuleID)
+			if err != nil {
+				return fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err)
+			}
+			var capsule struct {
+				ProvenanceMode *struct {
+					Mode string `json:"mode"`
+				} `json:"provenance_mode"`
+			}
+			if err = json.Unmarshal(held.Capsule, &capsule); err != nil {
+				return fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err)
+			}
+			if capsule.ProvenanceMode != nil && capsule.ProvenanceMode.Mode == "backfilled" {
+				return nil
+			}
+		}
+	}
+	return cli.InputError("the Result's coverage_report reads backfill-only, but this case book holds no record marked as imported, so nothing was sealed: count its records as contemporaneous, or import the case's rows (`book backfill run --case-books`)")
 }
 
 // caseEntry is one case book as `book case list` lists it.
