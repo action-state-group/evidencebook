@@ -67,9 +67,8 @@ func TestDealReportSaysAWaitingRowsWindowEndMonthFirst(t *testing.T) {
 		}
 	}
 	require.Equal(t, "waiting", row["status"], "%v", out)
-	end, err := time.Parse(time.RFC3339, row["window_end"].(string))
-	require.NoError(t, err, "the row keeps its time")
-	assert.Contains(t, out["row_notes"].(map[string]any)["paid_as_agreed"], "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by "+end.UTC().Format("Jan 2, 2006, 15:04 UTC"))
+	assert.Equal(t, "2026-11-04T23:59:59Z", row["window_end"], "the row keeps its time")
+	assert.Contains(t, out["row_notes"].(map[string]any)["paid_as_agreed"], "waiting: only one side has said how this went; it counts as uncontested if the other side says nothing by Nov 4, 2026, 23:59 UTC")
 }
 
 // A row the report leaves open or unchecked says why beside the report.

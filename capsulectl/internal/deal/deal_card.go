@@ -312,10 +312,11 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 // readDay is readDate for a value that is wholly a YYYY-MM-DD date; any
 // other text, a time included, stays as written.
 func readDay(v string) string {
-	if _, err := time.Parse("2006-01-02", v); err != nil {
+	t, err := time.Parse("2006-01-02", v)
+	if err != nil {
 		return v
 	}
-	return readDate(v)
+	return t.Format(readDayLayout)
 }
 
 // actionToDo is each action as "you asked to ..." says it.

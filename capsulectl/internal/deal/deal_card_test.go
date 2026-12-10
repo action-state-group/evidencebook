@@ -433,14 +433,16 @@ func TestTheNotAskedCardSaysDatesMonthFirst(t *testing.T) {
 	assert.Contains(t, said("when", asked, got), "you asked for Oct 5, 2026, this is Oct 7, 2026")
 	assert.Equal(t, "2026-10-05", termFieldDiffs(asked, got)[0].a)
 	assert.Contains(t, said("conditions.check_in", cond("check_in", "2026-10-05"), cond("check_in", "2026-10-07")), "Oct 5, 2026, this is Oct 7, 2026")
-	for field, terms := range map[string][2]dealTerms{
-		"item":                 {{Item: "2026-10-05"}, {Item: "2026-10-07"}},
-		"conditions.sku":       {cond("sku", "2026-10-05"), cond("sku", "2026-10-07")},
-		"conditions.check_out": {cond("check_out", "2026-10-05T11:00:00Z"), cond("check_out", "2026-10-05T14:00:00Z")},
+	for _, c := range []struct {
+		field     string
+		asked, to dealTerms
+		want      string
+	}{
+		{"item", dealTerms{Item: "2026-10-05"}, dealTerms{Item: "2026-10-07"}, "item: you asked for 2026-10-05, this is 2026-10-07"},
+		{"conditions.sku", cond("sku", "2026-10-05"), cond("sku", "2026-10-07"), "sku: you asked for 2026-10-05, this is 2026-10-07"},
+		{"conditions.check_out", cond("check_out", "2026-10-05T11:00:00Z"), cond("check_out", "2026-10-05T14:00:00Z"), "check out: you asked for 2026-10-05T11:00:00Z, this is 2026-10-05T14:00:00Z"},
 	} {
-		line := said(field, terms[0], terms[1])
-		assert.Contains(t, line, "2026-10-05", field)
-		assert.NotContains(t, line, "Oct", field)
+		assert.Equal(t, "it's not what you asked for ("+c.want+")", said(c.field, c.asked, c.to))
 	}
 }
 

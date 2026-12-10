@@ -100,15 +100,18 @@ func openDealListing(events []sealedEvent, now time.Time) *dealOpenListing {
 	return l
 }
 
+// readDayLayout is a date as a reader says it.
+const readDayLayout = "Jan 2, 2006"
+
 // readDate is a date as a reader says it ("Oct 17, 2026"), from a
 // YYYY-MM-DD date or an RFC 3339 time (its UTC day); anything else as
 // written (capsule-cli#341: no ISO dates beside the page's local times).
 func readDate(v string) string {
 	if t, err := time.Parse("2006-01-02", v); err == nil {
-		return t.Format("Jan 2, 2006")
+		return t.Format(readDayLayout)
 	}
 	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		return t.UTC().Format("Jan 2, 2006")
+		return t.UTC().Format(readDayLayout)
 	}
 	return v
 }
