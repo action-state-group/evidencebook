@@ -173,8 +173,8 @@ func dealGateText(page []byte, jsonValue func([]byte) []byte) []byte {
 
 // dealWithoutVendored is a copy read whole, less the vendored scripts where
 // they are found byte for byte: fixed code, pinned by digest. They are the
-// page runtime, capsule-viewer's x-deal-v0 receipt modules a single copy's
-// page carries, and the deal view the composed page still carries.
+// page runtime and capsule-viewer's x-deal-v0 receipt modules a copy's page
+// carries.
 func dealWithoutVendored(page []byte) []byte {
 	data := bytes.Replace(page, pageruntime.IIFE, nil, 1)
 	for _, kind := range []string{receipt.Unilateral, receipt.Seller} {
@@ -182,7 +182,7 @@ func dealWithoutVendored(page []byte) []byte {
 			data = bytes.Replace(data, module.Code, nil, 1)
 		}
 	}
-	return bytes.Replace(data, []byte(DealViewJS), nil, 1)
+	return data
 }
 
 // removeWholeToken replaces each occurrence of value in data that stands as a whole

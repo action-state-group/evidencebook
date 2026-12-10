@@ -243,23 +243,6 @@ func rerenderPresentationPage(t *testing.T, dir string, meta presentationMeta, b
 	case "deal-report":
 		usePluginVerify(t)
 		return dealReportHTML(t.Context(), bundle, nil, nil, dealVerifyCommand(""), meta.Shared)
-	case "compose-page":
-		// The composer's both-halves page: the composed bundle with the
-		// keep copy beside it (evidencebook-deal#31).
-		// The deal id is the composition's own, from its served members.
-		dealID := ""
-		block, _ := bundle["extensions"].(map[string]interface{})["composed/v1"].(map[string]interface{})
-		for _, raw := range block["members"].([]interface{}) {
-			if dealID == "" {
-				dealID = rootDealID(raw.(map[string]interface{}))
-			}
-		}
-		require.NotEmpty(t, dealID)
-		keep, err := keepCopyOf(filepath.Join(dir, "keep.json"), dealID, bundle)
-		if err != nil {
-			return "", err
-		}
-		return composedPageHTML(bundle, keep, dealVerifyCommand("page.html"), cli.BuiltinWording())
 	case "report-build":
 		// `book report build` is capsulectl-book's: its tests re-emit this
 		// page and hold it to the committed one (TestReportBuildGoldens).

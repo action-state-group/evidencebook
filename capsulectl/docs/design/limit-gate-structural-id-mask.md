@@ -38,7 +38,7 @@ folded text (`foldText`). It misses the bound in two ways:
 
 `dealShareGate` passes `dealGateText(data)` (`deal_share_gate.go:94`), which:
 
-- for a copy that does not start with an HTML doctype, returns the whole copy less the two vendored
+- for a copy that does not start with an HTML doctype, returns the whole copy less the vendored
   scripts (`dealWithoutVendored`); for the four JSON callers that is the JSON document;
 - for a page, returns the markup outside every `<script>` and `<style>`, plus the JSON value of each
   of the two data scripts (`window.__BUNDLE__ =` and `globalThis.capsulectlDealPage =

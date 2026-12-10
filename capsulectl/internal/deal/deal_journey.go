@@ -656,7 +656,7 @@ func spokenClasses(classes []string) []interface{} {
 }
 
 // sealedJourney is the journey as the user's own copy of the report seals
-// it, for its page to word (deal-view.js): each move's who, token, pack key,
+// it, for a page to word: each move's who, token, pack key,
 // step and facts, and no words from any pack.
 func sealedJourney(steps []dealJourneyStep) []interface{} {
 	out := make([]interface{}, len(steps))

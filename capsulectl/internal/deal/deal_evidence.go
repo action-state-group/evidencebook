@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -924,10 +923,9 @@ type composeMember struct {
 	recordID, responsePath string
 }
 
-// parseComposeMembers reads the --member values. A composition needs two
-// members, or one with a keep copy: the receipt with the other party's half,
-// whose own half is the keep copy joined at the page.
-func parseComposeMembers(values []string, keep bool) ([]composeMember, error) {
+// parseComposeMembers reads the --member values. A composition needs at least
+// two members.
+func parseComposeMembers(values []string) ([]composeMember, error) {
 	members := make([]composeMember, 0, len(values))
 	seen := map[string]bool{}
 	for _, v := range values {
@@ -941,8 +939,8 @@ func parseComposeMembers(values []string, keep bool) ([]composeMember, error) {
 		seen[id] = true
 		members = append(members, composeMember{recordID: id, responsePath: path})
 	}
-	if len(members) < 2 && !(keep && len(members) == 1) {
-		return nil, cli.InputError("compose needs at least two --member answers, or one with --keep")
+	if len(members) < 2 {
+		return nil, cli.InputError("compose needs at least two --member answers")
 	}
 	return members, nil
 }
@@ -950,8 +948,7 @@ func parseComposeMembers(values []string, keep bool) ([]composeMember, error) {
 func composeCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "compose", Short: "Compose a deal's recorded evidence-request answers into one composed/v1 bundle (each member's request is on record)", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		values, _ := c.Flags().GetStringArray("member")
-		keepPath, _ := c.Flags().GetString("keep")
-		members, err := parseComposeMembers(values, keepPath != "")
+		members, err := parseComposeMembers(values)
 		if err != nil {
 			return err
 		}
@@ -959,19 +956,13 @@ func composeCommand() *cobra.Command {
 		if path == "" {
 			return cli.InputError("--output is required: the file to write the composed bundle to")
 		}
-		htmlPath, _ := c.Flags().GetString("html")
-		if keepPath != "" && htmlPath == "" {
-			return cli.InputError("--keep joins your keep copy to the page: it needs --html FILE")
-		}
 		return runDeal(c, true, func(ctx context.Context, s *dealSession, dealID string, _ []sealedEvent) error {
-			return s.compose(c, dealID, members, path, htmlPath, keepPath)
+			return s.compose(c, dealID, members, path)
 		})
 	}}
 	cmd.Flags().String("deal", "", "Deal ID the answers are about")
-	cmd.Flags().StringArray("member", nil, "REQUEST_RECORD_ID: a request this profile recorded, whose recorded answer (kept in the artifact store) or absence is the member; REQUEST_RECORD_ID=RESPONSE_FILE for an answer recorded before replies were kept. Give two or more, or one with --keep")
+	cmd.Flags().StringArray("member", nil, "REQUEST_RECORD_ID: a request this profile recorded, whose recorded answer (kept in the artifact store) or absence is the member; REQUEST_RECORD_ID=RESPONSE_FILE for an answer recorded before replies were kept. Give two or more")
 	cmd.Flags().String("output", "", "Write the composed bundle here")
-	cmd.Flags().String("html", "", "Also write the composed bundle's page (your own page) to this new file")
-	cmd.Flags().String("keep", "", "With --html: your keep copy of this deal (`deal report --bundle`), shown on the page as \"your half (private)\"; it must be your own copy of the same deal. It is never put in the composed bundle")
 	return cmd
 }
 
@@ -985,7 +976,7 @@ func composeCommand() *cobra.Command {
 // set by its composed digest. A copy's member carries its signed response
 // without the artifact bytes, and each pair of members is joined on the
 // deal id (dealJoins).
-func (s *dealSession) compose(c *cobra.Command, dealID string, members []composeMember, path, htmlPath, keepPath string) error {
+func (s *dealSession) compose(c *cobra.Command, dealID string, members []composeMember, path string) error {
 	ctx := c.Context()
 	own := hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
 	ownCheckpoint, err := cli.PrivateKey(s.p.Checkpoint.Signing)
@@ -1053,33 +1044,10 @@ func (s *dealSession) compose(c *cobra.Command, dealID string, members []compose
 	if err != nil {
 		return err
 	}
-	// The page is built, and the keep copy joined, before anything is
-	// written: a refused join leaves no bundle behind.
-	var page string
-	if htmlPath != "" {
-		if _, statErr := os.Stat(htmlPath); statErr == nil || htmlPath == path {
-			return cli.InputError("--html " + htmlPath + " already exists or is the --output file; nothing was written")
-		}
-		var keep map[string]interface{}
-		if keepPath != "" {
-			if keep, err = keepCopyOf(keepPath, dealID, container); err != nil {
-				return err
-			}
-		}
-		if page, err = composedPageHTML(container, keep, dealVerifyCommand(htmlPath), cli.BuiltinWording()); err != nil {
-			return err
-		}
-	}
 	if err = cli.AtomicFile(path, encoded, false); err != nil {
 		return err
 	}
 	result := map[string]any{"deal_id": dealID, "output": path, "composed_digest": digest, "members": len(blockMembers)}
-	if htmlPath != "" {
-		if err = cli.AtomicFile(htmlPath, []byte(page), false); err != nil {
-			return err
-		}
-		result["html"], result["private_half"] = htmlPath, keepPath != ""
-	}
 	return cli.Output(c, result)
 }
 

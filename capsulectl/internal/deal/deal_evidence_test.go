@@ -220,17 +220,26 @@ func dealCopiesRoundTrip(t *testing.T) {
 
 	for name, set := range map[string]struct {
 		composer dealParty
-		other    dealParty
 		members  []askedCopy
 		seller   askedCopy
 	}{
-		"the buyer composes":  {buyer, seller, []askedCopy{buyerOwn, sellerCopyForBuyer}, sellerCopyForBuyer},
-		"the seller composes": {seller, buyer, []askedCopy{buyerCopyForSeller, sellerOwn}, sellerOwn},
+		"the buyer composes":  {buyer, []askedCopy{buyerOwn, sellerCopyForBuyer}, sellerCopyForBuyer},
+		"the seller composes": {seller, []askedCopy{buyerCopyForSeller, sellerOwn}, sellerOwn},
 	} {
 		t.Run(name, func(t *testing.T) {
 			party(t, set.composer.config)
+			// The composer's keep copy, with the words the buyer asked, is in no
+			// member: what is composed is what was served and recorded.
+			keepPath := filepath.Join(t.TempDir(), "keep.json")
+			dealRun(t, "report", "--deal", id, "--bundle", keepPath)
+			report, _, _ := DealSealedReport(exactBundle(t, string(mustRead(t, keepPath))))
+			asked := report["asked_opening"].(map[string]any)["text"].(string)
+			require.NotEmpty(t, asked)
 			path, err := composeMembers(t, id, set.members...)
 			require.NoError(t, err, path)
+			composedText := string(mustRead(t, path))
+			assert.NotContains(t, composedText, asked)
+			assert.NotContains(t, composedText, `"audience":"keep"`, "no keep-audience report is a member")
 			result, err := verifyWithDirectory(t, path, "")
 			require.NoError(t, err)
 			assert.Equal(t, "VALID", result["verdict"], result)
@@ -270,7 +279,6 @@ func dealCopiesRoundTrip(t *testing.T) {
 				assert.Equal(t, member["observer"], response["key_id"])
 				assert.NotContains(t, response, "artifact", "the envelope without its artifact bytes")
 			}
-			checkPrivateHalfPage(t, id, set.composer, set.other, set.members)
 		})
 	}
 
@@ -873,102 +881,6 @@ func TestAReplyCapsulesIDDoesNotDependOnTheKey(t *testing.T) {
 	assert.Equal(t, a.CapsuleID, b.CapsuleID)
 }
 
-// The composer's both-halves page (evidencebook-deal#31): `compose --html
-// --keep` shows the composer's keep copy as "your half (private)" by joining
-// it at the page. The composed bundle is the one `compose` writes without
-// --keep, and the keep copy is in no bundle; a keep copy of another deal or
-// another composer, or one that is not the composer's own, refuses the page.
-func checkPrivateHalfPage(t *testing.T, id string, composer, other dealParty, members []askedCopy) {
-	t.Helper()
-	dir := t.TempDir()
-	keepPath := filepath.Join(dir, "keep.json")
-	dealRun(t, "report", "--deal", id, "--bundle", keepPath)
-	keep := exactBundle(t, string(mustRead(t, keepPath)))
-	report, _, _ := DealSealedReport(keep)
-	asked := report["asked_opening"].(map[string]any)["text"].(string)
-	require.NotEmpty(t, asked)
-
-	compose := func(extra ...string) (string, error) {
-		args := []string{"--profile", "deal", "deal", "compose", "--deal", id}
-		for _, m := range members {
-			args = append(args, "--member", m.recordID)
-		}
-		return dealInvoke(t, "", append(args, extra...)...)
-	}
-	bundlePath, pagePath := filepath.Join(dir, "composed.json"), filepath.Join(dir, "page.html")
-	out, err := compose("--output", bundlePath, "--html", pagePath, "--keep", keepPath)
-	require.NoError(t, err, out)
-	page := string(mustRead(t, pagePath))
-	assert.Contains(t, page, `"keep":{`, "the keep copy rides in the bootstrap")
-	assert.Contains(t, page, asked, "the page carries the composer's own half")
-
-	// Negative: the keep copy is in no bundle. The composed bundle, the
-	// only thing share and export carry, holds none of it, and it is a
-	// composed/v1 bundle exactly as without --keep.
-	composed := string(mustRead(t, bundlePath))
-	assert.NotContains(t, composed, asked)
-	assert.NotContains(t, composed, `"audience":"keep"`, "no keep-audience report is a member")
-	assert.Equal(t, 2, len(composedBlock(t, bundlePath)["members"].([]any)), "the members are the served and recorded outcomes only")
-	result, err := verifyWithDirectory(t, bundlePath, "")
-	require.NoError(t, err)
-	assert.Equal(t, "VALID", result["verdict"])
-	assert.Equal(t, "agree", composedEntry(t, result)["joins"].([]any)[0].(map[string]any)["derived"], "the join comes from the served members alone")
-
-	// The page without --keep has no private half.
-	bare := filepath.Join(dir, "bare.html")
-	out, err = compose("--output", filepath.Join(dir, "composed2.json"), "--html", bare)
-	require.NoError(t, err, out)
-	assert.NotContains(t, string(mustRead(t, bare)), `"keep":{`)
-
-	refuse := func(why string, extra ...string) {
-		t.Helper()
-		out := filepath.Join(dir, strings.ReplaceAll(why, " ", "-"))
-		text, err := compose(append([]string{"--output", out + ".json", "--html", out + ".html"}, extra...)...)
-		require.Error(t, err, why)
-		assert.Contains(t, text+err.Error(), why)
-		assert.NoFileExists(t, out+".json", "a refused join leaves no bundle behind")
-		assert.NoFileExists(t, out+".html")
-	}
-	text, err := compose("--output", filepath.Join(dir, "nohtml.json"), "--keep", keepPath)
-	require.Error(t, err)
-	assert.Contains(t, text+err.Error(), "needs --html")
-	assert.NoFileExists(t, filepath.Join(dir, "nohtml.json"))
-	other0 := filepath.Join(dir, "other.json")
-	party(t, other.config)
-	dealRun(t, "report", "--deal", id, "--bundle", other0)
-	party(t, composer.config)
-	refuse("not sealed by the composer", "--keep", other0)
-	// A keep copy that does not verify, and a shared copy the composer cut
-	// (same deal, same key, audience counterparty), are not the private half.
-	tampered := filepath.Join(dir, "tampered.json")
-	broken := exactBundle(t, string(mustRead(t, keepPath)))
-	broken["root"] = strings.Repeat("0", 64)
-	brokenRaw, err := json.Marshal(broken)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(tampered, brokenRaw, 0o600))
-	refuse("not VALID", "--keep", tampered)
-	sharedPage := filepath.Join(dir, "shared.html")
-	dealRun(t, "report", "--deal", id, "--share", "counterparty", "--to", "the shop's support desk", "--html", sharedPage)
-	embedded, ok := pageBundleText(string(mustRead(t, sharedPage)))
-	require.True(t, ok)
-	sharedBundle := filepath.Join(dir, "shared-bundle.json")
-	var one json.RawMessage
-	require.NoError(t, json.NewDecoder(strings.NewReader(embedded)).Decode(&one))
-	require.NoError(t, os.WriteFile(sharedBundle, one, 0o600))
-	refuse("must be your own copy", "--keep", sharedBundle)
-	// An --html that already exists fails before the bundle is written.
-	text, err = compose("--output", filepath.Join(dir, "late.json"), "--html", pagePath)
-	require.Error(t, err)
-	assert.Contains(t, text+err.Error(), "nothing was written")
-	assert.NoFileExists(t, filepath.Join(dir, "late.json"))
-	otherDeal := filepath.Join(dir, "otherdeal.json")
-	dealFixture(t)
-	foreign := dealRun(t, "open", "--input", writeJSON(t, crossPartyBuyerOpen))["deal_id"].(string)
-	dealRun(t, "report", "--deal", foreign, "--bundle", otherDeal)
-	party(t, composer.config)
-	refuse("not of the composed deal", "--keep", otherDeal)
-}
-
 // A copy recorded as failing verification is never composed: the composed
 // block cannot carry why it failed on record, and a page would draw it as
 // checked. Nothing is written.
@@ -988,29 +900,24 @@ func TestComposeRefusesACopyRecordedAsFailed(t *testing.T) {
 	assert.NoFileExists(t, out)
 }
 
-// The receipt with the other party's half composes their one answer with
-// the composer's keep copy; one answer without --keep is not a composition.
-func TestComposeTakesOneMemberWithAKeepCopy(t *testing.T) {
+// compose takes two or more recorded answers and writes the bundle; it draws
+// no page.
+func TestComposeNeedsTwoMembersAndDrawsNoPage(t *testing.T) {
 	pair := closedPair(t, received, received)
 	theirs := askFor(t, pair.buyer, pair.seller, pair.id, map[string]any{"min_freshness": map[string]any{"size": 1}})
 	require.Equal(t, "artifact", theirs.outcome)
 	party(t, pair.buyer.config)
-	dir := t.TempDir()
-	keep := filepath.Join(dir, "keep.json")
-	dealRun(t, "report", "--deal", pair.id, "--bundle", keep)
 
 	_, err := composeMembers(t, pair.id, theirs)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "at least two --member answers, or one with --keep")
+	assert.Contains(t, err.Error(), "at least two --member answers")
 
-	bundle := filepath.Join(dir, "composed.json")
-	out, err := dealInvoke(t, "", "--profile", "deal", "deal", "compose", "--deal", pair.id, "--member", theirs.recordID,
-		"--output", bundle, "--html", filepath.Join(dir, "page.html"), "--keep", keep)
-	require.NoError(t, err, out)
-	members := composedBlock(t, bundle)["members"].([]any)
-	require.Len(t, members, 1)
-	assert.Equal(t, pair.seller.signer, members[0].(map[string]any)["observer"])
-	result, err := verifyWithDirectory(t, bundle, "")
-	require.NoError(t, err)
-	assert.Equal(t, "VALID", result["verdict"])
+	for _, flag := range []string{"--html", "--keep"} {
+		out := filepath.Join(t.TempDir(), "composed.json")
+		text, err := dealInvoke(t, "", "--profile", "deal", "deal", "compose", "--deal", pair.id, "--output", out,
+			"--member", theirs.recordID, flag, filepath.Join(t.TempDir(), "x"))
+		require.Error(t, err, flag)
+		assert.Contains(t, text+err.Error(), "deal compose has no flag "+flag)
+		assert.NoFileExists(t, out)
+	}
 }
