@@ -266,7 +266,11 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		if !fields[d.key] {
 			continue
 		}
-		if line := w.Line("card.why.not_asked.change", cli.V{"label": strings.ToLower(d.label), "asked": d.a, "this": d.b}); line != "" {
+		asked, this := d.a, d.b
+		if d.key == "item" {
+			asked, this = shortTitle(asked), shortTitle(this)
+		}
+		if line := w.Line("card.why.not_asked.change", cli.V{"label": strings.ReplaceAll(strings.ToLower(d.label), "_", " "), "asked": asked, "this": this}); line != "" {
 			changes = append(changes, line)
 		}
 	}
