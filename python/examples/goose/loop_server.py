@@ -311,6 +311,7 @@ def loop_deal_respond(request_file: str, asked: str, out_path: str, asked_item: 
     """Answer a buyer's offer as the seller: keep it, run the admission on the buyer (it must be admitted with
     GO), seal what the user asked and agree. The agreement is written to ``out_path`` for the buyer.
 
+    ``asked`` is what the user themselves said, never a sentence you write for them.
     ``asked_item``: when the user named what to sell, pass it here, with their words, written as the offer's item.
     Leave it empty when they did not: a card then says you picked it."""
     done = node().respond(_path(request_file), asked, _path(out_path), asked_item)

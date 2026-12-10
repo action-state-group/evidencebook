@@ -401,7 +401,10 @@ def test_an_intent_sealed_before_its_index_was_noted_is_not_a_dead_end(pair):
     ("buy 1k tokens of inference from the seller", "inference: 1k tokens", False),
     ("buy 1k tokens of inference from the seller", "", True),
     ("don't buy inference, 1k tokens or any other: choose yourself", "", True),
-], ids=["named", "left-to-the-agent", "words-alone-name-nothing"])
+    # the user's phrase for the offer's item, with an article or in another order (the tester's F1)
+    ("buy an inference: 1k tokens", "an inference: 1k tokens", False),
+    ("buy 1k tokens of inference from the seller", "1k tokens of inference", False),
+], ids=["named", "left-to-the-agent", "words-alone-name-nothing", "with-an-article", "in-another-order"])
 def test_a_card_calls_the_item_the_agents_pick_only_when_the_user_did_not_name_it(tmp_path, asked, asked_item, picked):
     """The buyer's payment card and the seller's delivery card (evidencebook#1463)."""
     buyer, seller = (gn.Node.open(tmp_path / n, operator=f"goose-{n}") for n in ("buyer", "seller"))
@@ -416,6 +419,7 @@ def test_a_card_calls_the_item_the_agents_pick_only_when_the_user_did_not_name_i
             # a delivery whose item the user named has nothing to ask about, so it may not pause at all
             card = _card(node, paused) if paused.get("paused") else ""
             assert ("I picked item inference: 1k tokens, not you" in card) is picked
+            assert "not what you asked" not in card.lower() and "Not what you asked" not in card
             if node is buyer:
                 assert paused["paused"], "money on this rail can't be pulled back: the payment still asks"
     finally:
@@ -432,6 +436,29 @@ def test_an_asked_item_the_user_never_said_is_refused_before_anything_is_sealed(
     with pytest.raises(Refused, match="not in the user's words"):
         seller.respond(str(offer), "sell it", str(tmp / "s.json"), "tokens")
     assert not (tmp / "s.json").exists() and not seller.notes(gn.DEAL_CONTEXT)
+
+
+def test_an_asked_item_that_is_not_the_offers_item_still_shows_on_the_card(tmp_path):
+    buyer, seller = (gn.Node.open(tmp_path / n, operator=f"goose-{n}") for n in ("buyer", "seller"))
+    try:
+        buyer.note(gn.ADMITTED, {"peer": seller.key_id, "decision": "GO"}, once="peer")
+        seller.note(gn.ADMITTED, {"peer": buyer.key_id, "decision": "GO"}, once="peer")
+        deal = buyer.open_deal(seller.key_id, "floor lamp", 50, "USD", "lightning", "buy a desk lamp", False,
+                               str(tmp_path / "offer.json"), "desk lamp")["deal_id"]
+        _agreed((buyer, seller, deal, tmp_path / "offer.json", tmp_path), "sell a floor lamp")
+        assert "not what you asked" in _card(buyer, buyer.pay(deal, "reference-a", str(tmp_path / "leg.json")))
+    finally:
+        buyer.close()
+        seller.close()
+
+
+@pytest.mark.parametrize("a, b, same", [
+    ("a sticker pack", "sticker pack", True), ("1k tokens of inference", "inference: 1k tokens", True),
+    ("desk lamp", "floor lamp", False), ("sticker packs", "sticker pack", False),
+    ("flight from SJC to HOU", "flight from HOU to SJC", False),
+])
+def test_two_phrases_name_one_item_only_with_the_same_words(a, b, same):
+    assert gn._same_item(a, b) is same
 
 
 def test_a_retried_answer_seals_the_intent_it_first_kept(pair, monkeypatch):

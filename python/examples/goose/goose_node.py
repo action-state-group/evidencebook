@@ -90,6 +90,16 @@ def _named_by_the_user(asked_item: str, asked: str) -> None:
                       "user named, and leave it empty otherwise")
 
 
+def _same_item(a: str, b: str) -> bool:
+    """Whether two phrases name one item: the same words, whatever the case, punctuation, articles or "of"
+    ("a sticker pack" and "sticker pack"; "1k tokens of inference" and "inference: 1k tokens"). With "to" or
+    "from" in either, the order counts too: a trip one way is not the trip back."""
+    one, two = ([w for w in re.findall(r"[^\W_]+", t.casefold()) if w not in ("a", "an", "the", "of")] for t in (a, b))
+    if {"to", "from"} & {*one, *two}:
+        return one == two
+    return sorted(one) == sorted(two)
+
+
 class Node:
     """One Goose node: a directory (``home``) that is its capsulectl-deal profile's ``HOME``."""
 
@@ -368,12 +378,12 @@ class Node:
         return {"deal_id": done["deal_id"], "offer": done["offer"]}
 
     def _intent(self, deal_id: str, asked: str, rail: str, who: str, kind: str, allowed: list[str],
-                limit: int | None, refundable: bool = False, asked_item: str = "") -> str:
+                limit: int | None, refundable: bool = False, asked_item: str = "", item: str = "") -> str:
         with self._lock:
-            return self._intent_once(deal_id, asked, rail, who, kind, allowed, limit, refundable, asked_item)
+            return self._intent_once(deal_id, asked, rail, who, kind, allowed, limit, refundable, asked_item, item)
 
     def _intent_once(self, deal_id: str, asked: str, rail: str, who: str, kind: str, allowed: list[str],
-                     limit: int | None, refundable: bool, asked_item: str) -> str:
+                     limit: int | None, refundable: bool, asked_item: str, item: str) -> str:
         sealed = next((r["statement"]["intent"] for r in self.notes(DEAL_INTENT)
                        if r["statement"]["deal_id"] == deal_id), None)
         if sealed:
@@ -382,7 +392,9 @@ class Node:
         if limit is not None:
             said["max_total_minor"] = limit
         if asked_item:  # the item the user named is not the agent's pick (evidencebook#1463)
-            said["asked"] = {"item": asked_item}
+            # capsulectl compares this with the offer's item letter for letter: the same item in the user's own
+            # phrase is sealed as the offer writes it, and a different one stays, so the card says so
+            said["asked"] = {"item": item if _same_item(asked_item, item) else asked_item}
         opening = {"type": kind, "who": _counterparty(who),
                    "recourse": {"rail": rail, "refundable": refundable}}
         try:
@@ -419,7 +431,7 @@ class Node:
                        asked_item)
         ctx = self.context(deal_id)  # as first kept: a retry seals the same intent, whatever it passes
         self._intent(deal_id, ctx["asked"], ctx["rail"], "the buyer", "service", ["commit"], None,
-                     asked_item=ctx["asked_item"])
+                     asked_item=ctx["asked_item"], item=ctx["item"])
         done = self._run("agree", self._digest(offer), "--out", out)
         return {"deal_id": deal_id, "agreement": done["agreement"]}
 
@@ -429,7 +441,7 @@ class Node:
         terms = {k: ctx[k] for k in ("item", "price_minor", "currency", "refundable")}
         self._admit(deal_id, ctx["peer"], terms)
         intent = self._intent(deal_id, ctx["asked"], ctx["rail"], "the seller", "purchase", ["pay"], ctx["price_minor"],
-                              ctx["refundable"], ctx["asked_item"])
+                              ctx["refundable"], ctx["asked_item"], ctx["item"])
         done = self._run("agree", ctx["offer"], *(["--intent", intent] if intent else []), "--out", out)
         return {"deal_id": deal_id, "agreement": done["agreement"]}
 
