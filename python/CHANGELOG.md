@@ -4,7 +4,10 @@
 
 ## 0.1.0 (2026-12-10)
 
-The first release on PyPI.
+The first release on PyPI. 0.1.0 requires `agent-action-capsule` 0.20, `checkpointed-local-log` 0.10, `capsule-emit`
+0.21 and `capsule-emit-store` 0.0.2 or a later 0.0 release, and its books answer `standard_history/1` when opened with
+a `StandardHistorySource`. The entries below record the development before this release: a version range or a "not yet"
+in one of them describes that point in time.
 
 - The x-deal-v1 status value carries the first act (#575): `start["first_act"]` is `{"time": <status time>}` or `None`, as Go's `StatusStart.FirstAct`; every status value's commitment changes.
 - The Goose reference's `loop_book_bundle` takes `disclose` (capsule-emit#407): the bundle then reveals the header of the
