@@ -127,7 +127,8 @@ var cardReasons = []cardReason{
 		return hasRule(r, "first_disclosure") && r.Recipient != nil && len(r.Recipient.Unapproved) > 0 && len(r.Recipient.First) == 0
 	}},
 	{key: "card.why.not_asked", rules: []string{"not_asked"}},
-	{key: "card.why.agent_picked", rules: []string{"agent_picked"}},
+	{key: "card.why.agent_picked", rules: []string{ruleAgentPicked}},
+	{key: "card.why.unattributed_pick", rules: []string{ruleUnattributedPick}},
 	{key: "card.why.terms_changed", rules: []string{"terms_changed"}},
 	{key: "card.why.no_way_back", rules: []string{"recourse_changed"}},
 	{key: "card.why.no_protection", rules: []string{"irreversible_rail"}},
@@ -666,13 +667,18 @@ func cardFactsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
 }
 
+// pickPausedOn reports whether the check paused on the pick of field.
+func pickPausedOn(r dealCheckResult, field string) bool {
+	return slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return isPickRule(d.Rule) && d.Field == field })
+}
+
 // pickedWords are the agent's paused picks, as one phrase.
 // A default (quantity 1, free shipping) is named only when it is the one
 // pick the check paused on.
 func pickedWords(r dealCheckResult) string {
 	var said, defaults []string
-	for _, a := range r.Picked {
-		if !slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return d.Rule == "agent_picked" && d.Field == a.Field }) {
+	for _, a := range slices.Concat(r.Picked, r.Unattributed) {
+		if !pickPausedOn(r, a.Field) {
 			continue
 		}
 		if isDefaultPick(a) {
@@ -691,11 +697,14 @@ func pickedWords(r dealCheckResult) string {
 // pause (never a default: quantity 1, free shipping), or else a claim the
 // decision rests on that nobody checked.
 func cardGoodToKnow(w cli.Wording, r dealCheckResult) string {
-	for _, a := range r.Picked {
-		if isDefaultPick(a) || slices.ContainsFunc(r.Differences, func(d dealDifference) bool { return d.Rule == "agent_picked" && d.Field == a.Field }) {
-			continue
+	for i, picks := range [][]cli.MaterialityAttribute{r.Picked, r.Unattributed} {
+		key := []string{"card.good_to_know.picked", "card.good_to_know.unattributed"}[i]
+		for _, a := range picks {
+			if isDefaultPick(a) || pickPausedOn(r, a.Field) {
+				continue
+			}
+			return w.Line(key, cli.V{"what": a.Label + " " + a.Value})
 		}
-		return w.Line("card.good_to_know.picked", cli.V{"what": a.Label + " " + a.Value})
 	}
 	if len(r.Unverified) > 0 {
 		return w.Line("card.good_to_know.unverified", cli.V{"claim": r.Unverified[0]})

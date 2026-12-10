@@ -75,6 +75,8 @@ func (s *dealSession) recheckAtSend(ctx context.Context, dealID string, events [
 		return err
 	}
 	snap := *events[si].Event.Snapshot
+	// Judged as the check was: one that could not say who picked still cannot.
+	state.pickerUnknown = len(orig.Unattributed) > 0
 	now := evaluateDeal(state, snap)
 	var added []string
 	for _, d := range now.Differences {

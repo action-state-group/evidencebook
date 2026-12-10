@@ -615,3 +615,35 @@ func TestADispositionIsSealedWithItsFinding(t *testing.T) {
 		})
 	}
 }
+
+// A finding may name the earlier record a repeat matched
+// (matched_capsule_id, capsule-engine#375): the answer is accepted, and the
+// id is in no output, no sealed record and no shared copy.
+func TestAMatchedCapsuleIDIsAcceptedAndNeverKept(t *testing.T) {
+	dealFixture(t)
+	const matched = "9f2c4a1b7e6d5c3f8a0b1d2e4f6a8c0b2d4e6f8a0c1b3d5e7f9a1c3e5b7d9f0a"
+	id := dealRun(t, "open", "--input", writeJSON(t, fawnOpen))["deal_id"].(string)
+	pinChecker(t, map[string]any{"command": []string{stubChecker(t, "rules-repeat", checkerPrints("escalate",
+		`{"id":"dedupe","check":"dedupe/1","verdict":"fail","reason":"the same item was bought before","matched_capsule_id":"`+matched+`"}`))}})
+	check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, fawnPay))
+	require.Equal(t, "pause", check["verdict"], "%v", check)
+	assert.Equal(t, "evaluated", check["rules"].(map[string]any)["status"])
+	exported := filepath.Join(t.TempDir(), "records.json")
+	dealRun(t, "export", "--deal", id, "--output", exported)
+	shared := filepath.Join(t.TempDir(), "shared.json")
+	dealRun(t, "report", "--deal", id, "--share", "counterparty", "--to", "the shop", "--html", shared)
+	for _, file := range []string{exported, shared} {
+		raw, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), matched, file)
+	}
+	for _, out := range []map[string]any{check, dealRun(t, "report", "--deal", id)} {
+		raw, err := json.Marshal(out)
+		require.NoError(t, err)
+		assert.NotContains(t, string(raw), matched)
+	}
+	events, _ := dealEvents(t, id)
+	raw, err := json.Marshal(events)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), matched)
+}
