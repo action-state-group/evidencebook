@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -40,6 +41,13 @@ def doc() -> dict:
     return d
 
 
+def cli_go_mod(d: dict, **versions) -> bytes:
+    """capsule-cli's go.mod as the set's cut should find it, a version replaced by name where a test breaks one."""
+    mods = {c["go_module"]: versions.get(n.replace("-", "_"), c["go_version"])
+            for n, c in d["components"].items() if n in rsd.CLI_REQUIRES}
+    return ("module x\n\nrequire (\n" + "".join(f"\t{m} {v}\n" for m, v in mods.items() if v) + ")\n").encode()
+
+
 class FakeRemote(rsd.Remote):
     """Answers from tables so each test can break one thing: tags, heads, ancestors, releases, npm, catalog bytes."""
 
@@ -47,6 +55,7 @@ class FakeRemote(rsd.Remote):
         self.d = d
         self.tags, self.heads, self.ancestors, self.rels, self.npms, self.reads = {}, {}, set(), {}, {}, []
         self.catalog = catalog_bytes(d)
+        self.go_mod = cli_go_mod(d)
         for c in list(d["components"].values()) + [d["packs"]]:
             if "tag" in c:
                 self.tags[(c["repo"], c["tag"])] = c["commit"]
@@ -74,7 +83,7 @@ class FakeRemote(rsd.Remote):
         return self.rels.get((repo, tag))
 
     def file(self, repo, commit, path):
-        return self.catalog
+        return self.go_mod if path == "go.mod" else self.catalog
 
     def npm(self, package, version, paths):
         return self.npms[(package, version)]
@@ -477,6 +486,235 @@ def test_an_allowed_copy_is_held_to_its_content_and_its_source_commit(tmp_path):
     (tmp_path / "vendor/capsule-viewer-spec/schema.json").write_text('{"edited": true}')
     _repin(tmp_path)
     assert any("content differs from the listed digest" in e for e in _check(tmp_path, cfg))
+
+
+# ---- a component's own pins -----------------------------------------------------------------------------------------------
+EMIT_MOD = "github.com/action-state-group/capsule-emit/go"
+VIEWER_REPO = "action-state-group/capsule-viewer"
+EMIT_REPO = "action-state-group/capsule-emit"
+NEW = "a" * 40
+PSEUDO = "v0.6.1-0.20261209000000-" + NEW[:12]
+
+
+def _component(tmp_path, viewer="v0.33.0", emit=None, commit=NEW, on_main=True, lister=None):
+    emit = emit or SET["components"]["capsule-emit-go"]["go_version"]
+    (tmp_path / "go.mod").write_text(f"module x\n\nrequire (\n\t{VIEWER_MOD} {viewer}\n\t{EMIT_MOD} {emit}\n)\n")
+    (tmp_path / "release-set.pin").write_text(f"release_set=1\nmanifest_sha256={rsd.manifest_digest(SET)}\n")
+    cfg = {
+        "component": "capsule-cli",
+        "set_pin": {"file": "release-set.pin", "pattern": r"release_set=(\d+)", "digest_pattern": r"manifest_sha256=(\w+)"},
+        "pins": [
+            {"component": "capsule-viewer-go", "file": "go.mod", "kind": "gomod", "module": VIEWER_MOD},
+            {"component": "capsule-emit-go", "file": "go.mod", "kind": "gomod", "module": EMIT_MOD},
+        ],
+    }
+    remote = FakeRemote(SET)
+    if on_main:
+        remote.ancestors |= {(VIEWER_REPO, commit), (EMIT_REPO, commit)}
+
+    def fake(module, version):
+        return "https://github.com/" + (VIEWER_REPO if module == VIEWER_MOD else EMIT_REPO), commit
+
+    return cfg, remote, lister or fake
+
+
+def _run(tmp_path, cfg, remote, lister, d=SET):
+    return rsd.check_pins(d, cfg, tmp_path, rsd.manifest_digest(SET), remote, lister)
+
+
+def test_a_component_equal_to_the_set_passes_without_asking_anything(tmp_path):
+    def never(module, version):
+        raise AssertionError("an equal pin is not looked up")
+
+    assert _run(tmp_path, *_component(tmp_path, lister=never)) == []
+
+
+@pytest.mark.parametrize("viewer,emit", [("v0.33.1", None), ("v0.34.0", None), ("v0.33.0", PSEUDO)])
+def test_a_component_may_run_ahead_with_a_released_tag_or_a_commit_on_main(tmp_path, viewer, emit):
+    assert _run(tmp_path, *_component(tmp_path, viewer=viewer, emit=emit)) == []
+
+
+@pytest.mark.parametrize("viewer", ["v0.32.0", "v0.33.0-rc1", "v0.32.1-0.20261209000000-aaaaaaaaaaaa"])
+def test_deliberate_drift_a_component_that_falls_behind_the_set_fails(tmp_path, viewer):
+    errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
+    assert len(errs) == 1 and "older than the set's v0.33.0" in errs[0]
+
+
+@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01", "v0.34.1\u0660"])
+def test_a_component_pin_that_is_no_version_fails(tmp_path, viewer):
+    errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
+    assert len(errs) == 1 and "not both versions" in errs[0]
+
+
+def test_a_component_replace_directive_fails(tmp_path):
+    args = _component(tmp_path)
+    with (tmp_path / "go.mod").open("a") as f:
+        f.write(f"replace {VIEWER_MOD} => ../viewer\n")
+    errs = _run(tmp_path, *args)
+    assert len(errs) == 1 and "replaced" in errs[0]
+
+
+def test_a_newer_component_pin_off_main_fails(tmp_path):
+    errs = _run(tmp_path, *_component(tmp_path, viewer="v0.33.1", on_main=False))
+    assert len(errs) == 1 and "not on action-state-group/capsule-viewer main" in errs[0]
+
+
+def test_a_version_go_refuses_is_drift(tmp_path):
+    def refuses(module, version):
+        raise rsd.Drift("invalid pseudo-version: does not match version-control timestamp")
+
+    errs = _run(tmp_path, *_component(tmp_path, emit=PSEUDO, lister=refuses))
+    assert len(errs) == 1 and "Go refuses" in errs[0]
+
+
+def test_a_component_pin_from_another_repository_fails(tmp_path):
+    errs = _run(tmp_path, *_component(tmp_path, emit=PSEUDO, lister=lambda m, v: ("https://github.com/someone/fork", NEW)))
+    assert len(errs) == 1 and "comes from https://github.com/someone/fork" in errs[0]
+
+
+def test_a_component_lookup_that_cannot_be_read_never_passes(tmp_path):
+    def offline(module, version):
+        raise rsd.Cannot("no network")
+
+    with pytest.raises(rsd.Cannot):
+        _run(tmp_path, *_component(tmp_path, emit=PSEUDO, lister=offline))
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda c: c.update(component="capsule-nothing"),
+    lambda c: c.update(component="capsulectl"),
+    lambda c: c.update(component="gate"),
+    lambda c: c["pins"][0].update(field="tag"),
+    lambda c: c["pins"][0].update(module=EMIT_MOD),
+    lambda c: c["pins"][0].update(component="gate"),
+])
+def test_a_component_pin_file_that_would_compare_something_else_is_refused(tmp_path, mutate):
+    cfg, remote, lister = _component(tmp_path)
+    mutate(cfg)
+    with pytest.raises(rsd.Cannot):
+        _run(tmp_path, cfg, remote, lister)
+
+
+def test_a_component_compares_only_with_a_published_set(tmp_path):
+    d = copy.deepcopy(SET)
+    d["resolved"] = {"from": "main"}
+    with pytest.raises(rsd.Cannot):
+        _run(tmp_path, *_component(tmp_path), d=d)
+
+
+def test_a_consumer_pin_file_stays_strict(tmp_path):
+    cfg, remote, lister = _component(tmp_path, viewer="v0.33.1")
+    del cfg["component"]
+    assert any("capsule-viewer-go is v0.33.1, the set carries v0.33.0" in e for e in _run(tmp_path, cfg, remote, lister))
+
+
+@pytest.mark.parametrize("stderr,error", [
+    ("go: m@v9: invalid pseudo-version: preceding tag (v0.9.0) not found", rsd.Drift),
+    ("go: m@v9: invalid version: unknown revision go/v9", rsd.Drift),
+    ("go: m@v9: reading m at revision v9: resolves to version v0.1.1-0.20260101000000-aaaaaaaaaaaa (v9 is not a tag)", rsd.Drift),
+    ("go: m@v2: invalid version: module contains a go.mod file, so module path must match major version", rsd.Drift),
+    ("go: m@v9: invalid version: Get https://proxy: dial tcp: connection refused", rsd.Cannot),
+    ("go: m@v9: invalid version: missing go/go.mod at revision go/v9", rsd.Drift),
+    ("go: m@v9: invalid version: git ls-remote -q origin: exit status 128:\n\tfatal: unable to access", rsd.Cannot),
+    ("go: module m@v9: Get https://sum.golang.org: dial tcp: i/o timeout", rsd.Cannot),
+])
+def test_go_origin_tells_a_refused_version_from_a_failed_read(monkeypatch, stderr, error):
+    monkeypatch.setattr(rsd.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", stderr))
+    with pytest.raises(error):
+        rsd.go_origin("m", "v9")
+
+
+@pytest.mark.parametrize("answer", [
+    {"Version": "v9", "Origin": {"URL": "u"}},
+    {"Version": "v9", "Origin": {"URL": "u", "Hash": "abc"}},
+    {"Version": "v8", "Origin": {"URL": "u", "Hash": NEW}},
+    {"Version": "v9"},
+])
+def test_go_origin_without_the_full_commit_cannot_compare(monkeypatch, answer):
+    monkeypatch.setattr(rsd.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(answer), ""))
+    with pytest.raises(rsd.Cannot):
+        rsd.go_origin("m", "v9")
+
+
+def test_go_origin_asks_the_source_with_an_empty_module_cache(monkeypatch):
+    seen = {}
+
+    def run(argv, **kw):
+        seen.update(argv=argv, env=kw["env"], cache=list(Path(kw["cwd"]).iterdir()))
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"Version": "v9", "Origin": {"URL": "u", "Hash": NEW}}), "")
+
+    monkeypatch.setenv("GOPRIVATE", "x")
+    monkeypatch.setattr(rsd.subprocess, "run", run)
+    assert rsd.go_origin("m", "v9") == ("u", NEW)
+    assert seen["argv"][-1] == "m@v9" and seen["cache"] == []
+    assert seen["env"]["GOPROXY"] == "direct" and seen["env"]["GOPRIVATE"] == "" and seen["env"]["GOMODCACHE"].endswith("mod")
+
+
+@pytest.mark.parametrize("answer", [{}, {"status": "unknown"}])
+def test_an_unclear_ancestry_answer_cannot_compare(monkeypatch, answer):
+    remote = rsd.Remote()
+    monkeypatch.setattr(remote, "_api", lambda path: answer)
+    with pytest.raises(rsd.Cannot):
+        remote.on_branch(VIEWER_REPO, NEW, "main")
+
+
+@pytest.mark.parametrize("change,fragment", [
+    ({"capsule_viewer_go": "v0.33.1"}, "capsule-viewer-go: capsule-cli"),
+    ({"gate": "v0.26.0"}, "gate: capsule-cli"),
+])
+def test_a_cut_whose_capsule_cli_links_other_module_versions_fails(change, fragment):
+    d = doc()
+    remote = FakeRemote(d)
+    remote.go_mod = cli_go_mod(d, **change)
+    assert any(fragment in e for e in rsd.verify_online(d, remote))
+
+
+@pytest.mark.parametrize("name", rsd.CLI_REQUIRES)
+def test_a_cut_whose_capsule_cli_go_mod_lacks_one_module_fails(name):
+    d = doc()
+    remote = FakeRemote(d)
+    remote.go_mod = cli_go_mod(d, **{name.replace("-", "_"): None})
+    errs = rsd.verify_online(d, remote)
+    assert len(errs) == 1 and errs[0].startswith(f"{name}: ") and "not at all" in errs[0]
+
+
+@pytest.mark.parametrize("first,second", [("v0.34.0", "v0.33.0"), ("v0.33.0", "v0.34.0")])
+def test_two_requires_of_one_module_do_not_hide_each_other(first, second):
+    text = f"module x\nrequire {VIEWER_MOD} {first}\nrequire {VIEWER_MOD} {second}\n"
+    assert rsd.gomod_version(text, VIEWER_MOD) == "(required at two versions)"
+
+
+def test_a_pseudo_version_with_a_non_ascii_digit_is_not_one():
+    commit = "436481442c37"
+    assert rsd.is_pseudo(f"v0.6.1-0.20261208130320-{commit}", commit)
+    assert not rsd.is_pseudo(f"v0.6.1-0.2026120813032\u0660-{commit}", commit)
+
+
+def test_a_cut_holds_capsule_cli_to_any_other_set_module_it_requires():
+    d = doc()
+    remote = FakeRemote(d)
+    engine = d["components"]["capsule-engine"]["go_module"]
+    remote.go_mod = cli_go_mod(d) + f"require {engine} v0.9.0\n".encode()
+    errs = rsd.verify_online(d, remote)
+    assert len(errs) == 1 and errs[0].startswith("capsule-engine: ")
+
+
+def test_a_component_pin_that_is_no_version_fails_even_when_the_set_says_the_same(tmp_path):
+    cfg, remote, lister = _component(tmp_path, viewer="main")
+    d = copy.deepcopy(SET)
+    d["components"]["capsule-viewer-go"].update(tag="go/main", go_version="main")
+    (tmp_path / "release-set.pin").write_text(f"release_set=1\nmanifest_sha256={rsd.manifest_digest(d)}\n")
+    errs = rsd.check_pins(d, cfg, tmp_path, rsd.manifest_digest(d), remote, lister)
+    assert len(errs) == 1 and "not both versions" in errs[0]
+
+
+def test_versions_order_by_semantic_version_precedence():
+    ordered = ["v0.32.9", "v0.33.0-rc1", "v0.33.0-rc2", "v0.33.0-rc10", "v0.33.0", "v0.33.1-0.20261209000000-aaaaaaaaaaaa",
+               "v0.33.1", "v0.100.0", "v1.0.0"]
+    # rc10 is one alphanumeric identifier, so it sorts before rc2 (semver 11.4.2).
+    ordered[2:4] = ["v0.33.0-rc10", "v0.33.0-rc2"]
+    assert sorted(reversed(ordered), key=rsd.semver_key) == ordered
+    assert rsd.semver_key("main") is None and rsd.semver_key("v0.33") is None
 
 
 # ---- artifacts ------------------------------------------------------------------------------------------------------------
