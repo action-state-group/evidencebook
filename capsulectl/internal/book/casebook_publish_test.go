@@ -2,6 +2,8 @@ package book
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -221,14 +223,24 @@ func TestPublishRefusesABackfilledClaimWithNoImport(t *testing.T) {
 		"source_asserted_at": "2026-09-27T17:00:00Z", "import_batch": "none", "imported_at": "2026-09-27T19:00:00Z", "time_rung": "self_attested",
 	}})
 	_, err := publishCase(t, p, caseA, claim, "--person", "mia_li_3668")
-	require.ErrorContains(t, err, "holds no import record")
-	assert.Empty(t, caseList(t, p))
+	require.ErrorContains(t, err, "no row was imported")
+	requireNoCaseShelf(t, p)
 
 	pub, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
 	require.NoError(t, err)
 	_, err = publishCase(t, p, caseA, claim)
-	require.ErrorContains(t, err, "holds no import record")
+	require.ErrorContains(t, err, "no row was imported")
 	assert.Len(t, caseRecords(t, p, pub.LogID), 2)
+
+	// A pass that declares the case and brings it no row records an import,
+	// and imports nothing.
+	_, err = runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseA, "mia_li_3668"), caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
+	require.NoError(t, err)
+	size := len(caseRecords(t, p, pub.LogID))
+	assert.Greater(t, size, 2, "the pass wrote the case an import record")
+	_, err = publishCase(t, p, caseA, claim)
+	require.ErrorContains(t, err, "no row was imported")
+	assert.Len(t, caseRecords(t, p, pub.LogID), size)
 }
 
 // A case set over a publish-created book: a Result that reads backfill-only
@@ -254,8 +266,25 @@ func TestCaseSetOverAPublishCreatedCaseBookIsNotBackfillOnly(t *testing.T) {
 			require.NoError(t, err)
 			_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, false))
 			require.ErrorContains(t, err, "holds no record marked as imported")
-			_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
+			built, _, err := runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
 			require.NoError(t, err)
+
+			if mixed {
+				return // one rendered page is enough
+			}
+			// The page drawn from it (headless Chrome, EVIDENCEBOOK_CHROME).
+			bundlePath := filepath.Join(t.TempDir(), "bundle.json")
+			out, err := invoke(t, "", "disclose", "--profile", p.Name, "--root", built.RecordID, "--payloads", "all", "--out", bundlePath)
+			require.NoError(t, err, out)
+			holderKey, err := holderCheckpointKey(p)
+			require.NoError(t, err)
+			_, page, err := runReportBuild(t, bundlePath, "--card", "outcome", "--holder-checkpoint-key", holderKey)
+			require.NoError(t, err)
+			html, err := os.ReadFile(page)
+			require.NoError(t, err)
+			text := reasonPageText(t, html)
+			assert.Contains(t, text, "Covers the", "the page drew")
+			assert.NotContains(t, text, "Imported: the records behind this result were all backfilled")
 		})
 	}
 }

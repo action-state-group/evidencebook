@@ -283,7 +283,7 @@ created only by backfill, whose import records say why.
   `--place-at-stated-time` included, commits into it at the book's clock.
 - While no pass has brought it a source row, `book case set seal --from/--to`
   refuses a set that holds it; seal without `--from`/`--to`.
-- While it holds no import record, a request whose provenance_mode is
+- While no pass has imported a row into it, a request whose provenance_mode is
   `backfilled` is refused: nothing in it was imported.
 - `--backfilled` (below) never creates a book.
 

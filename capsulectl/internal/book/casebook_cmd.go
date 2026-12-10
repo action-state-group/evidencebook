@@ -82,6 +82,7 @@ func caseCommands() *cobra.Command {
 		caseID, _ := c.Flags().GetString(caseFlag)
 		person, _ := c.Flags().GetString("person")
 		ctx := c.Context()
+		claimsImport := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
 		if c.Flags().Changed("person") {
 			if _, why := casePersonRefusal(caseID, person); why != "" {
 				return cli.InputError("--person with --case: " + why)
@@ -104,6 +105,15 @@ func caseCommands() *cobra.Command {
 				}
 				names[a.Name] = true
 			}
+			// A request that says it is backfilled creates no book, so
+			// with no case shelf it is refused before one is made.
+			if claimsImport && !backfilled {
+				if exists, err := hasCaseShelf(p); err != nil {
+					return err
+				} else if !exists {
+					return errNothingImported
+				}
+			}
 			// --backfilled appends only to a book a backfill placed.
 			if !backfilled {
 				ctx = allowCaseBookCreation(ctx, p)
@@ -116,8 +126,7 @@ func caseCommands() *cobra.Command {
 		defer func() { err = errors.Join(err, t.Close()) }()
 		// Under the case shelf's writer lock, which t holds until it
 		// closes: no other publish can write this book's root meanwhile.
-		imported := r.Capsule.ProvenanceMode != nil && string(r.Capsule.ProvenanceMode.Mode) == "backfilled"
-		if err = publishRoot(ctx, t, p, caseID, person, imported && !backfilled); err != nil {
+		if err = publishRoot(ctx, t, p, caseID, person, claimsImport && !backfilled); err != nil {
 			return err
 		}
 		if backfilled {
@@ -179,11 +188,15 @@ func caseCommands() *cobra.Command {
 	return group
 }
 
+// errNothingImported refuses a request that says it is backfilled where
+// the case book holds no imported row: it would count as imported in a case
+// set (report.CheckCaseSet) though nothing was imported.
+var errNothingImported = cli.InputError("the request says provenance_mode backfilled, but no row was imported into this case book (`book backfill run --case-books` imports rows)")
+
 // publishRoot writes the root of a case book publish creates, and checks
 // --person against an existing one. person is "" without the flag; imported
-// is a request that says it is backfilled, which a book holding no import
-// record refuses: it would count as imported in a case set
-// (report.CheckCaseSet) though nothing was imported.
+// is a request that says it is backfilled, which only a book holding an
+// imported row takes.
 func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, person string, imported bool) error {
 	host := bookOf(t)
 	if host == nil {
@@ -199,8 +212,8 @@ func publishRoot(ctx context.Context, t *cli.Target, p cli.Profile, caseID, pers
 		if err != nil {
 			return err
 		}
-		if len(imports) == 0 {
-			return cli.InputError("the request says provenance_mode backfilled, but this case book holds no import record: nothing was imported into it (`book backfill run --case-books` imports rows)")
+		if !slices.ContainsFunc(imports, func(im backfillImport) bool { return len(im.TierA)+len(im.Retained) > 0 }) {
+			return errNothingImported
 		}
 	}
 	switch {
