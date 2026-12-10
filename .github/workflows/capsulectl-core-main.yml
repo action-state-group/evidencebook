@@ -22,6 +22,8 @@ on:
       - .github/workflows/capsulectl-core-main.yml
       - capsulectl/scripts/check-deal-pages.sh
       - capsulectl/scripts/check-portability.sh
+      - scripts/release_set_drift.py
+      - release-set/**
 
 permissions:
   contents: read
@@ -43,11 +45,20 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out capsule-cli main
+      - name: Resolve every component's main once
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_set_drift.py resolve --main release-set/release-set.json "$RUNNER_TEMP/resolved-set.json"
+          commit=$(jq -er '.components["capsule-cli"].commit' "$RUNNER_TEMP/resolved-set.json")
+          echo "capsule-cli=$commit" >> "$GITHUB_OUTPUT"
+          jq -r '.resolved.commits | to_entries[] | "resolved \(.key) main at \(.value)"' "$RUNNER_TEMP/resolved-set.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check out capsule-cli at the resolved commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/capsule-cli
-          ref: main
+          ref: ${{ steps.resolve.outputs.capsule-cli }}
           path: .core/capsule-cli
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0

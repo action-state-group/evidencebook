@@ -547,6 +547,9 @@ paths "paths: capsulectl/ does not reach report" false report capsulectl/go.mod
 paths "paths: a capsulectl fixture tree reaches capsulectl" true capsulectl testdata/live16-ask/a.json
 paths "paths: the root module does not reach capsulectl" false capsulectl book.go
 paths "paths: the shared test queue reaches capsulectl" true capsulectl .github/scripts/go-test-queue.sh
+for f in release-set.pin release-set-pins.json release-set/schema.json scripts/release_set_drift.py scripts/check-release-set.sh; do
+  paths "paths: $f reaches capsulectl's release dry run" true capsulectl "$f"
+done
 if printf 'a\n' | bash "$here/paths-changed.sh" "$here/../workflows/ci.yml" > /dev/null 2>&1; then
   printf 'FAIL paths: a workflow without a one-line push paths list exited 0\n'
   fails=$((fails + 1))

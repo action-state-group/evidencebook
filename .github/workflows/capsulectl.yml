@@ -21,7 +21,7 @@ name: capsulectl
 on:
   push:
     branches: [main]
-    paths: ["capsulectl/**", "report/testdata/**", "testdata/card-registration-v0/**", "testdata/live16-ask/**", ".github/workflows/capsulectl.yml", ".github/workflows/release.yml", ".github/scripts/race-packages.sh", ".github/scripts/go-test-queue.sh", ".github/scripts/paths-changed.sh"]
+    paths: ["capsulectl/**", "report/testdata/**", "testdata/card-registration-v0/**", "testdata/live16-ask/**", ".github/workflows/capsulectl.yml", ".github/workflows/release.yml", "release-set.pin", "release-set-pins.json", "release-set/schema.json", "scripts/release_set_drift.py", "scripts/check-release-set.sh", ".github/scripts/race-packages.sh", ".github/scripts/go-test-queue.sh", ".github/scripts/paths-changed.sh"]
   # Every pull request, so `capsulectl result` can be a required check; the plan
   # job skips the rest when the pull request touches none of the push paths.
   pull_request:
@@ -93,6 +93,7 @@ jobs:
         # go.mod requires, so a defect in it shows here, not on a pushed tag.
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           scripts/test-release-build-tar.sh
           scripts/test-release-core-assets.sh
@@ -119,6 +120,13 @@ jobs:
           (cd "$RUNNER_TEMP/dist" && sha256sum -c SHA256SUMS)
           test "$(cd "$RUNNER_TEMP/dist" && ls | grep -vx SHA256SUMS | sort)" = "$(awk '{print $2}' "$RUNNER_TEMP/dist/SHA256SUMS" | sort)" \
             || { echo "SHA256SUMS does not list exactly the release's files"; exit 1; }
+          # What was built, against the release set this repository pins
+          # (release.yml runs the same check before it publishes).
+          files=("$RUNNER_TEMP"/dist/{capsulectl-book,capsulectl-deal,capsule-engine}-v0.0.0-ci-{linux-amd64,linux-arm64,darwin-arm64})
+          if [[ -f "$RUNNER_TEMP/dist/capsulectl-$core-linux-amd64" ]]; then
+            files+=("$RUNNER_TEMP/dist/capsulectl-$core"-{linux-amd64,linux-arm64,darwin-arm64})
+          fi
+          ../scripts/check-release-set.sh --artifacts "${files[@]}"
 
   plan:
     # Whether this run concerns capsulectl, and which test jobs run: on a pull
