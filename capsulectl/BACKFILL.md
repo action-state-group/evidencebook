@@ -339,7 +339,8 @@ anything was observed or committed:
 `book case publish --case ID --request FILE --backfilled` appends a Capsule
 to a placed case book at the case's current time, in a separate invocation:
 only for a request that is `backfilled`, `self_attested`, and names an import
-batch the case book holds, and never at a time the request names. Without
+batch the case book holds that imported rows, and never at a time the request
+names. Without
 `--backfilled` a request's own provenance never changes the time: the record is
 committed at the real time. A case book begun before this existed keeps taking
 its records at the real time, unmarked. Once a Close or a live record is the book's last

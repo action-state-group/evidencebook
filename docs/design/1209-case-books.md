@@ -141,7 +141,7 @@ the shelf's writer lock; on an existing book `--person` is checked against its r
 a root is fixed. No `--no-person`: §2 has a case with no person say why in its import records, and
 a publish writes none, so such a case is created only by backfill.
 
-A plain `book case publish` of a `backfilled` request must name the batch and time of an import
+A `book case publish` of a `backfilled` request must name the batch and time of an import
 record of the case book that imported rows (evidencebook#1517). Before sealing a Result over one
 case book that reads backfill-only, `result build` and `report derive` require the book to hold a
 record whose Capsule is marked `backfilled`, the case set's rule (evidencebook#1227, #1519).
