@@ -540,7 +540,7 @@ def test_deliberate_drift_a_component_that_falls_behind_the_set_fails(tmp_path, 
     assert len(errs) == 1 and "older than the set's v0.33.0" in errs[0]
 
 
-@pytest.mark.parametrize("viewer", ["main", "latest", "v1"])
+@pytest.mark.parametrize("viewer", ["main", "latest", "v1", "v0.34.0-01"])
 def test_a_component_pin_that_is_no_version_fails(tmp_path, viewer):
     errs = _run(tmp_path, *_component(tmp_path, viewer=viewer))
     assert len(errs) == 1 and "not both versions" in errs[0]
@@ -609,6 +609,9 @@ def test_a_consumer_pin_file_stays_strict(tmp_path):
 @pytest.mark.parametrize("stderr,error", [
     ("go: m@v9: invalid pseudo-version: preceding tag (v0.9.0) not found", rsd.Drift),
     ("go: m@v9: invalid version: unknown revision go/v9", rsd.Drift),
+    ("go: m@v9: reading m at revision v9: resolves to version v0.1.1-0.20260101000000-aaaaaaaaaaaa (v9 is not a tag)", rsd.Drift),
+    ("go: m@v2: invalid version: module contains a go.mod file, so module path must match major version", rsd.Drift),
+    ("go: m@v9: invalid version: Get https://proxy: dial tcp: connection refused", rsd.Cannot),
     ("go: m@v9: invalid version: missing go/go.mod at revision go/v9", rsd.Drift),
     ("go: m@v9: invalid version: git ls-remote -q origin: exit status 128:\n\tfatal: unable to access", rsd.Cannot),
     ("go: module m@v9: Get https://sum.golang.org: dial tcp: i/o timeout", rsd.Cannot),
@@ -677,6 +680,15 @@ def test_a_cut_whose_capsule_cli_go_mod_lacks_one_module_fails(name):
 def test_two_requires_of_one_module_do_not_hide_each_other(first, second):
     text = f"module x\nrequire {VIEWER_MOD} {first}\nrequire {VIEWER_MOD} {second}\n"
     assert rsd.gomod_version(text, VIEWER_MOD) == "(required at two versions)"
+
+
+def test_a_cut_holds_capsule_cli_to_any_other_set_module_it_requires():
+    d = doc()
+    remote = FakeRemote(d)
+    engine = d["components"]["capsule-engine"]["go_module"]
+    remote.go_mod = cli_go_mod(d) + f"require {engine} v0.9.0\n".encode()
+    errs = rsd.verify_online(d, remote)
+    assert len(errs) == 1 and errs[0].startswith("capsule-engine: ")
 
 
 def test_a_component_pin_that_is_no_version_fails_even_when_the_set_says_the_same(tmp_path):

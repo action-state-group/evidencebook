@@ -72,9 +72,8 @@ def is_pseudo(version: str, commit: str) -> bool:
     vX.Y.Z-0.TIMESTAMP-COMMIT12 (golang.org/x/mod/module/pseudo.go)."""
     # Numbers have no leading zero, as in Go's semver (golang.org/x/mod/semver). Forms: vX.0.0-TIMESTAMP-C (no earlier
     # version), vX.Y.Z-PRE.0.TIMESTAMP-C (after a prerelease), vX.Y.Z-0.TIMESTAMP-C (after a release).
-    num, ident = r"(?:0|[1-9]\d*)", r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"
-    pre = rf"(?:{ident}(?:\.{ident})*\.)?"
-    return bool(re.fullmatch(rf"(?:v{num}\.0\.0-|v{num}\.{num}\.{num}-{pre}0\.)\d{{14}}-" + commit[:12], version))
+    pre = rf"(?:{_IDENT}(?:\.{_IDENT})*\.)?"
+    return bool(re.fullmatch(rf"(?:v{_NUM}\.0\.0-|v{_NUM}\.{_NUM}\.{_NUM}-{pre}0\.)\d{{14}}-" + commit[:12], version))
 
 
 class Cannot(Exception):
@@ -86,7 +85,8 @@ class Drift(Exception):
 
 
 # ---- versions: Go's semver precedence and what Go says a version is ----------------------------------------------------
-SEMVER = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+incompatible)?$")
+_NUM, _IDENT = r"(?:0|[1-9]\d*)", r"(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)"  # golang.org/x/mod/semver
+SEMVER = re.compile(rf"^v({_NUM})\.({_NUM})\.({_NUM})(?:-({_IDENT}(?:\.{_IDENT})*))?(?:\+incompatible)?$")
 
 
 def semver_key(version: str):
@@ -97,6 +97,10 @@ def semver_key(version: str):
     pre = m.group(4)
     ids = (1,) if pre is None else (0, tuple((0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")))
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), ids
+
+
+GO_REFUSALS = ("invalid version:", "invalid pseudo-version:", "unknown revision", "resolves to version")
+READ_FAILURES = ("exit status", "fatal:", "dial tcp", "i/o timeout", "TLS ", "connection ", "HTTP ", "reading https://")
 
 
 def go_origin(module: str, version: str) -> tuple[str, str]:
@@ -113,9 +117,9 @@ def go_origin(module: str, version: str) -> tuple[str, str]:
             raise Cannot(f"cannot run go list for {module}@{version}: {exc}") from exc
     if r.returncode != 0:
         why = r.stderr.strip()
-        # A failed git command reads as "invalid version" too, so only Go's own verdicts on a version count as drift.
-        refused = any(re.search(v, why) for v in (r"invalid pseudo-version:", r"unknown revision", r"invalid version: missing \S*go\.mod"))
-        if refused and "exit status" not in why and "fatal:" not in why:
+        # Go words its verdicts on a version this way, and wraps a failed git or network read in the same words, so a
+        # verdict counts as drift only when nothing in it says a read failed.
+        if any(v in why for v in GO_REFUSALS) and not any(f in why for f in READ_FAILURES):
             raise Drift(why)
         raise Cannot(f"go list {module}@{version} failed: {why}")
     try:
@@ -365,9 +369,12 @@ def _component_modules_online(components: dict, remote: Remote) -> list[str]:
     cli = components["capsule-cli"]
     text = remote.file(cli["repo"], cli["commit"], "go.mod").decode("utf-8", "replace")
     errs: list[str] = []
-    for name in CLI_REQUIRES:
-        c = components[name]
+    for name, c in components.items():
+        if name == "capsule-cli" or "go_module" not in c:
+            continue
         got = gomod_version(text, c["go_module"])
+        if got is None and name not in CLI_REQUIRES:
+            continue
         if got != c.get("go_version"):
             errs.append(f"{name}: capsule-cli {cli['commit'][:12]} requires {c['go_module']} {got or 'not at all'}, the set says {c.get('go_version')}")
     return errs
