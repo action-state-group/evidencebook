@@ -151,7 +151,7 @@ Options:
 |---|---|
 | `-media-type` | `application/json` or `application/cbor`, the encoding of your request. The reply comes back in the same encoding |
 | `-in`, `-out` | request file and reply file; `-` (the default) is stdin or stdout |
-| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` and `checkpoint_range` subjects and the `history_card/1` and `history_card/2` derivations are answered, and every other subject is refused with `not_authorized`. Every seeded record names `alice` as its counterparty: only `alice` is answered a record or exchange, and any other name is refused `not_authorized` |
+| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` and `checkpoint_range` subjects and the `history_card/1` and `history_card/2` derivations are answered, and every other subject is refused with `not_authorized`. Every seeded record names `alice` as its counterparty: only `alice` is answered a record or exchange, and any other name is refused them with `not_authorized` |
 | `-decline` | answer from a responder whose cost policy declines every request. The reply is a signed `policy_declined` refusal |
 
 The command uses neither a network nor a server. evidencebook also carries this
@@ -189,7 +189,9 @@ printf '%b' '\xa4\x65nonce\x65again\x67profile\x72evidence-interop/0\x67subject\
 go run ./test/interop/answer -media-type application/cbor -requester alice -in run/invariance.req.cbor -out run/invariance.reply.cbor
 ```
 
-Check this pair together with the positive pair (`run/positive.*`).
+Under `counterparties` a record is answered to its one counterparty, so this
+pair varies the nonce and the encoding, not the caller. Check this pair
+together with the positive pair (`run/positive.*`).
 
 **Declined.** The positive request, sent to a responder that declines it:
 
