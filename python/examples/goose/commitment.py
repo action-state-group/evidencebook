@@ -183,6 +183,9 @@ def build(node: gn.Node, node_id: str = "", settings: Settings | None = None,
     if not artifact["history"]:
         raise gn.Refused("the History card lists no checkpoint, so there is no checkpoint to commit to")
     stream, statement = artifact["evidence_stream"], bytes.fromhex(artifact["history"][-1]["checkpoint"])
+    # Advertising also cuts the node book's checkpoint: the node answers asks from it (loop_ask_mailbox's
+    # history_card/2 is refused without one). The commitment does not carry it.
+    node.checkpoint(gn.NODE_BOOK)
     at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     doc = {
         "profile": PROFILE,
