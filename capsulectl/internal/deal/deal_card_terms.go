@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/action-state-group/capsule-cli/cli"
 )
@@ -240,7 +241,7 @@ func cardConditionWords(w cli.Wording, key, value string) string {
 		}
 		return w.Line("card.terms.date."+key, cli.V{"value": value})
 	}
-	return w.Line("card.terms.condition", cli.V{"name": conditionName(key), "value": escapeSaid(value, '"')})
+	return w.Line("card.terms.condition", cli.V{"name": conditionName(key), "value": escapeSaid(value)})
 }
 
 // termValue is one term's value alone, as the card says it.
@@ -251,7 +252,7 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 		if currency == "" || isCurrencyCode.MatchString(currency) {
 			return spokenMoney(n, currency)
 		}
-		return spokenMoney(n, "") + " " + bracketed(strings.ToUpper(currency))
+		return spokenMoney(n, "") + " " + quoted(strings.ToUpper(currency))
 	case "terms.currency":
 		return bareSaid(fmt.Sprint(v))
 	case "recourse.rail":
@@ -263,7 +264,7 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 		// not "wire", which the rules know has no recourse).
 		for _, name := range railNames {
 			if strings.EqualFold(name, s) {
-				return bracketed(s)
+				return quoted(s)
 			}
 		}
 		return bareSaid(s)
@@ -281,7 +282,7 @@ func termWords(w cli.Wording, key string, v interface{}, currency string) string
 	value := termValue(w, key, v, currency)
 	switch key {
 	case "terms.item", "terms.when", "terms.place":
-		value = escapeSaid(value, '"') // said inside the template's quotes
+		value = escapeSaid(value) // said inside the template's quotes
 	case "recourse.refundable":
 		return value
 	case "terms.price_minor", "terms.deposit_minor":
@@ -294,23 +295,23 @@ func termWords(w cli.Wording, key string, v interface{}, currency string) string
 
 // The terms line is one sentence a yes answers, so no term's own text may
 // read as another term or start a line (evidencebook#1498). Text said inside
-// a template's quotes is escaped; text said bare is bracketed when it could
-// be read as part of the sentence.
+// a template's quotes is escaped; text said bare is quoted, the same way,
+// when it could be read as part of the sentence.
 var (
 	isCurrencyCode = regexp.MustCompile(`^[A-Za-z]{3}$`)
 	isMonthFirst   = regexp.MustCompile(`^[A-Z][a-z]{2} \d{1,2}, \d{4}$`)
 )
 
-// escapeSaid is s with a backslash before a backslash or the closing mark it
-// is said inside, and every unprintable character (a line break) written out.
-func escapeSaid(s string, closer rune) string {
+// escapeSaid is s as said inside quotes: a backslash before a quote or a
+// backslash, and every unprintable character (a line break) written out.
+func escapeSaid(s string) string {
 	var b strings.Builder
 	for _, r := range s {
 		switch {
-		case r == '\\' || r == closer:
+		case r == '\\' || r == '"':
 			b.WriteRune('\\')
 			b.WriteRune(r)
-		case !strconv.IsPrint(r):
+		case !isSayable(r):
 			q := strconv.QuoteRune(r)
 			b.WriteString(q[1 : len(q)-1])
 		default:
@@ -320,27 +321,35 @@ func escapeSaid(s string, closer rune) string {
 	return b.String()
 }
 
-func bracketed(s string) string { return "[" + escapeSaid(s, ']') + "]" }
+func quoted(s string) string { return `"` + escapeSaid(s) + `"` }
+
+// isSayable is a rune a card says as written: a letter, mark, number,
+// punctuation, symbol or any space, and the joiners emoji and several scripts
+// are spelled with. Line breaks, controls and bidi overrides are not.
+func isSayable(r rune) bool {
+	return unicode.IsGraphic(r) || r == '\u200c' || r == '\u200d'
+}
 
 func isPrintable(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) < 0
+	return strings.IndexFunc(s, func(r rune) bool { return !isSayable(r) }) < 0
 }
 
 // bareSaid is a value said with no quotes around it: as written, unless it
 // holds punctuation or an "and" that the list of terms is joined with.
 func bareSaid(s string) string {
-	if s != "" && isPrintable(s) && !strings.ContainsAny(s, `",()[]\`) && !slices.Contains(strings.Fields(s), "and") {
+	if s != "" && isPrintable(s) && !strings.ContainsAny(s, `",()\`) && !slices.Contains(strings.Fields(s), "and") {
 		return s
 	}
-	return bracketed(s)
+	return quoted(s)
 }
 
-// wasSaid is an old text value inside "(was …)", which only a ")" ends.
+// wasSaid is an old text value inside "(was …)", which only a ")" ends. One
+// that holds a ")" is quoted, and ends at its closing quote instead.
 func wasSaid(s string) string {
-	if s != "" && isPrintable(s) && !strings.Contains(s, ")") && !strings.HasPrefix(s, "[") {
+	if s != "" && isPrintable(s) && !strings.Contains(s, ")") && !strings.HasPrefix(s, `"`) {
 		return s
 	}
-	return bracketed(s)
+	return quoted(s)
 }
 
 // wasValue is a term's agreed value as "(was …)" says it. A free-text term
@@ -354,16 +363,22 @@ func wasValue(w cli.Wording, key string, v interface{}, currency string) string 
 	return value
 }
 
+// termOpenings are the words each term of the built-in wording says before a
+// value that may be quoted, and "dropping": a condition's name that starts
+// like one would read as that term.
+var termOpenings = []string{
+	"the item", "the place", "the timing", "paying by", "paying in", "a price of", "a deposit of",
+	"a delivery date of", "a due date of", "dropping",
+}
+
 // conditionName is a condition's key, spaced. One that would read as another
-// term ("the item", "dropping …") or hold the list's "and" is quoted as
-// written instead.
+// term or hold the list's "and" is quoted as written instead.
 func conditionName(key string) string {
 	words := strings.Split(key, "_")
-	switch {
-	case !tokenPattern.MatchString(key),
-		key == "the_item", key == "the_place", key == "the_timing",
-		words[0] == "dropping", slices.Contains(words, "and"):
-		return `"` + escapeSaid(key, '"') + `"`
+	name := strings.Join(words, " ")
+	opens := func(opening string) bool { return name == opening || strings.HasPrefix(name, opening+" ") }
+	if !tokenPattern.MatchString(key) || slices.Contains(words, "and") || slices.ContainsFunc(termOpenings, opens) {
+		return quoted(key)
 	}
-	return strings.Join(words, " ")
+	return name
 }

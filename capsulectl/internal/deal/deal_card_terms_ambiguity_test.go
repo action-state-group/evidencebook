@@ -47,8 +47,44 @@ func TestAnUnknownRailNeverReadsAsAKnownOne(t *testing.T) {
 	for _, other := range []string{"wire transfer", "Wire transfer"} {
 		assert.NotEqual(t, rail("wire"), rail(other), other)
 	}
-	assert.Contains(t, rail("wire transfer"), "paying by [wire transfer]")
+	assert.Contains(t, rail("wire transfer"), `paying by "wire transfer"`)
 	assert.Equal(t, rail("paypal"), rail("PayPal"))
+}
+
+// A condition named like the opening of a term whose value may be quoted is
+// quoted itself, for every such term of the built-in wording.
+func TestAConditionNameNeverOpensLikeAnotherTerm(t *testing.T) {
+	seen := 0
+	for key, template := range cli.BuiltinWording().Entries {
+		opening, _, ok := strings.Cut(template, "{value}")
+		// A quantity is a number and "(was …)" is inside its own brackets.
+		if !strings.HasPrefix(key, "card.terms.") || !ok || key == "card.terms.quantity" ||
+			key == "card.terms.was" || key == "card.terms.condition" {
+			continue
+		}
+		name := strings.ReplaceAll(strings.Trim(opening, ` "`), " ", "_")
+		if !tokenPattern.MatchString(name) {
+			continue // a hyphenated phrase no condition key can spell
+		}
+		seen++
+		assert.True(t, strings.HasPrefix(conditionName(name), `"`), "%s: %s", key, name)
+	}
+	assert.GreaterOrEqual(t, seen, 9)
+	for _, pair := range [][2]map[string]interface{}{
+		{{"recourse.rail": "a, b"}, conditions(map[string]string{"paying_by": "a, b"})},
+		{{"terms.price_minor": int64(500), "terms.currency": "a b c"}, conditions(map[string]string{"a_price_of_5": "A B C"})},
+	} {
+		assert.NotEqual(t, addedTerms(pair[0]), addedTerms(pair[1]))
+	}
+}
+
+// Spaces and joiners of other languages are said as written, bare or quoted.
+func TestOrdinaryTextOfAnyLanguageReadsAsWritten(t *testing.T) {
+	for _, v := range []string{"東京\u3000ホテル", "Café\u00a0crème 10\u202f€", "family 👨\u200d👩 mug"} {
+		assert.Contains(t, addedTerms(map[string]interface{}{"terms.item": v}), `the item "`+v+`"`)
+		assert.Contains(t, addedTerms(map[string]interface{}{"recourse.rail": v}), "paying by "+v+".")
+	}
+	assert.NotContains(t, addedTerms(map[string]interface{}{"terms.item": "a\u202eb"}), "\u202e")
 }
 
 // No value starts a line of the card, a currency inside a price included,
@@ -70,7 +106,7 @@ func TestNoTermStartsALine(t *testing.T) {
 	price := changedTermsLine(cli.BuiltinWording(), []string{"terms.price_minor"},
 		map[string]interface{}{"terms.price_minor": int64(400), "terms.currency": forged},
 		map[string]interface{}{"terms.price_minor": int64(500), "terms.currency": forged})
-	assert.Contains(t, price, "a price of 5 [")
+	assert.Contains(t, price, `a price of 5 "`)
 	assert.NotContains(t, price, "\n")
 }
 
@@ -80,7 +116,7 @@ func TestRandomTermsReadApart(t *testing.T) {
 	fragments := []string{"a", "free", "$5", `"`, `\`, "[", "]", "(", ")", ", ", " and ", " ", "\n", `\n`,
 		"(was ", "no refunds", "paying by ", "the item ", "the place ", "dropping "}
 	keys := []string{"returns", "shipping", "the_item", "the_place", "the_timing", "dropping_returns", "x_and_y",
-		"no_refunds_and_returns", "paying_in", "check_in", "x", "y"}
+		"no_refunds_and_returns", "paying_in", "paying_by", "a_price_of_5", "check_in", "x", "y"}
 	r := rand.New(rand.NewPCG(1, 2))
 	text := func() string {
 		var b strings.Builder
