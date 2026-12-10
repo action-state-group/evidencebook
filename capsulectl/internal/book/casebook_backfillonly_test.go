@@ -96,30 +96,29 @@ func TestBackfillOnlyResultNeedsAnImportedRecord(t *testing.T) {
 	}
 }
 
-// An unrelated record whose Capsule the artifact store lost does not refuse a
-// book that holds an imported record; with none imported, the loss is reported.
-func TestBackfillOnlyResultSurvivesAnUnreadableRecord(t *testing.T) {
-	for name, imported := range map[string]bool{"imported later": true, "none imported": false} {
+// A Capsule the artifact store lost, of an unrelated record or of the imported
+// one, does not refuse a book that holds an imported record: the book holds
+// its own Capsules sealed.
+func TestBackfillOnlyResultSurvivesALostOriginal(t *testing.T) {
+	for name, loseCited := range map[string]bool{"an earlier record's": false, "the imported record's": true} {
 		t.Run(name, func(t *testing.T) {
 			p := backfillProfile(t)
 			backfillPinClock(t, "2026-09-27T19:05:00Z")
 			lost, err := publishCase(t, p, caseA, publishRequest(t, "judgment", nil), "--person", "mia_li_3668")
 			require.NoError(t, err)
-			cited := lost
-			if imported {
-				pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
-				require.NoError(t, err)
-				a := caseOf(t, pass, caseA)
-				cited, err = publishCase(t, p, caseA, caseConversationRequest(t, a.ImportBatch, a.ImportedAt))
-				require.NoError(t, err)
-			} else {
-				cited, err = publishCase(t, p, caseA, publishRequest(t, "other", nil))
-				require.NoError(t, err)
+			pass, err := runCaseBackfillCmd(t, p, twoTickets(t))
+			require.NoError(t, err)
+			a := caseOf(t, pass, caseA)
+			cited, err := publishCase(t, p, caseA, caseConversationRequest(t, a.ImportBatch, a.ImportedAt))
+			require.NoError(t, err)
+			gone := lost.CapsuleID
+			if loseCited {
+				gone = cited.CapsuleID
 			}
 			path := filepath.Join(p.Connection.Database, cli.JSONLArtifactFile)
 			kept := ""
 			for _, line := range strings.SplitAfter(string(mustRead(t, path)), "\n") {
-				if !strings.Contains(line, `"capsule_id":"`+lost.CapsuleID+`"`) {
+				if !strings.Contains(line, `"capsule_id":"`+gone+`"`) {
 					kept += line
 				}
 			}
@@ -127,11 +126,7 @@ func TestBackfillOnlyResultSurvivesAnUnreadableRecord(t *testing.T) {
 			doc := resultDoc(testClaim("claim-1", "met", cited.CapsuleID))
 			doc["coverage_report"] = backfillOnlyCoverage("req-claim-1", "claim-1", cited.CapsuleID)
 			_, _, err = runResultBuild(t, p, doc, "--case", caseA)
-			if imported {
-				require.NoError(t, err)
-				return
-			}
-			require.ErrorContains(t, err, "its Capsule")
+			require.NoError(t, err)
 		})
 	}
 }

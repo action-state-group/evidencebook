@@ -283,7 +283,7 @@ created only by backfill, whose import records say why.
   `--place-at-stated-time` included, commits into it at the book's clock.
 - While no pass has brought it a source row, `book case set seal --from/--to`
   refuses a set that holds it; seal without `--from`/`--to`.
-- A request whose provenance_mode is `backfilled` is refused unless its
+- Without `--backfilled`, a request whose provenance_mode is `backfilled` is refused unless its
   `import_batch` and `imported_at` are those of an import record of the case
   book that imported rows; the refusal names the batch. That ties the claim to
   a batch, not to a row of it: it does not show this record was in the batch.

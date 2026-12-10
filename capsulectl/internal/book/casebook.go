@@ -337,7 +337,7 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 			if !ok {
 				continue
 			}
-			held, err := artifacts.Get(ctx, capsuleID)
+			raw, err := publishedCapsule(ctx, book, artifacts, r, capsuleID)
 			if err != nil {
 				unread = errors.Join(unread, fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err))
 				continue
@@ -347,7 +347,7 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 					Mode string `json:"mode"`
 				} `json:"provenance_mode"`
 			}
-			if err = json.Unmarshal(held.Capsule, &capsule); err != nil {
+			if err = json.Unmarshal(raw, &capsule); err != nil {
 				unread = errors.Join(unread, fmt.Errorf("record %s: its Capsule: %w", r.RecordID, err))
 				continue
 			}
@@ -360,6 +360,17 @@ func checkCaseBookBackfillOnly(ctx context.Context, p cli.Profile, book *evidenc
 		return unread
 	}
 	return cli.InputError("the Result's coverage_report reads backfill-only, but this case book holds no record marked as imported, so nothing was sealed: count its records as contemporaneous, or import the case's rows (`book backfill run --case-books`)")
+}
+
+// publishedCapsule is the Capsule record r publishes: its own, which the book
+// holds sealed, or the one it names, from the artifact store.
+func publishedCapsule(ctx context.Context, book *evidencebook.Book, artifacts cli.ArtifactStore, r evidencebook.Record, capsuleID string) ([]byte, error) {
+	if r.Header.RecordType == recordTypeOwn {
+		sealed, err := book.Sealed(ctx, r.RecordID)
+		return sealed.Capsule, err
+	}
+	held, err := artifacts.Get(ctx, capsuleID)
+	return held.Capsule, err
 }
 
 // caseEntry is one case book as `book case list` lists it.
