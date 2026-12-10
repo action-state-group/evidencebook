@@ -53,8 +53,9 @@ func (s *dealSession) v1DealIDs(ctx context.Context) ([]string, error) {
 // holds records (Shelf.Open creates a missing log), and its status is a
 // keep copy computed now and never sealed. With in set (a --since/--until
 // range), only the deals with a record in it are listed, and no state is
-// computed for the others.
-func (s *dealSession) v1Listings(ctx context.Context, p cli.Profile, in *dealListBounds) ([]dealListing, error) {
+// computed for the others. named reads each deal's recorded counterparty
+// name, for --json: the plain table shows no summary.
+func (s *dealSession) v1Listings(ctx context.Context, p cli.Profile, in *dealListBounds, named bool) ([]dealListing, error) {
 	ids, err := s.v1DealIDs(ctx)
 	if err != nil {
 		return nil, err
@@ -68,7 +69,7 @@ func (s *dealSession) v1Listings(ctx context.Context, p cli.Profile, in *dealLis
 	}
 	out := make([]dealListing, 0, len(ids))
 	for _, id := range ids {
-		l, ok, err := s.v1ListingOf(ctx, p, id, books, in)
+		l, ok, err := s.v1ListingOf(ctx, p, id, books, in, named)
 		if err != nil {
 			return nil, err
 		}
@@ -85,7 +86,7 @@ func (s *dealSession) v1Listings(ctx context.Context, p cli.Profile, in *dealLis
 // and for --json the version, side, role, counterparty key and the offer's
 // summary. books are the shelf's logs that hold records. ok is false for a
 // deal with no record in in, when in is set; its state is not computed.
-func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID string, books []string, in *dealListBounds) (_ dealListing, ok bool, err error) {
+func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID string, books []string, in *dealListBounds, named bool) (_ dealListing, ok bool, err error) {
 	d, err := s.v1DealOf(ctx, dealID)
 	if err != nil {
 		return dealListing{}, false, err
@@ -155,13 +156,48 @@ func (s *dealSession) v1ListingOf(ctx context.Context, p cli.Profile, dealID str
 			l.CheckpointNote = v1CheckpointNote(p)
 		}
 	}
+	var name string
+	if named {
+		if name, err = s.v1CounterpartyName(ctx, dealID); err != nil {
+			return dealListing{}, false, err
+		}
+	}
+	if name != "" {
+		sum.Counterparty = name
+	}
 	noLayer, err := s.v1NoLayer(ctx, d)
 	if err != nil {
 		return dealListing{}, false, err
 	}
-	sum.Text = v1SummaryText(sum, l.PaymentRows, noLayer)
+	sum.Text = v1SummaryText(sum, name, l.PaymentRows, noLayer)
 	l.Summary = sum
 	return l, true, nil
+}
+
+// v1CounterpartyName is the who.name this holder's own opening recorded, on
+// either side, as v0's dealSummaryOf reads it; "" when there is none: no
+// opening, or no local form that reads as this command line's (a program
+// calling package deal writes its own, or none). The name only labels the
+// listing, so no local form fails the list. It writes nothing.
+func (s *dealSession) v1CounterpartyName(ctx context.Context, dealID string) (string, error) {
+	st, err := s.dealStore(ctx)
+	if err != nil {
+		return "", err
+	}
+	steps, err := st.StoredSteps(ctx, dealID)
+	if err != nil {
+		return "", libErr(err)
+	}
+	for _, step := range steps {
+		if step.Kind != "open" {
+			continue
+		}
+		var ev dealEvent
+		if json.Unmarshal(step.Local, &ev) == nil && ev.Open != nil {
+			return strings.TrimSpace(ev.Open.Who.Name), nil
+		}
+	}
+	return "", nil
 }
 
 // v1OfferSummary fills what the offer says: the item, and the amount only
@@ -237,8 +273,9 @@ func v1OpenRows(r xdealv1.Report) []v1OpenRow {
 	return out
 }
 
-// v1SummaryText is the summary's line, as dealSummaryOf writes v0's.
-func v1SummaryText(sum dealSummary, paymentRows *int, noLayer bool) string {
+// v1SummaryText is the summary's line, as dealSummaryOf writes v0's; name is
+// the recorded counterparty name, "" when there is none.
+func v1SummaryText(sum dealSummary, name string, paymentRows *int, noLayer bool) string {
 	amount := "amount not recorded"
 	switch {
 	case sum.Amount != nil:
@@ -249,7 +286,12 @@ func v1SummaryText(sum dealSummary, paymentRows *int, noLayer bool) string {
 		amount = "no payment row in the offer"
 	}
 	who := "counterparty: no name recorded (key only)"
-	if noLayer {
+	switch {
+	case name != "" && noLayer:
+		who = "counterparty: " + name + " (keeps no signed records)"
+	case name != "":
+		who = "counterparty: " + name
+	case noLayer:
 		who = "counterparty: keeps no signed records"
 	}
 	return strings.Join([]string{sum.What, who, amount, sum.Outcome}, " · ")

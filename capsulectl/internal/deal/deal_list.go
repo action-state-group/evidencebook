@@ -131,7 +131,7 @@ func dealListCommand() *cobra.Command {
 		if ranged {
 			in = &bounds
 		}
-		v1, err := s.v1Listings(c.Context(), p, in)
+		v1, err := s.v1Listings(c.Context(), p, in, asJSON)
 		if err != nil {
 			return err
 		}
