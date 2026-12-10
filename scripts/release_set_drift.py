@@ -57,7 +57,7 @@ GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}
               "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
 RELEASED = {"capsule-cli", "capsulectl"}
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-arm64")
-# R19: one capsulectl release carries the engine and the plugins; the presentation plugin is a capsule-cli release asset.
+# One capsulectl release carries the engine and the plugins; the presentation plugin is a capsule-cli release asset.
 CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine")
 CLI_BINARIES = ("capsulectl-presentation",)
 REQUIRED_ASSETS = {"capsulectl": CTL_BINARIES, "capsule-cli": CLI_BINARIES}

@@ -117,6 +117,9 @@ The viewer's two entries differ: Go is `go/v0.33.0`, TypeScript is `ts/v0.33.1`.
 ([its publish run failed](https://github.com/action-state-group/capsule-viewer/actions/runs/48115512181)), and the page script
 the set records, `dist/history-view.iife.js`, is byte-identical in the published 0.32.0 and 0.33.1. The page runtime the
 released binaries embed (`evidence-graph.iife.js`) is part of the Go module, so the binaries' build information pins it.
+Pages those binaries build run the `go/v0.33.0` runtime, which does not have the changes of 0.33.1 (among them "as the
+producer states" on report pins and the notice that a receipt cannot be checked as a deal); the npm `ts/v0.33.1` package does.
+A later set picks up `go/v0.33.1` or newer with the release that links it.
 
 The `go version -m` fixtures under `release-set/fixtures` are those of set 1's darwin-arm64 binaries and of
 `capsulectl/v0.1.5`, which linked two gate versions in one release; the tests use the older ones to show that `artifacts`
