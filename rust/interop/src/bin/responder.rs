@@ -169,9 +169,12 @@ fn main() {
     for i in 0..3 {
         let (entry, subject_ref) = observation(i, Vec::new());
         records.push(
-            book.append_with(&entry, |h| h.subject_ref = Some(subject_ref))
-                .unwrap()
-                .record_id,
+            book.append_with(&entry, |h| {
+                h.subject_ref = Some(subject_ref);
+                h.counterparty_ref = Some("alice".into());
+            })
+            .unwrap()
+            .record_id,
         );
     }
     let earlier = book.cut().unwrap();
@@ -185,9 +188,12 @@ fn main() {
             }],
         );
         records.push(
-            book.append_with(&entry, |h| h.subject_ref = Some(subject_ref))
-                .unwrap()
-                .record_id,
+            book.append_with(&entry, |h| {
+                h.subject_ref = Some(subject_ref);
+                h.counterparty_ref = Some("alice".into());
+            })
+            .unwrap()
+            .record_id,
         );
     }
     let pin = anchor_digest(&book.cut().unwrap());
@@ -205,11 +211,10 @@ fn main() {
         limiter: Some(Box::new(LimitNone)),
         ..ResponderPolicy::default()
     };
-    // The vectors' requesters are no record's counterparty: answer under the peers tier.
-    let peers = SharePolicy {
-        history_segments: "peers".into(),
-        ..SharePolicy::default()
-    };
+    // Every record names alice as its counterparty, the one requester answered
+    // its record bodies; the "bob" members below keep their names for the
+    // comparison with the Go run.
+    let sharing = SharePolicy::default();
     let answer =
         |on: &mut MemBook, policy: &ResponderPolicy, m: &Message, requester: &str| -> Answered {
             let responder = Responder {
@@ -220,7 +225,7 @@ fn main() {
             };
             let opts = RespondOptions {
                 authenticated_requester: Some(requester),
-                policy: peers.clone(),
+                policy: sharing.clone(),
             };
             let (octets, _) =
                 respond(on, &responder, &m.octets, m.binding(), &opts).expect("respond");
@@ -250,7 +255,7 @@ fn main() {
     let mut record_sets = Map::new();
     let mut others = Map::new();
 
-    // Request C (JSON) by alice and request D (CBOR, another nonce) by bob.
+    // Request C (JSON) and request D (CBOR, another nonce), both by alice.
     let req_c = request(
         subject.clone(),
         &pin,
@@ -266,7 +271,7 @@ fn main() {
         MEDIA_TYPE_CBOR,
     );
     let reply_c = answer(&mut book, &default_policy, &req_c, "alice");
-    let reply_d = answer(&mut book, &default_policy, &req_d, "bob");
+    let reply_d = answer(&mut book, &default_policy, &req_d, "alice");
     let (Some(artifact_c), Some(artifact_d)) = (&reply_c.artifact, &reply_d.artifact) else {
         panic!("requests C and D were refused");
     };
@@ -312,7 +317,7 @@ fn main() {
             "exchange-bob-cbor-nonce-d",
             "2026-10-12T00:00:20Z/d",
             MEDIA_TYPE_CBOR,
-            "bob",
+            "alice",
         ),
     ] {
         let m = request(

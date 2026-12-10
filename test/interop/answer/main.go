@@ -22,9 +22,9 @@
 // -requester stands in for a transport's authentication: it is the identity
 // a transport would have authenticated. Without it only the checkpoints
 // subject and the history_card/1 derivation are answered, and every other
-// subject is refused not_authorized. No seeded record names a counterparty,
-// so the book answers under the peers tier: a record or exchange subject is
-// answered to any authenticated requester. -decline answers every request with
+// subject is refused not_authorized. Every seeded record names alice as its
+// counterparty, so a record or exchange subject is answered to alice and to no
+// one else. -decline answers every request with
 // the responder's cost-policy refusal, policy_declined.
 //
 // The book's keys are test keys. Never use them for anything else.
@@ -192,7 +192,7 @@ func seed(ctx context.Context, policy evidencebook.ResponderPolicy, issue func()
 		return nil, err
 	}
 	for i := range 7 {
-		r, err := s.book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i)})
+		r, err := s.book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i), CounterpartyRef: "alice"})
 		if err != nil {
 			return nil, err
 		}
@@ -221,9 +221,7 @@ func answer(ctx context.Context, request evidencebook.Message, requester string,
 		return nil, err
 	}
 	defer s.close()
-	peers := evidencebook.DefaultSharePolicy()
-	peers.HistorySegments = "peers"
-	reply, _, err := s.book.Respond(ctx, request, evidencebook.RespondOptions{AuthenticatedRequester: requester, Policy: peers})
+	reply, _, err := s.book.Respond(ctx, request, evidencebook.RespondOptions{AuthenticatedRequester: requester, Policy: evidencebook.DefaultSharePolicy()})
 	if err != nil {
 		return nil, err
 	}

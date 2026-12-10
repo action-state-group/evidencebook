@@ -100,6 +100,7 @@ type (
 	DerivationDefinition         = store.DerivationDefinition
 	DerivedInputs                = store.DerivedInputs
 	DerivedRecord                = store.DerivedRecord
+	DisclosurePack               = store.DisclosurePack
 	DisclosurePolicy             = store.DisclosurePolicy
 	DisclosureStatement          = store.DisclosureStatement
 	DiscoveryIndex               = store.DiscoveryIndex
@@ -107,6 +108,8 @@ type (
 	DoctorOptions                = store.DoctorOptions
 	DoctorTransport              = store.DoctorTransport
 	DoctorWitness                = store.DoctorWitness
+	EarlierDefinitions           = store.EarlierDefinitions
+	EarlierReading               = store.EarlierReading
 	Ed25519Signer                = store.Ed25519Signer
 	Entry                        = store.Entry
 	Envelope                     = store.Envelope
@@ -154,6 +157,7 @@ type (
 	IntervalEvidence             = store.IntervalEvidence
 	JournalReader                = store.JournalReader
 	JournalStatus                = store.JournalStatus
+	JudgedRow                    = store.JudgedRow
 	KeyRangeAnswer               = store.KeyRangeAnswer
 	KeyRangeProof                = store.KeyRangeProof
 	LeafProof                    = store.LeafProof
@@ -175,11 +179,19 @@ type (
 	Message                      = store.Message
 	Opening                      = store.Opening
 	OperationalIndex             = store.OperationalIndex
+	PackBudget                   = store.PackBudget
+	PackTier                     = store.PackTier
+	PackTiers                    = store.PackTiers
 	PairResult                   = store.PairResult
 	PayloadsMode                 = store.PayloadsMode
 	PeerRecord                   = store.PeerRecord
 	Placement                    = store.Placement
 	PolicyChange                 = store.PolicyChange
+	PolicyCheckInput             = store.PolicyCheckInput
+	PolicyCheckResult            = store.PolicyCheckResult
+	PolicyEvidence               = store.PolicyEvidence
+	PolicyMismatchFinding        = store.PolicyMismatchFinding
+	PolicyRecordProof            = store.PolicyRecordProof
 	PolicyStep                   = store.PolicyStep
 	ProofOutcome                 = store.ProofOutcome
 	PushA2AServer                = store.PushA2AServer
@@ -217,6 +229,7 @@ type (
 	ResultPeriod                 = store.ResultPeriod
 	ResultPresentation           = store.ResultPresentation
 	ResultTallies                = store.ResultTallies
+	RetainedPolicy               = store.RetainedPolicy
 	RetentionState               = store.RetentionState
 	SCITTReceiptSubstrate        = store.SCITTReceiptSubstrate
 	SQLiteIndex                  = store.SQLiteIndex
@@ -398,6 +411,7 @@ const (
 	FieldUnderContract                  = store.FieldUnderContract
 	FieldUnsignedAsks                   = store.FieldUnsignedAsks
 	FieldWindow                         = store.FieldWindow
+	FindingPolicyMismatch               = store.FindingPolicyMismatch
 	HalfMemberAmountCommitment          = store.HalfMemberAmountCommitment
 	HalfMemberBookID                    = store.HalfMemberBookID
 	HalfMemberCommitAlg                 = store.HalfMemberCommitAlg
@@ -450,12 +464,17 @@ const (
 	OutcomeArtifactFailed               = store.OutcomeArtifactFailed
 	OutcomeRefusal                      = store.OutcomeRefusal
 	OutcomeRefusalNonconforming         = store.OutcomeRefusalNonconforming
+	PackBaseline                        = store.PackBaseline
+	PackProfile                         = store.PackProfile
 	Partial                             = store.Partial
 	PayloadsAll                         = store.PayloadsAll
 	PayloadsSelected                    = store.PayloadsSelected
 	PlacementClockStated                = store.PlacementClockStated
 	PlacementRungSelfAttested           = store.PlacementRungSelfAttested
 	PolicyChangeProfile                 = store.PolicyChangeProfile
+	PolicyMatch                         = store.PolicyMatch
+	PolicyMismatch                      = store.PolicyMismatch
+	PolicyNotChecked                    = store.PolicyNotChecked
 	PolicyProfile                       = store.PolicyProfile
 	ProducerClaim                       = store.ProducerClaim
 	ProfileID                           = store.ProfileID
@@ -648,6 +667,11 @@ func DiffBundles(higher []byte, lower []byte) (store.BundleDiff, error) {
 	return store.DiffBundles(higher, lower)
 }
 
+// DisclosurePolicyFromPack is store.DisclosurePolicyFromPack.
+func DisclosurePolicyFromPack(m store.DisclosurePack) (store.DisclosurePolicy, error) {
+	return store.DisclosurePolicyFromPack(m)
+}
+
 // EncodeRequest is store.EncodeRequest.
 func EncodeRequest(r store.EvidenceRequest, mediaType string) ([]byte, error) {
 	return store.EncodeRequest(r, mediaType)
@@ -778,6 +802,11 @@ func OpeningsFor(kind string, audience store.Audience) (bool, bool, error) {
 	return store.OpeningsFor(kind, audience)
 }
 
+// ParseDisclosurePack is store.ParseDisclosurePack.
+func ParseDisclosurePack(member []byte) (store.DisclosurePack, error) {
+	return store.ParseDisclosurePack(member)
+}
+
 // ParsePolicyChange is store.ParsePolicyChange.
 func ParsePolicyChange(data []byte) (store.PolicyChange, error) {
 	return store.ParsePolicyChange(data)
@@ -793,6 +822,11 @@ func ParseWitnessDirectory(raw []byte) ([]store.WitnessRow, error) {
 	return store.ParseWitnessDirectory(raw)
 }
 
+// PolicyCheck is store.PolicyCheck.
+func PolicyCheck(in store.PolicyCheckInput) store.PolicyCheckResult {
+	return store.PolicyCheck(in)
+}
+
 // PushA2AExtension is store.PushA2AExtension.
 func PushA2AExtension() []byte {
 	return store.PushA2AExtension()
@@ -801,6 +835,11 @@ func PushA2AExtension() []byte {
 // ReadClose is store.ReadClose.
 func ReadClose(h store.Header) (*store.CloseStatement, *store.LegacyCloseStatement, error) {
 	return store.ReadClose(h)
+}
+
+// ReadEarlierPolicy is store.ReadEarlierPolicy.
+func ReadEarlierPolicy(member []byte, defs store.EarlierDefinitions) (store.EarlierReading, error) {
+	return store.ReadEarlierPolicy(member, defs)
 }
 
 // ReadShelfWindow is store.ReadShelfWindow.

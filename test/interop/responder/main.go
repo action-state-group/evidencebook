@@ -276,7 +276,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 	defer func() { _ = book.Release() }()
 	var records []evidencebook.Record
 	for i := range 3 {
-		r, err := book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i)})
+		r, err := book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i), CounterpartyRef: "alice"})
 		if err != nil {
 			return err
 		}
@@ -289,7 +289,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 	// The later records cite the third, so the exchange of the third is a
 	// record set.
 	for i := 3; i < 7; i++ {
-		r, err := book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i),
+		r, err := book.Append(ctx, evidencebook.Entry{RecordType: "observation", EpistemicType: evidencebook.ObservedEvent, SubjectRef: fmt.Sprintf("order-%d", i), CounterpartyRef: "alice",
 			Links: []evidencebook.Link{{Type: evidencebook.Cites, Target: records[2].RecordID}}})
 		if err != nil {
 			return err
@@ -301,17 +301,16 @@ func run(ctx context.Context, dir, out, profile string) error {
 		return err
 	}
 	pin := hexDigest(anchor.Statement)
-	// The vectors' requesters are no record's counterparty, so the book
-	// answers under the peers tier: record and exchange subjects go to any
-	// authenticated requester.
-	peers := evidencebook.DefaultSharePolicy()
-	peers.HistorySegments = "peers"
+	// Every record names alice as its counterparty, the one requester
+	// answered its record bodies; the "bob" members below keep their names
+	// for the comparison with the Rust and Python runs.
+	sharing := evidencebook.DefaultSharePolicy()
 	manifest := evidencebook.ManifestOptions{Bindings: []string{evidencebook.BindingStream, evidencebook.BindingHTTP, evidencebook.BindingA2A, evidencebook.BindingMCP}}
-	server, err := book.MCP(evidencebook.MCPOptions{Manifest: manifest, Policy: peers})
+	server, err := book.MCP(evidencebook.MCPOptions{Manifest: manifest, Policy: sharing})
 	if err != nil {
 		return err
 	}
-	agent, err := book.A2A(evidencebook.A2AOptions{Manifest: manifest, Policy: peers,
+	agent, err := book.A2A(evidencebook.A2AOptions{Manifest: manifest, Policy: sharing,
 		Name: "evidencebook interop responder", URL: "https://responder.example/a2a"})
 	if err != nil {
 		return err
@@ -326,7 +325,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 		return evidencebook.Message{Octets: octets, MediaType: mediaType}, err
 	}
 	respond := func(m evidencebook.Message, requester string) (evidencebook.Reply, error) {
-		reply, _, err := book.Respond(ctx, m, evidencebook.RespondOptions{AuthenticatedRequester: requester, Policy: peers})
+		reply, _, err := book.Respond(ctx, m, evidencebook.RespondOptions{AuthenticatedRequester: requester, Policy: sharing})
 		return reply, err
 	}
 	o := output{
@@ -345,7 +344,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 		o.LogKeys = append(o.LogKeys, map[string]string{"iss": cp.LogID, "sub": cp.LogID, "kid": cp.KeyID})
 	}
 
-	// Request C (JSON) by alice and request D (CBOR, another nonce) by bob.
+	// Request C (JSON) and request D (CBOR, another nonce), both by alice.
 	reqC, err := request(subject, pin, "2026-10-12T00:00:10Z/c", profile, evidencebook.MediaTypeJSON)
 	if err != nil {
 		return err
@@ -358,7 +357,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 	if err != nil {
 		return err
 	}
-	replyD, err := respond(reqD, "bob")
+	replyD, err := respond(reqD, "alice")
 	if err != nil {
 		return err
 	}
@@ -427,7 +426,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 	// is an exchange: no tier answers full_history.
 	for _, v := range []struct{ name, nonce, mediaType, requester string }{
 		{"exchange-alice-json-nonce-c", "2026-10-12T00:00:10Z/c", evidencebook.MediaTypeJSON, "alice"},
-		{"exchange-bob-cbor-nonce-d", "2026-10-12T00:00:20Z/d", evidencebook.MediaTypeCBOR, "bob"},
+		{"exchange-bob-cbor-nonce-d", "2026-10-12T00:00:20Z/d", evidencebook.MediaTypeCBOR, "alice"},
 	} {
 		m, err := request(evidencebook.Subject{Kind: evidencebook.SubjectExchange, Digest: records[2].RecordID}, pin, v.nonce, profile, v.mediaType)
 		if err != nil {
@@ -483,7 +482,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 		return err
 	}
 	defer func() { _ = declining.Release() }()
-	replyDeclined, _, err := declining.Respond(ctx, reqC, evidencebook.RespondOptions{AuthenticatedRequester: "alice", Policy: peers})
+	replyDeclined, _, err := declining.Respond(ctx, reqC, evidencebook.RespondOptions{AuthenticatedRequester: "alice", Policy: sharing})
 	if err != nil {
 		return err
 	}
@@ -497,7 +496,7 @@ func run(ctx context.Context, dir, out, profile string) error {
 			return err
 		}
 		defer func() { _ = uniform.Release() }()
-		replyUniform, _, err := uniform.Respond(ctx, reqC, evidencebook.RespondOptions{AuthenticatedRequester: "alice", Policy: peers})
+		replyUniform, _, err := uniform.Respond(ctx, reqC, evidencebook.RespondOptions{AuthenticatedRequester: "alice", Policy: sharing})
 		if err != nil {
 			return err
 		}
