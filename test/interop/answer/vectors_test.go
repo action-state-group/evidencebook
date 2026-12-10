@@ -21,7 +21,10 @@ const (
 	// historyCommit is the AAC commit of the Evidence Result document that
 	// §6 of the guide reads (test/interop/personal-history pins the same
 	// commit).
-	historyCommit     = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c"
+	historyCommit = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c"
+	// ipHistoryCommit is the AAC commit of the interop profile that §6.1
+	// downloads: the one spec/personal-agent-history-profile-v0.md pins.
+	ipHistoryCommit   = "1456285979bd759b7828fd3ccc4a24296074e552"
 	regeneratedCommit = "e706487d37561a7e7aae5c169d7c45e76305973b"
 	// The guide's §7: checkpointed-local-log at tag
 	// crates/checkpointed-local-log-v0.3.1, and the evidence-network/loop
@@ -165,7 +168,7 @@ func TestGuideQuotesTheVectors(t *testing.T) {
 	}
 	for _, sha := range regexp.MustCompile("`([0-9a-f]{40})`").FindAllStringSubmatch(guide, -1) {
 		switch sha[1] {
-		case aacCommit, historyCommit, regeneratedCommit, cllCommit, loopCommit, dealCommit, "14049a70ddb19d7010624e740d97b5e62ddad17b":
+		case aacCommit, historyCommit, ipHistoryCommit, regeneratedCommit, cllCommit, loopCommit, dealCommit, "14049a70ddb19d7010624e740d97b5e62ddad17b":
 		default:
 			t.Errorf("the guide names another commit: %s", sha[1])
 		}
@@ -297,6 +300,44 @@ func TestGuideQuotesTheVectors(t *testing.T) {
 	for _, id := range []string{"acceptance-backdated-A-no-ordering-evidence", "acceptance-backdated-G-policy-requires-other-party", "acceptance-after-action-D"} {
 		if _, ok := cases[id]; !ok || !strings.Contains(line("acceptance-absent"), tick(id)) {
 			t.Errorf("the backdated-acceptance row does not name vector case %s", id)
+		}
+	}
+}
+
+// TestGuideDownloadsTheHistoryProfilePin: §6.1 and run.sh download the interop
+// profile at the commit the Personal-Agent History Profile pins, to its own
+// path, so §1's copy is not replaced.
+func TestGuideDownloadsTheHistoryProfilePin(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	read := func(path ...string) string {
+		data, err := os.ReadFile(filepath.Join(append([]string{root}, path...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	host := read("spec", "personal-agent-history-profile-v0.md")
+	pin := regexp.MustCompile("`spec/interop-profile-v0\\.md` as of commit `([0-9a-f]{40})`").FindStringSubmatch(host)
+	if pin == nil {
+		t.Fatal("the host profile states no interop profile commit")
+	}
+	if pin[1] != ipHistoryCommit {
+		t.Fatalf("the host profile pins %s, not %s", pin[1], ipHistoryCommit)
+	}
+	guide := read("docs", "THIRD-PARTY-VERIFIER.md")
+	section := guide[strings.Index(guide, "### 6.1 "):strings.Index(guide, "### 6.2 ")]
+	script := read("test", "cleanroom", "run.sh")
+	for _, c := range []struct{ name, text, download string }{
+		{"the guide's §6.1", section, "-o aac/personal/spec/interop-profile-v0.md \\\n" +
+			`  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md"`},
+		{"run.sh", script, `"$AAC_IP" spec/interop-profile-v0.md aac/personal/spec/interop-profile-v0.md`},
+	} {
+		set := regexp.MustCompile(`(?m)^AAC_IP=(\S+)`).FindAllStringSubmatch(c.text, -1)
+		if len(set) != 1 || set[0][1] != ipHistoryCommit {
+			t.Errorf("%s sets AAC_IP %v, want exactly %s", c.name, set, ipHistoryCommit)
+		}
+		if !strings.Contains(c.text, c.download) {
+			t.Errorf("%s does not download the profile with %s", c.name, c.download)
 		}
 	}
 }

@@ -38,7 +38,8 @@ All three come from the public
 [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule)
 repository, pinned at commit `9d653f41419d2d2bac4714137b763315947ec754`.
 Read them at that commit, not at the tip of `main`, which may have moved on.
-The personal-evidence part (§6) uses the same commit.
+Sections 1 to 5 use these files. The personal-evidence part (§6) is written
+against a later revision of the profile, which §6.1 downloads separately.
 
 | Input | Path at the pinned commit |
 |---|---|
@@ -275,7 +276,8 @@ octets.
 
 The personal-evidence part uses the Personal-Agent History Profile v0
 (`personal_history_basic/1`, its Basic level), an informational host profile
-written against the interop profile of §1. In it, the subject is a holder's
+written against the interop profile at the revision §6.1 downloads, not the
+revision of §1. In it, the subject is a holder's
 signing key, and the unit is a deal the holder selected for one recipient. A
 History is a recipient-specific disclosure: one request and one envelope per
 selected deal, all under a definition document that names the recipient and the
@@ -294,20 +296,35 @@ The host profile and its vectors are in the `evidencebook` clone of §2:
 
 The Evidence Result document the profile takes its claim, sufficiency and
 verdict from, `spec/evidence-result-v0.md`, is in the §1 repository, at the
-later commit `2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c`. Download it next to
-the §1 inputs, and check the vectors:
+later commit `2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c`.
+
+The host profile pins the interop profile it uses, `spec/interop-profile-v0.md`
+in the same repository, at commit `1456285979bd759b7828fd3ccc4a24296074e552`.
+That is later than §1's commit, and the two files differ: for example, the
+later one pins the request draft at -01
+([as posted](https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt)),
+while the host profile's own table of documents names -00, the §1 download.
+Use this revision wherever §6 refers to the interop profile. It is kept in
+`aac/personal/` so that it does not replace §1's copy.
+
+Download both next to the §1 inputs, and check the files:
 
 ```bash
 cd ~/eb-verifier-test
 AAC=2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c
 curl -fsSL --create-dirs -o aac/spec/evidence-result-v0.md \
   "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC/spec/evidence-result-v0.md"
+AAC_IP=1456285979bd759b7828fd3ccc4a24296074e552
+curl -fsSL --create-dirs -o aac/personal/spec/interop-profile-v0.md \
+  "https://raw.githubusercontent.com/action-state-group/agent-action-capsule/$AAC_IP/spec/interop-profile-v0.md"
+echo 'ca1502f0812cfbf8a0bc6d9adc6dcd01846ec7006a63dfb233c6261d9e4249e6  aac/personal/spec/interop-profile-v0.md' | sha256sum -c -
 cd evidencebook
 (cd testdata/personal-history-basic-v0 && sha256sum -c SHA256SUMS)
 ```
 
-On macOS, use `shasum -a 256 -c SHA256SUMS`. All five files should report
-`OK`. `vectors.json` has SHA-256
+On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`, and
+`shasum -a 256 -c SHA256SUMS` in the last line. The downloaded profile and all
+five corpus files should report `OK`. `vectors.json` has SHA-256
 `abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050`.
 
 ### 6.2 Reproduce the responder run
@@ -376,7 +393,7 @@ A case's `inputs` is either a History in the profile's one-file form (§8.2:
 its `reply`. The requests are the recipient's own (`recipient-1`, `mode`
 `asked`), but your verifier did not send them. For every History case:
 
-1. verify each exchange as the interop profile §7.3 describes, and apply the
+1. verify each exchange as the interop profile (the §6.1 revision) §7.3 describes, and apply the
    host profile's §6.1 to decide whether each envelope is accepted;
 2. evaluate the seven History properties of the host profile's §6.2 over the
    accepted envelopes only;
@@ -719,8 +736,8 @@ Open an issue on the
 [evidencebook repository](https://github.com/action-state-group/evidencebook/issues)
 with:
 
-1. the agent-action-capsule commit you read (it should be the one in §1 and
-   §6.1), the checkpointed-local-log and evidence-network/loop commits of
+1. the agent-action-capsule commits you read (they should be the one in §1 and
+   the two in §6.1), the checkpointed-local-log and evidence-network/loop commits of
    §7.1, and the evidencebook commit you ran (`git rev-parse HEAD`);
 2. your verifier: language, the libraries it uses for Ed25519, SHA-256, JCS,
    CBOR and COSE, and a statement that it uses no code from evidencebook,
