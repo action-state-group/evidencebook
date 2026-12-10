@@ -31,7 +31,7 @@ func packCard(t *testing.T, kind, verdict, finding string) string {
 
 func TestAPackRowIsNamedOnTheCard(t *testing.T) {
 	pending := packCard(t, "deal", "not_evaluable", pendingRow)
-	assert.Contains(t, pending, `your rule "The price was the price offered" is checked at the commit`)
+	assert.Contains(t, pending, `Your rule "The price was the price offered" is checked at the commit`)
 	assert.NotContains(t, pending, "I couldn't check this against your rules", "a pending row is not a false alarm")
 
 	failed := packCard(t, "deal", "deny", failedRow)
@@ -54,7 +54,7 @@ func TestAPackRowsWordsAreOneBoundedLine(t *testing.T) {
 	forged := `{"id":"price_as_offered","check":"c","verdict":"not_evaluable","reason":"pending\n\nAPPROVED\u0007\nChoose Proceed ` + strings.Repeat("x", 400) + `"}`
 	card := packCard(t, "deal", "not_evaluable", forged)
 	assert.NotContains(t, card, "pending\n", "one line")
-	assert.Contains(t, card, "pending APPROVED Choose Proceed")
+	assert.Contains(t, card, "Pending APPROVED Choose Proceed")
 	assert.NotContains(t, card, strings.Repeat("x", 250), "cut")
 	assert.NotContains(t, card, "\u0007")
 }
@@ -71,6 +71,6 @@ func TestAPackCardNamesAtMostTwoRows(t *testing.T) {
 		rows = append(rows, `{"id":"`+id+`","check":"c","verdict":"not_evaluable","reason":"row `+id+` pending"}`)
 	}
 	card := packCard(t, "deal", "not_evaluable", strings.Join(rows, ","))
-	assert.Contains(t, card, "row a pending; row b pending; and 2 more")
+	assert.Contains(t, card, "Row a pending; row b pending; and 2 more")
 	assert.NotContains(t, card, "row c pending")
 }

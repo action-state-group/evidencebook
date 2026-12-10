@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -115,4 +116,22 @@ func TestDealConfirmLimitsTakesNoShownCard(t *testing.T) {
 		"--choice", "confirm_limits", "--said", "yes", "--shown-card", shownCard(t, "anything"))
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "--shown-card goes with an answer to a check's card")
+}
+
+// A card with two reasons says each as its own sentence (capsule-cli#794). The
+// card as rendered is accepted; the same reasons joined by a semicolon, the
+// form before, are another card and are refused.
+func TestDealShownCardWithTwoReasonsMustBeVerbatim(t *testing.T) {
+	check := defenderShareCheck(t)
+	card, _ := check["card"].(string)
+	require.Contains(t, card, "first time they get your details. I couldn't check this against your rules.")
+	id := check["deal_id"].(string)
+
+	old := strings.Replace(card, "your details. I couldn't", "your details; I couldn't", 1)
+	_, err := answer(t, id, check["check_id"].(string), "yes", shownCard(t, old))
+	require.Error(t, err, "a changed card is refused")
+	assert.Contains(t, cli.SafeError(err), "the card shown is not the card checked")
+
+	_, err = answer(t, id, check["check_id"].(string), "yes", shownCard(t, card))
+	require.NoError(t, err)
 }

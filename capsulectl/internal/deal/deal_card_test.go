@@ -237,7 +237,7 @@ func TestADenySaysItWillNotAndWhy(t *testing.T) {
 	require.Equal(t, "deny", denied["verdict"])
 	assert.Equal(t, "NOT ALLOWED BY YOUR RULES\n"+
 		"I won't share your name, email, phone and address with sticker_shop_example (marketplace.example).\n"+
-		"Why I stopped: your rules don't allow this; first time they get your details.", denied["card"])
+		"Why I stopped: your rules don't allow this. First time they get your details.", denied["card"])
 	assert.Equal(t, []string{"OK"}, optionLabels(denied))
 }
 
