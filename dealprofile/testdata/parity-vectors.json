@@ -1175,6 +1175,16 @@
       "stage": "personal_data"
     },
     {
+      "name": "a hex digest: an upper case digit after 64",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbbA\"}}",
+      "stage": "personal_data"
+    },
+    {
+      "name": "a hex digest: digits either side of one",
+      "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"1234 sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 5678\"}}",
+      "stage": "schema"
+    },
+    {
       "name": "a hex digest: another algorithm",
       "record": "{\"x-deal-v0\":{\"canonicalization\":\"jcs\"},\"body\":{\"text\":\"sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaa5550102044bbbbbbbbbbbbbbbbbbbbbbbbbb\"}}",
       "stage": "personal_data"

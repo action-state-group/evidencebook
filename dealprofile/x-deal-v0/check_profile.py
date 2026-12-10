@@ -559,7 +559,7 @@ _EXEMPT = re.compile(r"^([0-9a-f]{16,}|(deal|sale)-[0-9a-f]+|\d{4}-\d{2}-\d{2}(T
                      r"[a-z0-9-]+/[a-z0-9-]+/\d+\.\d+\.\d+)$")
 _PHONE = re.compile(r"\+?\(?\d[\d\s().-]{6,}\d")
 # A prefixed hex digest; only sha256 with exactly 64 hex digits is hidden from the phone scan.
-_DIGEST = re.compile(r"sha256[-:][0-9a-f]+")
+_DIGEST = re.compile(r"sha256[-:][0-9A-Fa-f]+")
 _EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 
@@ -580,7 +580,8 @@ def stage_personal_data(rec, local_store_values=()):
         if _EXEMPT.match(s):
             continue
         # Digits inside a sha256 digest are not a phone number: each one becomes "_".
-        unhashed = _DIGEST.sub(lambda m: "_" if len(m.group()) == len("sha256:") + 64 else m.group(), s)
+        unhashed = _DIGEST.sub(lambda m: "_" if len(m.group()) == len("sha256:") + 64
+                               and m.group() == m.group().lower() else m.group(), s)
         for m in _PHONE.finditer(unhashed):
             # A match that is only ISO dates set apart by white space ("2 nights from 2026-12-10")
             # is not a phone number; a digit run, sign or bracket glued to a date keeps it one.
@@ -3736,13 +3737,18 @@ def _mutation_vectors(verdict):
     return out
 
 
+def _parity_cases(prefix):
+    """The check cases of dealprofile/testdata/parity-vectors.json whose name starts with prefix."""
+    vectors = json.loads((Path(__file__).resolve().parents[1] / "testdata" / "parity-vectors.json").read_text())
+    return [c for c in vectors["check"] if c["name"].startswith(prefix)]
+
+
 def re2_parity_selftest():
     """The schema patterns read as Go reads them (evidencebook#548): each
     pattern case of dealprofile/testdata/parity-vectors.json refused at Go's
     stage, or passed where Go passes it. It needs jsonschema, which runs the
     schema stage; without it the cases are skipped and named."""
-    vectors = json.loads((Path(__file__).resolve().parents[1] / "testdata" / "parity-vectors.json").read_text())
-    cases = [c for c in vectors["check"] if c["name"].startswith("a pattern's ")]
+    cases = _parity_cases("a pattern's ")
     if _validator() is None:
         print(f"skip re2 parity self-test ({len(cases)} cases need jsonschema)")
         return []
@@ -3765,8 +3771,7 @@ def hex_digest_selftest():
     each "a hex digest: " case of dealprofile/testdata/parity-vectors.json is
     refused by the personal_data stage exactly where Go refuses it. No
     jsonschema needed."""
-    vectors = json.loads((Path(__file__).resolve().parents[1] / "testdata" / "parity-vectors.json").read_text())
-    cases = [c for c in vectors["check"] if c["name"].startswith("a hex digest: ")]
+    cases = _parity_cases("a hex digest: ")
     fails = [] if cases else ["no cases"]
     for c in cases:
         try:

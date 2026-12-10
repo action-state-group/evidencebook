@@ -416,7 +416,7 @@ fn scans() -> &'static Scans {
         ))
         .expect("pattern"),
         phone: Regex::new(&format!(r"\+?\(?{D}[{D}{S}().-]{{6,}}{D}")).expect("pattern"),
-        digest: Regex::new(r"sha256[-:][0-9a-f]+").expect("pattern"),
+        digest: Regex::new(r"sha256[-:][0-9A-Fa-f]+").expect("pattern"),
         date_token: Regex::new(&format!(r"^\(?{D}{{4}}-{D}{{2}}-{D}{{2}}$")).expect("pattern"),
         space: Regex::new(&format!(r"[{S}]+")).expect("pattern"),
         email: Regex::new(&format!(r"[^{S}@]+@[^{S}@]+\.[^{S}@]+")).expect("pattern"),
@@ -453,11 +453,11 @@ const SCAN_DIGEST_LEN: usize = "sha256:".len() + 64;
 
 /// Each sha256 digest in `s`, written `sha256-` or `sha256:` and 64 lowercase
 /// hex digits, replaced with "_", which no phone match crosses: digits inside
-/// a digest are not a phone number. A longer or shorter hex run is left as it
-/// is.
+/// a digest are not a phone number. A longer or shorter hex run, or one with an
+/// upper case digit, is left as it is.
 fn hide_digests<'a>(p: &Scans, s: &'a str) -> std::borrow::Cow<'a, str> {
     p.digest.replace_all(s, |c: &regex::Captures| {
-        if c[0].len() == SCAN_DIGEST_LEN {
+        if c[0].len() == SCAN_DIGEST_LEN && !c[0].bytes().any(|b| b.is_ascii_uppercase()) {
             "_".to_owned()
         } else {
             c[0].to_owned()

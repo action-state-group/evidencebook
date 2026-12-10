@@ -300,7 +300,7 @@ var (
 	scanPhone  = regexp.MustCompile(`\+?\(?` + pyDigit + `[` + pyDigit + pySpace + `().-]{6,}` + pyDigit)
 	// scanDigest is a prefixed hex digest; only one of scanDigestLen bytes,
 	// sha256 and exactly 64 hex digits, is hidden from the phone scan.
-	scanDigest = regexp.MustCompile(`sha256[-:][0-9a-f]+`)
+	scanDigest = regexp.MustCompile(`sha256[-:][0-9A-Fa-f]+`)
 	// scanDateToken is one white-space-separated piece of a phone match that
 	// is an ISO date, with the opening bracket a date in brackets leaves.
 	scanDateToken = regexp.MustCompile(`^\(?` + pyDigit + `{4}-` + pyDigit + `{2}-` + pyDigit + `{2}$`)
@@ -350,11 +350,14 @@ func stagePersonalData(doc any, localValues []string) error {
 
 // hideDigests replaces each sha256 digest in s, written sha256- or sha256:
 // and 64 lowercase hex digits, with "_", which no phone match crosses: digits
-// inside a digest are not a phone number. A longer or shorter hex run is left
-// as it is.
+// inside a digest are not a phone number. A longer or shorter hex run, or one
+// with an upper case digit, is left as it is.
 func hideDigests(s string) string {
+	if !strings.Contains(s, "sha256") {
+		return s
+	}
 	return scanDigest.ReplaceAllStringFunc(s, func(m string) string {
-		if len(m) != scanDigestLen {
+		if len(m) != scanDigestLen || m != strings.ToLower(m) {
 			return m
 		}
 		return "_"

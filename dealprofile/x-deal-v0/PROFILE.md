@@ -971,8 +971,8 @@ stages: canonicalization → personal_data → wording → schema → chain → 
 personal_data stage flags phone and email shapes, and any raw value from the local store
 (`fingerprint-vectors.json` stands in for it). Digits inside a digest written `sha256-` or
 `sha256:` and exactly 64 lowercase hex digits, as in `local-gguf/sha256-<hex>`, are not read as a
-phone number; the rest of the string is scanned, and so is a longer, shorter or other-algorithm
-digest. The email and local-store scans read the digest like any other text. A producer SHOULD run the same scan against its
+phone number; the rest of the string is scanned on either side of the digest, and so is a longer,
+shorter, upper-case or other-algorithm digest. The email and local-store scans read the digest like any other text. A producer SHOULD run the same scan against its
 own store before sealing. `python3 check_profile.py deal.json` checks a JSON array of one deal's
 records. `--regen` rewrites the fixtures deterministically.
 

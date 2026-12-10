@@ -277,7 +277,7 @@ _SCAN_EXEMPT = re.compile(r"([0-9a-f]{16,}|(deal|sale)-[0-9a-f]+|\d{4}-\d{2}-\d{
                           r"[a-z0-9-]+/[a-z0-9-]+/\d+\.\d+\.\d+)$")
 _SCAN_PHONE = re.compile(r"\+?\(?\d[\d\s().-]{6,}\d")
 #: A prefixed hex digest; only sha256 with exactly 64 hex digits is hidden from the phone scan.
-_SCAN_DIGEST = re.compile(r"sha256[-:][0-9a-f]+")
+_SCAN_DIGEST = re.compile(r"sha256[-:][0-9A-Fa-f]+")
 _SCAN_DIGEST_LEN = len("sha256:") + 64
 _SCAN_DATE_TOKEN = re.compile(r"\(?\d{4}-\d{2}-\d{2}")
 _SCAN_NON_DIGIT = re.compile(r"\D")
@@ -294,9 +294,10 @@ _BANNED_WORDS = frozenset({
 def _hide_digests(s: str) -> str:
     """Each sha256 digest in s, written sha256- or sha256: and 64 lowercase hex
     digits, replaced with "_", which no phone match crosses: digits inside a
-    digest are not a phone number. A longer or shorter hex run is left as it
-    is."""
-    return _SCAN_DIGEST.sub(lambda m: "_" if len(m.group()) == _SCAN_DIGEST_LEN else m.group(), s)
+    digest are not a phone number. A longer or shorter hex run, or one with an
+    upper case digit, is left as it is."""
+    return _SCAN_DIGEST.sub(
+        lambda m: "_" if len(m.group()) == _SCAN_DIGEST_LEN and m.group() == m.group().lower() else m.group(), s)
 
 
 def _only_dates(m: str) -> bool:

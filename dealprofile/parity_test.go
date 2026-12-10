@@ -318,6 +318,8 @@ func hexDigestCases() []hexDigestCase {
 		{name: "63 hex digits", text: "sha256:" + h[:63], reason: phone},
 		{name: "65 hex digits", text: "sha256:" + h + "b", reason: phone},
 		{name: "upper case hex", text: "sha256:" + strings.ToUpper(h), reason: phone},
+		{name: "an upper case digit after 64", text: "sha256:" + h + "A", reason: phone},
+		{name: "digits either side of one", text: "1234 sha256:" + plain + " 5678"},
 		{name: "another algorithm", text: "sha512:" + h, reason: phone},
 		{name: "no prefix, in text", text: "hash " + h, reason: phone},
 		{name: "a phone before it", text: "call 555-0100 sha256:" + h, reason: phone},
@@ -468,9 +470,6 @@ func parityChecks(t *testing.T) []parityCheck {
 		{"a pattern's \\s: a typed posting platform with a no-break space", typed("05-proposed-action.json", post("shop\u00a0x.example"), "body")},
 		{"a pattern's \\s: a typed posting platform with a tab", typed("05-proposed-action.json", post("shop\tx.example"), "body")},
 	}
-	for _, c := range hexDigestCases() {
-		records = append(records, struct{ name, text string }{c.name, c.record()})
-	}
 	var out []parityCheck
 	add := func(name, text string, local []string) {
 		c := parityCheck{Name: name, Record: text, LocalValues: local}
@@ -486,12 +485,11 @@ func parityChecks(t *testing.T) []parityCheck {
 		}
 		out = append(out, c)
 	}
-	localOf := map[string][]string{}
-	for _, c := range hexDigestCases() {
-		localOf[c.name] = c.local
-	}
 	for _, r := range records {
-		add(r.name, r.text, localOf[r.name])
+		add(r.name, r.text, nil)
+	}
+	for _, c := range hexDigestCases() {
+		add(c.name, c.record(), c.local)
 	}
 	for _, s := range checkTexts {
 		add("text "+fmt.Sprintf("%q", s), parityRecordText(s), nil)
