@@ -72,10 +72,15 @@ func TestAConditionNameNeverOpensLikeAnotherTerm(t *testing.T) {
 	assert.GreaterOrEqual(t, seen, 9)
 	for _, pair := range [][2]map[string]interface{}{
 		{{"recourse.rail": "a, b"}, conditions(map[string]string{"paying_by": "a, b"})},
-		{{"terms.price_minor": int64(500), "terms.currency": "a b c"}, conditions(map[string]string{"a_price_of_5": "A B C"})},
 	} {
 		assert.NotEqual(t, addedTerms(pair[0]), addedTerms(pair[1]))
 	}
+	// A price changed alone, in a currency that must be quoted.
+	price := changedTermsLine(cli.BuiltinWording(), []string{"terms.price_minor"},
+		map[string]interface{}{"terms.currency": "a b c"},
+		map[string]interface{}{"terms.price_minor": int64(500), "terms.currency": "a b c"})
+	assert.Contains(t, price, `a price of 5 "A B C"`)
+	assert.NotEqual(t, price, addedTerms(conditions(map[string]string{"a_price_of_5": "A B C"})))
 }
 
 // Spaces and joiners of other languages are said as written, bare or quoted.
