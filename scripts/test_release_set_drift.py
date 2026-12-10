@@ -501,6 +501,28 @@ def fixture_info(name):
     return info
 
 
+@pytest.mark.parametrize("name", ["capsule-engine", "capsule-emit-go", "checkpointed-local-log-go"])
+def test_a_committed_set_names_each_go_modules_exact_version(name):
+    d = doc()
+    del d["components"][name]["go_version"]
+    assert rsd.check_set(d) == [f"components.{name}: must name the exact go_version a build links"]
+
+
+def test_a_set_cannot_mix_capsulectl_and_capsule_cli_versions():
+    d = doc()
+    c = d["components"]["capsule-cli"]
+    c["tag"], c["go_version"] = "v0.1.7", "v0.1.7"
+    c["assets"] = {a.replace("v0.1.8", "v0.1.7"): g for a, g in c["assets"].items()}
+    assert rsd.check_set(d) == ["components: capsule-cli v0.1.7 and capsulectl v0.1.8 are not one version"]
+
+
+def test_an_asset_listed_by_both_releases_must_have_one_digest():
+    d = doc()
+    d["components"]["capsule-cli"]["assets"]["capsulectl-v0.1.8-linux-amd64"] = "0" * 64
+    errs = rsd.check_set(d)
+    assert len(errs) == 1 and "asset capsulectl-v0.1.8-linux-amd64 is listed with another digest" in errs[0]
+
+
 def test_the_released_v0_1_8_artifacts_equal_the_set(tmp_path):
     for name in ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine", "capsulectl-presentation"):
         d, (p,) = staged(tmp_path, f"{name}-v0.1.8-darwin-arm64")

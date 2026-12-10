@@ -147,6 +147,8 @@ def check_set(doc, committed: bool = False) -> list[str]:
         at = f"components.{name}"
         if name in GO_MODULES and c.get("go_module") != GO_MODULES[name]:
             errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
+        if name in GO_MODULES and "go_version" not in c and not from_main:
+            errs.append(f"{at}: must name the exact go_version a build links")
         if name in RELEASED and not c.get("release") and not from_main:
             errs.append(f"{at}: must be a published release (release: true)")
         if name in REQUIRED_ASSETS and "tag" in c and not from_main:
@@ -174,6 +176,23 @@ def check_set(doc, committed: bool = False) -> list[str]:
                 errs.append(f"{at}: go_version {c['go_version']} is not a pseudo-version of commit {c['commit'][:12]}")
         if "npm" in c and not c["npm"].get("files"):
             errs.append(f"{at}: npm lists no file")
+    if not from_main:
+        errs += _release_errs(doc["components"])
+    return errs
+
+
+def _release_errs(components: dict) -> list[str]:
+    """What holds across entries: capsulectl and capsule-cli are released as one version (a plugin is refused by a core of
+    another), and an asset name listed twice has one digest, since `artifacts` compares a file by its name."""
+    errs: list[str] = []
+    versions = {n: components[n]["tag"].rsplit("/", 1)[-1] for n in RELEASED if "tag" in components.get(n, {})}
+    if len(set(versions.values())) > 1:
+        errs.append(f"components: capsule-cli {versions['capsule-cli']} and capsulectl {versions['capsulectl']} are not one version")
+    seen: dict[str, str] = {}
+    for name, c in components.items():
+        for a, digest in c.get("assets", {}).items():
+            if seen.setdefault(a, digest) != digest:
+                errs.append(f"components.{name}: asset {a} is listed with another digest elsewhere")
     return errs
 
 
