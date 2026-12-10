@@ -10,18 +10,8 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths:
-      - "release-set/**"
-      - "scripts/release_set_drift.py"
-      - "scripts/test_release_set_drift.py"
-      - "scripts/check-release-set.sh"
-      - ".github/workflows/release-set.yml"
-      - "release-set.pin"
-      - "release-set-pins.json"
-      - "capsulectl/go.mod"
-      - "report/go.mod"
-      - "capsulectl/scripts/**"
-      - ".github/workflows/release.yml"
+    # One line: paths-changed.sh reads it for pull requests too.
+    paths: ["release-set/**", "scripts/release_set_drift.py", "scripts/test_release_set_drift.py", "scripts/check-release-set.sh", ".github/workflows/release-set.yml", "release-set.pin", "release-set-pins.json", "capsulectl/go.mod", "report/go.mod", "capsulectl/scripts/**", ".github/workflows/release.yml"]
 
 # A new push to a pull request cancels the run it supersedes; push and manual
 # runs each get a group of their own (evidencebook#1431).
@@ -38,6 +28,21 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's merge commit and its first parent, the base.
+          fetch-depth: 2
+      - name: Does this change the manifest or the checker?
+        id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          run=true
+          if [[ "$EVENT" == pull_request ]]; then
+            # -z: git would otherwise quote a non-ASCII path, and no pattern would match it.
+            changed=$(set -o pipefail; git diff --no-renames --name-only -z HEAD^1 HEAD | tr '\0' '\n')
+            run=$(bash .github/scripts/paths-changed.sh .github/workflows/release-set.yml <<< "$changed")
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
@@ -52,10 +57,14 @@ jobs:
       - name: The manifest is valid
         run: python scripts/release_set_drift.py manifest
       - name: Every entry is a released tag or a commit on main, read live
+        # Live reads of GitHub and npm: only when what they check may have changed.
+        if: steps.changed.outputs.run == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/release_set_drift.py manifest --online
       - name: This repository's pins against the release set it pins
+        # Whatever the steps above said: it reads its own manifest.
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
