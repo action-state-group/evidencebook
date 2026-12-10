@@ -1,0 +1,239 @@
+package book
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// publishRequest is a live (not backfilled) capsule-seal-request.
+func publishRequest(t *testing.T, action string, extra map[string]any) string {
+	t.Helper()
+	doc := map[string]any{
+		"spec_version": "capsule-seal-request/v1",
+		"capsule":      map[string]any{"ActionID": action, "ActionType": "fyi", "Operator": "effects-operator", "Developer": "tau2-reader", "Timestamp": "2026-09-27T19:00:00Z"},
+		"payload":      map[string]any{"case": action},
+	}
+	for k, v := range extra {
+		doc[k] = v
+	}
+	return writeTestJSON(t, "publish.json", doc)
+}
+
+func publishCase(t *testing.T, p cli.Profile, caseID, request string, args ...string) (cli.Publication, error) {
+	t.Helper()
+	out, err := invoke(t, "", append([]string{"case", "publish", "--profile", p.Name, "--case", caseID, "--request", request}, args...)...)
+	var pub cli.Publication
+	if strings.HasPrefix(out, "{") {
+		require.NoError(t, json.Unmarshal([]byte(out), &pub), out)
+	}
+	return pub, err
+}
+
+// freshProfile is a book profile with no case shelf.
+func freshProfile(t *testing.T) cli.Profile {
+	t.Helper()
+	p := backfillProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	return p
+}
+
+func requireNoCaseShelf(t *testing.T, p cli.Profile) {
+	t.Helper()
+	exists, err := hasCaseShelf(p)
+	require.NoError(t, err)
+	assert.False(t, exists, "nothing was written")
+}
+
+func logIDOf(t *testing.T, p cli.Profile, caseID string) string {
+	t.Helper()
+	logID, err := caseLogID(p, caseID)
+	require.NoError(t, err)
+	return logID
+}
+
+// TestPublishPersonCreatesTheCaseBook (evidencebook#1514): from a profile
+// with no case shelf, publish --person writes the root backfill writes and
+// the Capsule, `case list --person` finds the case, a rerun writes nothing
+// more and a later publish needs no flag.
+func TestPublishPersonCreatesTheCaseBook(t *testing.T) {
+	p := freshProfile(t)
+	request := publishRequest(t, caseA, nil)
+	first, err := publishCase(t, p, caseA, request, "--person", "mia_li_3668")
+	require.NoError(t, err)
+	assert.Equal(t, logIDOf(t, p, caseA), first.LogID)
+
+	listed := caseList(t, p, "--person", "mia_li_3668")
+	require.Len(t, listed, 1)
+	assert.Equal(t, caseA, listed[0].Case)
+	assert.Equal(t, casePerson{Named: true, ID: "mia_li_3668"}, *listed[0].Person)
+
+	records := caseRecords(t, p, first.LogID)
+	require.Len(t, records, 2)
+	assert.Equal(t, evidencebook.RecordTypeSubjectRoot, records[0].Header.RecordType)
+	assert.Contains(t, records[0].Header.FieldCommitments, caseCounterpartyField)
+	for _, r := range records {
+		assert.Nil(t, r.Header.Placement, "a publish-created book is never placed")
+	}
+
+	again, err := publishCase(t, p, caseA, request, "--person", "mia_li_3668")
+	require.NoError(t, err)
+	assert.Equal(t, first.CapsuleID, again.CapsuleID)
+	assert.Len(t, caseRecords(t, p, first.LogID), 2, "the rerun wrote no second root or Capsule")
+
+	_, err = publishCase(t, p, caseA, publishRequest(t, "second", nil))
+	require.NoError(t, err)
+	assert.Len(t, caseRecords(t, p, first.LogID), 3)
+
+	_, err = publishCase(t, p, caseA, publishRequest(t, "third", nil), "--person", "someone_else")
+	require.ErrorContains(t, err, "names another person")
+	assert.Len(t, caseRecords(t, p, first.LogID), 3)
+}
+
+// TestPublishWithoutPersonCreatesNothing: a missing book without --person
+// is refused, the refusal names both ways to create it, and nothing is
+// written, with or without a case shelf.
+func TestPublishWithoutPersonCreatesNothing(t *testing.T) {
+	p := freshProfile(t)
+	_, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil))
+	require.ErrorContains(t, err, "no case book")
+	assert.Contains(t, err.Error(), "--person")
+	assert.Contains(t, err.Error(), "backfill run --case-books")
+	requireNoCaseShelf(t, p)
+
+	_, err = publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
+	require.NoError(t, err)
+	_, err = publishCase(t, p, caseB, publishRequest(t, caseB, nil))
+	require.ErrorContains(t, err, "no case book")
+	assert.Len(t, caseList(t, p), 1)
+}
+
+// TestPublishRefusesBeforeAnythingIsWritten: a root is fixed once written, so
+// everything refusable is refused before the case shelf exists.
+func TestPublishRefusesBeforeAnythingIsWritten(t *testing.T) {
+	p := freshProfile(t)
+	good := publishRequest(t, caseA, nil)
+	for name, tc := range map[string]struct {
+		request string
+		args    []string
+		message string
+	}{
+		"empty person":      {good, []string{"--person", ""}, "source's id for the person"},
+		"person with space": {good, []string{"--person", "Mia Li"}, "source's id for the person"},
+		"case holds person": {good, []string{"--person", "gpt-4.1"}, "carries the person's id"},
+		"unsealable": {publishRequest(t, caseA, map[string]any{"capsule": map[string]any{"ActionID": caseA, "ActionType": "not-a-type", "Operator": "effects-operator", "Developer": "d", "Timestamp": "2026-09-27T19:00:00Z"}}),
+			[]string{"--person", "mia_li_3668"}, "action type must be"},
+		"backfilled": {good, []string{"--person", "mia_li_3668", "--backfilled"}, "no case book"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := publishCase(t, p, caseA, tc.request, tc.args...)
+			require.ErrorContains(t, err, tc.message)
+			requireNoCaseShelf(t, p)
+		})
+	}
+
+	untrusted := p
+	untrusted.Checkpoint.TrustedKeys = []string{strings.Repeat("0", 64)}
+	require.NoError(t, cli.SaveProfile(untrusted, true))
+	_, err := publishCase(t, p, caseA, good, "--person", "mia_li_3668")
+	require.ErrorContains(t, err, "trusted_keys")
+	requireNoCaseShelf(t, p)
+}
+
+// A rerun after a publish that stopped past the root appends the Capsule to
+// that root; a conflicting person appends nothing.
+func TestPublishRetriesOverARootAlreadyWritten(t *testing.T) {
+	p := freshProfile(t)
+	_, err := publishCase(t, p, caseB, publishRequest(t, caseB, nil), "--person", "other")
+	require.NoError(t, err)
+	opened, err := openBookWith(t.Context(), caseProfile(p, passLogID(p)), false, nil)
+	require.NoError(t, err)
+	book, err := opened.caseBook(t.Context(), logIDOf(t, p, caseA))
+	require.NoError(t, err)
+	require.NoError(t, placeCase(t.Context(), book, caseA, backfillSourceRecord{Case: caseA, Person: "mia_li_3668"}, time.Time{}))
+	// The case shelf has one writer: a publish waits while it is held, so
+	// two first publishes cannot each set a person.
+	request := publishRequest(t, caseA, nil)
+	done := make(chan error, 1)
+	go func() {
+		_, err := invoke(t, "", "case", "publish", "--profile", p.Name, "--case", caseA, "--request", request, "--person", "someone_else")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("published while the case shelf was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, opened.release())
+	require.ErrorContains(t, <-done, "names another person")
+	assert.Len(t, caseRecords(t, p, logIDOf(t, p, caseA)), 1)
+
+	_, err = publishCase(t, p, caseA, request, "--person", "mia_li_3668")
+	require.NoError(t, err)
+	assert.Len(t, caseRecords(t, p, logIDOf(t, p, caseA)), 2)
+}
+
+// A later backfill of a publish-created case appends when it names the same
+// person, at the book's clock even with --place-at-stated-time, and is
+// refused when it names another or none.
+func TestBackfillIntoAPublishCreatedCaseBook(t *testing.T) {
+	for name, tc := range map[string]struct{ person, message string }{
+		"same":    {"mia_li_3668", ""},
+		"another": {"someone_else", "names another person"},
+		"none":    {"", "now names no person"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := freshProfile(t)
+			pub, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
+			require.NoError(t, err)
+			source := writeSource(t, caseLine(caseA, tc.person), caseRow(caseA, "call-a1", 0, "2026-09-27T17:00:00Z", true))
+			out, err := invoke(t, "", "backfill", "run", "--profile", p.Name, "--source", source, "--case-books", "--place-at-stated-time")
+			if tc.message != "" {
+				require.ErrorContains(t, err, tc.message, out)
+				assert.Len(t, caseRecords(t, p, pub.LogID), 2)
+				return
+			}
+			require.NoError(t, err, out)
+			records := caseRecords(t, p, pub.LogID)
+			assert.Greater(t, len(records), 2)
+			for _, r := range records {
+				assert.Nil(t, r.Header.Placement)
+			}
+		})
+	}
+}
+
+// A case set over a publish-created book: a Result that reads backfill-only
+// is refused, so its page draws no Imported stamp over publish-sealed records
+// (alone, or beside an imported case); and with no source row, a set of one
+// period holding it is refused.
+func TestCaseSetOverAPublishCreatedCaseBookIsNotBackfillOnly(t *testing.T) {
+	for name, mixed := range map[string]bool{"publish only": false, "beside an imported case": true} {
+		t.Run(name, func(t *testing.T) {
+			p := freshProfile(t)
+			if mixed {
+				_, err := runCaseBackfillCmd(t, p, writeSource(t, caseLine(caseB, ""), caseRow(caseB, "call-b1", 0, "2026-09-27T18:00:00Z", false)))
+				require.NoError(t, err)
+			}
+			_, err := publishCase(t, p, caseA, publishRequest(t, caseA, nil), "--person", "mia_li_3668")
+			require.NoError(t, err)
+
+			_, err = sealSet(t, p, "--from", "2026-09-01", "--to", "2026-09-30")
+			require.ErrorContains(t, err, "has no timed source row")
+			assert.Contains(t, err.Error(), "seal without --from/--to")
+
+			sealed, err := sealSet(t, p)
+			require.NoError(t, err)
+			_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, false))
+			require.ErrorContains(t, err, "holds no record marked as imported")
+			_, _, err = runResultBuild(t, p, caseSetResult(t, sealed, sealed.Cases, true))
+			require.NoError(t, err)
+		})
+	}
+}

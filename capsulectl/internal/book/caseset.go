@@ -216,7 +216,7 @@ func inPeriod(ctx context.Context, shelf openedBook, entries []caseEntry, period
 			return nil, fmt.Errorf("case %s: %w", e.Case, err)
 		}
 		if !ok {
-			return nil, cli.InputError(fmt.Sprintf("case %s has no timed source row, so it cannot be placed in a period and a set of one period could not be shown complete: seal without --from/--to", e.Case))
+			return nil, cli.InputError(fmt.Sprintf("case %s has no timed source row, so it cannot be placed in a period and a set of one period could not be shown complete: seal without --from/--to (a case book `book case publish` created has no source row)", e.Case))
 		}
 		if !first.Before(start) && first.Before(end) {
 			kept = append(kept, e)
@@ -265,7 +265,7 @@ func sealCaseSet(ctx context.Context, profile, shelf openedBook, base, holderKey
 		if person != "" {
 			return caseSetSealResult{}, cli.InputError("no case book's source names that person (`book case list --person` lists them)")
 		}
-		return caseSetSealResult{}, cli.InputError("this profile's case shelf holds no case book yet: `book backfill run --case-books` places them")
+		return caseSetSealResult{}, cli.InputError("this profile's case shelf holds no case book yet: `book case publish --case ID --person ID` creates one, and `book backfill run --case-books` places them from a source")
 	}
 	slices.SortFunc(entries, func(a, b caseEntry) int { return strings.Compare(a.LogID, b.LogID) })
 	selection := report.CaseSetSelection{Kind: report.CaseSetSelectionAll, Period: period}

@@ -133,6 +133,14 @@ the set): `close`, `acknowledge`, `rebut`, `reconcile`, `request`, `respond`, `r
 size) alone (plan review P1). Store-wide verbs (`window`, `migrate`, `doctor`) and verbs that
 read no profile take no `--case`. A read never creates a case book.
 
+**Publish creates a book too** (evidencebook#1514; Sherlock2 on the issue's what).
+`book case publish --case ID --person ID` writes the §2 root through the same code as backfill
+(`placeCase`, never placed) when the profile holds no book for the case, then publishes, all under
+the shelf's writer lock; on an existing book `--person` is checked against its root
+(`checkCaseRoot`). The request is sealed and its bindings checked before anything is written, since
+a root is fixed. No `--no-person`: §2 has a case with no person say why in its import records, and
+a publish writes none, so such a case is created only by backfill.
+
 A Result over one case book is built, sealed, disclosed and rendered with these verbs; when its
 `coverage_report` counts only backfilled records, the page draws "Imported: the records behind
 this result were all backfilled" (`TestCaseBookResultReadsBackfillOnly`, headless Chrome). One
