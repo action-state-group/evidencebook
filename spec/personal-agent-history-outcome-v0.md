@@ -492,9 +492,9 @@ envelope or an artifact.
 
 ## 12. Vectors
 
-The vectors are in `vectors/personal-history-outcome-v0/`.
+The vectors are in `testdata/personal-history-outcome-v0/`.
 `python/scripts/generate_personal_history_outcome_v0_vectors.py` generates them from the Basic
-level run in `vectors/personal-history-basic-v0/`, and
+level run in `testdata/personal-history-basic-v0/`, and
 `python/tests/test_personal_history_outcome_v0_vectors.py` checks them. Every case is derived: the
 run's replies, asked again under this level's definition and re-signed by the holder key.
 

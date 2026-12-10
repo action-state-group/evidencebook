@@ -17,15 +17,14 @@ import (
 	"testing"
 )
 
-// The agent-action-capsule commit whose vectors/personal-history-basic-v0/
-// this command reproduces, and the SHA-256 of the files the guide relies on
-// there. testdata/vectors.json is that commit's vectors.json, unchanged, and
-// main.go is that commit's producer/main.go, unchanged (CI compares it with the
-// corpus's copy).
+// The agent-action-capsule commit whose spec/evidence-result-v0.md §6.1 of the
+// guide downloads, and the SHA-256 of the files the guide relies on in
+// testdata/personal-history-basic-v0/. main.go is that corpus's
+// producer/main.go, unchanged (CI compares the two).
 const (
-	aacCommit      = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
-	vectorsSHA256  = "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050"
-	producerSHA256 = "451cdd37b70884581d95e9e0e0d2a4106d96899a2c79c20a46c34614243634fd"
+	evidenceResultCommit = "2e33a13d1c92ebeaa3c4cd5341600bf2f5039f3c0"
+	vectorsSHA256        = "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050"
+	producerSHA256       = "451cdd37b70884581d95e9e0e0d2a4106d96899a2c79c20a46c34614243634fd"
 )
 
 var (
@@ -174,9 +173,9 @@ type corpus struct {
 
 func loadCorpus(t *testing.T) (corpus, []byte) {
 	t.Helper()
-	data := readFile(t, "testdata", "vectors.json")
+	data := readFile(t, "..", "..", "..", "testdata", "personal-history-basic-v0", "vectors.json")
 	if got := sha(data); got != vectorsSHA256 {
-		t.Fatalf("testdata/vectors.json has SHA-256 %s, not the pinned corpus's %s", got, vectorsSHA256)
+		t.Fatalf("testdata/personal-history-basic-v0/vectors.json has SHA-256 %s, not the pinned corpus's %s", got, vectorsSHA256)
 	}
 	var c corpus
 	if err := json.Unmarshal(data, &c); err != nil {
@@ -343,8 +342,9 @@ func TestGuideQuotesTheCorpus(t *testing.T) {
 	}
 
 	// §6.1 and §6.2: where the inputs come from, and the run.
-	quote("the corpus commit", "AAC="+aacCommit)
-	quote("the corpus commit", code(aacCommit))
+	quote("the Evidence Result commit", "AAC="+evidenceResultCommit)
+	quote("the Evidence Result commit", code(evidenceResultCommit))
+	quote("the corpus directory", "PH=testdata/personal-history-basic-v0")
 	quote("the vectors' digest", code(vectorsSHA256))
 	quote("the responder commit", code(c.Responder.Commit))
 	quote("the run digest", code(c.Responder.RunSHA256))

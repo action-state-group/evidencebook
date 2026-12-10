@@ -380,7 +380,7 @@ properties that are `NOT_CHECKED` in its accepted cases. A disagreement stops th
 
 ## 7. Vectors
 
-`vectors/history-frame-v0/` holds, for each instance, its two documents with the digests §6.1
+`testdata/history-frame-v0/` holds, for each instance, its two documents with the digests §6.1
 lists, and negatives each failing the properties named: a pack label made stronger, so a
 mismatched pack digest (`pack_binding`); a translation offered as the pinned pack
 (`pack_binding`); a table with a member added (`table_binding`); a pack carrying a
@@ -388,10 +388,10 @@ property-checked string (`pack_binding`, `pack_form`); and a pack naming another
 (`pack_binding`, `pack_form`). `python/scripts/generate_history_frame_v0_vectors.py` generates them
 and `python/tests/test_history_frame_v0_vectors.py` checks them.
 
-The generators of `vectors/standard-history-v0/`, `vectors/personal-history-basic-v0/`,
-`vectors/personal-history-outcome-v0/`, `vectors/inference-service-history-v0/`,
-`vectors/inference-service-history-v0-interop-v1/`, `vectors/inference-service-history-v1/`,
-`vectors/inference-service-history-v2/` and `vectors/inference-service-history-v2-base/` load the
+The generators of `testdata/standard-history-v0/`, `testdata/personal-history-basic-v0/`,
+`testdata/personal-history-outcome-v0/`, `testdata/inference-service-history-v0/`,
+`testdata/inference-service-history-v0-interop-v1/`, `testdata/inference-service-history-v1/`,
+`testdata/inference-service-history-v2/` and `testdata/inference-service-history-v2-base/` load the
 same documents through
 `python/scripts/history_frame.py` (§6.3). The two `-v2` sets are new; the others are unchanged by
 this revision.

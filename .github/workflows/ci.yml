@@ -413,7 +413,7 @@ jobs:
           for f in artifact-alice-json-nonce-c.bin artifact-bob-cbor-nonce-d.bin artifact-native-cbor.bin; do cmp "$interop_dir/v0/$f" "$interop_dir/v1/$f"; done
 
   personal-history:
-    name: Personal-agent History vectors (reproduce the responder run, then the AAC corpus test)
+    name: Personal-agent History vectors (reproduce the responder run, then the corpus test)
     needs: [changes]
     if: needs.changes.outputs.root == 'true'
     runs-on: ubuntu-latest
@@ -423,10 +423,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: evidencebook
-      # vectors/personal-history-basic-v0/ (AAC #296): built from a run of
-      # this repository's Respond by test/interop/personal-history, with the
-      # profile's reference verifier and the corpus test beside it.
-      - name: Check out the History vectors and their test
+      # testdata/personal-history-basic-v0/ is built from a run of this
+      # repository's Respond by test/interop/personal-history. The profile's
+      # reference verifier and the interop-profile generator stay in
+      # agent-action-capsule.
+      - name: Check out the profile's reference verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
@@ -450,9 +451,9 @@ jobs:
       - name: Reproduce the responder run byte for byte, and rebuild the corpus from it
         shell: bash
         env:
-          PYTHONPATH: agent-action-capsule/python
+          PYTHONPATH: evidencebook/python/scripts:agent-action-capsule/python:agent-action-capsule/python/scripts
         run: |
-          corpus=agent-action-capsule/vectors/personal-history-basic-v0
+          corpus=evidencebook/testdata/personal-history-basic-v0
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           # main.go is the corpus producer, byte for byte (its -correlated mode, #82,
@@ -468,43 +469,42 @@ jobs:
           mkdir -p "$work/out/producer"
           cp "$corpus/README.md" "$work/out/"
           cp "$corpus/producer/main.go" "$work/out/producer/"
-          python agent-action-capsule/python/scripts/generate_personal_history_basic_v0_vectors.py --out "$work/out" --run "$work/responder-run.json"
+          python evidencebook/python/scripts/generate_personal_history_basic_v0_vectors.py --out "$work/out" --run "$work/responder-run.json"
           diff -r "$corpus" "$work/out"
       - name: Run the corpus test (the reference verifier, then a History evaluator of its own)
         shell: bash
         env:
-          PYTHONPATH: agent-action-capsule/python
+          PYTHONPATH: agent-action-capsule/python:agent-action-capsule/python/scripts
         run: |
           junit=$(mktemp)
           python -m pytest -p no:cacheprovider -rA --junitxml="$junit" \
-            agent-action-capsule/python/tests/test_personal_history_basic_v0_vectors.py
+            evidencebook/python/tests/test_personal_history_basic_v0_vectors.py
           python evidencebook/test/interop/python-personal/count_by_class.py "$junit" \
-            agent-action-capsule/vectors/personal-history-basic-v0/vectors.json
+            evidencebook/testdata/personal-history-basic-v0/vectors.json
       # capsule-cli#264 files each deal step with subject_ref <deal>/<n> and
       # correlation.exchange_id = the deal, so Respond answers a deal by
       # exchange_id, not the subject_ref fallback the corpus run takes. The
-      # corpus is rebuilt from that run in a copy of the AAC checkout and
-      # its test run there. The registration test is left out, since it
-      # checks the committed corpus's digests in vectors/SHA256SUMS; the
-      # rebuilt corpus's own SHA256SUMS is checked instead.
+      # corpus is rebuilt from that run in a copy of this checkout's testdata/,
+      # spec/ and python/, and its test run there.
       - name: Rebuild the corpus from a run filed under correlation.exchange_id, then run its test
         shell: bash
         run: |
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          cp -R agent-action-capsule "$work/aac"
-          corpus="$work/aac/vectors/personal-history-basic-v0"
+          mkdir "$work/eb"
+          cp -R evidencebook/testdata evidencebook/spec evidencebook/python "$work/eb/"
+          corpus="$work/eb/testdata/personal-history-basic-v0"
+          export PYTHONPATH="$work/eb/python/scripts:$GITHUB_WORKSPACE/agent-action-capsule/python:$GITHUB_WORKSPACE/agent-action-capsule/python/scripts"
           go -C evidencebook run ./test/interop/personal-history -correlated > "$work/correlated-run.json"
           find "$corpus" -mindepth 1 -maxdepth 1 ! -name README.md ! -name producer -exec rm -rf {} +
-          PYTHONPATH="$work/aac/python" python "$work/aac/python/scripts/generate_personal_history_basic_v0_vectors.py" --out "$corpus" --run "$work/correlated-run.json"
-          if cmp -s "$corpus/vectors.json" agent-action-capsule/vectors/personal-history-basic-v0/vectors.json; then
+          python "$work/eb/python/scripts/generate_personal_history_basic_v0_vectors.py" --out "$corpus" --run "$work/correlated-run.json"
+          if cmp -s "$corpus/vectors.json" evidencebook/testdata/personal-history-basic-v0/vectors.json; then
             echo "the correlated run rebuilt the committed corpus: -correlated changed nothing" >&2
             exit 1
           fi
           (cd "$corpus" && sha256sum -c --quiet SHA256SUMS)
-          PYTHONPATH="$work/aac/python" python -m pytest -p no:cacheprovider -rA \
-            "$work/aac/python/tests/test_personal_history_basic_v0_vectors.py" \
-            -k "not test_sha256sums_and_registration"
+          python -m pytest -p no:cacheprovider -rA \
+            "$work/eb/python/tests/test_personal_history_basic_v0_vectors.py"
 
   shelf-interlock:
     # The shelf storage interlock (evidencebook#254 §5 item 2): the scripted
@@ -1136,9 +1136,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: evidencebook
-      # The profile's reference verifier and vectors and the History corpus,
-      # at AAC's default branch head at run time.
-      - name: Check out the profile's reference verifier and the History vectors
+      # The profile's reference verifier and vectors, at AAC's default branch
+      # head at run time.
+      - name: Check out the profile's reference verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
@@ -1221,7 +1221,7 @@ jobs:
         run: |
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          corpus=agent-action-capsule/vectors/personal-history-basic-v0
+          corpus=evidencebook/testdata/personal-history-basic-v0
           python evidencebook/test/interop/python-evidencebook/personal_history.py > "$work/run.json"
           want=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["responder"]["run_sha256"])' "$corpus/manifest.json")
           got=$(sha256sum "$work/run.json" | cut -d' ' -f1)
@@ -1268,9 +1268,9 @@ jobs:
     # agent-action-capsule (agent-action-capsule#853): each set's checksums and
     # case count, the Python tests, the schema checkers and the TS tests. The Go
     # tests run in `unit` and `race`, the Rust tests with the evidencebook-deal
-    # crate (rust.yml). The verifier libraries stay in agent-action-capsule, and so do
-    # the History helpers and the Basic level's files the moved tests read: this job
-    # reads them from AAC's default branch head at run time (standing rule 3).
+    # crate (rust.yml). The verifier libraries and the interop-profile generator stay
+    # in agent-action-capsule: this job reads them from AAC's default branch head at
+    # run time (standing rule 3).
     needs: [changes]
     if: needs.changes.outputs.root == 'true'
     runs-on: ubuntu-latest
@@ -1312,11 +1312,10 @@ jobs:
         run: python evidencebook/spec/check-verification-display-terms.py
       - name: The Python tests of the moved sets (no unexpected skip)
         env:
-          # The library code, the generator helpers and the Basic test the Outcome test
-          # imports come from the checkout, not the pinned package.
-          PYTHONPATH: ${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/python/scripts:${{ github.workspace }}/agent-action-capsule/python/tests
+          # The library code and the interop-profile generator come from the
+          # checkout, not the pinned package. This repository's generators come first.
+          PYTHONPATH: ${{ github.workspace }}/evidencebook/python/scripts:${{ github.workspace }}/agent-action-capsule/python:${{ github.workspace }}/agent-action-capsule/python/scripts
           AAC_ROOT: ${{ github.workspace }}/agent-action-capsule
-          HISTORY_FRAME_DOCS: ${{ github.workspace }}/evidencebook/spec/history-frame
         run: |
           junit=$(mktemp)
           python -m pytest -q -p no:cacheprovider --junitxml="$junit" evidencebook/python/tests/test_*_vectors.py

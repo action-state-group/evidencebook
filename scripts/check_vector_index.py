@@ -15,7 +15,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TESTDATA = ROOT / "testdata"
 
-# set -> case count at agent-action-capsule 8fc903a2719bd2ef2c39d7690021994dd8d38040.
+# set -> case count at agent-action-capsule 8fc903a2719bd2ef2c39d7690021994dd8d38040
+# (personal-history-basic-v0 at c37f241b).
 EXPECTED = {
     "judgment": 5,
     "deal-reconcile-v0": 14,
@@ -26,6 +27,7 @@ EXPECTED = {
     "standard-history-reader": 26,
     "card-registration-v0": 49,
     "personal-history-outcome-v0": 29,
+    "personal-history-basic-v0": 23,
     "inference-service-history-v0": 27,
     "inference-service-history-v0-interop-v1": 28,
     "inference-service-history-verdicts-v0": 15,
