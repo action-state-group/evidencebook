@@ -398,7 +398,7 @@ reader that does not know it loses the stranger `MISMATCH` it has today.
 |---|---|---|---|
 | 1 | evidencebook | The profile text (`docs/disclosure-pack-profile-v0.md`), the member's JSON Schema, and shared vectors under `testdata/disclosure-pack/`: valid and refused members, both digests, each of today's five shapes read under §9, and the check cases of §7 | questions 1 to 5 |
 | 2 | evidencebook | Go: `DisclosurePolicy` reads and writes the member; the gate reads tiers and budgets from it; `SharePolicy` mapped by §9; `PolicyCheck` and the `policy_mismatch` finding | 1 |
-| 3 | capsule-evidence, evidencebook | Rust only: `PolicyCheck` and the `disclosure-pack/0` member reader in `rust/capsule-emit-store`, on the same vectors; no responder gate change. Python is frozen | 1, 2 |
+| 3 | capsule-evidence, evidencebook | Rust only: `PolicyCheck` and the `disclosure-pack/0` member reader in `rust/capsule-emit-store`, on the same vectors; no responder gate change, so the §9 `peers` narrowing applies to Go alone and the Rust and Python responders still answer `peers` as before. Python is frozen | 1, 2 |
 | 4 | Mesh-LLM/capsules-plugin | reader: `policy_check` calls the crate and reads both member shapes | 3 (upstream review) |
 | 5 | evidence-network/loop | `site/watch.py` and step 07 read both shapes and the finding for every tier | 3 |
 | 6 | capsule-viewer | the History view's `sharing` reads both shapes | 1 |
