@@ -108,7 +108,8 @@ authentication, never from what the requester declares.
   it serves. A checker that cannot resolve a digest reads every question about it
   as `NOT_CHECKED`.
 - A token outside its tier's ceiling is refused. Each tier also answers what the
-  tiers below it list, so narrowing a lower tier never widens a higher one.
+  tiers below it list, so dropping `history_card/1` from `stranger` drops it for
+  `identified` and `counterparty` too, unless they list it themselves.
 - A counterparty is answered the Service History derivations and
   `exchange_corroboration/1` that the responder serves, whatever the
   `identified` tier lists; a member lists in `counterparty` the ones it serves,
@@ -140,8 +141,8 @@ authentication, never from what the requester declares.
   to be calibrated, and a member with a budget without it is refused.
 - `max_request_bytes` caps one request. It is not a budget.
 - The stranger tier's own answers are never counted: a budget counts a
-  requester's asks for what its tier does not list. For the other tiers a budget
-  counts every ask.
+  requester's asks for what its tier does not list, so it bounds probing, not
+  discovery. For the other tiers a budget counts every ask.
 - A responder counts asks as it admits them, on its own clock, and does not count
   an ask it refuses at the limit. Past a budget it sends a signed
   `policy_declined`. `capacity_exceeded` stays the responder's own load.
@@ -171,7 +172,7 @@ evidence it holds.
 | for each record the subject names, a record signed by the responder that names the asker as its counterparty | `identified` for that subject, and `NOT_CHECKED` for `no_such_subject` |
 | a declared purpose, where a tier's entry requires one (none does in v0) | `MATCH` for a refusal of that derivation |
 | a signed contract whose `evidence_obligations` names the subject (not specified yet) | `NOT_CHECKED` for `under_contract` |
-| no judged row applies | `NOT_CHECKED` |
+| the policy's judged rows, if any, are known not to cap this request | `NOT_CHECKED` |
 
 An asker cannot know the responder's count, so a budget never decides the check:
 a `policy_declined` of a request that a finite budget of its tier counts is
@@ -180,7 +181,7 @@ a `policy_declined` of a request that a finite budget of its tier counts is
 - `MISMATCH` when the policy lists the subject or derivation for a tier the asker
   has shown it holds, every input above is met, and the refusal withholds it:
   `derivation_unsupported`; `no_such_subject` for a subject the responder's own
-  signed record proves; or, under `evidence-interop/1`, `not_authorized`, and
+  signed record proves; or, under `evidence-interop/1`, `not_authorized`, or
   `policy_declined` of a request no finite budget counts.
 - `MATCH` when neither that tier nor a lower one lists it, when a required purpose
   is missing, when the commitment does not list the subject form, when the reason
@@ -210,7 +211,7 @@ admission pack's to say.
 | `stranger_safe` | `stranger.answers` |
 | `share_deal_half`, `share_deal_file` | `counterparty` lists `deal_half` |
 | `under_contract: named_by_contract` | `under_contract` lists its ceiling once `evidence_obligations` exists |
-| `unsigned_asks_per_week` | the stranger budget, per `P7D`, shared; `0` becomes `asks: null` |
+| `unsigned_asks_per_week` | the stranger budget, per `P7D`, shared; `0` (today's no-limit setting) becomes `asks: null` |
 | `never` | `private` (`items` is `payload_content`, `amounts_beyond_bands` is `amounts`, `counterparties_except_to_themselves` is `counterparty_identities`, `messages` is `free_text`, `rules` is `reasoning`; the other names are added as they are; `forum_exception_holders_own_copy_only` is the holder row of §2.1) |
 
 A sealed earlier policy keeps its own name and digest; nothing rewrites it.
