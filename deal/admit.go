@@ -188,7 +188,7 @@ func (s *Store) bindAdmit(ctx context.Context, dealID string, payload []byte, re
 	if other, err := s.admitWithNonce(ctx, nonce); err != nil {
 		return "", err
 	} else if other != "" {
-		return "", codedConflict(CodeAdmitOutputReused, "this capsule-engine output is already sealed, as admit "+other+": one output is one record, so run `capsule-engine admission evaluate --admit FILE` again for this deal", other)
+		return "", codedConflict(CodeAdmitOutputReused, "this capsule-engine output is already used by admit "+other+", and an output can admit one deal only: run `capsule-engine admission evaluate --admit FILE` again for this deal", other)
 	}
 	_, digest, err := xdealv1.Encode(payload)
 	if err != nil {

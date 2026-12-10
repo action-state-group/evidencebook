@@ -455,8 +455,8 @@ func TestAdmitReusedOutputIsCoded(t *testing.T) {
 			var ce *ConflictError
 			require.ErrorAs(t, err, &ce)
 			assertCoded(t, err, CodeAdmitOutputReused, first)
-			assert.Equal(t, "this capsule-engine output is already sealed, as admit "+first+
-				": one output is one record, so run `capsule-engine admission evaluate --admit FILE` again for this deal", ce.Reason)
+			assert.Equal(t, "this capsule-engine output is already used by admit "+first+
+				", and an output can admit one deal only: run `capsule-engine admission evaluate --admit FILE` again for this deal", ce.Reason)
 		})
 	}
 }
