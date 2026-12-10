@@ -222,8 +222,10 @@ earliest checkpoint covering every checkpointed record citing it.
 one of the book's records) or `identified`, and answers per
 `SharePolicy.HistorySegments` with the same tiers and defaults as the mesh
 plugin's `share.*` object. The other three switches travel unchanged;
-`Respond` does not act on them. `checkpoints` and `history_card/1` are the
-only public questions. Every other subject is gated and fails closed: a
+`Respond` does not act on them. `checkpoints` and `checkpoint_range` and the
+`history_card/1` and `history_card/2` derivations are the only public
+questions: they pass the gate unauthenticated, and each must still meet its
+own request conditions. Every other subject is gated and fails closed: a
 stranger is refused `not_authorized` under every tier. `peers` and
 `prospective` are read as `counterparties`. The gate is per subject
 (evidencebook#114). Under `counterparties`, the default, a `record`,
