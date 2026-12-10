@@ -152,10 +152,11 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 	dealRun(t, "report", "--deal", h.dealID, "--html", file)
 	page := chrome.open(t, "file://"+file, presentationViews[1])
 	var got struct {
-		Module int    `json:"module"`
-		Cannot int    `json:"cannot"`
-		Verify string `json:"verify"`
-		Text   string `json:"text"`
+		Module int      `json:"module"`
+		Cannot int      `json:"cannot"`
+		Verify string   `json:"verify"`
+		Text   string   `json:"text"`
+		Words  []string `json:"words"`
 		Rung7  []struct {
 			Status string `json:"status"`
 			Text   string `json:"text"`
@@ -168,6 +169,7 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
   cannot: document.querySelectorAll('[data-cannot-check-reason]').length,
   verify: (document.querySelector("[data-verify]") || {}).getAttribute?.("data-verify") || "",
   text: document.getElementById("app").textContent,
+  words: [...document.querySelectorAll("dt")].filter((d) => d.textContent === "Words").map((d) => d.nextElementSibling.textContent),
   errors: window.__renderErrors || [],
 }))()`, &got)
 	assert.Positive(t, got.Module, "the x-deal-v1 receipt is drawn")
@@ -191,10 +193,12 @@ func TestPresentationV1ReceiptPage(t *testing.T) {
 	assert.Contains(t, got.Text, "No outside witness has vouched for this log")
 	// "About this file" names both wording packs in one Words row
 	// (evidencebook#956, capsule-viewer#1311).
-	assert.Regexp(t, `Wordscapsuleviewer\.receipt\.wording\.en/v1 [0-9a-f]{8}… · capsuleviewer\.dealing\.wording/v0 [0-9a-f]{8}…`, got.Text)
+	require.Len(t, got.Words, 1, "About this file has one Words row")
+	assert.Regexp(t, `^capsuleviewer\.receipt\.wording\.en/v1 [0-9a-f]{8}… · capsuleviewer\.dealing\.wording/v0 [0-9a-f]{8}…$`, got.Words[0])
 	assert.NotContains(t, got.Text, "This page's words:")
 	// The offer's pack_digest is not named as any one pack (evidencebook#1429).
-	assert.Contains(t, got.Text, "The pack the offer cites, by digest:")
+	// offerTo's offer carries this pack_digest; the label sits beside it.
+	assert.Contains(t, got.Text, "The pack the offer cites, by digest:"+strings.Repeat("a", 64))
 	assert.Empty(t, got.Errors)
 }
 
