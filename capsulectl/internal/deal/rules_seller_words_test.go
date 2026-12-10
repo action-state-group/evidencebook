@@ -30,16 +30,17 @@ func TestThePerDealReasonSaysSeller(t *testing.T) {
 
 	const said = "no earlier payment to this seller in this deal (a seller paid in an earlier deal is not recognised)"
 	words := cli.BuiltinWording()
-	seen := 0
+	var seen []string
 	for _, f := range rules.Findings {
-		if f.ID != "r02-ordinary-purchase" && f.ID != "r06-new-merchant" || f.Verdict != "fail" {
+		if f.ID != "r02-ordinary-purchase" && f.ID != "r06-new-merchant" {
 			continue
 		}
-		seen++
+		seen = append(seen, f.ID)
+		require.Equal(t, "fail", f.Verdict, f.ID)
 		assert.Equal(t, said, findingWords(words, &rules, f, findingMoney{}), f.ID)
 		assert.Contains(t, f.Reason, "merchant", f.ID)
 		pack := &dealRules{Status: "evaluated", Kind: "deal", Findings: []dealRulesFinding{f}}
 		assert.Equal(t, []string{said}, packRuleWords(pack, f.Verdict), f.ID)
 	}
-	assert.NotZero(t, seen)
+	assert.ElementsMatch(t, []string{"r02-ordinary-purchase", "r06-new-merchant"}, seen)
 }

@@ -199,7 +199,10 @@ func TestEverydayLimitsOnAV1Deal(t *testing.T) {
 		assert.Contains(t, out["card"], "over your $50 per-order limit")
 		// What the person is told says "seller" (evidencebook#1447).
 		for _, id := range []string{"r02-ordinary-purchase", "r06-new-merchant"} {
-			assert.Equal(t, "no earlier payment to this seller from this profile", rulesFinding(t, out, id)["words"], id)
+			finding := rulesFinding(t, out, id)
+			assert.Equal(t, "no earlier payment to this seller from this profile", finding["words"], id)
+			// The finding itself, as sealed, keeps the checker's words.
+			assert.Equal(t, "no earlier payment to this merchant from this profile", finding["reason"], id)
 		}
 
 		// The person's yes to the card they were shown is sealed on the
