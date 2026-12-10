@@ -717,6 +717,13 @@ def test_versions_order_by_semantic_version_precedence():
     assert rsd.semver_key("main") is None and rsd.semver_key("v0.33") is None
 
 
+def test_an_ignored_install_file_still_may_not_carry_a_moving_reference(tmp_path):
+    cfg = _product(tmp_path, extra_files={"action.sh": "go install github.com/action-state-group/capsule-viewer/go@main\n"})
+    cfg["ignore"] = [{"path": "action.sh", "reason": "names the viewer only"}]
+    errs = _check(tmp_path, cfg)
+    assert len(errs) == 1 and "action.sh:1: a moving reference" in errs[0]
+
+
 # ---- artifacts ------------------------------------------------------------------------------------------------------------
 def staged(tmp_path, *names, d=None):
     """A copy of the set whose listed assets have the digests of small stand-in files, and the stand-ins' paths: the build info

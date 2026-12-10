@@ -97,7 +97,7 @@ A product keeps one JSON file for `pins`:
   is read by `artifacts` on the built binaries, not by `go.mod`;
 - `install_globs` and `component_names`: every file matching a glob that mentions one of our components must be read by a pin or
   listed in `ignore` with a reason, so an install entry nobody declared fails instead of being skipped; and no install file,
-  whatever it pins, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
+  whatever it pins and whether or not it is ignored, may carry a moving reference on a line that is not a comment (`releases/latest`, `@main`, `refs/heads/`,
   `/archive/main`; and `latest` on a line that names one of our components, or a `git checkout`/`switch` of `main`, or a `git clone -b`/`--branch main`, anywhere in a file that names one; plus the
   product's own `moving_patterns`). These patterns are a
   best-effort scan of lines no pin reads; the pins themselves are the positive check. A file that cannot be read exits 2;
