@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
+	"github.com/action-state-group/evidencebook/rowstatus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,6 +101,8 @@ func TestAV1DealIsListed(t *testing.T) {
 	assert.Equal(t, "open", l["state"])
 	assert.Equal(t, "open", l["summary"].(map[string]any)["outcome"])
 	assert.NotEmpty(t, l["outcome_as_of"])
+	assert.Equal(t, "awaiting_agreement", l["open_start"], "an open deal says where it stands")
+	assert.Equal(t, []any{}, l["open_rows"], "a deal not started lists no rows")
 	assert.True(t, strings.HasPrefix(l["log_id"].(string), "deal/"))
 
 	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
@@ -119,6 +122,8 @@ func TestAV1DealIsListed(t *testing.T) {
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", filepath.Join(t.TempDir(), "s.json"))
 	deals, _ = v1List(t)
 	assert.Equal(t, "not_checkpointed", deals[h.dealID]["state"])
+	assert.NotContains(t, deals[h.dealID], "open_start")
+	assert.NotContains(t, deals[h.dealID], "open_rows")
 	assert.Contains(t, deals[h.dealID]["checkpoint_note"], "the next cadence tick covers it (about every 5m)")
 	assert.Contains(t, deals[h.dealID]["summary"].(map[string]any)["text"], "counterparty: no name recorded (key only)")
 	stdout, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
@@ -166,6 +171,8 @@ func TestAV1ListSettledAndErrors(t *testing.T) {
 	}
 	deals, _ := v1List(t)
 	assert.Equal(t, "settled", deals[h.dealID]["state"])
+	assert.NotContains(t, deals[h.dealID], "open_start")
+	assert.NotContains(t, deals[h.dealID], "open_rows")
 	assert.Contains(t, deals[h.dealID]["settled_note"], "no act carries the person's own signature yet")
 	_, stderr := invokeSplit(t, "--profile", "deal", "deal", "list")
 	assert.Contains(t, stderr, "settled: computed from the agent's records")
@@ -331,4 +338,15 @@ func TestAV1ListOwnLegsNameEachLegsReferenceType(t *testing.T) {
 	deals, _ = v1List(t)
 	assert.Equal(t, []any{map[string]any{"leg": "payer", "status": "settled", "payment_ref_type": "x402.transaction"}}, deals[x.dealID]["own_legs"])
 	assert.NotContains(t, deals[offered["deal_id"].(string)], "own_legs", "no book: no member")
+}
+
+// An open deal lists its report's rows as the report states them
+// (evidencebook#1470).
+func TestV1OpenRows(t *testing.T) {
+	met, due := xdealv1.ValueMet, rowstatus.RemedyDue
+	rows := v1OpenRows(xdealv1.Report{Rows: []xdealv1.ReportRow{{ID: "a", OwedBy: "buyer", Status: rowstatus.Ruled, Value: &met,
+		Remedy: &due, RemedyMade: true, Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}})
+	assert.Equal(t, []v1OpenRow{{ID: "a", Status: rowstatus.Ruled, Value: &met, Remedy: &due, RemedyMade: true,
+		Check: xdealv1.CheckFailed, Due: "2026-11-01T00:00:00Z", WindowEnd: xdealv1.NotSet}}, rows)
+	assert.Equal(t, []v1OpenRow{}, v1OpenRows(xdealv1.Report{}), "a deal not started lists no rows")
 }

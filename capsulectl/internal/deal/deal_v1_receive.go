@@ -212,6 +212,19 @@ func (s *dealSession) receiveV1(ctx context.Context, c *cobra.Command, push v1Pu
 		_ = cli.Output(c, out)
 		return errors.Join(rerr, fmt.Errorf("%w: %s", cli.ErrConflict, storeFault))
 	}
+	// The other side's record can be handed over ahead of their agreement,
+	// the first record of their book, as files reconciled at once are: the
+	// store admits their book only from it, so say that and not a refusal
+	// that tells the person nothing (evidencebook#1470).
+	if errors.Is(rerr, evidencebook.ErrRefused) && info != nil && info.book != nil && info.book.Seq > 1 {
+		d, err := s.v1DealOf(ctx, info.dealID)
+		if err != nil {
+			return errors.Join(rerr, err)
+		}
+		if d != nil && d.CounterpartyAgreement == "" && d.CounterpartyKey == info.book.KeyID {
+			return cli.InputError(theirAgreementMissing)
+		}
+	}
 	if rerr != nil {
 		out["refused"] = rerr.Error()
 		_ = cli.Output(c, out)
@@ -314,6 +327,10 @@ func (s *dealSession) refuseOwnDeal(ctx context.Context, info *receivedInfo) err
 	return nil
 }
 
+// theirAgreementMissing is what is said of a record of the other side's book
+// handed over before their agreement.
+const theirAgreementMissing = "not kept: their agreement, an earlier record from the other side, has not arrived: keep their other files first, then keep this one again; ask them to send the agreement only if it is still missing after that"
+
 // storeFault is what is said when the store returns an outcome that is none of
 // the outcomes it defines: a fault, never a quiet "not kept" (Sherlock2, buzz
 // 694e4902). The verb exits non-zero on it.
@@ -336,7 +353,7 @@ func recordWords(o *evidencebook.RecordOutcome) string {
 	case o.Stored && o.Counted:
 		return "kept, and counted"
 	case o.Stored && o.AskForBook:
-		return "kept, but an earlier record from the other side is missing: ask them to send it again"
+		return "kept, but an earlier record from the other side has not arrived: keep any other files from them first, and ask them to send it again only if it is still missing after that"
 	case o.Stored:
 		return "kept"
 	}

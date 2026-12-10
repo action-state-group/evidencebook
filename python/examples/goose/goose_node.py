@@ -77,9 +77,10 @@ def _leg(done: dict) -> dict:
 
 
 def _counterparty(name: str) -> dict:
-    """The other side of a deal (``the buyer`` or ``the seller``), named once, at the intent. A check passes no
-    ``who``: it reads what the deal records, so only a recorded change reads to the user as a changed payee."""
-    return {"name": name, "domain": name.replace(" ", "-") + ".invalid"}
+    """The other side of a deal (``the buyer`` or ``the seller``), named once, at the intent. It has no website,
+    so a card names no placeholder one (evidencebook#1470). A check passes no ``who``: it reads what the deal
+    records, so only a recorded change reads to the user as a changed payee."""
+    return {"name": name}
 
 
 def _named_by_the_user(asked_item: str, asked: str) -> None:

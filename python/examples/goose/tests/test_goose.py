@@ -109,6 +109,8 @@ def test_a_finished_deal_read_by_a_new_process_has_its_amount_and_a_passed_payme
     assert "payment_rows" not in entry, "listed only for an offer without exactly one payment row"
     assert "$0.50 in the offer" in entry["summary"]["text"]
     assert entry["state"] == "open"
+    paid = next(r for r in entry["open_rows"] if r["id"] == "paid_as_agreed")
+    assert (entry["open_start"], paid["status"]) == ("started", "agreed_so_far") and paid["window_end"]
     report = deal("report", "--deal", entry["deal_id"], "--read-only")["report"]
     row = next(r for r in report["rows"] if r["id"] == "paid_as_agreed")
     assert (row["check"], row["status"], row["value"]) == ("passed", "agreed_so_far", "met")
@@ -353,12 +355,34 @@ def test_a_deal_with_the_same_counterparty_throughout_shows_no_payee_change(pair
         assert "payee or contact changed" not in _card(node, paused)
 
 
-def test_a_recorded_change_of_the_counterpartys_website_still_shows_on_the_card(pair):
+def test_a_new_deals_cards_name_no_placeholder_website(pair):
+    """No website was given, so neither card names one (evidencebook#1470)."""
     buyer, seller, deal, offer, tmp = pair
     _agreed(pair)
+    for node, paused in ((buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json"))),
+                         (seller, seller.deliver(deal, str(tmp / "delivery.json")))):
+        assert ".invalid" not in _card(node, paused)
+
+
+def test_a_recorded_change_of_the_counterpartys_website_still_shows_on_the_card(pair, monkeypatch):
+    """The deal's intent records a website (as a real one would be); a change of it is warned of."""
+    buyer, seller, deal, offer, tmp = pair
+    monkeypatch.setattr(gn, "_counterparty", lambda name: {"name": name, "domain": "seller.example"})
+    _agreed(pair)
+    monkeypatch.undo()
     change = {"source": "the seller's message", "who": {"domain": "elsewhere.invalid"}}
     buyer._run("note", "--deal", deal, "--kind", "change", "--input", buyer._file("change.json", change))
     assert "payee or contact changed" in _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
+
+
+def test_a_website_first_recorded_later_is_shown_and_is_not_a_change(pair):
+    """With no website at the intent there is nothing it changed from; the card names the new one."""
+    buyer, seller, deal, offer, tmp = pair
+    _agreed(pair)
+    first = {"source": "the seller's message", "who": {"domain": "shop.example"}}
+    buyer._run("note", "--deal", deal, "--kind", "change", "--input", buyer._file("change.json", first))
+    card = _card(buyer, buyer.pay(deal, "reference-a", str(tmp / "leg.json")))
+    assert "(shop.example)" in card and "payee or contact changed" not in card
 
 
 def test_a_payment_resumed_with_another_reference_is_refused(pair):

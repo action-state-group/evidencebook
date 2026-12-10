@@ -5,6 +5,7 @@ import (
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -398,4 +399,44 @@ func TestAnOfferWithNoOutGoesToStandardOutput(t *testing.T) {
 	msg := v1Err(t, "report", "--deal", sent.Record.Block.DealID, "--read-only")
 	assert.Contains(t, msg, "has no agreement of yours recorded yet")
 	assert.NotContains(t, msg, "unknown deal")
+}
+
+// The other side's records may be kept in any order, as an agent reconciling
+// several files at once keeps them (evidencebook#1470): the notice on a
+// record kept ahead of an earlier one does not ask for a resend while other
+// files are still to be kept; once the gap is filled, the last file is
+// counted.
+func TestAV1ReceiveOutOfOrderNotice(t *testing.T) {
+	const ahead = "kept, but an earlier record from the other side has not arrived: keep any other files from them first, and ask them to send it again only if it is still missing after that"
+	h := agreedBoth(t, offerTo)
+	h.seller.act(t)
+	dir := t.TempDir()
+	var files []string
+	for i, value := range []string{"met", "not_met", "cannot_tell"} {
+		f := filepath.Join(dir, strconv.Itoa(i)+".json")
+		dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed="+value, "--out", f)
+		files = append(files, f)
+	}
+	h.buyer.act(t)
+	assert.Equal(t, ahead, dealRun(t, "receive", files[2])["record"])
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", files[0])["record"], "the second is still missing")
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", files[1])["record"])
+}
+
+// A record of the other side's book handed over ahead of their agreement, the
+// first record of that book, says what is missing, and is kept once the
+// agreement is (evidencebook#1470): the order files reconciled at once land in.
+func TestAV1ReceiveAheadOfTheirAgreement(t *testing.T) {
+	h := newHandshakeV1(t)
+	h.buyer.act(t)
+	dealRun(t, "receive", h.sellerAgree)
+	buyerAgree := filepath.Join(t.TempDir(), "b.json")
+	dealRun(t, "agree", h.offer, "--admit", sealAdmit(t, "GO"), "--out", buyerAgree)
+	statement := filepath.Join(t.TempDir(), "s.json")
+	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", statement)
+
+	h.seller.act(t)
+	assert.Contains(t, v1Err(t, "receive", statement), theirAgreementMissing)
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", buyerAgree)["record"])
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", statement)["record"])
 }
