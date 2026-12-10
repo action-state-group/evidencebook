@@ -329,7 +329,7 @@ func (s *dealSession) refuseOwnDeal(ctx context.Context, info *receivedInfo) err
 
 // theirAgreementMissing is what is said of a record of the other side's book
 // handed over before their agreement.
-const theirAgreementMissing = "not kept: their agreement, an earlier record from the other side, has not arrived: keep their other files first, then receive this one again; ask them to send the agreement only if it is still missing after that"
+const theirAgreementMissing = "not kept: their agreement, an earlier record from the other side, has not arrived: keep their other files first, then keep this one again; ask them to send the agreement only if it is still missing after that"
 
 // storeFault is what is said when the store returns an outcome that is none of
 // the outcomes it defines: a fault, never a quiet "not kept" (Sherlock2, buzz
