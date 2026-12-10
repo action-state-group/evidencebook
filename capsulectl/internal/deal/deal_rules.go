@@ -2698,7 +2698,7 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				}
 				causes[d.Text] = len(r.Anomalies)
 				side, kind := pauseCauseKind(d.Rule)
-				r.Anomalies = append(r.Anomalies, dealReportItem{Side: side, Kind: kind, Text: d.Text, Steps: appendNew(nil, steps...)})
+				r.Anomalies = append(r.Anomalies, dealReportItem{Side: side, Kind: kind, Text: shownDifference(d.Text), Steps: appendNew(nil, steps...)})
 			}
 		case "approval":
 			if i, ok := checkItem[e.Approval.Check]; ok {

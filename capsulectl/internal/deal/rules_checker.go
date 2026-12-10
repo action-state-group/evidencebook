@@ -627,7 +627,7 @@ func ruleCauses(r *dealRules) []string {
 		if isDeclaredRule(f) || f.Verdict != "fail" && f.Verdict != "not_evaluable" || r.Verdict == "allow" && f.Verdict != "not_evaluable" {
 			continue
 		}
-		cause := strings.TrimSpace(f.Reason)
+		cause := strings.TrimSpace(shownReason(f.Reason))
 		if cause == "" {
 			cause = f.ID
 		}
@@ -1770,6 +1770,32 @@ const priceAsOfferedCheck = "price_as_offered"
 // form instead.
 var priceTail = regexp.MustCompile(`\s*\(the commit was \$-?\d+\.\d{2}, the offer \$-?\d+\.\d{2}\)$`)
 
+// sellerReasons are the checker's reasons this command says in its own words,
+// matched whole: capsule-engine's r02 and r06 call the party "merchant", the
+// person is told "seller" (evidencebook#1447). The sealed finding keeps the
+// checker's words.
+var sellerReasons = map[string]string{
+	"no earlier payment to this merchant from this profile":                                                   "no earlier payment to this seller from this profile",
+	"no earlier payment to this merchant in this deal (a merchant paid in an earlier deal is not recognised)": "no earlier payment to this seller in this deal (a seller paid in an earlier deal is not recognised)",
+}
+
+// shownReason is a checker's reason as a person reads it.
+func shownReason(reason string) string {
+	if said, ok := sellerReasons[reason]; ok {
+		return said
+	}
+	return reason
+}
+
+// shownDifference is a sealed difference's text as a person reads it: the
+// text holds a finding's reason inside "<id>: <reason>".
+func shownDifference(text string) string {
+	for checker, said := range sellerReasons {
+		text = strings.ReplaceAll(text, checker, said)
+	}
+	return text
+}
+
 // findingWords is one finding said for a person, in the words the card uses
 // and in its two amount forms (spokenMoney; capsule-viewer#844 is to own this
 // formatter when it lands):
@@ -1779,7 +1805,7 @@ var priceTail = regexp.MustCompile(`\s*\(the commit was \$-?\d+\.\d{2}, the offe
 //     the card's own phrase (card.facts.over with limitPhrase), and for a
 //     total over a period what it comes to with this order
 //     (card.finding.over_period);
-//   - any other: the checker's reason (else the id), and for a measured rule
+//   - any other: the checker's reason (shownReason; else the id), and for a measured rule
 //     it could not evaluate, that it could not be checked, as ruleCauses says.
 //
 // Checker text is made one printable line before it is put in any line, and
@@ -1787,7 +1813,7 @@ var priceTail = regexp.MustCompile(`\s*\(the commit was \$-?\d+\.\d{2}, the offe
 // the figures. A line the profile's wording cannot render says the rule.
 func findingWords(w cli.Wording, r *dealRules, f dealRulesFinding, m findingMoney) string {
 	money := func(v int64) string { return spokenMoney(v, m.currency) }
-	rule := checkerLine(f.Reason, math.MaxInt)
+	rule := checkerLine(shownReason(f.Reason), math.MaxInt)
 	if rule == "" {
 		rule = checkerLine(f.ID, math.MaxInt)
 	}

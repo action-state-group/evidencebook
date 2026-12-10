@@ -148,7 +148,7 @@ func evaluationLayer(se sealedEvent) dealAuthorityLayer {
 	var reasons []string
 	for _, d := range c.Differences {
 		if d.Text != "" {
-			reasons = append(reasons, d.Text)
+			reasons = append(reasons, shownDifference(d.Text))
 		}
 	}
 	l.Text = "Your rules: ASK, because " + strings.Join(reasons, " · ")

@@ -622,7 +622,7 @@ func dealStepLine(e dealEvent, showText bool) string {
 		var texts []string
 		for _, d := range e.Check.Differences {
 			if d.Text != "" {
-				texts = append(texts, d.Text)
+				texts = append(texts, shownDifference(d.Text))
 			}
 		}
 		return "Check flagged: " + strings.Join(texts, " · ")
