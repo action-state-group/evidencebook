@@ -468,6 +468,21 @@ func TestTheTermsLineSaysDatesMonthFirst(t *testing.T) {
 	assert.Equal(t, "2026-10-07", sayTerm("conditions.sku", "2026-10-07"))
 }
 
+// One day written two ways is a change, and the whole card keeps both ways.
+func TestTheCardKeepsOneDayWrittenTwoWaysApart(t *testing.T) {
+	dealFixture(t)
+	edit := func(name, old, new string) string {
+		raw, err := os.ReadFile(filepath.Join(bookingFixture, name))
+		require.NoError(t, err)
+		require.Contains(t, string(raw), old)
+		return writeJSON(t, strings.ReplaceAll(string(raw), old, new))
+	}
+	opened := dealRun(t, "open", "--input", edit("open.json", `"check_out": "2026-10-05"`, `"check_out": "Oct 5, 2026"`))
+	check := dealRun(t, "check", "--deal", opened["deal_id"].(string), "--input", edit("check-commit.json", `"check_out": "2026-10-07"`, `"check_out": "2026-10-05"`))
+	assert.Contains(t, check["card"], "a check-out date of 2026-10-05 (was Oct 5, 2026)")
+	assert.Contains(t, check["card"], "check out: you asked for Oct 5, 2026, but this is 2026-10-05")
+}
+
 // Items that differ only past the shortened title are said whole.
 func TestTheNotAskedCardKeepsLongItemsApart(t *testing.T) {
 	w := cli.BuiltinWording()
