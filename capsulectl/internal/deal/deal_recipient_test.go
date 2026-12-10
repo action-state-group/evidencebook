@@ -82,7 +82,7 @@ func TestDealPausesOnTheRecipientNotTheField(t *testing.T) {
 	pay := dealRun(t, "check", "--deal", again, "--input", writeJSON(t, `{"action":"pay","amount_minor":1200,"authorized_max_minor":1200,"terms":{"price_minor":1200}}`))
 	require.Equal(t, "pause", pay["verdict"])
 	assert.Equal(t, false, pay["recipient"].(map[string]any)["first_time"])
-	assert.NotContains(t, pay["card"], "first time dealing with this seller")
+	assert.NotContains(t, strings.ToLower(pay["card"].(string)), "first time dealing with this seller")
 
 	// A stranger on a marketplace: the same address pauses, naming them.
 	stranger := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"marketplace",

@@ -71,7 +71,7 @@ func TestACancelWithoutTheDeclarationStillCounts(t *testing.T) {
 	next, _ := draftOffer(t)
 	check := payPause(t, next)
 	assert.False(t, firstDealing(t, check), "%v", check["recipient"])
-	assert.NotContains(t, check["card"], "First time dealing with this seller")
+	assert.NotContains(t, strings.ToLower(check["card"].(string)), "first time dealing with this seller")
 }
 
 // A deal that is more than an offer is refused the declaration, and counts.
