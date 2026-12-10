@@ -1,7 +1,7 @@
 {
   "verification": {
     "verify": [
-      "verified"
+      "incomplete"
     ],
     "verdict": [
       "valid"
@@ -34,10 +34,17 @@
     "ca78c9581e28accb2c8d241d2326781acf7930f0dadda6fd490e1cf075c55ebc"
   ],
   "text": [
-    "✓ Unchanged since it was sealed",
+    "Incomplete",
+    "No outside witness has vouched for this log",
     "✓ 4 passed · 0 failed · 2 not checked",
     "How this page was checked",
+    "No witness receipt covers this log's checkpoint, so only its producer vouches for it.",
     "No witness this verifier trusts has vouched for this log: this file checks only against its holder's own signatures. Without such a receipt for its checkpoint, it could be a private copy of the log.",
+    "How much to show",
+    "Summary",
+    "Review",
+    "Audit",
+    "Everything: the answer, the rules and cases, the records and proofs.",
     "Receipt",
     "Your copy",
     "Stamped by both sides · checked",
@@ -107,7 +114,7 @@
     "Open: waiting for the merchant's receipt. It is expected to close by Nov 17, 2026.",
     "Records can be linked to this deal after this receipt was made (a merchant's confirmation, a shipping notice, a refund). This receipt shows those sealed when it was made; to see later ones, make a new report with `capsulectl deal report`. (as of Nov 3, 2026, 11:41 PM)",
     "This report states the receipt as of its checkpoint at Nov 3, 2026, 11:41 PM (the producer's time).",
-    "Not part of the report, worked out by this page when you opened it: today is Dec 9, 2026. The expected close, Nov 17, 2026, has passed as of today.",
+    "Not part of the report, worked out by this page when you opened it: today is Dec 10, 2026. The expected close, Nov 17, 2026, has passed as of today.",
     "This receipt covers this one deal. It is not a record of everything the agent did.",
     "Not countersigned: no other party has signed this record. It stands on the agent's own seal and any witness signature this file carries.",
     "What this does not claim",
@@ -199,8 +206,8 @@
     "Technical details",
     "· ✓ 4 passed · 0 failed · 2 not checked",
     "Checked by:",
-    "this page's code: @action-state-group/capsule-viewer 0.33.0 at 941ea40cd06a, verifier @action-state-group/agent-action-capsule 0.17.1 with cll 0.4.0. The bundle's own report, which this page does not check, names the tool that built it as \"capsulectl\", version not stated.",
-    "The checks ran on 2026-12-09T12:08:23Z.",
+    "this page's code: @action-state-group/capsule-viewer 0.34.0 at 68bc984a28dc, verifier @action-state-group/agent-action-capsule 0.18.0 with cll 0.4.0. The bundle's own report, which this page does not check, names the tool that built it as \"capsulectl\", version not stated.",
+    "The checks ran on 2026-12-10T07:16:46Z.",
     "1",
     "How it was checked",
     "Each line is one proof: what it proves, what it doesn't, its status here, and how to check it yourself.",
@@ -228,7 +235,8 @@
     "PASS",
     "1 of 1 records",
     "Whoever holds the key in the header signed this id. Not: that the key may act for the operator (rung 8).",
-    "capsulectl verify --profile NAME --capsule capsule.json",
+    "agent-action-capsule verify --transparent ENVELOPE --issuer-key PEM",
+    "ENVELOPE is this record's signature, decoded from hex. Make PEM from this record's key_id. The command checks the signature only: it does not tell you the envelope belongs to this record. The capsule_id it prints must equal the one row 1 recomputes; if they differ, the check fails.",
     "4",
     "Chain",
     "parent_capsule_id · relation",
@@ -247,7 +255,6 @@
     "Each record bound to a log position sits at that position.",
     "The signature on the log's checkpoint, and the fields it signs, verify.",
     "This record is in the book at that position, under the checkpoint root. Not: that the book was not rewritten before the checkpoint (rung 6).",
-    "capsulectl cll verify --profile NAME --proof PROOF.json",
     "6",
     "Checkpoint consistency",
     "retained head → this root",
@@ -289,7 +296,6 @@
     "NOT_PRESENT",
     "1 of 1 records",
     "The sealed Result in this bundle cites this record, and the verdict on the card is the one it carries. Not: that the verdict is right.",
-    "capsulectl verify --bundle bundle.json",
     "11",
     "Countersign",
     "a countersigner's signature over this file",
@@ -299,7 +305,6 @@
     "Countersignatures",
     "Countersigned: none",
     "A countersigner signed this file. Not: agreement with what its records say.",
-    "capsulectl countersign verify --profile NAME --directory URL_OR_FILE bundle.json",
     "Why the order.",
     "Each rung assumes the one below: an envelope is over an id, an id is over the JSON, inclusion is of an id, a checkpoint is over inclusions, a witness is of a checkpoint, a judgment is over verified records.",
     "What a status means here.",
@@ -314,7 +319,14 @@
     "2",
     "Every sealed record",
     "1 record. Open its row to see its signed envelope and fields.",
-    "fyi ·",
+    "The producer envelope · COSE_Sign1 (tag 18) · what is signed is the capsule's identity, not its JSON",
+    "A capsule may carry zero, one or several envelopes; each verifies on its own; none is in the id's preimage, so adding a signer never changes capsule_id. Verifying an envelope proves the key signed this id. It does not prove the key was allowed to act for the operator: that is rung 8.",
+    "empty by rule in a bare envelope; nothing here is ever evidence. A registrar's receipt is a separate Signed Statement (rung 7), never a header on this one.",
+    "the raw 32 bytes of capsule_id = SHA-256 over the JCS form of the capsule JSON (minus the id field itself). This is the digest. Change one byte of the capsule and it no longer matches.",
+    "signature · 64 bytes · Ed25519 over Sig_structure(\"Signature1\", protected header, external AAD = empty, payload)",
+    "The capsule JSON · format 4 · fields in clear vs committed by digest",
+    "fyi",
+    "·",
     "5f4e…973a",
     "checkpointed",
     "4",
@@ -334,7 +346,6 @@
     "·",
     "Shown by the page's module; covered by the file's fingerprint",
     "Witness",
-    "self-witnessed: no transparency-service receipt",
-    "verify independently at verify.agentactioncapsule.org or with a full verifier"
+    "self-witnessed: no transparency-service receipt"
   ]
 }
