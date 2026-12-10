@@ -648,7 +648,7 @@ func TestDealPickedItemIsNotAFalsePause(t *testing.T) {
 		assert.Equal(t, "pause", check["verdict"])
 		assert.Contains(t, differenceTexts(check), "Not what you asked: item funny otter sticker → "+item)
 		assert.Contains(t, differenceTexts(check), pickedSize)
-		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (item: you asked for funny otter sticker, but this is "+shortTitle(item)+") I picked size small 3.8in x 2.4in, which you didn't name.")
+		assert.Contains(t, check["card"], "Why I'm asking: it's not what you asked for (item: you asked for funny otter sticker, but this is "+shortTitle(item)+"). I picked size small 3.8in x 2.4in, which you didn't name.")
 		assert.Contains(t, check["unverified"], "Sticker listed on sale at $3.00 (list $3.50)")
 		assert.Empty(t, attrs(check["asked_attributes"]), "the item differs from the ask, so it is not the user's")
 	})

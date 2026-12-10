@@ -126,8 +126,9 @@ func TestOneDigestPinsAsBefore(t *testing.T) {
 }
 
 // A profile pinned to one digest before a set could be pinned reads, saves
-// and shows byte for byte as it did: the fixture and its profile show are
-// what the previous capsulectl wrote.
+// and shows byte for byte as it did: the fixture is what the previous
+// capsulectl wrote, and so is its profile show, apart from the unset
+// TrustedCOSEKeys that capsule-cli v0.1.11 added.
 func TestAProfilePinnedToOneDigestIsUnchanged(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	fixture, err := os.ReadFile("testdata/rules-checker/single-pin.yaml")
