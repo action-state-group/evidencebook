@@ -139,9 +139,9 @@ keys (`test_keys` in `vectors.json`). You can derive both yourself from their
 Trusting them is your own choice, for this test only. Never use them for
 anything else.**
 
-Nothing in the reply depends on how you reach the command. Only two members
-change from run to run: `issued_at` is the time of the run, and
-`request_digest` is the SHA-256 of your request octets. The canonical Artifact
+Nothing in the reply depends on how you reach the command. Only `issued_at`
+(the time of the run), `request_digest` (the SHA-256 of your request octets)
+and the signature over them change from run to run. The canonical Artifact
 for a given subject, anchor and derivation is the same for every requester it is answered to, whatever
 the nonce, encoding or run (profile §6.2).
 
@@ -151,7 +151,7 @@ Options:
 |---|---|
 | `-media-type` | `application/json` or `application/cbor`, the encoding of your request. The reply comes back in the same encoding |
 | `-in`, `-out` | request file and reply file; `-` (the default) is stdin or stdout |
-| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` subject and the `history_card/1` derivation are answered, and every other subject is refused with `not_authorized`. Every seeded record names `alice` as its counterparty: only `alice` is answered a record or exchange, and any other name is refused `not_authorized` |
+| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` and `checkpoint_range` subjects and the `history_card/1` and `history_card/2` derivations are answered, and every other subject is refused with `not_authorized`. Every seeded record names `alice` as its counterparty: only `alice` is answered a record or exchange, and any other name is refused `not_authorized` |
 | `-decline` | answer from a responder whose cost policy declines every request. The reply is a signed `policy_declined` refusal |
 
 The command uses neither a network nor a server. evidencebook also carries this

@@ -15,14 +15,14 @@
 // SHA-256 of public labels (the profile's conformance-vector responder and
 // log keys), so the records, the checkpoints and the keys are the same on
 // every run and every machine, and -info prints them for the caller to pin.
-// Only the reply's issued_at (the time of the run) and request_digest (the
-// caller's own octets) change from run to run; the canonical Artifact never
+// Only the reply's issued_at (the time of the run), request_digest (the
+// caller's own octets) and the signature over them change from run to run; the canonical Artifact never
 // depends on the requester, the nonce, the encoding or the run.
 //
 // -requester stands in for a transport's authentication: it is the identity
 // a transport would have authenticated. Without it only the checkpoints
-// subject and the history_card/1 derivation are answered, and every other
-// subject is refused not_authorized. Every seeded record names alice as its
+// and checkpoint_range subjects and the history_card/1 and /2 derivations are
+// answered, and every other subject is refused not_authorized. Every seeded record names alice as its
 // counterparty, so a record or exchange subject is answered to alice and to no
 // one else. -decline answers every request with
 // the responder's cost-policy refusal, policy_declined.

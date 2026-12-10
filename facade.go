@@ -317,6 +317,7 @@ const (
 	Adjudication                        = store.Adjudication
 	Agree                               = store.Agree
 	Agreed                              = store.Agreed
+	Amends                              = store.Amends
 	AskAbsent                           = store.AskAbsent
 	AskAnswered                         = store.AskAnswered
 	AskFailed                           = store.AskFailed
@@ -362,6 +363,7 @@ const (
 	DerivationSubjectBundle             = store.DerivationSubjectBundle
 	DerivedMetric                       = store.DerivedMetric
 	Disagree                            = store.Disagree
+	Disputes                            = store.Disputes
 	DoctorAsSigned                      = store.DoctorAsSigned
 	DoctorAsStranger                    = store.DoctorAsStranger
 	DoctorCheckpoint                    = store.DoctorCheckpoint
@@ -523,6 +525,7 @@ const (
 	RequestDraft01                      = store.RequestDraft01
 	RequestDraft02                      = store.RequestDraft02
 	RequestDraft03                      = store.RequestDraft03
+	Resolves                            = store.Resolves
 	SemanticJudgment                    = store.SemanticJudgment
 	SetComplete                         = store.SetComplete
 	SetNotShown                         = store.SetNotShown

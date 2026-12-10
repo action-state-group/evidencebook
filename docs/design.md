@@ -83,7 +83,7 @@ with the error so the caller does not append it twice.
 |---|---|
 | §4 Record Model | `Header`, `Record`, `Entry`, `HeaderVersion`, `StoredRecord` (durable form), `Book.Append`, `Book.Get` |
 | §4.1 Epistemic Type | `EpistemicType` and its eight constants, `EpistemicTypes`; `schemas/vendor/epistemic-types.json` (vendored set), `schemas/record-header.schema.json` |
-| §5 Typed Links | `Link`, `LinkType` and its six constants, `LinkTypes`, `Header.LinksTo` |
+| §5 Typed Links | `Link`, `LinkType` and its nine constants, `LinkTypes`, `Header.LinksTo` |
 | §6 Record/Payload Separation | `ArtifactStore`, `OpenOriginalsFile`, `MigratePayloadDir`, `Book.ResolvePayload`, `Book.ReplyOctets`, `UnavailableError`, `Book.AppendCapsule`, `CapsuleSealer`, `RecordHeaderMember` |
 | §6.1 Retention States | `RetentionState` and its five constants, `LifecycleStatement`, `Book.SetRetention`, `Book.Retention` |
 | §6.2 Disclosure Records | `DisclosureStatement`, `WithheldItem`, `PayloadsMode`, `Bundle.Disclosure` |
@@ -224,16 +224,15 @@ one of the book's records) or `identified`, and answers per
 plugin's `share.*` object. The other three switches travel unchanged;
 `Respond` does not act on them. `checkpoints` and `history_card/1` are the
 only public questions. Every other subject is gated and fails closed: a
-stranger is refused `not_authorized` under every tier, including `peers`,
-which means any authenticated peer. The gate is per subject
+stranger is refused `not_authorized` under every tier. `peers` and
+`prospective` are read as `counterparties`. The gate is per subject
 (evidencebook#114). Under `counterparties`, the default, a `record`,
 `exchange` or `correlation` subject is answered only to a counterparty, and
 only when every servable record it names (the record, every record citing
 the half, or every record held under the correlation key, which matches
 exactly) names that requester in `counterparty_ref`. The responder's own
 bookkeeping records are never served, so they never count here and nothing
-of them is disclosed; `prospective` is read as `counterparties`,
-as the mesh plugin reads it. It is decided before the subject is resolved,
+of them is disclosed. It is decided before the subject is resolved,
 so a requester no record names gets one refusal whether a record is held or
 not; the uniform refusal policy also folds a counterparty's
 `no_such_subject` into `policy_declined`. `range` and `full_history` reach

@@ -72,6 +72,11 @@ func TestEpistemicTypeThreeWayParity(t *testing.T) {
 
 func TestLinkAndRetentionVocabularyParity(t *testing.T) {
 	schema := readJSON[headerSchema](t, "schemas/record-header.schema.json")
+	for _, v := range []LinkType{Amends, Disputes, Resolves} {
+		if !slices.Contains(LinkTypes(), v) {
+			t.Fatalf("LinkTypes() lacks %s", v)
+		}
+	}
 	var links []string
 	for _, v := range LinkTypes() {
 		links = append(links, string(v))

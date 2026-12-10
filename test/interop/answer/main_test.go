@@ -142,6 +142,7 @@ func TestRefusals(t *testing.T) {
 		{"no such subject", missing, evidencebook.ProfileID, "alice", false, evidencebook.ReasonNoSuchSubject},
 		{"unsupported version", record, "evidence-interop/9", "alice", false, evidencebook.ReasonRequestMalformed},
 		{"unauthenticated", record, evidencebook.ProfileID, "", false, evidencebook.ReasonNotAuthorized},
+		{"not the counterparty", record, evidencebook.ProfileID, "bob", false, evidencebook.ReasonNotAuthorized},
 	} {
 		reply := ask(t, request(t, v.record, pin, "n", v.profile, evidencebook.MediaTypeJSON), v.requester, v.decline)
 		if reply.Refusal == nil || reply.Refusal.Reason != v.reason {
