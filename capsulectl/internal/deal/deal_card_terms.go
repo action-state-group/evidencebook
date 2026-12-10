@@ -216,12 +216,12 @@ func cardTermsLine(w cli.Wording, state dealState, snap dealSnapshot, r dealChec
 	return w.Line("card.terms.label", cli.V{"terms": listWords(said, "and")})
 }
 
-// cardConditionWords is one condition: a date condition holding a date has
-// its own phrase ("a check-out date of Oct 7, 2026"), every other is its name
-// (its key, spaced) and value.
+// cardConditionWords is one condition: a date condition has its own phrase
+// ("a check-out date of Oct 7, 2026"), with a value that is not a date as
+// written; every other is its name (its key, spaced) and value.
 func cardConditionWords(w cli.Wording, key, value string) string {
-	if said := sayTerm("conditions."+key, value); said != value {
-		return w.Line("card.terms.date."+key, cli.V{"value": said})
+	if slices.Contains(dateConditions, key) {
+		return w.Line("card.terms.date."+key, cli.V{"value": sayTerm("conditions."+key, value)})
 	}
 	return w.Line("card.terms.condition", cli.V{"name": strings.ReplaceAll(key, "_", " "), "value": value})
 }

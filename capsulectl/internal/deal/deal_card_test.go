@@ -458,7 +458,8 @@ func TestTheTermsLineSaysDatesMonthFirst(t *testing.T) {
 	} {
 		assert.Equal(t, want, cardConditionWords(w, key, "2026-10-07"))
 	}
-	assert.Equal(t, "check out: after 11am", cardConditionWords(w, "check_out", "after 11am"))
+	assert.Equal(t, "a check-out date of 2026-10-05T11:00:00Z", cardConditionWords(w, "check_out", "2026-10-05T11:00:00Z"))
+	assert.Equal(t, "sku: 2026-10-07", cardConditionWords(w, "sku", "2026-10-07"))
 	assert.Equal(t, "2026-10-07", sayTerm("conditions.sku", "2026-10-07"))
 }
 

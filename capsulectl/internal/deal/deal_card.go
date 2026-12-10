@@ -308,11 +308,15 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 	return w.Line("card.why.not_asked.what", cli.V{"changes": strings.Join(changes[:min(len(changes), 2)], "; ")})
 }
 
+// dateConditions are the conditions that name a date. Each has its own phrase
+// on the terms line (card.terms.date.<name>).
+var dateConditions = []string{"check_in", "check_out", "delivery_date", "cancel_by", "due_by"}
+
 // sayTerm is a term's value as a card says it: a date term month-first,
 // every other term as written. The key is "when" or "conditions.<name>".
 func sayTerm(key, v string) string {
-	switch key {
-	case "when", "conditions.check_in", "conditions.check_out", "conditions.delivery_date", "conditions.cancel_by", "conditions.due_by":
+	name, isCondition := strings.CutPrefix(key, "conditions.")
+	if key == "when" || isCondition && slices.Contains(dateConditions, name) {
 		return readDay(v)
 	}
 	return v
