@@ -2665,6 +2665,214 @@
    }
   },
   {
+   "name": "a counterparty asks Service History the member lists",
+   "retained": {
+    "policy_digest": "71b12ffbd2e0e4de0b45ddbc6b4b83ddac8cd203fd0765a23ccbe5b61140b485",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning",
+      "name",
+      "contact",
+      "asked_of_you_log",
+      "shop_purchases",
+      "pre_book_history"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": 3,
+        "per": "P7D",
+        "placeholder": true,
+        "shared": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "standard_history/5"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication",
+        "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    }
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MISMATCH",
+   "finding": {
+    "policy_digest": "71b12ffbd2e0e4de0b45ddbc6b4b83ddac8cd203fd0765a23ccbe5b61140b485"
+   },
+   "evidence": {
+    "authenticated": true,
+    "subject_records": [
+     "abababababababababababababababababababababababababababababababab"
+    ],
+    "records": [
+     {
+      "record": "abababababababababababababababababababababababababababababababab",
+      "signed_by": "responder",
+      "counterparty": "asker"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a counterparty asks Service History the member does not list",
+   "retained": {
+    "policy_digest": "0a5872f734e84fe9b0cb9aebde105ed5ff4774f70f612cad51803cd84144e857",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning",
+      "name",
+      "contact",
+      "asked_of_you_log",
+      "shop_purchases",
+      "pre_book_history"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": 3,
+        "per": "P7D",
+        "placeholder": true,
+        "shared": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "standard_history/5"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    }
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MATCH",
+   "evidence": {
+    "authenticated": true,
+    "subject_records": [
+     "abababababababababababababababababababababababababababababababab"
+    ],
+    "records": [
+     {
+      "record": "abababababababababababababababababababababababababababababababab",
+      "signed_by": "responder",
+      "counterparty": "asker"
+     }
+    ]
+   }
+  },
+  {
    "name": "policy changed later: the ask made before it",
    "retained": {
     "policy_digest": "0a5872f734e84fe9b0cb9aebde105ed5ff4774f70f612cad51803cd84144e857",

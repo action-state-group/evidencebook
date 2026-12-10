@@ -34,7 +34,7 @@
     "adjudication",
     "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
    ],
-   "settings": [
+   "kept_as_settings": [
     "advertise_evidence_requests"
    ]
   }
@@ -67,7 +67,7 @@
    "counterparty": [
     "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
    ],
-   "settings": [
+   "kept_as_settings": [
     "advertise_evidence_requests"
    ]
   }

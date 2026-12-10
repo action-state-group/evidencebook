@@ -239,10 +239,10 @@ def person_reads(budget_asks, name="evidencebook default v1", holder="person"):
 SHAPES = [
     shape("mesh plugin default", mesh(), stranger=STRANGER, identified=[CORROBORATION],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication", CORROBORATION],
-          settings=["advertise_evidence_requests"]),
+          kept_as_settings=["advertise_evidence_requests"]),
     shape("mesh plugin, all off", mesh(share_history_segments="off", share_record_at_completion="off",
                                        share_adjudications="off", share_exchange_corroboration="off"),
-          stranger=STRANGER, identified=[], counterparty=[CORROBORATION], settings=["advertise_evidence_requests"]),
+          stranger=STRANGER, identified=[], counterparty=[CORROBORATION], kept_as_settings=["advertise_evidence_requests"]),
     shape("capsule-cli", {"stranger_safe": ["history_card/2"]}, stranger=["history_card/2"]),
     shape("capsule-cli with the deal half", {"stranger_safe": ["history_card/2"], "share_deal_half": "counterparty"},
           stranger=["history_card/2"], counterparty=["deal_half"]),
@@ -390,6 +390,15 @@ CHECKS += [
                                                                                          "answers", []))),
          request("full_history", derivation="standard_history/1", v1=True), "derivation_unsupported", "MATCH",
          authenticated=True, subject_records=[H], records=[held()]),
+]
+# A counterparty is answered Service History only where the member commits to it.
+SERVES = retained(edit(PERSON, lambda m: m["tiers"]["counterparty"]["answers"].append(SERVICE_4)))
+HISTORY = request("full_history", derivation=SERVICE_4, v1=True)
+CHECKS += [
+    case("a counterparty asks Service History the member lists", SERVES, HISTORY, "derivation_unsupported",
+         "MISMATCH", authenticated=True, subject_records=[H], records=[held()]),
+    case("a counterparty asks Service History the member does not list", K, HISTORY, "derivation_unsupported",
+         "MATCH", authenticated=True, subject_records=[H], records=[held()]),
 ]
 BEFORE, AFTER = retained(PERSON), retained(edit(PERSON, put("tiers", "identified", "answers", [])))
 CHECKS += [

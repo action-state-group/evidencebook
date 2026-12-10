@@ -94,6 +94,11 @@ def test_earlier_shape(case):
     if "stranger_budget" in reads:
         member["tiers"]["stranger"]["budget"] = reads["stranger_budget"]
     member["private"] += [c for c in reads.get("private_adds", []) if c not in member["private"]]
+    if "settings" in reads:  # each is the earlier member's own value
+        assert reads["settings"] == {k: case["policy"][k] for k in ("name", "holder", "round", "window", "staple",
+                                                                     "more_than_standard", "receipt",
+                                                                     "asked_log_retention_days")}
+        member["settings"] = reads["settings"]
     VALIDATOR.validate(member)
 
 
@@ -109,6 +114,11 @@ def test_check_case_is_well_formed(case):
         assert re.fullmatch("[0-9a-f]{64}", kept["policy_digest"])
         if "profile" in kept["policy"]:
             VALIDATOR.validate(kept["policy"])
+
+
+def test_the_oversize_case_is_oversize():
+    (case,) = [c for c in CHECKS["cases"] if "over the size limit" in c["name"]]
+    assert len(rfc8785.dumps(case["request"])) > 16 * 1024  # the plugin's MAX_REQUEST_BYTES
 
 
 def test_check_case_names_are_distinct():
