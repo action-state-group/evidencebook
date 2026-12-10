@@ -1,2 +1,0 @@
-<!-- changelog: python/CHANGELOG.md -->
-- The x-deal-v0 and x-deal-v1 profiles left `capsule-evidencebook` for the new distribution `capsule-evidencebook-deal` in `python/deal/` (import `evidencebook_deal`, `evidencebook_deal.v1`) (evidencebook#1282). The core wheel ships no `evidencebook.deal` and needs neither `jsonschema` nor `idna`. Callers change `evidencebook.deal` to `evidencebook_deal` and install `capsule-evidencebook-deal`.
