@@ -71,29 +71,29 @@ step "§3 the test responder"
 info=$(go run ./test/interop/answer -info)
 for v in e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117 \
   c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af \
-  8f0142d2cbfb25f74c02f65166270bba22e095dab41837c92830849a6570b7d1 \
-  ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff \
-  b459173e70b59a4b95104eb06b06d3232cca39999d57734faa557f7cf4c07127 \
-  3156de7f35902ca69609747419b5ed08f28b48310f8b5b20303a9158c5d3b792 \
-  3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a \
-  23f8f1bffc3b15eab6edd7fe7962b694a4aa9791607a7c8c498f95c4dbbbafa3 \
-  a4c86e6af745ce2ae325311fd24429b0ccef49cb925e0a98cd40b46aab63cb04 \
-  7e6fb908d2d7703a50a5c5a33fe36c7d3359eef38221a499c0067f2dee6e9bc7 \
-  82dcc9fc98c0b848aba5a7722e1e40a620261be3670f5f4719e5d7439e7a6f61; do
+  9e0276b16c7b286c95fd5c91d2b149122c025110ba0099b82d97133b835a9bf5 \
+  a81e7c98a40568ccd47789bc63fa16e96d8d4594c1bd32412bd338a8c375944b \
+  9ee397aff9224efcd4e1f2dfbd2cc09b7764e676bc4d1ac37ada9d156fb7a116 \
+  a5a6a3a8edbaf8b84808e36cf7020b11136126620bef4f5b6174790de8b0c6d4 \
+  19477cb8d49e03ee5cbca2d40d3dde694dcfe78fbf6d7f586ed76e185fe1961a \
+  39a9bbc033c5e4e4add0601b9c3fa70f53b30c184c791cb7e54b66f1fac3833c \
+  dfa50c357cf7e08998c8dc3f6ddd0e7819fe653534f5726c60edbd5733c786d4 \
+  ead1f97e9710a7c2bb1ab2a83964433f26ce12b2ee845517a02b4a539caea691 \
+  1767d96492dc2c22c5d648cd9077b131e1a28fef6a69d119693ecd94c8a61487; do
   grep -q "\"$v\"" <<<"$info" || fail "-info does not print $v"
 done
 
 step "§4 requests"
 mkdir -p run
-PIN=ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff
-REC=3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a
+PIN=a81e7c98a40568ccd47789bc63fa16e96d8d4594c1bd32412bd338a8c375944b
+REC=19477cb8d49e03ee5cbca2d40d3dde694dcfe78fbf6d7f586ed76e185fe1961a
 printf '%s' '{"coverage":{"expected_pin":"'$PIN'"},"nonce":"alice-1","profile":"evidence-interop/0","subject":{"record":"'$REC'"}}' > run/positive.req.json
 go run ./test/interop/answer -media-type application/json -requester alice -in run/positive.req.json -out run/positive.reply.json
-printf '%b' '\xa4\x65nonce\x65bob-1\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance-bob.req.cbor
-n=$(wc -c < run/invariance-bob.req.cbor | tr -d ' ')
+printf '%b' '\xa4\x65nonce\x65again\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance.req.cbor
+n=$(wc -c < run/invariance.req.cbor | tr -d ' ')
 [ "$n" = 211 ] || fail "the CBOR request is $n bytes, the page says 211"
-want_sha run/invariance-bob.req.cbor 31c09e435cca141afb5bdb65cb8fd81f63dce284086920f00da46404a107df02
-go run ./test/interop/answer -media-type application/cbor -requester bob -in run/invariance-bob.req.cbor -out run/invariance-bob.reply.cbor
+want_sha run/invariance.req.cbor 3d7532a0791bae2ab513929533e410777ee43fef29f64b180f4732f88d9b83f9
+go run ./test/interop/answer -media-type application/cbor -requester alice -in run/invariance.req.cbor -out run/invariance.reply.cbor
 go run ./test/interop/answer -media-type application/json -requester alice -decline -in run/positive.req.json -out run/declined.reply.json
 printf '%s' '{"coverage":{"expected_pin":"'$PIN'"},"nonce":"alice-2","profile":"evidence-interop/0","subject":{"record":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}}' > run/missing.req.json
 go run ./test/interop/answer -media-type application/json -requester alice -in run/missing.req.json -out run/missing.reply.json

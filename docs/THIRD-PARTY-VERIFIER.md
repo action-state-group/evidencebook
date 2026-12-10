@@ -123,15 +123,15 @@ are the same on every run and on every machine:
 |---|---|
 | `responder_key` | `e84fed8190a6116016bf68ef2fc1780a919e9ed2d9f88efb895a954ffd7f0117` |
 | log key `kid` | `c82acf66ef2bdc106017544b91873dfbdc92f0963b099d49b0f621bedf76e2af` |
-| checkpoint 1 `expected_pin` | `8f0142d2cbfb25f74c02f65166270bba22e095dab41837c92830849a6570b7d1` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
-| checkpoint 2 `expected_pin` | `ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
-| record 1 | `b459173e70b59a4b95104eb06b06d3232cca39999d57734faa557f7cf4c07127` |
-| record 2 | `3156de7f35902ca69609747419b5ed08f28b48310f8b5b20303a9158c5d3b792` |
-| record 3 | `3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a` |
-| record 4 | `23f8f1bffc3b15eab6edd7fe7962b694a4aa9791607a7c8c498f95c4dbbbafa3` |
-| record 5 | `a4c86e6af745ce2ae325311fd24429b0ccef49cb925e0a98cd40b46aab63cb04` |
-| record 6 | `7e6fb908d2d7703a50a5c5a33fe36c7d3359eef38221a499c0067f2dee6e9bc7` |
-| record 7 | `82dcc9fc98c0b848aba5a7722e1e40a620261be3670f5f4719e5d7439e7a6f61` |
+| checkpoint 1 `expected_pin` | `9e0276b16c7b286c95fd5c91d2b149122c025110ba0099b82d97133b835a9bf5` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
+| checkpoint 2 `expected_pin` | `a81e7c98a40568ccd47789bc63fa16e96d8d4594c1bd32412bd338a8c375944b` (`iss` `evidence-stream-1`, `sub` `evidence-stream-1`) |
+| record 1 | `9ee397aff9224efcd4e1f2dfbd2cc09b7764e676bc4d1ac37ada9d156fb7a116` |
+| record 2 | `a5a6a3a8edbaf8b84808e36cf7020b11136126620bef4f5b6174790de8b0c6d4` |
+| record 3 | `19477cb8d49e03ee5cbca2d40d3dde694dcfe78fbf6d7f586ed76e185fe1961a` |
+| record 4 | `39a9bbc033c5e4e4add0601b9c3fa70f53b30c184c791cb7e54b66f1fac3833c` |
+| record 5 | `dfa50c357cf7e08998c8dc3f6ddd0e7819fe653534f5726c60edbd5733c786d4` |
+| record 6 | `ead1f97e9710a7c2bb1ab2a83964433f26ce12b2ee845517a02b4a539caea691` |
+| record 7 | `1767d96492dc2c22c5d648cd9077b131e1a28fef6a69d119693ecd94c8a61487` |
 
 The responder key and the log key are the vectors' `responder` and `log` test
 keys (`test_keys` in `vectors.json`). You can derive both yourself from their
@@ -139,10 +139,10 @@ keys (`test_keys` in `vectors.json`). You can derive both yourself from their
 Trusting them is your own choice, for this test only. Never use them for
 anything else.**
 
-Nothing in the reply depends on how you reach the command. Only two members
-change from run to run: `issued_at` is the time of the run, and
-`request_digest` is the SHA-256 of your request octets. The canonical Artifact
-for a given subject, anchor and derivation is the same whoever asks, whatever
+Nothing in the reply depends on how you reach the command. Only `issued_at`
+(the time of the run), `request_digest` (the SHA-256 of your request octets)
+and the signature over them change from run to run. The canonical Artifact
+for a given subject, anchor and derivation is the same for every requester it is answered to, whatever
 the nonce, encoding or run (profile §6.2).
 
 Options:
@@ -151,7 +151,7 @@ Options:
 |---|---|
 | `-media-type` | `application/json` or `application/cbor`, the encoding of your request. The reply comes back in the same encoding |
 | `-in`, `-out` | request file and reply file; `-` (the default) is stdin or stdout |
-| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` subject and the `history_card/1` derivation are answered, and every other subject is refused with `not_authorized`. Use any name |
+| `-requester` | stands in for your transport's authentication. It is the identity a transport would have authenticated you as. Without it, only the `checkpoints` and `checkpoint_range` subjects and the `history_card/1` and `history_card/2` derivations are answered, and every other subject is refused with `not_authorized`. Every seeded record names `alice` as its counterparty: only `alice` is answered a record or exchange, and any other name is refused them with `not_authorized` |
 | `-decline` | answer from a responder whose cost policy declines every request. The reply is a signed `policy_declined` refusal |
 
 The command uses neither a network nor a server. evidencebook also carries this
@@ -169,8 +169,8 @@ that you can compare your own encoder's output with it, and then gets the reply.
 
 ```bash
 mkdir -p run
-PIN=ed57f9a932da9b9c4ae4be370b9b8e75b50abbe7bb0e36f0c808ce0b3611daff
-REC=3855d926d1c64c6a53e15a0b6112aa4954ab15f23493c5837471f53af1b8230a
+PIN=a81e7c98a40568ccd47789bc63fa16e96d8d4594c1bd32412bd338a8c375944b
+REC=19477cb8d49e03ee5cbca2d40d3dde694dcfe78fbf6d7f586ed76e185fe1961a
 ```
 
 **Positive.** Record 3 under checkpoint 2, as `alice`:
@@ -180,16 +180,18 @@ printf '%s' '{"coverage":{"expected_pin":"'$PIN'"},"nonce":"alice-1","profile":"
 go run ./test/interop/answer -media-type application/json -requester alice -in run/positive.req.json -out run/positive.reply.json
 ```
 
-**Invariance.** The same question, as `bob` with another nonce, in
+**Invariance.** The same question, as `alice` again with another nonce, in
 deterministic CBOR. Your encoder's output must be these 211 bytes, with SHA-256
-`31c09e435cca141afb5bdb65cb8fd81f63dce284086920f00da46404a107df02`:
+`3d7532a0791bae2ab513929533e410777ee43fef29f64b180f4732f88d9b83f9`:
 
 ```bash
-printf '%b' '\xa4\x65nonce\x65bob-1\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance-bob.req.cbor
-go run ./test/interop/answer -media-type application/cbor -requester bob -in run/invariance-bob.req.cbor -out run/invariance-bob.reply.cbor
+printf '%b' '\xa4\x65nonce\x65again\x67profile\x72evidence-interop/0\x67subject\xa1\x66record\x78\x40'$REC'\x68coverage\xa1\x6cexpected_pin\x78\x40'$PIN > run/invariance.req.cbor
+go run ./test/interop/answer -media-type application/cbor -requester alice -in run/invariance.req.cbor -out run/invariance.reply.cbor
 ```
 
-Check this pair together with the positive pair (`run/positive.*`).
+Under `counterparties` a record is answered to its one counterparty, so this
+pair varies the nonce and the encoding, not the caller. Check this pair
+together with the positive pair (`run/positive.*`).
 
 **Declined.** The positive request, sent to a responder that declines it:
 
@@ -256,7 +258,7 @@ and the replies you received instead (§8.3).
 | Class | What you run | Vector case whose `expected` is the specified result | In short |
 |---|---|---|---|
 | Positive | `run/positive.req.json` and its reply | `valid-exchange` | envelope; every required property `PASS`; row `envelope-7`: `UNKNOWN`, `UNKNOWN`, `not_evaluable`, because the profile fixes no content rule, so with no content evaluator the requirement is `UNKNOWN`; `claim.evidence` is the `artifact_digest`, and `claim.proofs` is the `cll-inclusion-proof` entry |
-| Invariance | the positive pair and the `bob` CBOR pair, as one set of two exchanges | `invariance-two-nonces-two-transports` | two envelopes, each as for the positive class; the Artifact octets are identical; `caller_invariance` `PASS` |
+| Invariance | the positive pair and the second CBOR pair, as one set of two exchanges | `invariance-two-nonces-two-transports` | two envelopes, each as for the positive class; the Artifact octets are identical; `caller_invariance` `PASS` |
 | Tampered | the vector inputs of `tampered-artifact`, `wrong-request-digest`, `envelope-bad-signature`, `envelope-untrusted-responder`, `envelope-subject-mismatch`, `envelope-anchor-not-the-pin`, `verification-material-tampered`, `inclusion-proof-forged-and-signed`, `forged-refusal-untrusted-key` and `forged-refusal-bad-signature` | each case itself | the property each case breaks is `FAIL`; row `envelope-2` (`INSUFFICIENT`) for the eight envelope cases and `refusal-failed` (`UNKNOWN`) for the two forged refusals. A conforming responder never sends these. To check your verifier on this responder's bytes as well, flip one bit of the decoded `artifact` in `run/positive.reply.json`: `artifact_digest` is then `FAIL`, row `envelope-2` |
 | Declined | `run/positive.req.json` and `run/declined.reply.json` | `declined` | refusal `policy_declined`; every refusal property `PASS`; row `refusal-withheld`: `WITHHELD`, `GAP`, `not_evaluable`, with presentation `analysis` or `story` |
 | Missing evidence | `run/missing.req.json` and its reply | `missing-evidence-no-such-subject` | refusal `no_such_subject`; row `refusal-no_such_subject`: `NOT_FOUND`, `GAP`, `not_evaluable` |

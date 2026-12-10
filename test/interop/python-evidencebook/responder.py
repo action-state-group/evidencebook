@@ -64,16 +64,17 @@ def main(directory: str, out_path: str, profile: str = eb.PROFILE) -> None:
                        responder=policy or eb.ResponderPolicy(refusal_policy=eb.REFUSAL_POLICY_SPECIFIC))
 
     book = open_book("responder")
-    records = [book.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref=f"order-{i}")) for i in range(3)]
+    records = [book.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref=f"order-{i}", counterparty_ref="alice")) for i in range(3)]
     earlier = book.checkpoint()
     # The later records cite the third, so the exchange of the third is a record set.
     for i in range(3, 7):
         records.append(book.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref=f"order-{i}",
-                                            links=(eb.Link(eb.CITES, records[2].record_id),))))
+                                            counterparty_ref="alice", links=(eb.Link(eb.CITES, records[2].record_id),))))
     anchor = book.checkpoint()
     pin = anchor.anchor_digest
-    # The vectors' requesters are no record's counterparty: answer under the peers tier.
-    peers = eb.SharePolicy(history_segments="peers")
+    # Every record names alice as its counterparty, the one requester answered its
+    # record bodies; the "bob" members below keep their names for the comparison.
+    sharing = eb.SharePolicy()
     subject = eb.Subject("record", records[2].record_id)
 
     def request(s: eb.Subject, pin: str, nonce: str, profile: str, media_type: str) -> eb.Message:
@@ -81,7 +82,7 @@ def main(directory: str, out_path: str, profile: str = eb.PROFILE) -> None:
         return eb.Message(eb.encode_request(req, media_type), media_type)
 
     def respond(m: eb.Message, requester: str, on: eb.Book = book) -> eb.Reply:
-        return on.respond(m, eb.RespondOptions(authenticated_requester=requester, policy=peers))[0]
+        return on.respond(m, eb.RespondOptions(authenticated_requester=requester, policy=sharing))[0]
 
     out: dict = {} if profile == eb.PROFILE else {"profile": profile}
     out |= {
@@ -95,10 +96,10 @@ def main(directory: str, out_path: str, profile: str = eb.PROFILE) -> None:
     }
     exchanges = out["exchanges"]
 
-    # Request C (JSON) by alice and request D (CBOR, another nonce) by bob.
+    # Request C (JSON) and request D (CBOR, another nonce), both by alice.
     req_c = request(subject, pin, "2026-10-12T00:00:10Z/c", profile, eb.MEDIA_TYPE_JSON)
     req_d = request(subject, pin, "2026-10-12T00:00:20Z/d", profile, eb.MEDIA_TYPE_CBOR)
-    reply_c, reply_d = respond(req_c, "alice"), respond(req_d, "bob")
+    reply_c, reply_d = respond(req_c, "alice"), respond(req_d, "alice")
     if reply_c.envelope is None or reply_d.envelope is None:
         raise SystemExit("requests C and D were refused")
     exchanges["valid-exchange"] = {"requests": [carry(req_c)], "replies": [carry(reply_c.message)]}
@@ -118,7 +119,7 @@ def main(directory: str, out_path: str, profile: str = eb.PROFILE) -> None:
     # The same two variations for a record-set subject: an exchange.
     for name, nonce, media_type, requester in (
             ("exchange-alice-json-nonce-c", "2026-10-12T00:00:10Z/c", eb.MEDIA_TYPE_JSON, "alice"),
-            ("exchange-bob-cbor-nonce-d", "2026-10-12T00:00:20Z/d", eb.MEDIA_TYPE_CBOR, "bob")):
+            ("exchange-bob-cbor-nonce-d", "2026-10-12T00:00:20Z/d", eb.MEDIA_TYPE_CBOR, "alice")):
         reply = respond(request(eb.Subject("exchange", records[2].record_id), pin, nonce, profile, media_type),
                         requester)
         if reply.envelope is None:

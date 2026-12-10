@@ -87,8 +87,8 @@ func TestInfoIsStable(t *testing.T) {
 	}
 }
 
-// TestArtifactIsInvariant: two requesters, two nonces, JSON and CBOR, each
-// in its own run, get envelopes for the same record and anchor whose
+// TestArtifactIsInvariant: the counterparty asks with three nonces, JSON and
+// CBOR, each in its own run, and get envelopes for the same record and anchor whose
 // canonical Artifact octets are identical (ER §5, FR-8).
 func TestArtifactIsInvariant(t *testing.T) {
 	book := readInfo(t)
@@ -96,8 +96,8 @@ func TestArtifactIsInvariant(t *testing.T) {
 	var artifacts [][]byte
 	for _, v := range []struct{ requester, nonce, mediaType string }{
 		{"alice", "alice-1", evidencebook.MediaTypeJSON},
-		{"bob", "bob-1", evidencebook.MediaTypeCBOR},
-		{"carol", "2026-10-13T00:00:00Z/carol", evidencebook.MediaTypeJSON},
+		{"alice", "again", evidencebook.MediaTypeCBOR},
+		{"alice", "2026-10-13T00:00:00Z/third", evidencebook.MediaTypeJSON},
 	} {
 		m := request(t, record, pin, v.nonce, evidencebook.ProfileID, v.mediaType)
 		reply := ask(t, m, v.requester, false)
@@ -142,6 +142,7 @@ func TestRefusals(t *testing.T) {
 		{"no such subject", missing, evidencebook.ProfileID, "alice", false, evidencebook.ReasonNoSuchSubject},
 		{"unsupported version", record, "evidence-interop/9", "alice", false, evidencebook.ReasonRequestMalformed},
 		{"unauthenticated", record, evidencebook.ProfileID, "", false, evidencebook.ReasonNotAuthorized},
+		{"not the counterparty", record, evidencebook.ProfileID, "bob", false, evidencebook.ReasonNotAuthorized},
 	} {
 		reply := ask(t, request(t, v.record, pin, "n", v.profile, evidencebook.MediaTypeJSON), v.requester, v.decline)
 		if reply.Refusal == nil || reply.Refusal.Reason != v.reason {
@@ -176,14 +177,14 @@ func TestGuideQuotesThisBook(t *testing.T) {
 	if !strings.Contains(string(guide), "PIN="+book.Checkpoints[1].Pin) || !strings.Contains(string(guide), "REC="+book.Records[2]) {
 		t.Error("the guide's PIN and REC are not checkpoint 2 and record 3")
 	}
-	cbor := request(t, book.Records[2], book.Checkpoints[1].Pin, "bob-1", evidencebook.ProfileID, evidencebook.MediaTypeCBOR).Octets
+	cbor := request(t, book.Records[2], book.Checkpoints[1].Pin, "again", evidencebook.ProfileID, evidencebook.MediaTypeCBOR).Octets
 	sum := sha256.Sum256(cbor)
 	if !strings.Contains(string(guide), hex.EncodeToString(sum[:])) || !strings.Contains(string(guide), "these 211 bytes") || len(cbor) != 211 {
 		t.Errorf("the guide's CBOR request digest or length is not %x (%d bytes)", sum, len(cbor))
 	}
 	if encoded, err := evidencebook.EncodeRequest(evidencebook.EvidenceRequest{
 		Subject: evidencebook.Subject{Kind: evidencebook.SubjectRecord, Digest: book.Records[2]}, Coverage: evidencebook.Coverage{ExpectedPin: book.Checkpoints[1].Pin},
-		Nonce: "bob-1", Profile: evidencebook.ProfileID,
+		Nonce: "again", Profile: evidencebook.ProfileID,
 	}, evidencebook.MediaTypeCBOR); err != nil || !bytes.Equal(encoded, cbor) {
 		t.Errorf("the hand-made CBOR request is not the deterministic encoding (%v)", err)
 	}
