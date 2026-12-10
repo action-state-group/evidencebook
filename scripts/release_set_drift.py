@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -76,6 +77,55 @@ def is_pseudo(version: str, commit: str) -> bool:
 
 class Cannot(Exception):
     """Something could not be read (exit 2)."""
+
+
+class Drift(Exception):
+    """A version the Go tool itself refuses (exit 1)."""
+
+
+# ---- versions: Go's semver precedence and what Go says a version is ----------------------------------------------------
+SEMVER = re.compile(r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+incompatible)?$")
+PSEUDO_TAIL = re.compile(r"\d{14}-[0-9a-f]{12}(?:\+incompatible)?$")
+
+
+def semver_key(version: str):
+    """A sort key in semantic-version precedence order, or None when the string is not a version."""
+    m = SEMVER.match(version)
+    if not m:
+        return None
+    pre = m.group(4)
+    ids = (1,) if pre is None else (0, tuple((0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")))
+    return int(m.group(1)), int(m.group(2)), int(m.group(3)), ids
+
+
+def go_origin(module: str, version: str) -> tuple[str, str]:
+    """(repository URL, full commit) of a module version, asked of the source repository with an empty module cache, so Go
+    itself validates a pseudo-version's base and timestamp and no cached answer stands in. A version Go refuses raises Drift;
+    anything else that fails (network, a missing tool, an answer without the commit) raises Cannot."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        env = dict(os.environ, GOPROXY="direct", GONOPROXY="", GOPRIVATE="", GOWORK="off", GO111MODULE="on",
+                   GOFLAGS="-modcacherw", GOTOOLCHAIN="local", GOMODCACHE=os.path.join(tmp, "mod"), GIT_TERMINAL_PROMPT="0")
+        try:
+            r = subprocess.run(["go", "list", "-m", "-json", f"{module}@{version}"], cwd=tmp, env=env, capture_output=True,
+                               text=True, stdin=subprocess.DEVNULL, timeout=300)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise Cannot(f"cannot run go list for {module}@{version}: {exc}") from exc
+    if r.returncode != 0:
+        why = r.stderr.strip()
+        # A failed git command reads as "invalid version" too, so only Go's own verdicts on a version count as drift.
+        refused = "invalid pseudo-version:" in why or "unknown revision" in why
+        if refused and "exit status" not in why and "fatal:" not in why:
+            raise Drift(why)
+        raise Cannot(f"go list {module}@{version} failed: {why}")
+    try:
+        info = json.loads(r.stdout)
+        got, origin = info["Version"], info["Origin"]
+        url, commit = origin["URL"], origin["Hash"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise Cannot(f"go list {module}@{version} gave no origin: {exc}") from exc
+    if got != version or not re.fullmatch(r"[0-9a-f]{40}", str(commit)):
+        raise Cannot(f"go list {module}@{version} answered {got} at {commit!r}, not that version at a full commit")
+    return url, commit
 
 
 # ---- the schema: the small subset of JSON Schema release-set/schema.json uses ------------------------------------------
@@ -227,7 +277,10 @@ class Remote:
 
     def on_branch(self, repo: str, commit: str, branch: str) -> bool:
         """Whether the commit is the branch head or an ancestor of it."""
-        return self._api(f"repos/{repo}/compare/{branch}...{commit}").get("status") in ("identical", "behind")
+        status = self._api(f"repos/{repo}/compare/{branch}...{commit}").get("status")
+        if status not in ("identical", "behind", "ahead", "diverged"):
+            raise Cannot(f"{repo} did not say how {commit} compares with {branch}")
+        return status in ("identical", "behind")
 
     def release(self, repo: str, tag: str) -> dict | None:
         """{"draft": bool, "assets": {name: {"url": ..., "digest": sha256 hex or ""}}}, or None when there is no release."""
@@ -299,7 +352,30 @@ def verify_online(doc: dict, remote: Remote) -> list[str]:
     errs: list[str] = []
     for name, c in doc["components"].items():
         errs += _entry_online(name, c, remote)
+    errs += _component_modules_online(doc["components"], remote)
     errs += _packs_online(doc["packs"], remote)
+    return errs
+
+
+def _component_modules_online(components: dict, remote: Remote) -> list[str]:
+    """capsule-cli is itself built from the set's Go modules, and its own pin check lets its main run ahead of a set. So a
+    set is held to this when it is cut: the go.mod at the capsule-cli commit it names requires each of those modules at the
+    set's version."""
+    cli = components["capsule-cli"]
+    text = remote.file(cli["repo"], cli["commit"], "go.mod").decode("utf-8", "replace")
+    errs: list[str] = []
+    compared = 0
+    for name, c in components.items():
+        if name == "capsule-cli" or "go_module" not in c:
+            continue
+        got = gomod_version(text, c["go_module"])
+        if got is None:
+            continue  # capsule-cli does not build with this module
+        compared += 1
+        if got != c.get("go_version"):
+            errs.append(f"{name}: capsule-cli {cli['commit'][:12]} requires {c['go_module']} {got}, the set says {c.get('go_version')}")
+    if not compared:
+        errs.append(f"capsule-cli: the go.mod at {cli['commit'][:12]} requires no Go module of the set")
     return errs
 
 
@@ -447,32 +523,38 @@ def _go_token(tok: str) -> str:
     return tok
 
 
+def gomod_version(text: str, module: str) -> str | None:
+    """The version a go.mod requires of a module, None when it requires none; a replaced module has no version."""
+    got, block = None, None
+    for raw in text.splitlines():
+        line = re.sub(r"\s*//.*$", "", raw).strip()
+        if not line:
+            continue
+        if line == ")":
+            block = None
+            continue
+        m = re.match(r"^(module|go|toolchain|require|replace|exclude|retract)\s*(\(?)\s*(.*)$", line)
+        if m and m.group(2):
+            block = m.group(1)
+            continue
+        verb, rest = (m.group(1), m.group(3)) if m else (block, line)
+        if verb not in ("require", "replace"):
+            continue  # `exclude` and `retract` name versions that are not the pin
+        t = re.match(r'^("(?:[^"\\]|\\.)*"|[^\s=]+)(?:\s+(\S+))?', rest)
+        if not t or _go_token(t.group(1)) != module:
+            continue
+        if verb == "replace":
+            return "(replaced by a replace directive)"
+        if t.group(2):
+            got = _go_token(t.group(2))
+    return got
+
+
 def read_pin(root: Path, pin: dict) -> str:
     path = root / pin["file"]
     text = read_text(path)
     if pin["kind"] == "gomod":
-        got, block = None, None
-        for raw in text.splitlines():
-            line = re.sub(r"\s*//.*$", "", raw).strip()
-            if not line:
-                continue
-            if line == ")":
-                block = None
-                continue
-            m = re.match(r"^(module|go|toolchain|require|replace|exclude|retract)\s*(\(?)\s*(.*)$", line)
-            if m and m.group(2):
-                block = m.group(1)
-                continue
-            verb, rest = (m.group(1), m.group(3)) if m else (block, line)
-            if verb not in ("require", "replace"):
-                continue  # `exclude` and `retract` name versions that are not the pin
-            t = re.match(r'^("(?:[^"\\]|\\.)*"|[^\s=]+)(?:\s+(\S+))?', rest)
-            if not t or _go_token(t.group(1)) != pin["module"]:
-                continue
-            if verb == "replace":
-                return "(replaced by a replace directive)"
-            if t.group(2):
-                got = _go_token(t.group(2))
+        got = gomod_version(text, pin["module"])
         if got is None:
             raise Cannot(f"{path} requires no {pin['module']}")
         return got
@@ -482,13 +564,59 @@ def read_pin(root: Path, pin: dict) -> str:
     return m.group(1)
 
 
-def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[str]:
+def check_component(doc: dict, cfg: dict) -> str | None:
+    """The set component this product is, or None for a product that only consumes the set. A component is upstream of the
+    set, so its go.mod pins may be newer than the set; the pin file may then only hold each go.mod module against that
+    module's own entry, and only against a published manifest."""
+    name = cfg.get("component")
+    if name is None:
+        return None
+    if not isinstance(name, str) or name not in doc["components"]:
+        raise Cannot(f"the pin file's component {name!r} is not a component of the set")
+    if "resolved" in doc:
+        raise Cannot("a component compares with a published set, not a resolved one")
+    for pin in cfg["pins"]:
+        if pin["kind"] != "gomod":
+            continue
+        entry = doc["components"].get(pin["component"], {})
+        if "field" in pin or entry.get("go_module") != pin["module"]:
+            raise Cannot(f"{pin['component']}: a component's go.mod pin names that entry's go_module and no field")
+    return name
+
+
+def ahead_error(doc: dict, pin: dict, got: str, want: str, remote: Remote, lister) -> str | None:
+    """Why a component's go.mod version that differs from the set is drift, or None when it is a newer released tag or a
+    newer commit on the module's main."""
+    have, base = semver_key(got), semver_key(want)
+    if have is None or base is None:
+        return f"is {got}, not a version newer than the set's {want}"
+    if have <= base:
+        return f"is {got}, older than the set's {want}"
+    repo, module = doc["components"][pin["component"]]["repo"], pin["module"]
+    if not PSEUDO_TAIL.search(got):
+        subdir = module.removeprefix(f"github.com/{repo}").strip("/")
+        tag = f"{subdir}/{got}" if subdir else got
+        if remote.tag_commit(repo, tag) is None:
+            return f"is {got}, and {repo} has no tag {tag}"
+    try:
+        url, commit = lister(module, got)
+    except Drift as exc:
+        return f"is {got}, which Go refuses: {exc}"
+    if url != f"https://github.com/{repo}":
+        return f"is {got}, which comes from {url}, not {repo}"
+    if not remote.on_branch(repo, commit, "main"):
+        return f"is {got}, whose commit {commit[:12]} is not on {repo} main"
+    return None
+
+
+def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "", remote: Remote | None = None, lister=go_origin) -> list[str]:
     """Each declared pin equals the set's entry (a moving reference is named as such); the one set pin names this set and its
-    digest; every file matching the install globs is either read by a pin or ignored with a reason, and no install file may
+    digest; a component's own go.mod pins may also be newer (check_component); every file matching the install globs is either read by a pin or ignored with a reason, and no install file may
     carry a moving reference whatever else it pins; vendored copies of a component fail. A file that cannot be read is exit 2."""
     errs: list[str] = []
     if not cfg.get("set_pin") or not cfg.get("pins") or not cfg["set_pin"].get("digest_pattern"):
         raise Cannot("the pin file names no set_pin (with its digest_pattern) or no pins, so it would compare nothing")
+    component = check_component(doc, cfg)
     sp = cfg["set_pin"]
     got = read_pin(root, {"kind": "regex", "file": sp["file"], "pattern": sp["pattern"]})
     if got != str(doc["release_set"]):
@@ -501,6 +629,11 @@ def check_pins(doc: dict, cfg: dict, root: Path, set_sha256: str = "") -> list[s
         got = read_pin(root, pin)
         want = want_value(doc, pin, got)
         if got != want:
+            if component and pin["kind"] == "gomod":
+                why = ahead_error(doc, pin, got, want, remote or Remote(), lister)
+                if why:
+                    errs.append(f"{pin['file']}: {pin['component']} {why}")
+                continue
             kind = " (a moving reference)" if FLOATING.match(got) else ""
             errs.append(f"{pin['file']}: {pin['component']} is {got}{kind}, the set carries {want}")
     ignored = {i["path"] for i in cfg.get("ignore", []) if i.get("reason")}
@@ -714,7 +847,8 @@ def main(argv: list[str] | None = None, remote: Remote | None = None) -> int:
                 cfg = json.loads(Path(ns.pins).read_text())
             except (OSError, ValueError) as exc:
                 raise Cannot(f"cannot read the pin file {ns.pins}: {exc}") from exc
-            return report(check_pins(doc, cfg, Path(ns.root), digest), f"every pin equals release set {doc['release_set']}")
+            ok = "no pin is behind or off" if cfg.get("component") else "every pin equals"
+            return report(check_pins(doc, cfg, Path(ns.root), digest, remote), f"{ok} release set {doc['release_set']}")
         if ns.cmd == "artifacts":
             return report(check_artifacts(doc, [Path(f) for f in ns.files]), f"every artifact equals release set {doc['release_set']}")
         return report(check_pack(doc, Path(ns.compiled)), f"the pack equals release set {doc['release_set']}")
