@@ -11,7 +11,7 @@
     "prev": {
       "type": "record",
       "digest_alg": "SHA-256",
-      "digest": "4c50ddab64580989f8a447e6c498b5360b5e52e85663b92dca63938ba05484e1"
+      "digest": "c8134f66197f00af44d392a15ff584f3857337d248799578daedc4e6d83deb4a"
     },
     "chain_root": {
       "type": "record",
@@ -23,7 +23,7 @@
         "rel": "approves",
         "type": "record",
         "digest_alg": "SHA-256",
-        "digest": "4c50ddab64580989f8a447e6c498b5360b5e52e85663b92dca63938ba05484e1"
+        "digest": "c8134f66197f00af44d392a15ff584f3857337d248799578daedc4e6d83deb4a"
       }
     ],
     "body": {
@@ -34,5 +34,5 @@
       "rendering_commitment": "a2f11231a20fdae65b20e06d105fd810687c6a480e12609d11823c13279885fd"
     }
   },
-  "expected_digest": "2887412a9564effe9bb9abb7977878cf81575a9bf019ffc5779ff8c5be6b6b49"
+  "expected_digest": "76dd1653ea4a55e7c53401f134f51f8e0e4b93f1c0e75f74f24df9933281be81"
 }

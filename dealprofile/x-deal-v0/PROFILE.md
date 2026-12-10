@@ -390,7 +390,9 @@ Field details:
 - **differences[]**: `{question, rule, field?}`. `question` is one of `asked`, `who`, `terms`,
   `recourse`, `safety`, `delivered`. `rule` is the id of the rule that found the difference.
   `capsulectl`'s deal check writes its own built-in rules, among them `not_asked`, `over_limit`,
-  `under_floor` (a price below the user's floor, rule 6), `agent_picked`, `terms_changed`, `recourse_changed`, `credentials_requested`, `not_delivered`
+  `under_floor` (a price below the user's floor, rule 6), `agent_picked`, `unattributed_pick` (a
+  pick the record does not show the user naming, where the host does not know who picked; `capsulectl` writes it from
+  the release that adds `deal check --picker-unknown`), `terms_changed`, `recourse_changed`, `credentials_requested`, `not_delivered`
   and `delivered_differs`. On a sale's thread, a share made after the seller cancels the
   buyer's acceptance is an `acceptance_called_off` difference (`safety`): the acceptance no
   longer releases anything in that thread until the buyer accepts again (a later acceptance
@@ -1150,7 +1152,11 @@ At every check, after the `check` record is sealed:
   verdict: pass|fail|not_applicable|not_evaluable, disposition, reason, limit, value}`, passes
   included; `disposition`, optional, is what a failing rule does on its own: `ask` or `deny`;
   `limit` and `value` are each a number, or a string of at most 64 characters with no line
-  break; the paragraph on `limit` and `value` below says what they mean).
+  break; the paragraph on `limit` and `value` below says what they mean). A finding may also carry
+  `matched_capsule_id` (64 lowercase hex), which a checker includes only when the caller asks for it: only on the dedupe finding of a repeat, an action the
+  history shows was already made in another deal, it is the capsule id of that earlier record, so
+  the person's own client can show them that deal. It is local only: never sealed, never put in the
+  reason, and never in a counterparty or other shared copy.
   `notice`, optional, `{line}`: one line of text (at most 500 characters; no line break or other
   control character) for the person about what the checker made of `received_cards`; a checker
   prints it only when the input carried cards. The deal check shows it beside the check, outside

@@ -25,7 +25,7 @@
     "prev": {
       "type": "record",
       "digest_alg": "SHA-256",
-      "digest": "05e273a98f73b50a334afb684fa39a8c372b88a826c747c9d7ad2fa26c82bfc6"
+      "digest": "2dbb3abdc2e18bf5f702031c9c33be4947913b3c3449d38b5d3baa625affa224"
     },
     "chain_root": {
       "type": "record",
@@ -37,7 +37,7 @@
         "rel": "authorized_by",
         "type": "record",
         "digest_alg": "SHA-256",
-        "digest": "05e273a98f73b50a334afb684fa39a8c372b88a826c747c9d7ad2fa26c82bfc6"
+        "digest": "2dbb3abdc2e18bf5f702031c9c33be4947913b3c3449d38b5d3baa625affa224"
       }
     ],
     "body": {
@@ -70,7 +70,7 @@
           "ref": {
             "type": "record",
             "digest_alg": "SHA-256",
-            "digest": "05e273a98f73b50a334afb684fa39a8c372b88a826c747c9d7ad2fa26c82bfc6"
+            "digest": "2dbb3abdc2e18bf5f702031c9c33be4947913b3c3449d38b5d3baa625affa224"
           }
         },
         {
@@ -78,7 +78,7 @@
           "ref": {
             "type": "record",
             "digest_alg": "SHA-256",
-            "digest": "181dc0a370452f5336b0f67d26ffbe9a5f2d28bb42f8af67ff461f02bbcab65e"
+            "digest": "08f2b77672b0f6301687a0abb3e00082c3d4d82b4709c53341fb8e08a41df30f"
           }
         }
       ]
