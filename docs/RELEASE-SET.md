@@ -108,16 +108,18 @@ A product keeps one JSON file for `pins`:
 
 ### A component's own pin file
 
-capsule-cli is itself in the set, and built from the set's Go modules, so its main moves to a newer module before any set can
-carry it. Its pin file says `"component": "capsule-cli"`, and then each `gomod` pin passes when it equals the set, or when it
-is newer by semantic version, `go list` accepts it from the source repository (which checks a pseudo-version's base and
-timestamp) and its commit is on that repository's `main`. A version behind the set, a replaced module, one module required
-at two versions, a branch name, a missing tag or a commit off `main` exits 1; a lookup that cannot be read exits 2. Each `gomod` pin names its own component's
-`go_module`, with no `field`, and the set is the manifest file as a release publishes it (a `resolve` output is refused). Regex pins and the other products stay strict. This mode needs
-`go` and `git` as well as Python.
+capsule-cli is itself in the set, and built from the set's Go modules, so its main moves to a newer module before any
+set can carry it. Its pin file says `"component": "capsule-cli"`, and then each `gomod` pin passes when it equals the
+set, or when it is newer by semantic version, `go list` accepts it from the source repository (which checks a
+pseudo-version's base and timestamp) and its commit is on that repository's `main`. No other component name is accepted.
+A version behind the set, a replaced module, one module required at two versions, a branch name, a missing tag or a
+commit off `main` exits 1; a lookup that cannot be read exits 2. Each `gomod` pin names its own component's `go_module`,
+with no `field`, and the set is the manifest file as a release publishes it (a `resolve` output is refused). Regex pins
+and the other products stay strict. This mode needs `go` and `git` as well as Python.
 
-What a component may run ahead of is held when a set is cut: `manifest --online` fails unless the `go.mod` at the set's
-`capsule-cli` commit requires each Go module it builds with (viewer, emit, checkpointed-local-log, the gate) at the set's version.
+Because capsule-cli may run ahead of a set, the cut holds it: `manifest --online` fails unless the `go.mod` at the set's
+`capsule-cli` commit requires each Go module it builds with (viewer, emit, checkpointed-local-log, the gate) at the
+set's version.
 
 ## Set 1
 

@@ -582,6 +582,8 @@ def test_a_component_lookup_that_cannot_be_read_never_passes(tmp_path):
 
 @pytest.mark.parametrize("mutate", [
     lambda c: c.update(component="capsule-nothing"),
+    lambda c: c.update(component="capsulectl"),
+    lambda c: c.update(component="gate"),
     lambda c: c["pins"][0].update(field="tag"),
     lambda c: c["pins"][0].update(module=EMIT_MOD),
     lambda c: c["pins"][0].update(component="gate"),

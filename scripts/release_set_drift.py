@@ -569,14 +569,14 @@ def read_pin(root: Path, pin: dict) -> str:
 
 
 def check_component(doc: dict, cfg: dict) -> str | None:
-    """The set component this product is, or None for a product that only consumes the set. A component is upstream of the
+    """capsule-cli when this product is it, or None for a product that only consumes the set. capsule-cli is upstream of the
     set, so its go.mod pins may be newer than the set; the pin file may then only hold each go.mod module against that
     module's own entry, and only against a published manifest."""
     name = cfg.get("component")
     if name is None:
         return None
-    if not isinstance(name, str) or name not in doc["components"]:
-        raise Cannot(f"the pin file's component {name!r} is not a component of the set")
+    if name != "capsule-cli":  # only capsule-cli is held to the set again when a set is cut (_component_modules_online)
+        raise Cannot(f"the pin file's component {name!r}: only capsule-cli may run ahead of the set")
     if "resolved" in doc:
         raise Cannot("a component compares with a published set, not a resolved one")
     for pin in cfg["pins"]:
