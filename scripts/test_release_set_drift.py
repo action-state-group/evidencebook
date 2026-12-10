@@ -2,8 +2,9 @@
 """Tests for scripts/release_set_drift.py: the manifest check, the two resolutions and the drift check every product reuses.
 
 Every failure class has a test that fails when the check is broken. The real-artifact fixtures under release-set/fixtures are
-``go version -m`` module lines of the released capsulectl/v0.1.5 darwin-arm64 binaries (capsulectl, book, deal): together they
-show the gate already differs inside one release, so the check must fail on them
+``go version -m`` module lines of released darwin-arm64 binaries: those of set 1's releases (v0.1.8) must equal the set
+(``test_the_released_v0_1_8_artifacts_equal_the_set``); those of capsulectl/v0.1.5, held against the candidate set of that time
+(set-candidate-v0.1.5.json), must fail, as the gate differs inside one release
 (``test_the_released_v0_1_5_artifacts_drift_on_the_gate``)."""
 from __future__ import annotations
 
@@ -21,11 +22,12 @@ import release_set_drift as rsd  # noqa: E402
 REPO = Path(__file__).resolve().parent.parent
 SET = json.loads((REPO / "release-set" / "release-set.json").read_text())
 FIX = REPO / "release-set" / "fixtures"
+CANDIDATE = json.loads((FIX / "set-candidate-v0.1.5.json").read_text())
 VIEWER_MOD = "github.com/action-state-group/capsule-viewer/go"
 AAC_MOD = "github.com/action-state-group/agent-action-capsule/go"
 CLI = "action-state-group/capsule-cli"
 EB = "action-state-group/evidencebook"
-CTL = ("action-state-group/evidencebook", "capsulectl/v0.1.5")
+CTL = ("action-state-group/evidencebook", "capsulectl/v0.1.8")
 
 
 def catalog_bytes(d: dict) -> bytes:
@@ -88,29 +90,29 @@ def test_the_committed_manifest_is_valid_and_names_every_r9_component():
 @pytest.mark.parametrize("mutate,fragment", [
     (lambda d: d["components"].pop("gate"), "missing gate"),
     (lambda d: d["components"]["capsule-cli"].update(branch="main"), "exactly one of tag"),
-    (lambda d: d["components"]["gate"].pop("branch"), "exactly one of tag"),
+    (lambda d: d["components"]["capsule-engine"].pop("branch"), "exactly one of tag"),
     (lambda d: d["components"]["capsule-cli"].update(commit="main"), "does not match"),
-    (lambda d: d["components"]["gate"].update(branch="feature/x"), "want 'main'"),
+    (lambda d: d["components"]["capsule-engine"].update(branch="feature/x"), "want 'main'"),
     (lambda d: d["components"]["gate"].update(extra=1), "unknown member"),
     (lambda d: d.update(schema="release-set/v2"), "want 'release-set/v1'"),
     (lambda d: d["components"]["gate"].update(assets={"a": "00" * 32}), "assets are the release's"),
     (lambda d: d["components"]["capsulectl"].pop("release"), "assets are the release's, so release must be true"),
-    (lambda d: d["components"]["capsule-engine"].update(go_version="main"), "is not the tag's version v0.9.0"),
-    (lambda d: d["components"]["capsule-engine"].update(go_version="v0.8.1"), "is not the tag's version v0.9.0"),
-    (lambda d: d["components"]["gate"].update(go_version="v0.26.1-0.20261203053514-aaaaaaaaaaaa"), "is not a pseudo-version of commit 44756b774920"),
-    (lambda d: d["components"]["gate"].update(go_version="main"), "is not a pseudo-version of commit"),
+    (lambda d: d["components"]["capsule-viewer-go"].update(go_version="main"), "is not the tag's version v0.33.0"),
+    (lambda d: d["components"]["capsule-viewer-go"].update(go_version="v0.8.1"), "is not the tag's version v0.33.0"),
+    (lambda d: d["components"]["capsule-engine"].update(go_version="v0.9.1-0.20261208021541-aaaaaaaaaaaa"), "is not a pseudo-version of commit 11c53a5988ec"),
+    (lambda d: d["components"]["capsule-engine"].update(go_version="main"), "is not a pseudo-version of commit"),
     (lambda d: d["components"]["capsule-cli"].pop("go_module"), "go_version needs go_module"),
     (lambda d: d["components"]["capsule-viewer-ts"]["npm"].update(files={}), "npm lists no file"),
     (lambda d: d["components"]["capsule-cli"].pop("release"), "capsule-cli: must be a published release"),
-    (lambda d: d["components"]["capsulectl"].update(assets={}), "capsulectl: must list asset capsulectl-v0.1.5-darwin-arm64"),
-    (lambda d: d["components"]["capsulectl"]["assets"].pop("capsulectl-deal-v0.1.5-linux-arm64"), "must list asset capsulectl-deal-v0.1.5-linux-arm64"),
+    (lambda d: d["components"]["capsulectl"].update(assets={}), "capsulectl: must list asset capsulectl-v0.1.8-darwin-arm64"),
+    (lambda d: d["components"]["capsulectl"]["assets"].pop("capsulectl-deal-v0.1.8-linux-arm64"), "must list asset capsulectl-deal-v0.1.8-linux-arm64"),
     (lambda d: d["components"]["capsule-viewer-ts"]["npm"].update(files={"package.json": "1" * 64}), "npm must list dist/history-view.iife.js"),
-    (lambda d: d["components"]["gate"].update(go_version="v0.26.1-20261203053514-44756b774920x"), "is not a pseudo-version of commit"),
+    (lambda d: d["components"]["capsule-engine"].update(go_version="v0.9.1-20261208021541-11c53a5988ecx"), "is not a pseudo-version of commit"),
     (lambda d: d["components"]["capsulectl"].pop("release"), "capsulectl: must be a published release"),
     (lambda d: d["components"]["capsule-viewer-ts"].pop("npm"), "must name its npm package"),
     (lambda d: d["components"]["capsule-viewer-go"].update(go_module="github.com/other/viewer"), "go_module must be github.com/action-state-group/capsule-viewer/go"),
-    (lambda d: d["components"]["gate"].update(go_version="v0.26.1-bogus-44756b774920"), "is not a pseudo-version of commit"),
-    (lambda d: d["components"]["gate"].update(npm=SET["components"]["capsule-viewer-ts"]["npm"]), "npm belongs to a released tag"),
+    (lambda d: d["components"]["capsule-engine"].update(go_version="v0.9.1-bogus-11c53a5988ec"), "is not a pseudo-version of commit"),
+    (lambda d: d["components"]["capsule-engine"].update(npm=SET["components"]["capsule-viewer-ts"]["npm"]), "npm belongs to a released tag"),
 ])
 def test_an_invalid_manifest_is_refused(mutate, fragment):
     d = doc()
@@ -134,17 +136,17 @@ def test_every_entry_verified_live_passes():
 def test_online_refuses_a_missing_tag_a_moved_tag_and_a_commit_off_main():
     d = doc()
     r = FakeRemote(d)
-    del r.tags[("action-state-group/capsule-engine", "go/v0.9.0")]
-    r.tags[(CLI, "v0.1.5")] = "1" * 40
-    r.ancestors.discard(("action-state-group/agent-action-capsule", d["components"]["gate"]["commit"]))
+    del r.tags[("action-state-group/capsule-viewer", "go/v0.33.0")]
+    r.tags[(CLI, "v0.1.8")] = "1" * 40
+    r.ancestors.discard(("action-state-group/capsule-engine", d["components"]["capsule-engine"]["commit"]))
     errs = " | ".join(rsd.verify_online(d, r))
-    assert "has no tag go/v0.9.0" in errs and "tag v0.1.5 names " in errs and "is not on action-state-group/agent-action-capsule main" in errs
+    assert "has no tag go/v0.33.0" in errs and "tag v0.1.8 names " in errs and "is not on action-state-group/capsule-engine main" in errs
 
 
 def test_a_tag_pushed_without_a_published_release_fails_even_with_no_assets_listed():
     d = doc()
     r = FakeRemote(d)
-    del r.rels[(CLI, "v0.1.5")]
+    del r.rels[(CLI, "v0.1.8")]
     assert any("capsule-cli" in e and "no published release" in e for e in rsd.verify_online(d, r))
     r = FakeRemote(d)
     r.rels[CTL]["draft"] = True
@@ -158,16 +160,16 @@ def test_a_tag_pushed_without_a_published_release_fails_even_with_no_assets_list
 def test_online_refuses_a_missing_asset_and_a_replaced_asset():
     d = doc()
     r = FakeRemote(d)
-    del r.rels[CTL]["assets"]["deal-skill-v0.1.5.tar.gz"]
-    assert any("lacks assets deal-skill-v0.1.5.tar.gz" in e for e in rsd.verify_online(d, r))
+    del r.rels[CTL]["assets"]["deal-skill-v0.1.8.tar.gz"]
+    assert any("lacks assets deal-skill-v0.1.8.tar.gz" in e for e in rsd.verify_online(d, r))
     r = FakeRemote(d)
-    r.rels[CTL]["assets"]["capsulectl-book-v0.1.5-linux-amd64"]["digest"] = "ab" * 32  # GitHub hashed other bytes
-    assert any("capsulectl-book-v0.1.5-linux-amd64 is " + "ab" * 32 in e for e in rsd.verify_online(d, r))
+    r.rels[CTL]["assets"]["capsulectl-book-v0.1.8-linux-amd64"]["digest"] = "ab" * 32  # GitHub hashed other bytes
+    assert any("capsulectl-book-v0.1.8-linux-amd64 is " + "ab" * 32 in e for e in rsd.verify_online(d, r))
 
 
 def test_without_a_github_digest_the_asset_bytes_are_downloaded_and_hashed_not_trusted_to_sha256sums():
     d = doc()
-    a = "deal-skill-v0.1.5.tar.gz"
+    a = "deal-skill-v0.1.8.tar.gz"
     d["components"]["capsulectl"]["assets"][a] = hashlib.sha256(b"the real bytes").hexdigest()
     r = FakeRemote(d)
     r.rels[CTL]["assets"][a]["digest"] = ""
@@ -181,7 +183,7 @@ def test_without_a_github_digest_the_asset_bytes_are_downloaded_and_hashed_not_t
 def test_online_holds_the_npm_package_to_the_commit_and_the_file_digest():
     d = doc()
     r = FakeRemote(d)
-    key = ("@action-state-group/capsule-viewer", "0.31.0")
+    key = ("@action-state-group/capsule-viewer", "0.33.1")
     r.npms[key] = {"gitHead": "9" * 40, "files": {"dist/history-view.iife.js": "0" * 64}}
     errs = " | ".join(rsd.verify_online(d, r))
     assert "was published from " + "9" * 40 in errs and "npm dist/history-view.iife.js is " + "0" * 64 in errs
@@ -295,19 +297,19 @@ def test_resolve_main_reads_each_repository_once_and_the_result_has_the_manifest
 def test_a_resolved_main_set_still_compares_binaries_by_commit(tmp_path):
     d = doc()
     r = FakeRemote(d)
-    r.heads[("action-state-group/capsule-viewer", "main")] = "9796559cda6b88e255deb9b3d3ad96189603e0d9"
+    r.heads[("action-state-group/capsule-viewer", "main")] = "b609c97901e0b6ada2175dd7878f969c7401bb83"
     got = rsd.resolve_main(r, d)
-    info = lambda p: {VIEWER_MOD: "v0.31.0"}  # noqa: E731
+    info = lambda p: {VIEWER_MOD: "v0.33.0"}  # noqa: E731
     f = tmp_path / "bin"
     f.write_bytes(b"x")
     wrong = rsd.check_artifacts(got, [f], info=info)
-    assert any("links " + VIEWER_MOD + " v0.31.0" in e and "a pseudo-version of 9796559cda6b" in e for e in wrong)
-    assert rsd.check_artifacts(got, [f], info=lambda p: {VIEWER_MOD: "v0.31.1-0.20261201000000-9796559cda6b"}) == []
+    assert any("links " + VIEWER_MOD + " v0.33.0" in e and "a pseudo-version of b609c97901e0" in e for e in wrong)
+    assert rsd.check_artifacts(got, [f], info=lambda p: {VIEWER_MOD: "v0.33.1-0.20261201000000-b609c97901e0"}) == []
 
 
 # ---- pins -----------------------------------------------------------------------------------------------------------------
-def _product(tmp_path, viewer="v0.31.0", extra_files=None, set_no=1):
-    (tmp_path / "go.mod").write_text(f"module x\n\nrequire (\n\t{VIEWER_MOD} {viewer}\n\t{AAC_MOD} v0.26.1-0.20261203053514-44756b774920\n)\n")
+def _product(tmp_path, viewer="v0.33.0", extra_files=None, set_no=1, gate="v0.27.0"):
+    (tmp_path / "go.mod").write_text(f"module x\n\nrequire (\n\t{VIEWER_MOD} {viewer}\n\t{AAC_MOD} {gate}\n)\n")
     (tmp_path / "release-set.pin").write_text(f"release_set={set_no}\nmanifest_sha256={{DIGEST}}\n")
     for name, text in (extra_files or {}).items():
         p = tmp_path / name
@@ -343,7 +345,7 @@ def test_pins_equal_to_the_set_pass(tmp_path):
 
 
 def test_deliberate_drift_a_viewer_pin_that_differs_from_the_set_fails(tmp_path):
-    assert _check(tmp_path, _product(tmp_path, viewer="v0.30.1")) == ["go.mod: capsule-viewer-go is v0.30.1, the set carries v0.31.0"]
+    assert _check(tmp_path, _product(tmp_path, viewer="v0.30.1")) == ["go.mod: capsule-viewer-go is v0.30.1, the set carries v0.33.0"]
 
 
 def test_the_cli_exits_1_on_that_drift(tmp_path, capsys):
@@ -356,7 +358,7 @@ def test_the_cli_exits_1_on_that_drift(tmp_path, capsys):
     assert "drift: go.mod: capsule-viewer-go is v0.29.0" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["latest", "main", "refs/heads/main", "feature/foo", "v0.31.0-rc1", "9796559cda6b88e255deb9b3d3ad96189603e0d9"])
+@pytest.mark.parametrize("value", ["latest", "main", "refs/heads/main", "feature/foo", "v0.33.0-rc1", "b609c97901e0b6ada2175dd7878f969c7401bb83"])
 def test_any_pinned_value_that_is_not_the_sets_version_fails_even_a_branch_name_nobody_listed(tmp_path, value):
     errs = _check(tmp_path, _product(tmp_path, viewer=value))
     assert len(errs) == 1 and f"is {value}" in errs[0]
@@ -371,7 +373,7 @@ def test_a_replace_directive_does_not_hide_behind_the_declared_version(tmp_path)
     cfg = _product(tmp_path)
     (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f"\nreplace {VIEWER_MOD} => ../capsule-viewer/go\n")
     errs = _check(tmp_path, cfg)
-    assert errs == [f"go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.31.0"]
+    assert errs == [f"go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.33.0"]
 
 
 def test_the_set_pin_must_name_this_set_and_its_digest(tmp_path):
@@ -406,7 +408,7 @@ def test_an_install_entry_the_pin_file_missed_fails_and_an_ignore_needs_its_reas
 
 
 def test_one_correct_pin_in_an_install_file_does_not_excuse_a_moving_reference_in_it(tmp_path):
-    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ncurl https://github.com/o/r/releases/latest/download/capsulectl\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.33.0\ncurl https://github.com/o/r/releases/latest/download/capsulectl\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     errs = _check(tmp_path, cfg)
     assert len(errs) == 1 and errs[0].startswith("install.sh:2: a moving reference")
@@ -458,7 +460,7 @@ def test_a_large_renamed_copy_of_a_shipped_binary_is_still_found(tmp_path, monke
     big.parent.mkdir()
     big.write_bytes(b"0" * 5_000_000)
     d = doc()
-    d["components"]["capsulectl"]["assets"]["capsulectl-v0.1.5-darwin-arm64"] = hashlib.sha256(big.read_bytes()).hexdigest()
+    d["components"]["capsulectl"]["assets"]["capsulectl-v0.1.8-darwin-arm64"] = hashlib.sha256(big.read_bytes()).hexdigest()
     assert any("bin/ctl" in e and "digest of a file the set ships" in e for e in _check(tmp_path, cfg, d=d))
 
 
@@ -499,18 +501,68 @@ def fixture_info(name):
     return info
 
 
+@pytest.mark.parametrize("name", ["capsule-engine", "capsule-emit-go", "checkpointed-local-log-go"])
+def test_a_committed_set_names_each_go_modules_exact_version(name):
+    d = doc()
+    del d["components"][name]["go_version"]
+    assert rsd.check_set(d) == [f"components.{name}: must name the exact go_version a build links"]
+
+
+def test_a_set_cannot_mix_capsulectl_and_capsule_cli_versions():
+    d = doc()
+    c = d["components"]["capsule-cli"]
+    c["tag"], c["go_version"] = "v0.1.7", "v0.1.7"
+    c["assets"] = {a.replace("v0.1.8", "v0.1.7"): g for a, g in c["assets"].items()}
+    assert rsd.check_set(d) == ["components: capsule-cli v0.1.7 and capsulectl v0.1.8 are not one version"]
+
+
+def test_an_asset_listed_by_both_releases_must_have_one_digest():
+    d = doc()
+    d["components"]["capsule-cli"]["assets"]["capsulectl-v0.1.8-linux-amd64"] = "0" * 64
+    errs = rsd.check_set(d)
+    assert len(errs) == 1 and "asset capsulectl-v0.1.8-linux-amd64 is listed with another digest" in errs[0]
+
+
+def test_an_npm_file_and_a_release_asset_of_one_name_must_have_one_digest():
+    d = doc()
+    d["components"]["capsulectl"]["assets"]["history-view.iife.js"] = "0" * 64
+    errs = rsd.check_set(d)
+    assert len(errs) == 1 and "history-view.iife.js is listed with another digest" in errs[0]
+
+
+def test_a_hand_edited_resolution_cannot_skip_the_release_checks():
+    d = doc()
+    d["resolved"] = {"from": "main"}
+    assert any("capsulectl: a set resolved from main carries no tag" in e for e in rsd.check_set(d))
+
+
+def test_the_released_v0_1_8_artifacts_equal_the_set(tmp_path):
+    for name in ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine", "capsulectl-presentation"):
+        d, (p,) = staged(tmp_path, f"{name}-v0.1.8-darwin-arm64")
+        info = lambda _, n=name: rsd.parse_build_info((FIX / f"{n}-v0.1.8.buildinfo.txt").read_text())
+        assert rsd.check_artifacts(d, [p], info=info) == [], name
+
+
+@pytest.mark.parametrize("component,binary", [("capsulectl", "capsule-engine"), ("capsule-cli", "capsulectl-presentation")])
+@pytest.mark.parametrize("platform", ["linux-amd64", "linux-arm64", "darwin-arm64"])
+def test_a_release_without_the_engine_or_the_presentation_plugin_is_not_a_set(component, binary, platform):
+    d = doc()
+    del d["components"][component]["assets"][f"{binary}-v0.1.8-{platform}"]
+    assert rsd.check_set(d) == [f"components.{component}: must list asset {binary}-v0.1.8-{platform}"]
+
+
 def test_the_released_v0_1_5_artifacts_drift_on_the_gate(tmp_path):
-    d, (core_path,) = staged(tmp_path, "capsulectl-v0.1.5-darwin-arm64")
+    d, (core_path,) = staged(tmp_path, "capsulectl-v0.1.5-darwin-arm64", d=copy.deepcopy(CANDIDATE))
     core = rsd.check_artifacts(d, [core_path], info=fixture_info("capsulectl"))
     assert core == [f"capsulectl-v0.1.5-darwin-arm64: links {AAC_MOD} v0.26.1-0.20261201135150-8e1260794ba5, the set's gate carries v0.26.1-0.20261203053514-44756b774920"]
     for plugin in ("book", "deal"):
-        d, (p,) = staged(tmp_path, f"capsulectl-{plugin}-v0.1.5-darwin-arm64")
+        d, (p,) = staged(tmp_path, f"capsulectl-{plugin}-v0.1.5-darwin-arm64", d=copy.deepcopy(CANDIDATE))
         got = rsd.check_artifacts(d, [p], info=fixture_info(f"capsulectl-{plugin}"))
         assert got == [], got
 
 
 def test_a_consistent_set_of_artifacts_passes_and_a_swapped_viewer_fails(tmp_path):
-    d, (core,) = staged(tmp_path, "capsulectl-v0.1.5-darwin-arm64")
+    d, (core,) = staged(tmp_path, "capsulectl-v0.1.5-darwin-arm64", d=copy.deepcopy(CANDIDATE))
     d["components"]["gate"]["go_version"] = "v0.26.1-0.20261201135150-8e1260794ba5"
     d["components"]["gate"]["commit"] = "8e1260794ba5" + "0" * 28
     assert rsd.check_artifacts(d, [core], info=fixture_info("capsulectl")) == []
@@ -529,20 +581,20 @@ def test_a_go_binary_that_links_none_of_the_sets_modules_compares_nothing_and_fa
 def test_a_module_replaced_in_the_build_is_not_the_version_it_declares(tmp_path):
     f = tmp_path / "ctl"
     f.write_bytes(b"x")
-    text = f"\tdep\t{VIEWER_MOD}\tv0.31.0\th1:x\n\t=>\t../capsule-viewer/go\t\n"
+    text = f"\tdep\t{VIEWER_MOD}\tv0.33.0\th1:x\n\t=>\t../capsule-viewer/go\t\n"
     assert rsd.parse_build_info(text) == {VIEWER_MOD: "(replaced)"}
     errs = rsd.check_artifacts(doc(), [f], info=lambda p: rsd.parse_build_info(text))
-    assert errs == [f"ctl: links {VIEWER_MOD} (replaced), the set's capsule-viewer-go carries v0.31.0"]
+    assert errs == [f"ctl: links {VIEWER_MOD} (replaced), the set's capsule-viewer-go carries v0.33.0"]
 
 
 def test_an_asset_with_another_digest_fails_a_swapped_package(tmp_path):
-    f = tmp_path / "deal-skill-v0.1.5.tar.gz"
+    f = tmp_path / "deal-skill-v0.1.8.tar.gz"
     f.write_bytes(b"not the released tarball")
     errs = rsd.check_artifacts(SET, [f])
-    assert len(errs) == 1 and "deal-skill-v0.1.5.tar.gz: sha256" in errs[0]
+    assert len(errs) == 1 and "deal-skill-v0.1.8.tar.gz: sha256" in errs[0]
     f.write_bytes(b"x")
     d = doc()
-    d["components"]["capsulectl"]["assets"]["deal-skill-v0.1.5.tar.gz"] = hashlib.sha256(b"x").hexdigest()
+    d["components"]["capsulectl"]["assets"]["deal-skill-v0.1.8.tar.gz"] = hashlib.sha256(b"x").hexdigest()
     assert rsd.check_artifacts(d, [f]) == []
 
 
@@ -614,18 +666,19 @@ def test_the_committed_manifest_may_not_carry_a_resolved_member(tmp_path, capsys
 def test_go_pins_against_a_set_resolved_from_main_match_a_pseudo_version_of_the_commit(tmp_path):
     d = doc()
     r = FakeRemote(d)
-    r.heads[("action-state-group/capsule-viewer", "main")] = "9796559cda6b88e255deb9b3d3ad96189603e0d9"
+    r.heads[("action-state-group/capsule-viewer", "main")] = "b609c97901e0b6ada2175dd7878f969c7401bb83"
     got = rsd.resolve_main(r, d)
-    cfg = _product(tmp_path, viewer="v0.31.1-0.20261201000000-9796559cda6b")
+    gate = "v0.27.1-0.20261209000000-4203084308aa"
+    cfg = _product(tmp_path, viewer="v0.33.1-0.20261201000000-b609c97901e0", gate=gate)
     assert _check(tmp_path, cfg, d=got) == []
-    errs = _check(tmp_path, _product(tmp_path, viewer="v0.31.1-0.20261201000000-aaaaaaaaaaaa"), d=got)
-    assert any("capsule-viewer-go is v0.31.1-0.20261201000000-aaaaaaaaaaaa, the set carries a pseudo-version of 9796559cda6b" in e for e in errs)
+    errs = _check(tmp_path, _product(tmp_path, viewer="v0.33.1-0.20261201000000-aaaaaaaaaaaa", gate=gate), d=got)
+    assert any("capsule-viewer-go is v0.33.1-0.20261201000000-aaaaaaaaaaaa, the set carries a pseudo-version of b609c97901e0" in e for e in errs)
 
 
 def test_a_quoted_module_path_does_not_hide_a_replace(tmp_path):
     cfg = _product(tmp_path)
     (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f'\nreplace "{VIEWER_MOD}" => ../capsule-viewer/go\n')
-    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.31.0"]
+    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.33.0"]
 
 
 @pytest.mark.parametrize("line", ["curl -L .../capsulectl-latest", "capsulectl_tag=latest", "git clone https://x/capsulectl && git checkout main", "pip install git+https://x/r@main"])
@@ -636,7 +689,7 @@ def test_the_default_moving_references_include_latest_and_a_branch_checkout(tmp_
 
 
 def test_a_comment_that_says_latest_is_not_an_install_line(tmp_path):
-    cfg = _product(tmp_path, extra_files={"install.sh": "# the latest release is read below\nV=v0.31.0\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": "# the latest release is read below\nV=v0.33.0\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert _check(tmp_path, cfg) == []
 
@@ -679,23 +732,22 @@ def test_a_bogus_version_ending_in_the_commit_is_not_accepted_for_a_main_resolve
     got = rsd.resolve_main(r, d)
     f = tmp_path / "bin"
     f.write_bytes(b"x")
-    errs = rsd.check_artifacts(got, [f], info=lambda p: {AAC_MOD: "v0.26.1-bogus-44756b774920"})
-    assert errs and "a pseudo-version of 44756b774920" in errs[0]
-    cfg = _product(tmp_path)
-    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text().replace("v0.26.1-0.20261203053514-44756b774920", "v0.26.1-bogus-44756b774920"))
-    assert any("gate is v0.26.1-bogus-44756b774920" in e for e in _check(tmp_path, cfg, d=got))
+    bogus = "v0.26.1-bogus-4203084308aa"
+    errs = rsd.check_artifacts(got, [f], info=lambda p: {AAC_MOD: bogus})
+    assert errs and "a pseudo-version of 4203084308aa" in errs[0]
+    assert any(f"gate is {bogus}" in e for e in _check(tmp_path, _product(tmp_path, gate=bogus), d=got))
 
 
 def test_a_go_escaped_module_path_does_not_hide_a_replace(tmp_path):
     cfg = _product(tmp_path)
     escaped = VIEWER_MOD.replace("-", "\\x2d")
     (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f'\nreplace "{escaped}" => ../capsule-viewer/go\n')
-    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.31.0"]
+    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is (replaced by a replace directive), the set carries v0.33.0"]
 
 
 def test_a_replace_block_is_found_too(tmp_path):
     cfg = _product(tmp_path)
-    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f"\nreplace (\n\t{VIEWER_MOD} v0.31.0 => ../x\n)\n")
+    (tmp_path / "go.mod").write_text((tmp_path / "go.mod").read_text() + f"\nreplace (\n\t{VIEWER_MOD} v0.33.0 => ../x\n)\n")
     assert any("(replaced by a replace directive)" in e for e in _check(tmp_path, cfg))
 
 
@@ -726,7 +778,7 @@ def test_a_published_release_set_cannot_be_a_main_resolution():
 
 
 def test_a_third_party_reference_in_an_install_file_is_not_drift(tmp_path):
-    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ndocker run postgres:latest\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.33.0\ndocker run postgres:latest\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert _check(tmp_path, cfg) == []
 
@@ -735,32 +787,32 @@ def test_a_third_party_reference_in_an_install_file_is_not_drift(tmp_path):
 def test_an_excluded_version_is_not_the_pin(tmp_path):
     cfg = _product(tmp_path)
     g = tmp_path / "go.mod"
-    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.31.0", f"{VIEWER_MOD} v0.29.0") + f"\nexclude (\n\t{VIEWER_MOD} v0.31.0\n)\n")
-    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is v0.29.0, the set carries v0.31.0"]
+    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.33.0", f"{VIEWER_MOD} v0.29.0") + f"\nexclude (\n\t{VIEWER_MOD} v0.33.0\n)\n")
+    assert _check(tmp_path, cfg) == ["go.mod: capsule-viewer-go is v0.29.0, the set carries v0.33.0"]
 
 
 def test_a_comment_mentioning_an_arrow_is_not_a_replace(tmp_path):
     cfg = _product(tmp_path)
     g = tmp_path / "go.mod"
-    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.31.0", f"{VIEWER_MOD} v0.31.0 // old => new after the upgrade"))
+    g.write_text(g.read_text().replace(f"{VIEWER_MOD} v0.33.0", f"{VIEWER_MOD} v0.33.0 // old => new after the upgrade"))
     assert _check(tmp_path, cfg) == []
 
 
 def test_a_branch_checkout_on_its_own_line_is_moving_in_a_file_that_installs_a_component(tmp_path):
-    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.31.0\ngit clone https://x/capsule-viewer\ncd capsule-viewer\ngit checkout main\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": "V=v0.33.0\ngit clone https://x/capsule-viewer\ncd capsule-viewer\ngit checkout main\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert any("install.sh:4: a moving reference" in e for e in _check(tmp_path, cfg))
 
 
 @pytest.mark.parametrize("line", ["git -C capsule-viewer checkout main", "git clone --branch=main https://x/capsule-viewer", "git clone -b main https://x/capsule-viewer", "git switch master"])
 def test_checkout_forms_with_a_directory_flag_or_an_equals_sign_are_moving(tmp_path, line):
-    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.31.0\n# capsule-viewer\n{line}\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.33.0\n# capsule-viewer\n{line}\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert any("install.sh:3: a moving reference" in e for e in _check(tmp_path, cfg))
 
 
-@pytest.mark.parametrize("line", ["git checkout -- docs/main", "git checkout -- main.go", "git checkout v0.31.0", "git -C capsule-viewer checkout v0.31.0"])
+@pytest.mark.parametrize("line", ["git checkout -- docs/main", "git checkout -- main.go", "git checkout v0.33.0", "git -C capsule-viewer checkout v0.33.0"])
 def test_a_path_or_a_tag_checkout_is_not_a_branch(tmp_path, line):
-    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.31.0\n# capsule-viewer\n{line}\n"})
+    cfg = _product(tmp_path, extra_files={"install.sh": f"V=v0.33.0\n# capsule-viewer\n{line}\n"})
     cfg["pins"].append({"component": "capsule-viewer-go", "file": "install.sh", "kind": "regex", "pattern": r"V=(\S+)"})
     assert _check(tmp_path, cfg) == []

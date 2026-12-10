@@ -1,0 +1,10 @@
+	mod	github.com/action-state-group/capsule-engine/go	v0.9.1-0.20261208021541-11c53a5988ec	h1:if6xJkCDEJf82+/Im8rxzJe2YiJeJ8gc+9nzUMg2ejc=
+	dep	github.com/action-state-group/agent-action-capsule/go	v0.27.0	h1:ylHqFBsub3Tyey0qjDHEwgpwQvE4USb3xOsMkG4hEHs=
+	dep	github.com/action-state-group/capsule-emit/go	v0.6.1-0.20261208130320-436481442c37	h1:u1IGIF5m1fFinj0Qd5qItnek9H6ZZu+LCXPa0+vpwqs=
+	dep	github.com/action-state-group/checkpointed-local-log/go	v0.4.1-0.20261208130915-57c1bd1d26ab	h1:nV+hzBV3hSq/kimOgRGApS4aa/VhhgSQxK8r8DpUM5A=
+	dep	github.com/fxamacker/cbor/v2	v2.9.0	h1:NpKPmjDBgUfBms6tr6JZkTHtfFGcMKsw3eGcmD/sapM=
+	dep	github.com/santhosh-tekuri/jsonschema/v6	v6.0.3	h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
+	dep	github.com/veraison/go-cose	v1.3.0	h1:2/H5w8kdSpQJyVtIhx8gmwPJ2uSz1PkyWFx0idbd7rk=
+	dep	github.com/x448/float16	v0.8.4	h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
+	dep	golang.org/x/text	v0.42.0	h1:JbOZXgfeCPU9gacVtYliJqOhD+zhrEqK4LfdpmlUZqI=
+	dep	gopkg.in/yaml.v3	v3.0.1	h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=

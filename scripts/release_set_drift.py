@@ -57,7 +57,10 @@ GO_MODULES = {"capsule-cli": f"{OWNER}/capsule-cli", "capsule-engine": f"{OWNER}
               "checkpointed-local-log-go": f"{OWNER}/checkpointed-local-log/go", "gate": f"{OWNER}/agent-action-capsule/go"}
 RELEASED = {"capsule-cli", "capsulectl"}
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-arm64")
-CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal")
+# One capsulectl release carries the engine and the plugins; the presentation plugin is a capsule-cli release asset.
+CTL_BINARIES = ("capsulectl", "capsulectl-book", "capsulectl-deal", "capsule-engine")
+CLI_BINARIES = ("capsulectl-presentation",)
+REQUIRED_ASSETS = {"capsulectl": CTL_BINARIES, "capsule-cli": CLI_BINARIES}
 PAGE_SCRIPT = "dist/history-view.iife.js"
 
 
@@ -142,13 +145,17 @@ def check_set(doc, committed: bool = False) -> list[str]:
     from_main = doc.get("resolved", {}).get("from") == "main"  # a set resolved from main has no tags, releases or npm files
     for name, c in doc["components"].items():
         at = f"components.{name}"
+        if from_main and ("tag" in c or "release" in c or "assets" in c or "npm" in c):
+            errs.append(f"{at}: a set resolved from main carries no tag, release, assets or npm files")
         if name in GO_MODULES and c.get("go_module") != GO_MODULES[name]:
             errs.append(f"{at}: go_module must be {GO_MODULES[name]}")
+        if name in GO_MODULES and "go_version" not in c and not from_main:
+            errs.append(f"{at}: must name the exact go_version a build links")
         if name in RELEASED and not c.get("release") and not from_main:
             errs.append(f"{at}: must be a published release (release: true)")
-        if name == "capsulectl" and "tag" in c and not from_main:
+        if name in REQUIRED_ASSETS and "tag" in c and not from_main:
             ver = c["tag"].rsplit("/", 1)[-1]
-            want = [f"{b}-{ver}-{pl}" for b in CTL_BINARIES for pl in PLATFORMS]
+            want = [f"{b}-{ver}-{pl}" for b in REQUIRED_ASSETS[name] for pl in PLATFORMS]
             errs += [f"{at}: must list asset {a}" for a in want if a not in c.get("assets", {})]
         if name == "capsule-viewer-ts" and not from_main and PAGE_SCRIPT not in c.get("npm", {}).get("files", {}):
             errs.append(f"{at}: npm must list {PAGE_SCRIPT}")
@@ -171,7 +178,29 @@ def check_set(doc, committed: bool = False) -> list[str]:
                 errs.append(f"{at}: go_version {c['go_version']} is not a pseudo-version of commit {c['commit'][:12]}")
         if "npm" in c and not c["npm"].get("files"):
             errs.append(f"{at}: npm lists no file")
+    if not from_main:
+        errs += _release_errs(doc["components"])
     return errs
+
+
+def _release_errs(components: dict) -> list[str]:
+    """What holds across entries: capsulectl and capsule-cli are released as one version (a plugin is refused by a core of
+    another), and an asset name listed twice has one digest, since `artifacts` compares a file by its name."""
+    errs: list[str] = []
+    versions = {n: components[n]["tag"].rsplit("/", 1)[-1] for n in RELEASED if "tag" in components.get(n, {})}
+    if len(set(versions.values())) > 1:
+        errs.append(f"components: capsule-cli {versions['capsule-cli']} and capsulectl {versions['capsulectl']} are not one version")
+    seen: dict[str, str] = {}
+    for name, c in components.items():
+        for a, digest in _listed_files(c):
+            if seen.setdefault(a, digest) != digest:
+                errs.append(f"components.{name}: asset {a} is listed with another digest elsewhere")
+    return errs
+
+
+def _listed_files(c: dict) -> list[tuple[str, str]]:
+    """The (file name, sha256) pairs an entry lists, release assets and npm files, as `artifacts` matches them."""
+    return list(c.get("assets", {}).items()) + [(Path(p).name, d) for p, d in c.get("npm", {}).get("files", {}).items()]
 
 
 # ---- the remote: every read of GitHub and npm goes through this, so tests replace it -------------------------------------
@@ -575,10 +604,8 @@ def check_artifacts(doc: dict, files: list[Path], info=build_info) -> list[str]:
         raise Cannot("no file to compare")
     assets: dict[str, tuple[str, str]] = {}
     for n, c in doc["components"].items():
-        for a, d in c.get("assets", {}).items():
+        for a, d in _listed_files(c):
             assets[a] = (n, d)
-        for p, d in c.get("npm", {}).get("files", {}).items():
-            assets[Path(p).name] = (n, d)
     mods = {c["go_module"]: (n, c) for n, c in doc["components"].items() if "go_module" in c}
     for f in files:
         if f.name in assets:
