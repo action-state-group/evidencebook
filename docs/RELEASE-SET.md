@@ -121,7 +121,8 @@ as Python.
 
 Because a component may run ahead of a set, the cut holds it: `manifest --online` fails unless the `go.mod` at the set's
 `capsule-cli` commit requires each Go module it builds with (viewer, emit, checkpointed-local-log, the gate) at the set's
-version, and `capsulectl/go.mod` at the set's `capsulectl` commit requires every Go module of the set at its version.
+version, and `capsulectl/go.mod` at the set's `capsulectl` commit requires the set's capsule-cli, capsule-engine, viewer, emit,
+checkpointed-local-log and gate modules at their versions (the Collector's module is not one capsulectl builds with).
 
 ### This repository's own pins
 
@@ -132,7 +133,7 @@ and the capsulectl release dry run and the release run both, over the built bina
 
 ## Set 2
 
-Set 2 is capsule-cli v0.1.10 and capsulectl/v0.1.10 on capsule-viewer 0.35.0 (`go/v0.35.0` linked by the binaries,
+Set 2 is capsule-cli v0.1.10 and capsulectl/v0.1.10 on capsule-viewer 0.35.0 (`go/v0.35.0` linked by the book, deal and presentation binaries,
 `ts/v0.35.0` on npm), with the same capsule-engine, capsule-emit, checkpointed-local-log and gate as set 1. It adds
 `capsule-collector-go`, the OpenTelemetry Collector component (`go/otelcollector` in capsule-evidence), as a commit on
 `main`: its only tag, `go/otelcollector/v0.1.0`, predates the modules the set names.

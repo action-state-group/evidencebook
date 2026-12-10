@@ -103,6 +103,8 @@ class FakeRemote(rsd.Remote):
 def test_the_committed_set_is_valid():
     committed = json.loads((REPO / "release-set" / "release-set.json").read_text())
     assert rsd.check_set(committed) == []
+    assert committed["packs"]["packs"], "the set carries the catalog's pack digests"
+    assert committed["components"]["capsule-viewer-ts"]["npm"]["files"], "the viewer script's digest is in the set"
     assert set(SET["components"]) <= set(committed["components"]), "a later set drops no component"
 
 
