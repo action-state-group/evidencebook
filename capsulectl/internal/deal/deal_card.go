@@ -250,7 +250,7 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 	if fields["action"] {
 		var asked []string
 		for _, a := range state.intent.Allowed {
-			if name := actionNames[a]; name != "" {
+			if name := actionToDo[a]; name != "" {
 				asked = append(asked, name)
 			}
 		}
@@ -258,7 +258,7 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		if len(asked) == 0 {
 			key = "card.why.not_asked.action.none"
 		}
-		if line := w.Line(key, cli.V{"action": actionNames[snap.Action], "asked": listWords(asked, "or")}); line != "" {
+		if line := w.Line(key, cli.V{"action": actionToDo[snap.Action], "asked": listWords(asked, "or")}); line != "" {
 			changes = append(changes, line)
 		}
 	}
@@ -304,6 +304,13 @@ func notAskedWords(w cli.Wording, r dealCheckResult, state dealState, snap dealS
 		return ""
 	}
 	return w.Line("card.why.not_asked.what", cli.V{"changes": strings.Join(changes[:min(len(changes), 2)], "; ")})
+}
+
+// actionToDo is each action as "you asked to ..." says it.
+var actionToDo = map[string]string{
+	"pay": "to pay", "commit": "to confirm a commitment", "sign": "to sign", "cancel": "to cancel",
+	"share_contact": "to share your contact details", "share_credentials": "to share a login or code",
+	"offer": "to make an offer", representAction: "to tell the buyer something about the sale",
 }
 
 // packWordsVerdict is the finding verdict whose words a collapse row says

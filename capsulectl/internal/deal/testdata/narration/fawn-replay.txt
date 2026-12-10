@@ -2,7 +2,7 @@
 I'll keep our receipt for this, from your ask to the end.
 [check share: ask]
 PAUSED FOR YOU
-Share your name, email, phone and address with sticker_shop_example (marketplace.example) about this item: Fawn Sticker?
+Share your name, email, phone and address with sticker_shop_example (marketplace.example) for this order: Fawn Sticker?
 Why I'm asking: first time they get your details.
 Next: I'll ask you again before paying.
 <Hold> <Share>

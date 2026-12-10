@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/action-state-group/evidencebook/rowstatus"
@@ -29,7 +30,7 @@ func TestAReportBeforeItsCheckpointSaysItIsWaiting(t *testing.T) {
 		require.Error(t, err)
 		var got map[string]any
 		require.NoError(t, json.Unmarshal([]byte(stdout), &got), stdout)
-		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every 5m while it is running; ask me again after the next one. If there is still none then, the record schedule may not be running; ask me to check it.", got["say"])
+		assert.Equal(t, "I can't write the report yet: some of this deal's records aren't in a checkpoint. The record schedule makes one about every 5 minutes while it is running; ask me again after the next one. If there is still none then, the record schedule may not be running; ask me to check it.", got["say"])
 		assert.Contains(t, got["error"], "records after its last checkpoint")
 		assert.NoFileExists(t, file)
 	}
@@ -65,4 +66,10 @@ func TestTheReportExplainsAWaitingAndAnUncheckedRow(t *testing.T) {
 		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Status: rowstatus.AgreedSoFar, Check: xdealv1.CheckPassed, WindowEnd: "2026-11-04T23:59:59Z"}}, nil, nil)["p"])
 	assert.Equal(t, []string{"the payment check did not run: the payment is still recorded as pending"},
 		v1RowStateNotes(nil, []xdealv1.ReportRow{{ID: "p", Check: xdealv1.CheckNotRun}}, map[string]xdealv1.PaymentResult{"p": {Reason: xdealv1.ReasonPending}}, nil)["p"])
+}
+
+func TestTheIntervalIsSaidInWords(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Minute: "1 minute", 5 * time.Minute: "5 minutes", 90 * time.Second: ShortDuration(90 * time.Second)} {
+		assert.Equal(t, want, spokenInterval(d), d)
+	}
 }

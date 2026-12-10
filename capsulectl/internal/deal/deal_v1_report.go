@@ -417,9 +417,20 @@ func notCheckpointed(err error) bool {
 // checkpointEvery is how often the profile's cadence checkpoints, as said.
 func checkpointEvery(p cli.Profile) string {
 	if cfg, err := dealCadenceOf(p); err == nil {
-		return ShortDuration(cfg.Interval)
+		return spokenInterval(cfg.Interval)
 	}
-	return "5m"
+	return "5 minutes"
+}
+
+// spokenInterval is a cadence interval said aloud: whole minutes in words.
+func spokenInterval(d time.Duration) string {
+	if d > 0 && d%time.Minute == 0 {
+		if d == time.Minute {
+			return "1 minute"
+		}
+		return fmt.Sprintf("%d minutes", d/time.Minute)
+	}
+	return ShortDuration(d)
 }
 
 // v1ReportError says in plain words why a report could not be computed.

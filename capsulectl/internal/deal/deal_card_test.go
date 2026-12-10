@@ -392,8 +392,8 @@ func TestTheNotAskedCardSaysWhatWasAsked(t *testing.T) {
 		want   string
 	}{
 		{"a term", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (quantity: you asked for 1, this is 2)"},
-		{"the action", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}, "it's not what you asked for (you asked for paying, not signing)"},
-		{"both", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}, {Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (you asked for paying, not signing; quantity: you asked for 1, this is 2)"},
+		{"the action", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}, "it's not what you asked for (you asked to pay, not to sign)"},
+		{"both", "sign", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}, {Question: "asked", Rule: "not_asked", Field: "quantity"}}, "it's not what you asked for (you asked to pay, not to sign; quantity: you asked for 1, this is 2)"},
 		{"nothing to say", "pay", []dealDifference{{Question: "asked", Rule: "not_asked", Field: "unknown"}}, "it's not what you asked for"},
 	} {
 		s := snap
@@ -404,7 +404,7 @@ func TestTheNotAskedCardSaysWhatWasAsked(t *testing.T) {
 	}
 	state.intent.Allowed = []string{}
 	r := dealCheckResult{Differences: []dealDifference{{Question: "asked", Rule: "not_asked", Field: "action"}}}
-	assert.Equal(t, "it's not what you asked for (you didn't ask for paying)", notAskedWords(w, r, state, snap, state.terms))
+	assert.Equal(t, "it's not what you asked for (you didn't ask to pay)", notAskedWords(w, r, state, snap, state.terms))
 }
 
 // What was asked is said in its own currency and as one printable line.
