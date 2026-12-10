@@ -165,11 +165,10 @@ func dealPageUnderNode(t *testing.T) func(edit string) map[string]string {
 	}
 }
 
-// An x-deal-v1 deal has no lifecycle (evidencebook#461), and deal-view.js
-// reads one. The page never meets a v1 file: the module's manifest requires
+// An x-deal-v1 deal has no lifecycle (evidencebook#461). The v0 page never
+// meets a v1 file: the module's manifest requires
 // the x-deal-v0 extension, which a v1 bundle does not carry (its extension is
-// x-deal-v1), so the runtime selects another module and the receipt page (not the composed
-// module, which needs composed/v1) is not run (evidencebook-deal#214). capsule-viewer#322 shows a v1 file.
+// x-deal-v1), so the runtime selects another module and the receipt page is not run (evidencebook-deal#214). capsule-viewer#322 shows a v1 file.
 func TestAV1OnlyBundleDoesNotSelectTheDealPage(t *testing.T) {
 	run := dealPageUnderNode(t)
 	assert.Equal(t, "capsuleviewer.receipt.unilateral/v0", run("")["module"], "control: the v0 file selects the viewer's x-deal-v0 module")

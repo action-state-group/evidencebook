@@ -173,8 +173,8 @@ type dealLifecycle struct {
 	AsOf     string `json:"as_of"`
 	Text     string `json:"text"`
 	ClosedAt string `json:"closed_at,omitempty"`
-	// ClosedDate is the UTC day Text names; the page swaps it for the day
-	// ClosedAt falls on in the viewer's zone (deal-view.js lifecycleText).
+	// ClosedDate is the UTC day Text names; a page may swap it for the
+	// day ClosedAt falls on in the viewer's zone.
 	ClosedDate string           `json:"closed_date,omitempty"`
 	Outcome    string           `json:"outcome,omitempty"`
 	Later      []dealLateRecord `json:"later"`

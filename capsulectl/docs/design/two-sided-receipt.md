@@ -3,7 +3,8 @@
 Issues: evidencebook-deal#78 (a Mesh `x-mesh-*` half as the other party's copy), #79 (the
 receipt read from a composition), #81 (a payer bundle with two rounds).
 Follows evidencebook-deal#83 (0f873c1), which draws the receipt for one book.
-Status: round 2, for verification by two Claude stand-ins and Sherlock2.
+Status: the composed page and its module are superseded (see "Removed" below); the rest is the
+design record of round 2.
 
 **Removed (evidencebook#869).** The composed page this note designs, `deal compose --html` and
 `--keep`, and the deal view module that drew it (`capsulectl.deal-view-composed/v0`) are gone,
