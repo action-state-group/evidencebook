@@ -180,8 +180,10 @@ def loop_probe() -> str:
     """The deals this profile holds with their state, and the node book's newest checkpoint.
 
     An x-deal-v1 deal that is ``open`` carries ``open_start`` (whether it has started) and ``open_rows``, its report's rows:
-    tell the user what they say and give no other cause. ``agreed_so_far`` means the statements agree and the
-    contest window, which ends at ``window_end``, has not ended. ``reconcile``
+    tell the user what they say and give no other cause. ``agreed_so_far`` means both sides' statements give the
+    same value (``met`` or ``not_met``) and the contest window, which ends at ``window_end``, has not ended.
+    ``check`` ``not_recomputed`` means the offer did not mark that row to be checked by recomputing, so there is
+    no check for it: that is not a failure. ``reconcile``
     ``null`` means the deal has no verified terms result to report; it does not mean a file you received was not
     kept or did not count."""
     n = node()

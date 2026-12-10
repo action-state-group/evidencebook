@@ -422,3 +422,21 @@ func TestAV1ReceiveOutOfOrderNotice(t *testing.T) {
 	assert.Equal(t, "kept, and counted", dealRun(t, "receive", files[0])["record"], "the second is still missing")
 	assert.Equal(t, "kept, and counted", dealRun(t, "receive", files[1])["record"])
 }
+
+// A record of the other side's book handed over ahead of their agreement, the
+// first record of that book, says what is missing, and is kept once the
+// agreement is (evidencebook#1470): the order files reconciled at once land in.
+func TestAV1ReceiveAheadOfTheirAgreement(t *testing.T) {
+	h := newHandshakeV1(t)
+	h.buyer.act(t)
+	dealRun(t, "receive", h.sellerAgree)
+	buyerAgree := filepath.Join(t.TempDir(), "b.json")
+	dealRun(t, "agree", h.offer, "--admit", sealAdmit(t, "GO"), "--out", buyerAgree)
+	statement := filepath.Join(t.TempDir(), "s.json")
+	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--out", statement)
+
+	h.seller.act(t)
+	assert.Contains(t, v1Err(t, "receive", statement), theirAgreementMissing)
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", buyerAgree)["record"])
+	assert.Equal(t, "kept, and counted", dealRun(t, "receive", statement)["record"])
+}
