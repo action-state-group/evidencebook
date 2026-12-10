@@ -259,6 +259,13 @@ func termValue(w cli.Wording, key string, v interface{}, currency string) string
 		if name, ok := railNames[normRail(s)]; ok {
 			return name
 		}
+		// An unknown rail never reads as a known one ("wire transfer" is
+		// not "wire", which the rules know has no recourse).
+		for _, name := range railNames {
+			if strings.EqualFold(name, s) {
+				return bracketed(s)
+			}
+		}
 		return bareSaid(s)
 	case "recourse.refundable":
 		if b, _ := v.(bool); !b {

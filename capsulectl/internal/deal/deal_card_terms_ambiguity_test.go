@@ -41,6 +41,16 @@ func TestOtherTermsNeverReadTheSame(t *testing.T) {
 		addedTerms(conditions(map[string]string{"paying_in": "TEST CURRENCY"})))
 }
 
+// An unknown rail spelled like a known one's name is not read as that rail.
+func TestAnUnknownRailNeverReadsAsAKnownOne(t *testing.T) {
+	rail := func(r string) string { return addedTerms(map[string]interface{}{"recourse.rail": r}) }
+	for _, other := range []string{"wire transfer", "Wire transfer"} {
+		assert.NotEqual(t, rail("wire"), rail(other), other)
+	}
+	assert.Contains(t, rail("wire transfer"), "paying by [wire transfer]")
+	assert.Equal(t, rail("paypal"), rail("PayPal"))
+}
+
 // No value starts a line of the card, a currency inside a price included,
 // whether or not the currency is the term that changed.
 func TestNoTermStartsALine(t *testing.T) {
@@ -174,7 +184,9 @@ func TestAnOldValueNeverForgesAnotherTerm(t *testing.T) {
 		map[string]interface{}{"terms.item": "a", "terms.when": "c"},
 		map[string]interface{}{"terms.item": "b", "terms.when": "d"})
 	one := changedTermsLine(w, keys[:1],
-		map[string]interface{}{"terms.item": `a), the timing "d" (was c`},
+		map[string]interface{}{"terms.item": `a) and the timing "d" (was c`},
 		map[string]interface{}{"terms.item": "b"})
-	assert.NotEqual(t, strings.Replace(two, " and ", ", ", 1), one)
+	// Said as written, the one would be exactly the two.
+	assert.Contains(t, two, `(was a) and the timing "d"`)
+	assert.NotEqual(t, two, one)
 }
