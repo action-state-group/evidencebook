@@ -106,7 +106,8 @@ def test_a_finished_deal_read_by_a_new_process_has_its_amount_and_a_passed_payme
     listed = deal("list", "--json")
     entry, = listed if isinstance(listed, list) else listed["deals"]
     assert entry["summary"]["amount"] == {"amount_minor": 50, "currency": "USD", "basis": "offer_terms"}
-    assert entry["payment_rows"] == 1 and "$0.50 in the offer" in entry["summary"]["text"]
+    assert "payment_rows" not in entry, "listed only for an offer without exactly one payment row"
+    assert "$0.50 in the offer" in entry["summary"]["text"]
     assert entry["state"] == "open"
     report = deal("report", "--deal", entry["deal_id"], "--read-only")["report"]
     row = next(r for r in report["rows"] if r["id"] == "paid_as_agreed")
