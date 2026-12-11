@@ -8,4 +8,5 @@
   pairs too.
 - `capsulectl`: the originals stores that `capsulectl-book` and `capsulectl-deal` open themselves
   accept records signed with an ML-DSA key listed in the profile's `trusted_cose_keys`.
-- Nothing signs with ML-DSA by default yet, and not every command reads an ML-DSA record yet.
+- Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
+  payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).

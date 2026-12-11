@@ -423,7 +423,8 @@ record digest. It travels as `{"record": <the Capsule>, "agent_input": <the reco
 `public_key` for an ML-DSA signer (below).
 
 The Capsule in a pair carries two members beside its own: `signature`, its Producer Envelope, and
-`key_id`, both in lowercase hex. A signer is Ed25519, ML-DSA-65 or ML-DSA-87.
+`key_id`. A writer writes both in lowercase hex; a reader takes `signature` in either case. A
+signer is Ed25519, ML-DSA-65 or ML-DSA-87.
 
 - **Ed25519.** `key_id` is the raw public key (32 bytes), and the pair has no `public_key`.
 - **ML-DSA.** `key_id` is what AAC defines for it, the key's RFC 9679 COSE Key Thumbprint:
@@ -436,6 +437,9 @@ not Ed25519 under `key_id`. The signer it reports, and the key a deal record nam
 the raw public key. A `public_key` the pair itself carries shows that the bytes are unaltered, not
 who signed: who a party is still comes from the key the deal's records name, such as the key an
 offer is sent to. A book pair and a report pair carry the same members.
+
+The payment check below does not read an ML-DSA signed leg yet: AAC's settlement verifier takes no
+ML-DSA key (action-state-group/agent-action-capsule#911), so it refuses such an offer's terms leg.
 
 An offer whose terms have exactly one payment row (a recomputed row whose `owed` is exactly
 `{"amount_minor", "currency"}` in a currency with a known `assetScale`) MUST carry, on its sent
