@@ -716,8 +716,10 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   by both": the counterparty's agreement, the record at seq 1 of its deal book, and the stamp
   proof it sent that covers it. `bundle` is an Evidence Bundle of the counterparty's deal book,
   rooted at that agreement and anchored on the book checkpoint the stamp proof carries, built by
-  the holder from the records it received (`evidencebook.ForeignBundle`): every record up to that
-  checkpoint is carried, and only the agreement's header and payload are disclosed.
+  the holder from the records it received (`evidencebook.ForeignBundleWithKeys`): every record up
+  to that checkpoint is carried, and only the agreement's header and payload are disclosed. A
+  bundle carries no ML-DSA key: a reader checks an ML-DSA signed agreement under the
+  `counterparty_key` of the holder's agreement.
   `xdealv1.HeldCounterpartyHalf` builds it from the holder's shelf, from the largest held proof
   that covers their agreement (as the card reads it), and gives none when the counterparty keeps
   no book, no such proof is held, or a record it covers is no longer held. A half is carried only

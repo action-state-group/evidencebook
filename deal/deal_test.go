@@ -350,6 +350,39 @@ func TestCounterpartyHalfWithMLDSARecordKeys(t *testing.T) {
 	}
 }
 
+// The half carries every record the counterparty stamped, and only the key
+// the holder's agreement names verifies it.
+func TestCounterpartyHalfOfTwoRecordsAndAnotherKey(t *testing.T) {
+	ctx := t.Context()
+	buyer, seller, offer, sa, ba := handshakeBetween(t,
+		newSideKeyed(t, "buyer", nil, true), newSideKeyed(t, "seller", nil, true))
+	statement, err := seller.store.Statement(ctx, offer.DealID, StatementIn{Statements: []xdealv1.StatementItem{{Row: "paid_as_agreed", Value: "met"}}})
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.cadence.Stamp(ctx, seller.now)
+	require.NoError(t, err)
+	agreement, err := xdealv1.VerifyBook(sa.Pair)
+	require.NoError(t, err)
+	proof, err := seller.cadence.StampProof(ctx, agreement.RecordID, 0, evidencebook.AudienceCounterparty)
+	require.NoError(t, err)
+	_, err = buyer.shelf.Receive(ctx, statement.Pair, &proof)
+	require.NoError(t, err)
+
+	half, err := xdealv1.HeldCounterpartyHalf(ctx, buyer.shelf, ba.Pair)
+	require.NoError(t, err)
+	read, err := xdealv1.VerifyCounterpartyHalf(ba.Pair, half)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), read.Size)
+
+	// A whole half of another seller, signed with its own key.
+	other, _, _, _, otherBA := handshakeBetween(t,
+		newSideKeyed(t, "buyer", nil, true), newSideKeyed(t, "another seller", nil, true))
+	otherHalf, err := xdealv1.HeldCounterpartyHalf(ctx, other.shelf, otherBA.Pair)
+	require.NoError(t, err)
+	_, err = xdealv1.VerifyCounterpartyHalf(ba.Pair, otherHalf)
+	assert.ErrorContains(t, err, "their record")
+}
+
 // An adjudicator signs with Ed25519: a shelf that signs its records with
 // ML-DSA is refused before its case book exists.
 func TestSealRulingRefusesAnMLDSAShelf(t *testing.T) {
