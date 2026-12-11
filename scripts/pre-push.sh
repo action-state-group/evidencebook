@@ -7,7 +7,7 @@
 #   scripts/pre-push.sh [--plan]
 #
 # The steps follow the paths HEAD changes since its merge base with
-# origin/main:
+# origin/main, or since ASG_CHECK_BASE when that is set:
 #   - each touched Go module (root, capsulectl, report): gofmt, go mod tidy,
 #     go vet; then go test and go test -race on the packages the change touches
 #     (.github/scripts/race-packages.sh with RACE_PACKAGES_TOUCHED=1: not the
@@ -102,6 +102,13 @@ if [[ -n "${PRE_PUSH_CHANGED:-}" ]]; then
   cp "$PRE_PUSH_CHANGED" "$changed" || exit 2
 else
   base=$(git merge-base HEAD origin/main) || { echo "no merge base with origin/main; fetch it" >&2; exit 2; }
+  # asg-local-check sets ASG_CHECK_BASE to the last commit of the branch that
+  # passed: only what changed since then selects steps (asg-agent-team-ethan#1183).
+  if [[ -n "${ASG_CHECK_BASE:-}" ]]; then
+    git merge-base --is-ancestor "$ASG_CHECK_BASE" HEAD || { echo "ASG_CHECK_BASE $ASG_CHECK_BASE is not a commit HEAD descends from" >&2; exit 2; }
+    base=$ASG_CHECK_BASE
+    echo "selecting steps by what changed since $base"
+  fi
   # -z: git would otherwise quote a non-ASCII path, and no pattern here would
   # match it.
   git diff --no-renames --name-only -z "$base" HEAD > "$changed_z" || { echo "git diff failed" >&2; exit 2; }

@@ -324,7 +324,7 @@ pp_commit() { # file, content: HEAD becomes origin/main plus this one change
 pp_run() { # env...: runs the fixture's check; output in $pp/out, test log in $pp/ran
   : > "$pp/ran"
   rm -f "$pp/ran.env" "$pp/ran.selector"
-  (cd "$pp/repo" && env -u GITHUB_ACTIONS -u GOFLAGS -u GOGC -u CAPSULE_TEST_BATCHES RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
+  (cd "$pp/repo" && env -u GITHUB_ACTIONS -u GOFLAGS -u GOGC -u CAPSULE_TEST_BATCHES -u ASG_CHECK_BASE RAN="$pp/ran" ASG_GATE_CPUS=2 PRE_PUSH_DEAL_SHARDS=2 "$@" bash scripts/pre-push.sh) > "$pp/out" 2>&1
 }
 every_once() { # Deal or Book: each of its four tests ran once per pass
   local want
@@ -378,6 +378,16 @@ pp_check "pre-push run: ... before any test runs" test ! -s "$pp/ran"
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 pp_check "pre-push run: a caller's test queue is not used" pp_run GO_TEST_QUEUE=/usr/bin/true
 pp_check "pre-push run: ... the tests still run" every_once Book
+# ASG_CHECK_BASE: a deal commit that passed, then a book commit.
+pp_commit capsulectl/internal/deal/deal.go 'package deal\n\n// changed\n'
+passed=$(git -C "$pp/repo" rev-parse HEAD)
+(cd "$pp/repo" && printf 'package book\n\n// changed again\n' > capsulectl/internal/book/book.go && git commit -qam second)
+both() { grep -q '^TestDealA ' "$pp/ran" && grep -q '^TestBookA ' "$pp/ran"; }
+pp_check "pre-push run: without ASG_CHECK_BASE a two-commit branch passes" pp_run
+pp_check "pre-push run: ... and runs what both commits touch" both
+pp_check "pre-push run: with ASG_CHECK_BASE it passes" pp_run ASG_CHECK_BASE="$passed"
+pp_check "pre-push run: ... and runs only what changed since it" every_once Book
+pp_check "pre-push run: an ASG_CHECK_BASE that is no ancestor is refused" failed_with 'is not a commit HEAD descends from' ASG_CHECK_BASE=0000000
 pp_commit $'capsulectl/internal/book/testdata-\xc3\xa9.json' '{}\n'
 pp_check "pre-push run: a non-ASCII path still selects its package" pp_run
 pp_check "pre-push run: ... and runs its tests" every_once Book
