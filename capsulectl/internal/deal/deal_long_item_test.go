@@ -59,13 +59,23 @@ func TestAPayCheckTakesTheLongItemNameTheAgentChose(t *testing.T) {
 // An option listed in capitals and then chosen as normally written is the
 // same name: the scan reads it in any letter case.
 func TestAPayCheckTakesTheChosenNameListedInCapitals(t *testing.T) {
+	for listed, chosen := range map[string]string{
+		strings.ToUpper(longChosen):       longChosen,
+		"STRASSE FOX VINYL STICKER SHEET": "Straße Fox vinyl sticker sheet",
+	} {
+		t.Run(chosen, func(t *testing.T) { takesListedName(t, listed, chosen) })
+	}
+}
+
+func takesListedName(t *testing.T, listed, chosen string) {
+	t.Helper()
 	dealFixture(t)
 	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
 		"intent":{"verbatim":"any fox sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
 		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
-	note(t, id, "options", `{"options":[{"item":"`+strings.ToUpper(longChosen)+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}]}`)
-	note(t, id, "chose", `{"item":"`+longChosen+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}`)
-	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(longChosen)))
+	note(t, id, "options", `{"options":[{"item":"`+listed+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}]}`)
+	note(t, id, "chose", `{"item":"`+chosen+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}`)
+	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(chosen)))
 }
 
 // The exemption is one name in one place: nothing else gets looser.

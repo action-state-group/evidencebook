@@ -1022,7 +1022,7 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 		imported = " The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened."
 	case c.SourceBackfillOnly:
 		imported = fmt.Sprintf(" Every case holds records the holder marks as added later from older logs, not recorded as they happened. The %d other published %s that way; this page does not check what %s.", c.Own,
-			plural(c.Own, "record is not marked", "records are not marked"), plural(c.Own, "it is", "they are"))
+			plural(c.Own, "Capsule is not marked", "Capsules are not marked"), plural(c.Own, "it is", "they are"))
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {

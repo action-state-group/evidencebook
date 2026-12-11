@@ -851,12 +851,12 @@ func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
 	c := CaseSetCoverage{Selection: CaseSetSelectionAll, Limit: CaseSetLimit, SourceBackfillOnly: true, Own: 4, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsNone, Line: "case a"}}}
 	got, err := markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "Every case holds records the holder marks as added later from older logs, not recorded as they happened. The 4 other published records are not marked that way; this page does not check what they are.")
+	assert.Contains(t, got, "Every case holds records the holder marks as added later from older logs, not recorded as they happened. The 4 other published Capsules are not marked that way; this page does not check what they are.")
 	assert.NotContains(t, got, "Every published Capsule of every case")
 	c.Own = 1
 	got, err = markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "The 1 other published record is not marked that way; this page does not check what it is.")
+	assert.Contains(t, got, "The 1 other published Capsule is not marked that way; this page does not check what it is.")
 	c.BackfillOnly, c.Own = true, 0
 	got, err = markCaseSet(page, c)
 	require.NoError(t, err)

@@ -14,6 +14,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/cases"
 )
 
 // boundsText adds an intent's commercial-bounds/v0 document to the texts its
@@ -209,7 +210,7 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			}
 		}
 		for name, text := range dealTexts(e) {
-			if item != "" && strings.EqualFold(text, item) && agentItemName(e, name) {
+			if item != "" && itemFold.String(text) == itemFold.String(item) && agentItemName(e, name) {
 				continue
 			}
 			if len(text) >= 24 {
@@ -223,6 +224,10 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 	add(ev)
 	return out
 }
+
+// itemFold is full Unicode case folding, as the record scan compares a local
+// value with a record's text (Straße and STRASSE are one name).
+var itemFold = cases.Fold()
 
 // agentItemName reports whether the committed text called name is an item
 // name of an agent move.

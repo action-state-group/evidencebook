@@ -184,7 +184,7 @@ bundle alone:
   the holder's own records the Imported stamp therefore stays, and the banner says (evidencebook#1227,
   worded for a reader who does not know "imported" by evidencebook#1274): "Every case holds records
   the holder marks as added later from older logs, not recorded as they happened. The K other
-  published records are not marked that way; this page does not check what they are." The case line
+  published Capsules are not marked that way; this page does not check what they are." The case line
   reads "I marked as added later from older logs, O not marked that way" (no imported record: "none
   marked as added later from older logs"), and the limit adds "The 'added later' mark is the holder's own word;
   this page does not check it." With no other record the earlier sentence stays. The viewer's "backfilled
