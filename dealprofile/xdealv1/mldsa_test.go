@@ -13,6 +13,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/evidencebook"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -226,4 +227,76 @@ func TestPairNeedsTheMLDSASignerKey(t *testing.T) {
 	read, err := VerifySent(pair, nil)
 	require.NoError(t, err)
 	assert.Equal(t, hex.EncodeToString(signer.PublicKey()), read.KeyID)
+}
+
+// The party rules read the ML-DSA key as they read an Ed25519 one: a
+// cancellation is the offer signer's, a decline the addressee's.
+func TestAnMLDSAKeyIsAuthorizedAsItsParty(t *testing.T) {
+	var vectors struct {
+		Cases []struct {
+			Name  string          `json:"name"`
+			Pair  json.RawMessage `json:"pair"`
+			Offer json.RawMessage `json:"offer"`
+		} `json:"cases"`
+	}
+	raw, err := os.ReadFile(declineDir + "/vectors.json")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &vectors))
+	signer := mldsaIdentity(t, mldsa.MLDSA65(), 7)
+	own := hex.EncodeToString(signer.PublicKey())
+	read := func(name, offerSigner string) error {
+		for _, c := range vectors.Cases {
+			if c.Name != name {
+				continue
+			}
+			offer, err := Decode(compact(t, c.Offer))
+			require.NoError(t, err)
+			_, err = VerifySent(resignPair(t, compact(t, c.Pair), signer, signer.PublicKey()), &OfferContext{Offer: offer, Signer: offerSigner})
+			return err
+		}
+		t.Fatalf("no case %s", name)
+		return nil
+	}
+	assert.NoError(t, read("cancellation", own))
+	assert.ErrorContains(t, read("cancellation", keyHex(testKey(1))), "a cancellation is signed by the offer's signer")
+	assert.ErrorContains(t, read("decline", own), "a decline is signed by the key the offer was sent to")
+}
+
+// A book pair and a report pair are made from an ML-DSA envelope only with
+// the signer's public key, as a sent pair is.
+func TestBookAndReportPairsTakeTheMLDSASignerKey(t *testing.T) {
+	_, report, first := ed25519Pairs(t)
+	signer := mldsaIdentity(t, mldsa.MLDSA65(), 7)
+	parts := func(pair []byte) (map[string]json.RawMessage, []byte, []byte) {
+		var members map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(resignPair(t, pair, signer, signer.PublicKey()), &members))
+		var record map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(members["record"], &record))
+		var sigHex string
+		require.NoError(t, json.Unmarshal(record["signature"], &sigHex))
+		envelope, err := hex.DecodeString(sigHex)
+		require.NoError(t, err)
+		delete(record, "signature")
+		delete(record, "key_id")
+		capsule, err := json.Marshal(record)
+		require.NoError(t, err)
+		return members, capsule, envelope
+	}
+
+	members, capsule, envelope := parts(first)
+	sealed := evidencebook.StoredRecord{Capsule: capsule, Envelope: envelope, Header: members["header"]}
+	_, err := BookPair(sealed, members["payload"])
+	assert.ErrorContains(t, err, "xdealv1: the envelope")
+	book, err := BookPair(sealed, members["payload"], signer.PublicKey())
+	require.NoError(t, err)
+	_, err = VerifyBook(book)
+	require.NoError(t, err)
+
+	members, capsule, envelope = parts(report)
+	_, err = ReportPair(capsule, envelope, members["agent_input"])
+	assert.ErrorContains(t, err, "xdealv1: the envelope")
+	pair, err := ReportPair(capsule, envelope, members["agent_input"], signer.PublicKey())
+	require.NoError(t, err)
+	_, err = VerifyReport(pair, book)
+	require.NoError(t, err)
 }

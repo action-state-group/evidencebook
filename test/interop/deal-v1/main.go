@@ -52,6 +52,9 @@ type request struct {
 	// extension's text.
 	Report    string `json:"report"`
 	Extension string `json:"extension"`
+	// A verify_pair request: Record is a pair, Reader the call that reads
+	// it (sent, book or report, the last against First, a book pair).
+	Reader string `json:"reader"`
 }
 
 // sellerKey is the record key of the seller in dealprofile/xdealv1's receive
@@ -103,6 +106,25 @@ func verifyReport(payload json.RawMessage, first string) (string, error) {
 		return refusedBy(err), nil
 	}
 	return jcsOf(map[string]any{"key_id": r.KeyID, "report": r.Report})
+}
+
+// verifyPair reads a signed pair and answers whether it verifies.
+func verifyPair(reader string, pair, first []byte) (string, error) {
+	var err error
+	switch reader {
+	case "sent":
+		_, err = xdealv1.VerifySent(pair, nil)
+	case "book":
+		_, err = xdealv1.VerifyBook(pair)
+	case "report":
+		_, err = xdealv1.VerifyReport(pair, first)
+	default:
+		return "", fmt.Errorf("unknown reader %q", reader)
+	}
+	if err != nil {
+		return `"refused"`, nil
+	}
+	return `"ok"`, nil
 }
 
 // verifyReportBundle reads the sealed report pair with the extension.
@@ -243,6 +265,8 @@ func answer(line []byte) (string, error) {
 		return verifyReport(req.Payload, req.First)
 	case "verify_report_bundle":
 		return verifyReportBundle(req.Report, req.Extension)
+	case "verify_pair":
+		return verifyPair(req.Reader, []byte(req.Record), []byte(req.First))
 	}
 	return "", fmt.Errorf("unknown kind %q", req.Kind)
 }

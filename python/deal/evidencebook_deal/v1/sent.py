@@ -180,6 +180,21 @@ def _raw_message(v: Any) -> str:
     return text
 
 
+# The sizes of an ML-DSA-65 and an ML-DSA-87 public key (FIPS 204, table 2).
+_ML_DSA_PUBLIC_KEY_LENS = (1952, 2592)
+
+
+def _ml_dsa_keys(key_id: str) -> tuple[bytes, ...]:
+    """The candidate keys that resolve a Capsule's envelope (Go
+    ``verifyUnderKeyID``). An ML-DSA envelope names its key only by
+    thumbprint, so a ``key_id`` of an ML-DSA key's size resolves it; the
+    caller still compares the verified key with ``key_id``."""
+    if len(key_id) % 2 or not all(c in "0123456789abcdefABCDEF" for c in key_id):
+        return ()
+    key = bytes.fromhex(key_id)
+    return (key,) if len(key) in _ML_DSA_PUBLIC_KEY_LENS else ()
+
+
 def _verify_capsule(stage: str, members: dict[str, str]) -> tuple[bytes, str, str]:
     """A signed Capsule's JCS bytes, id and key (Go ``verifyCapsule``)."""
     sig, key_id = _string(members.get("signature")), _string(members.get("key_id"))
@@ -203,7 +218,7 @@ def _verify_capsule(stage: str, members: dict[str, str]) -> tuple[bytes, str, st
         raise _err(stage, "the signature is not hex")
     envelope = bytes.fromhex(sig)
     try:
-        verified = verify_envelope(result.capsule_id, envelope)
+        verified = verify_envelope(result.capsule_id, envelope, keys=_ml_dsa_keys(key_id))
     except Exception as exc:  # noqa: BLE001 - the envelope's refusal
         raise _err(stage, f"the signature does not verify: {exc}") from None
     if bytes(verified.public_key).hex() != key_id:

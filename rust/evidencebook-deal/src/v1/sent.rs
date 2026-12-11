@@ -236,7 +236,7 @@ pub(crate) fn verify_capsule(
     let Ok(envelope) = hex::decode(&sig_hex) else {
         return Err(bad("the signature is not hex"));
     };
-    let verified = agent_action_capsule::envelope::verify(&capsule_id, &envelope);
+    let verified = verify_under_key_id(&capsule_id, &envelope, &key_id);
     if !verified.ok {
         return Err(bad("the signature does not verify"));
     }
@@ -342,3 +342,32 @@ fn check_terms_member(member: Option<&Value>, r: &Record) -> Result<(), Error> {
     }
     Ok(())
 }
+
+/// Verifies the Producer Envelope of a Capsule that states its signer's
+/// public key in `key_id` (Go `verifyUnderKeyID`). An ML-DSA envelope names
+/// its key only by thumbprint, so a `key_id` of an ML-DSA key's size resolves
+/// it; the caller still compares the verified key with `key_id`.
+fn verify_under_key_id(
+    capsule_id: &str,
+    envelope: &[u8],
+    key_id: &str,
+) -> agent_action_capsule::envelope::VerificationResult {
+    use agent_action_capsule::cosekey::{Key, ALG_MLDSA65, ALG_MLDSA87, KTY_AKP};
+    let public = hex::decode(key_id).unwrap_or_default();
+    let alg = match public.len() {
+        ML_DSA_65_PUBLIC_KEY_LEN => ALG_MLDSA65,
+        ML_DSA_87_PUBLIC_KEY_LEN => ALG_MLDSA87,
+        _ => return agent_action_capsule::envelope::verify(capsule_id, envelope),
+    };
+    let key = Key {
+        kty: KTY_AKP,
+        alg,
+        crv: 0,
+        public,
+    };
+    agent_action_capsule::envelope::verify_with_keys(capsule_id, envelope, &[key])
+}
+
+/// The sizes of an ML-DSA public key (FIPS 204, table 2).
+const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
+const ML_DSA_87_PUBLIC_KEY_LEN: usize = 2592;

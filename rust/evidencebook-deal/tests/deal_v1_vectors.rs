@@ -818,3 +818,22 @@ fn report_opening_is_buildable_from_outside() {
     assert!(text.contains(r#""opening":{"intent":"#), "{text}");
     assert!(!text.contains("domain"), "{text}");
 }
+
+/// x-deal-v1-mldsa/vectors.json: sent, book and report pairs signed with
+/// Ed25519, ML-DSA-65 and ML-DSA-87 verify or are refused as stated.
+#[test]
+fn mldsa_pair_vectors() {
+    let cases = vectors("../x-deal-v1-mldsa/vectors.json");
+    assert_eq!(cases.len(), 17);
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let pair = serde_json::to_vec(&c["pair"]).unwrap();
+        let ok = match c["kind"].as_str().unwrap() {
+            "sent" => v1::verify_sent(&pair, None).is_ok(),
+            "book" => v1::verify_book(&pair).is_ok(),
+            "report" => v1::verify_report(&pair, &serde_json::to_vec(&c["first"]).unwrap()).is_ok(),
+            other => panic!("{name}: unknown kind {other}"),
+        };
+        assert_eq!(ok, c["valid"].as_bool().unwrap_or(false), "{name}");
+    }
+}

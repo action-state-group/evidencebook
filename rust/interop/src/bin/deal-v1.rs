@@ -125,6 +125,11 @@ fn answer(line: &str) -> Result<String, String> {
             req["report"].as_str().unwrap_or_default(),
             req["extension"].as_str().unwrap_or_default(),
         ),
+        "verify_pair" => verify_pair(
+            req["reader"].as_str().unwrap_or_default(),
+            req["record"].as_str().unwrap_or_default().as_bytes(),
+            req["first"].as_str().unwrap_or_default().as_bytes(),
+        ),
         other => Err(format!("unknown kind {other:?}")),
     }
 }
@@ -173,6 +178,17 @@ fn verify_report(payload: &Value, first: &str) -> Result<String, String> {
             _ => refused(e),
         },
     })
+}
+
+/// Reads a signed pair and answers whether it verifies, as the Go side does.
+fn verify_pair(reader: &str, pair: &[u8], first: &[u8]) -> Result<String, String> {
+    let ok = match reader {
+        "sent" => v1::verify_sent(pair, None).is_ok(),
+        "book" => v1::verify_book(pair).is_ok(),
+        "report" => v1::verify_report(pair, first).is_ok(),
+        other => return Err(format!("unknown reader {other:?}")),
+    };
+    Ok(if ok { r#""ok""# } else { r#""refused""# }.into())
 }
 
 /// Reads the sealed report pair (hex) with the bundle extension's text, as
