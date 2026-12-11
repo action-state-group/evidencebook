@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -324,7 +325,7 @@ func (s *dealSession) rule(ctx context.Context, c *cobra.Command, f rulingFlags)
 	if err != nil {
 		return err
 	}
-	me := s.partyKey()
+	me := hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
 	ckey, err := cli.PrivateKey(s.p.Checkpoint.Signing)
 	if err != nil {
 		return err

@@ -453,9 +453,11 @@ func v1ReportError(dealID string, p cli.Profile, err error) error {
 // first record (VerifyReport). It stores nothing and returns the pair and
 // its Capsule id.
 func (s *dealSession) sealV1Report(p cli.Profile, r xdealv1.Report, at time.Time) ([]byte, string, error) {
-	key, err := cli.PrivateKey(p.Signing)
-	if err != nil || key == nil {
-		return nil, "", cli.InputError("--out seals the report with your profile's signing key, and this profile has none")
+	// An ML-DSA store signs the report with its record key alone.
+	if s.identity == nil {
+		if key, err := cli.PrivateKey(p.Signing); err != nil || key == nil {
+			return nil, "", cli.InputError("--out seals the report with your profile's signing key, and this profile has none")
+		}
 	}
 	payload, err := xdealv1.ReportPayload(r)
 	if err != nil {

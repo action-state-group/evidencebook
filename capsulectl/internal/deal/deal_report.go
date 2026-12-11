@@ -106,6 +106,11 @@ func (s *dealSession) dealReportBundleAt(ctx context.Context, events []sealedEve
 		}
 		delete(withhold, heldReport)
 	}
+	// An x-deal-v0 report has no place for the key an ML-DSA signature
+	// needs: refused before a checkpoint is cut or a report appended.
+	if s.identity != nil && sealReport && heldReport == "" {
+		return nil, cli.Hint(cli.ErrInput, "an x-deal-v0 deal's report cannot be signed with an ML-DSA record key")
+	}
 	b, cadence, err := s.dealAssemble(ctx, events, withhold)
 	if err != nil {
 		return nil, err

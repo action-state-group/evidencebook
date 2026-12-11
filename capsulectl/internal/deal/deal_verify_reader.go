@@ -387,9 +387,19 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 func verifyCOSEKeys(c *cobra.Command) ([]cosekey.Key, error) {
 	var values []string
 	if c.Flags().Lookup("trusted-cose-key") != nil {
-		values, _ = c.Flags().GetStringArray("trusted-cose-key")
+		given, err := c.Flags().GetStringSlice("trusted-cose-key")
+		if err != nil {
+			return nil, err
+		}
+		values = given
 	}
-	if p, err := cli.Selected(c); err == nil {
+	// Only the profile's keys are read, so one whose log owner is undeclared
+	// gives them too, as the core's verify takes it.
+	p, err := cli.Selected(c)
+	if name, _ := c.Flags().GetString("profile"); err != nil && name != "" {
+		p, err = cli.LoadProfile(name)
+	}
+	if err == nil {
 		values = append(values, p.TrustedCOSEKeys...)
 	}
 	return cli.ParseCOSEKeys(values)

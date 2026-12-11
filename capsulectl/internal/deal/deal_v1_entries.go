@@ -2,6 +2,8 @@ package deal
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"slices"
@@ -90,7 +92,7 @@ func (s *dealSession) entries(ctx context.Context, c *cobra.Command, dealID, rul
 	if _, err := s.requireMigrated(ctx); err != nil {
 		return err
 	}
-	me := s.partyKey()
+	me := hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
 	dir, err := pinnedWitnessDirectory(s.p)
 	if err != nil {
 		return err

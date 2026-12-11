@@ -261,7 +261,7 @@ func verifiedProducerKey(record map[string]interface{}, publicKey []byte) (strin
 	}
 	if publicKey != nil {
 		signed, err := emit.VerifyEnvelopeWithKeys(id, envelopeBytes, publicKey)
-		if err != nil || !bytes.Equal(envelope.ProtectedKID(envelopeBytes), keyBytes) {
+		if err != nil || !bytes.Equal(signed.PublicKey, publicKey) || !bytes.Equal(envelope.ProtectedKID(envelopeBytes), keyBytes) {
 			return "", false
 		}
 		return hex.EncodeToString(signed.PublicKey), true

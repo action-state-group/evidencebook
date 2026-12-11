@@ -1217,6 +1217,15 @@ func dealInitCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		// A new store signs with its Ed25519 key: a directory that already
+		// holds a record key is refused before anything is written there.
+		for _, name := range []string{recordkey.File, recordkey.SeedFile} {
+			if _, err = os.Lstat(filepath.Join(dir, name)); err == nil {
+				return cli.InputError(filepath.Join(dir, name) + " already exists, and deal init sets up no store around a record key: pass another --dir")
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
@@ -1266,14 +1275,10 @@ func dealInitCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			identity, err := recordkey.Identity(filepath.Dir(dbPath), false)
-			if err != nil {
-				return err
-			}
 			// Creating the shelf writes no record, so it needs no artifact
 			// store yet: one that refuses every call stands in.
 			shelf, err := evidencebook.OpenSQLiteShelf(c.Context(), evidencebook.ShelfConfig{Path: dbPath, LockPath: dbPath + ".deal.lock", Window: window,
-				Operator: name, Signer: recordSigner, RecordIdentity: identity, CheckpointKey: cpKey, Originals: noOriginals{}})
+				Operator: name, Signer: recordSigner, CheckpointKey: cpKey, Originals: noOriginals{}})
 			if err != nil {
 				return err
 			}

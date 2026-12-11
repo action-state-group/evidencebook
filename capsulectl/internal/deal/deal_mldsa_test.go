@@ -3,6 +3,7 @@
 package deal
 
 import (
+	"crypto/ed25519"
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/fxamacker/cbor/v2"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -288,4 +290,119 @@ func TestThePluginReadsAnMLDSA87Record(t *testing.T) {
 	assert.False(t, signedBy(record, sealed.CapsuleID, hex.EncodeToString(other)))
 	assert.True(t, isRecordKeyHex(hex.EncodeToString(public)))
 	assert.False(t, isRecordKeyHex("ab"))
+}
+
+// An Ed25519 record does not pass as an ML-DSA key's: its envelope verifies
+// under the key it carries, which is not the key asked for.
+func TestAnEd25519RecordIsNotAnMLDSAKeys(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	sealed, err := cli.Seal(cli.Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{
+		ActionID: "ed25519", ActionType: emit.ActionTypeFYI, Operator: "o", Developer: "d", Timestamp: time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC),
+	}, Payload: []byte(`{"a":1}`)}, key)
+	require.NoError(t, err)
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(sealed.Capsule, &record))
+	record["signature"] = hex.EncodeToString(sealed.ProducerEnvelope)
+	record["key_id"] = hex.EncodeToString(envelope.ProtectedKID(sealed.ProducerEnvelope))
+	public, err := recordkey.Create(t.TempDir())
+	require.NoError(t, err)
+
+	assert.False(t, signedBy(record, sealed.CapsuleID, hex.EncodeToString(public)))
+	_, ok := verifiedProducerKey(record, public)
+	assert.False(t, ok)
+}
+
+// The store itself says it signs with ML-DSA: losing both key files and the
+// profile's trusted_cose_keys does not turn it into an Ed25519 store.
+func TestAStoreThatLostItsKeysAndTheirTrustDoesNotWrite(t *testing.T) {
+	newMLDSASide(t)
+	dealRun(t, mldsaOffer(t)...)
+	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
+	p := v1Profile(t)
+	p.TrustedCOSEKeys = nil
+	require.NoError(t, cli.SaveProfile(p, true))
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), recordkey.File)
+}
+
+// An Ed25519 store with a window that lists another party's ML-DSA key to
+// verify with still writes.
+func TestAWindowedEd25519StoreThatTrustsAnMLDSAKeyWrites(t *testing.T) {
+	dealTestEnv(t, t.TempDir())
+	out, err := invoke(t, "", "deal", "init", "--profile", "deal", "--dir", filepath.Join(t.TempDir(), "deal"), "--no-witness", "--materiality", neutralMateriality, "--window", "month")
+	require.NoError(t, err, out)
+	public, err := recordkey.Create(t.TempDir())
+	require.NoError(t, err)
+	trustCOSE(t, mldsaCOSEKey(t, public))
+	dealRun(t, mldsaOffer(t)...)
+	dealRun(t, mldsaOffer(t)...)
+}
+
+// deal init sets up no store around a record key, and writes nothing.
+func TestDealInitRefusesADirectoryWithARecordKey(t *testing.T) {
+	dealTestEnv(t, t.TempDir())
+	dir := t.TempDir()
+	_, err := recordkey.Create(dir)
+	require.NoError(t, err)
+	_, err = invoke(t, "", "deal", "init", "--profile", "deal", "--dir", dir, "--no-witness", "--materiality", neutralMateriality)
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.NoFileExists(t, filepath.Join(dir, "signing.seed"))
+}
+
+// An ML-DSA store's report needs its record seed, not the Ed25519 signing key.
+func TestAnMLDSAReportNeedsNoEd25519SigningKey(t *testing.T) {
+	h := agreedMLDSA(t, true)
+	h.buyer.act(t)
+	clockAt(t, cli.Clock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	p := v1Profile(t)
+	p.Signing = cli.Secret{}
+	require.NoError(t, cli.SaveProfile(p, true))
+	sealed := dealRun(t, "report", "--deal", h.dealID, "--read-only=false", "--out", filepath.Join(t.TempDir(), "report.json"))
+	assert.NotEmpty(t, sealed["sealed_report"])
+}
+
+// A bundle of ML-DSA records is refused where no key verifies them.
+func TestAnMLDSABundleWithNoKeyIsRefused(t *testing.T) {
+	h := agreedMLDSA(t, true)
+	h.buyer.act(t)
+	clockAt(t, cli.Clock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	bundle := filepath.Join(t.TempDir(), "bundle.json")
+	dealRun(t, "report", "--deal", h.dealID, "--bundle", bundle)
+	value, err := cli.DecodeBundleJSON(mustRead(t, bundle))
+	require.NoError(t, err)
+	keys, err := cli.ParseCOSEKeys(v1Profile(t).TrustedCOSEKeys)
+	require.NoError(t, err)
+	assert.NoError(t, verifyProducedWith(value, true, keys))
+	assert.Error(t, verifyProducedWith(value, true, nil))
+}
+
+// verify's own --trusted-cose-key reaches the plugin's reader.
+func TestVerifyReadsTheTrustedCOSEKeyFlag(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	public, err := recordkey.Create(t.TempDir())
+	require.NoError(t, err)
+	c := &cobra.Command{}
+	c.Flags().StringSlice("trusted-cose-key", nil, "")
+	c.Flags().String("profile", "", "")
+	require.NoError(t, c.Flags().Set("trusted-cose-key", mldsaCOSEKey(t, public)))
+	keys, err := verifyCOSEKeys(c)
+	require.NoError(t, err)
+	require.Len(t, keys, 1)
+	assert.Equal(t, public, []byte(keys[0].Pub))
+}
+
+// An x-deal-v0 deal on an ML-DSA store exports no report, and the refusal
+// appends nothing.
+func TestAnMLDSAStoreExportsNoV0Report(t *testing.T) {
+	dealFixture(t)
+	p := v1Profile(t)
+	public, err := recordkey.Create(filepath.Dir(p.Connection.Database))
+	require.NoError(t, err)
+	trustCOSE(t, mldsaCOSEKey(t, public))
+	id := dealRun(t, "open", "--input", writeJSON(t, v0BuyerOpen))["deal_id"].(string)
+	bundle := filepath.Join(t.TempDir(), "bundle.json")
+	assert.Contains(t, v1Err(t, "report", "--deal", id, "--bundle", bundle), "cannot be signed with an ML-DSA record key")
+	assert.NoFileExists(t, bundle)
 }

@@ -2,6 +2,8 @@ package deal
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"strings"
@@ -167,7 +169,7 @@ fewer copies can decide what the ruling could not. Seals nothing.`,
 				if _, err := s.requireMigrated(ctx); err != nil {
 					return err
 				}
-				me := s.partyKey()
+				me := hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
 				rec, cc, err := readCaseInputs(dispute, copies, s.coseKeys...)
 				if err != nil {
 					return err

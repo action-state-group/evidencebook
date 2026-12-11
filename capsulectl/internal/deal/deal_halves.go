@@ -412,8 +412,10 @@ func signedBy(capsule map[string]interface{}, id, pinned string) bool {
 	}
 	if len(keyBytes) != ed25519.PublicKeySize {
 		// An ML-DSA key: the record names it by thumbprint.
-		_, err := emit.VerifyEnvelopeWithKeys(id, envelopeBytes, keyBytes)
-		return err == nil && key == hex.EncodeToString(envelope.ProtectedKID(envelopeBytes))
+		// An Ed25519 envelope verifies under the key it carries, so the
+		// verified signer is compared with the key asked for.
+		signed, err := emit.VerifyEnvelopeWithKeys(id, envelopeBytes, keyBytes)
+		return err == nil && bytes.Equal(signed.PublicKey, keyBytes) && key == hex.EncodeToString(envelope.ProtectedKID(envelopeBytes))
 	}
 	if key != pinned {
 		return false

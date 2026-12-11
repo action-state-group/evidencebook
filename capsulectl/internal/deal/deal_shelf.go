@@ -144,46 +144,33 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 	}
 	if identity != nil {
 		s.coseKeys = append(s.coseKeys, shelf.RecordKey())
-		return nil
 	}
 	if s.shared {
 		return nil
 	}
-	return s.requireEd25519Shelf(ctx, dir)
+	return s.markRecordKey(ctx, dir)
 }
 
-// requireEd25519Shelf refuses to write with the Ed25519 key to a shelf whose
-// records an ML-DSA key signed: the store has lost both record key files. A
-// store that had an ML-DSA record key has it in its profile's
-// trusted_cose_keys, so a profile that lists none is not read. Every book is
-// read, and the journal, which Books leaves out and an offer writes to alone.
-func (s *dealSession) requireEd25519Shelf(ctx context.Context, dir string) error {
-	if len(s.coseKeys) == 0 {
+// markRecordKey keeps in the store itself that an ML-DSA key signs its
+// records, and refuses to write with the Ed25519 key to a store so marked:
+// one that lost both record key files would otherwise read as an Ed25519
+// store, whatever its profile still lists. An Ed25519 store gets no table.
+func (s *dealSession) markRecordKey(ctx context.Context, dir string) error {
+	if s.identity != nil {
+		if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL)`); err != nil {
+			return err
+		}
+		_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key) VALUES (1, ?)`, hex.EncodeToString(s.identity.PublicKey()))
+		return err
+	}
+	var marked int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'deal_record_key'`).Scan(&marked); err != nil {
+		return err
+	}
+	if marked == 0 {
 		return nil
 	}
-	journal, err := s.shelf.ExistingJournal(ctx)
-	if err != nil {
-		return err
-	}
-	if journal != nil {
-		if err = recordkey.RequireEd25519Book(ctx, journal, dir); err != nil {
-			return err
-		}
-	}
-	ids, err := s.shelf.Books(ctx)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		book, err := s.shelf.Open(ctx, id)
-		if err != nil {
-			return err
-		}
-		if err = recordkey.RequireEd25519Book(ctx, book, dir); err != nil {
-			return err
-		}
-	}
-	return nil
+	return cli.InputError(fmt.Sprintf("this store's records are signed with ML-DSA and %s is missing: restore %s and %s from a backup", filepath.Join(dir, recordkey.File), recordkey.File, recordkey.SeedFile))
 }
 
 // recordSigningIdentity is the identity that signs the records the plugin
@@ -256,10 +243,11 @@ func (s *dealSession) verifyProducedBundle(value map[string]interface{}, disclos
 }
 
 // verifyProducedWith is cli.VerifyProducedBundle, which checks no ML-DSA
-// signature; with ML-DSA keys in play it makes the same checks with them and
-// refuses a bundle whose verdict is not VALID.
+// signature. On a bundle with ML-DSA records it makes the same checks with
+// keys and refuses one whose verdict is not VALID, so with no key that
+// verifies them it is refused.
 func verifyProducedWith(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
-	if len(keys) == 0 {
+	if !hasMLDSARecord(value) {
 		return cli.VerifyProducedBundle(value, disclosuresRequired)
 	}
 	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
