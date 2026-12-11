@@ -160,8 +160,8 @@ with every answer a row could change `NOT_CHECKED`.
 ## 6. `policy_mismatch`
 
 A refusal is checked against the policy in force when the request was made, as
-the asker retained it: the commitment digest, the file digest and the `policy`
-member. A later fetch never changes it. The result is `MATCH`, `MISMATCH` or
+the asker retained it: the commitment digest, the file digest, the `policy`
+member and the log id of the checkpoint the commitment carries. A later fetch never changes it. The result is `MATCH`, `MISMATCH` or
 `NOT_CHECKED`. A tier is never taken from a label: the asker shows it from
 evidence it holds.
 
