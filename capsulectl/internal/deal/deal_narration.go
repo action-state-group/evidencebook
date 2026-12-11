@@ -75,14 +75,7 @@ func approvalNarration(w cli.Wording, a dealApproval, events []sealedEvent, stat
 	}
 	switch a.Choice {
 	case "confirm_limits":
-		limit := ""
-		if a.Limits != nil && a.Limits.New.MaxTotalMinor != nil {
-			limit = spokenMoney(*a.Limits.New.MaxTotalMinor, state.terms.Currency)
-		}
-		if limit == "" {
-			return line(w.Line("say.approval.confirm_limits.other", nil))
-		}
-		return line(w.Line("say.approval.confirm_limits", cli.V{"limit": limit}))
+		return confirmedLimitsLine(w, a.Limits, state.terms.Currency)
 	case "proceed":
 		action, amount := "", ""
 		if check, _, ok := checkedCard(events, a.Check); ok {
@@ -107,6 +100,41 @@ func approvalNarration(w cli.Wording, a dealApproval, events []sealedEvent, stat
 	}
 }
 
+// confirmedLimitsLine says what a confirmed change of limits changed: the
+// money limit only when it moved, and each action now allowed that was not
+// (evidencebook#1068).
+func confirmedLimitsLine(w cli.Wording, l *dealLimits, currency string) cli.Narration {
+	var lines []string
+	if l != nil {
+		if n, p := l.New.MaxTotalMinor, l.Previous.MaxTotalMinor; n != nil && (p == nil || *n != *p) {
+			lines = append(lines, w.Line("say.approval.confirm_limits", cli.V{"limit": spokenMoney(*n, currency)}))
+		}
+		if actions := newlyAllowed(w, l.Previous, l.New); len(actions) > 0 {
+			lines = append(lines, w.Line("say.approval.confirm_limits.permission", cli.V{"action": listWords(actions, "and")}))
+		}
+	}
+	if len(lines) == 0 {
+		return line(w.Line("say.approval.confirm_limits.other", nil))
+	}
+	return line(lines...)
+}
+
+// newlyAllowed are the actions after allows that before did not, in the
+// card's words. A list that was absent restricted nothing.
+func newlyAllowed(w cli.Wording, before, after dealLimitSet) []string {
+	var actions []string
+	for _, a := range after.Allowed {
+		if before.Allowed != nil && !containsString(before.Allowed, a) {
+			if word := w.Line("action."+a, nil); word != "" {
+				actions = append(actions, word)
+			} else {
+				actions = append(actions, strings.ReplaceAll(a, "_", " "))
+			}
+		}
+	}
+	return actions
+}
+
 // intentAsk is the card for an intent note that asks for more than the
 // limits in force: no check stands behind it and no button says yes, as
 // confirm_limits takes the user's own words.
@@ -120,17 +148,7 @@ func intentAsk(w cli.Wording, inForce, proposed dealLimitSet, currency string) c
 	if p, f := proposed.MinTotalMinor, inForce.MinTotalMinor; p != nil && f != nil && *p < *f {
 		changes = append(changes, w.Line("card.change.floor", cli.V{"from": spokenMoney(*f, currency), "to": spokenMoney(*p, currency)}))
 	}
-	var actions []string
-	for _, a := range proposed.Allowed {
-		if inForce.Allowed != nil && !containsString(inForce.Allowed, a) {
-			if word := w.Line("action."+a, nil); word != "" {
-				actions = append(actions, word)
-			} else {
-				actions = append(actions, strings.ReplaceAll(a, "_", " "))
-			}
-		}
-	}
-	if len(actions) > 0 {
+	if actions := newlyAllowed(w, inForce, proposed); len(actions) > 0 {
 		changes = append(changes, w.Line("card.change.permission", cli.V{"action": listWords(actions, "and")}))
 	}
 	// What the buyer must be told is a permission and an obligation: each
