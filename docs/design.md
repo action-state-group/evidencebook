@@ -302,22 +302,24 @@ canonical Artifact of the underived subject is never varied per recipient.
 
 **Which records a correlation subject names.** A correlation subject names a
 record when the requested identifier is the whole value of its header's
-`subject_ref` or of its `correlation.exchange_id`, the one field the profile
-designates as equivalent (Evidence Request -01 §3.1.1; Personal-Agent History
-Profile v0 §3.1). A record that carries both is named by each. Nothing else
-names it: not the identifier inside a longer value, such as a per-step
-`subject_ref` `deal-a/1` when `deal-a` is asked for, and not a link, a
-`cites` link to a `subject_root` with that `subject_id` included. An answer
-discloses every record that carries the identifier, so a record that should
-not reach a deal's answer carries the deal id in neither member. A host whose
-correlation rule names only a deal's steps therefore keeps the id out of both
-members of every record about the deal, such as a report on it, a Result
-about it, a record that it was shared or a composition built from it. A host
-that keeps `subject_ref` for its own use, for example one value per step for
-retries, puts the deal id in `exchange_id` and keeps its own values distinct
-from deal ids. The `subject_ref` authenticated index proves `subject_ref`
-membership only, and does not establish that a correlation answer is complete
-(Personal-Agent History Profile v0 §1). The ruling is on evidencebook#1513.
+`subject_ref` or of its `correlation.exchange_id`, the one field
+Personal-Agent History Profile v0 designates as equivalent, at its Basic
+level (Evidence Request -01 §3.1.1; that profile's §3.1). A record that
+carries both is named by each. Nothing else names it: not the identifier
+inside a longer value, such as a per-step `subject_ref` `deal-a/1` when
+`deal-a` is asked for, and not a link, a `cites` link to a `subject_root`
+with that `subject_id` included. An answer discloses every record that
+carries the identifier, so a record that should not reach a deal's answer
+carries the deal id in neither member. A host whose correlation rule names
+only a deal's steps therefore keeps the id out of both members of every
+record about the deal, such as a report on it, a Result about it, a record
+that it was shared or a composition built from it. A host that keeps
+`subject_ref` for its own use, for example one value per step for retries,
+puts the deal id in `exchange_id` and keeps its own values distinct from
+deal ids. The `subject_ref` authenticated index proves `subject_ref`
+membership only: it covers no record named through `exchange_id`, and does
+not establish that a correlation answer is complete (Personal-Agent History
+Profile v0 §1). The ruling is on evidencebook#1513.
 
 **What an answer may disclose.** Every artifact is scanned before release
 against its form's declared field set, and refused `policy_declined` if it
