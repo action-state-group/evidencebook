@@ -16,6 +16,7 @@ package	kind	symbol	feature	rust	python
 .	func	EntryID	shelf	ported	ported
 .	func	EpistemicTypes	originals-and-stores	ported	ported
 .	func	ForeignBundle	counterparty-half	frozen #882	frozen #883
+.	func	ForeignBundleWithKeys	counterparty-half	frozen #882	frozen #883
 .	func	KeyID	originals-and-stores	ported	ported
 .	func	LinkTypes	originals-and-stores	ported	ported
 .	func	MigratePayloadDir	originals-and-stores	frozen #640	frozen #639
@@ -33,6 +34,7 @@ package	kind	symbol	feature	rust	python
 .	func	OpenFileStore	originals-and-stores	frozen #640	ported
 .	func	OpenHalf	reconcile-halves	frozen #644	frozen #643
 .	func	OpenOriginalsFile	originals-and-stores	frozen #640	frozen #639
+.	func	OpenOriginalsFileWithOptions	originals-and-stores	frozen #640	frozen #639
 .	func	OpenSQLiteIndex	indexes	frozen #638	frozen #637
 .	func	OpenSQLiteShelf	shelf	ported	ported
 .	func	OpenStampHost	shelf	frozen #1085	frozen #1085
@@ -582,6 +584,7 @@ dealprofile/xdealv1	func	RulesUnevaluated	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	SealRuling	x-deal-v1	frozen #774	ported
 dealprofile/xdealv1	func	SellerMatches	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	SharedOperator	x-deal-v1	frozen #782	frozen #782
+dealprofile/xdealv1	func	SignerKeys	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	func	Some	x-deal-v1	ported	frozen #653
 dealprofile/xdealv1	func	StampTime	x-deal-v1	ported	frozen #653
 dealprofile/xdealv1	func	Start	x-deal-v1	ported	ported
@@ -713,6 +716,7 @@ dealprofile/xdealv1	type	TimedRecord	x-deal-v1	ported	ported
 dealprofile/xdealv1	type	ValueBand	x-deal-v1	ported	ported
 dealprofile/xdealv1	type	VerdictBody	x-deal-v1	ported	not needed
 dealprofile/xdealv1	type	Witness	x-deal-v1	ported	ported
+dealprofile/xdealv1	var	ErrAdjudicatorKey	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	var	ErrAgreedAfterWitnessed	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	var	ErrRulingConflict	x-deal-v1	frozen #774	ported
 dealprofile/xdealv1	var	NoTime	x-deal-v1	ported	frozen #653

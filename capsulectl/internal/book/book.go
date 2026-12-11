@@ -200,15 +200,31 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	if err != nil {
 		return openedBook{}, err
 	}
+	identity, err := recordIdentity(p.Connection.Database, ephemeral)
+	if err != nil {
+		return openedBook{}, err
+	}
+	if identity != nil && !ephemeral {
+		if err = requireListedRecordKey(p, identity); err != nil {
+			return openedBook{}, err
+		}
+	}
 	if onCaseShelf(p) {
 		// A view of the profile on one of its case shelf's books (--case,
 		// or backfill's pass book): never the profile's own store.
-		return openCaseShelfBook(ctx, p, signer, checkpointKey, artifacts, ephemeral, create)
+		opened, err := openCaseShelfBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral, create)
+		if err != nil || identity != nil || ephemeral {
+			return opened, err
+		}
+		if err = requireShelfRecordKeyFiles(ctx, opened, p.Connection.Database); err != nil {
+			return openedBook{}, errors.Join(err, opened.release())
+		}
+		return opened, nil
 	}
 	if windowed, err := isWindowedStore(p); err != nil {
 		return openedBook{}, err
 	} else if windowed && !jsonl {
-		return openWindowedBook(ctx, p, signer, checkpointKey, artifacts, ephemeral)
+		return openWindowedBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral)
 	}
 	// The log is opened first: it takes an exclusive lock that a second
 	// process cannot, and the record store repairs a torn final line when it
@@ -252,11 +268,16 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	}
 	book, err := evidencebook.Open(ctx, evidencebook.Config{
 		BookID: p.LogID, Operator: p.Operator,
-		Store: store, Substrate: substrate, Originals: artifacts, Signer: signer,
+		Store: store, Substrate: substrate, Originals: artifacts, Signer: signer, RecordIdentity: identity,
 		Now: clock.now, Reproduction: reproduced,
 	})
 	if err != nil {
 		return openedBook{}, errors.Join(bookError(err), store.Release(), substrate.Release())
+	}
+	if identity == nil && !ephemeral {
+		if err = requireRecordKeyFiles(ctx, book, p.Connection.Database); err != nil {
+			return openedBook{}, errors.Join(err, book.Release())
+		}
 	}
 	if err = clock.floorAtLastRecord(ctx, book); err != nil {
 		return openedBook{}, errors.Join(err, book.Release())
@@ -1376,7 +1397,11 @@ func exportRecord(ctx context.Context, store recordStore, p cli.Profile, recordI
 	if err != nil {
 		return err
 	}
-	if _, err = artifact.Verify(record, keys); err != nil {
+	trust, err := trustMLDSA(p)
+	if err != nil {
+		return err
+	}
+	if _, err = artifact.Verify(record, keys, trust...); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(record)

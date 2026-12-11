@@ -5,6 +5,7 @@ package xdealv1
 import (
 	"bytes"
 	"context"
+	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/evidencebook"
 )
 
@@ -68,6 +70,7 @@ func MakeCounterpartyHalf(ctx context.Context, pairs [][]byte, proof evidenceboo
 	}
 	records := make([]evidencebook.ForeignRecord, len(pairs))
 	var root string
+	var keys []cosekey.Key
 	for i, pair := range pairs {
 		read, err := VerifyBook(pair)
 		if err != nil {
@@ -82,8 +85,13 @@ func MakeCounterpartyHalf(ctx context.Context, pairs [][]byte, proof evidenceboo
 		if i == 0 {
 			root = read.RecordID
 		}
+		// VerifyBook checked that an ML-DSA pair's KeyID is the public key
+		// it carries; the bundle builder needs it to read the envelope.
+		if key, ok := mldsaKey(read.KeyID); ok {
+			keys = append(keys, key)
+		}
 	}
-	bundle, err := evidencebook.ForeignBundle(ctx, proof.BookCheckpoint, records, root)
+	bundle, err := evidencebook.ForeignBundleWithKeys(ctx, proof.BookCheckpoint, records, root, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +187,7 @@ func VerifyCounterpartyHalf(holderAgreement, ext []byte) (HalfRead, error) {
 	if err := vb.FullyVerified(); err != nil {
 		return bad("the bundle: %v", err)
 	}
-	pair, rootID, err := rootPair(half.Bundle, vb)
+	pair, rootID, err := rootPair(half.Bundle, vb, *hAg.CounterpartyKey.V)
 	if err != nil {
 		return bad("%v", err)
 	}
@@ -222,10 +230,28 @@ func VerifyCounterpartyHalf(holderAgreement, ext []byte) (HalfRead, error) {
 	return HalfRead{Key: theirs.KeyID, RecordID: theirs.RecordID, LogID: theirs.LogID, Size: vb.IntervalLast}, nil
 }
 
+// mldsaKey is the ML-DSA key a party's key id is, ok false for an Ed25519 one.
+func mldsaKey(keyID string) (cosekey.Key, bool) {
+	raw, err := hex.DecodeString(keyID)
+	if err != nil {
+		return cosekey.Key{}, false
+	}
+	switch len(raw) {
+	case mldsa.MLDSA65().PublicKeySize():
+		return cosekey.Key{Kty: cosekey.KtyAKP, Alg: cosekey.AlgMLDSA65, Pub: raw}, true
+	case mldsa.MLDSA87().PublicKeySize():
+		return cosekey.Key{Kty: cosekey.KtyAKP, Alg: cosekey.AlgMLDSA87, Pub: raw}, true
+	}
+	return cosekey.Key{}, false
+}
+
 // rootPair rebuilds the bundle root's book pair from what the bundle
 // verified: the root's record as the bundle carries it (a signed Capsule),
-// its disclosed header and its one payload.
-func rootPair(bundle []byte, vb evidencebook.VerifiedBundle) ([]byte, string, error) {
+// its disclosed header and its one payload. A bundle carries no ML-DSA key,
+// so an ML-DSA pair gets counterpartyKey, the key the holder's agreement
+// names, as its public_key; VerifyBook then checks the record is signed with
+// it.
+func rootPair(bundle []byte, vb evidencebook.VerifiedBundle, counterpartyKey string) ([]byte, string, error) {
 	var b struct {
 		Root        string                                `json:"root"`
 		Records     []map[string]json.RawMessage          `json:"records"`
@@ -263,7 +289,11 @@ func rootPair(bundle []byte, vb evidencebook.VerifiedBundle) ([]byte, string, er
 	if err != nil {
 		return nil, "", err
 	}
-	pair, err := json.Marshal(map[string]json.RawMessage{"record": signed, "header": h, "payload": payload})
+	var publicKey json.RawMessage
+	if _, ok := mldsaKey(counterpartyKey); ok {
+		publicKey, _ = json.Marshal(counterpartyKey)
+	}
+	pair, err := marshalPair(map[string]json.RawMessage{"record": signed, "header": h, "payload": payload}, publicKey)
 	return pair, b.Root, err
 }
 

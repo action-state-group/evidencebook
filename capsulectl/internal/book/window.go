@@ -19,6 +19,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/report"
@@ -155,7 +156,7 @@ func windowedConfig(p cli.Profile, signer evidencebook.Signer, checkpointKey ed2
 // ephemeral is a read-only open with throwaway keys (openBookForReading): it
 // never rolls, since a roll writes window records, and returns the newest
 // window's book as it stands.
-func openWindowedBook(ctx context.Context, p cli.Profile, signer evidencebook.Signer, checkpointKey ed25519.PrivateKey, artifacts cli.ArtifactStore, ephemeral bool) (openedBook, error) {
+func openWindowedBook(ctx context.Context, p cli.Profile, signer evidencebook.Signer, identity *emit.SigningIdentity, checkpointKey ed25519.PrivateKey, artifacts cli.ArtifactStore, ephemeral bool) (openedBook, error) {
 	var err error
 	if artifacts == nil {
 		if artifacts, err = bookOriginals(ctx, p); err != nil {
@@ -172,7 +173,9 @@ func openWindowedBook(ctx context.Context, p cli.Profile, signer evidencebook.Si
 		return openedBook{}, fmt.Errorf("%w: %s holds no window policy", evidencebook.ErrCorrupt, shelfFile(p))
 	}
 	clock := &monotonicClock{}
-	shelf, err := evidencebook.OpenSQLiteShelf(ctx, windowedConfig(p, signer, checkpointKey, artifacts, clock.now, policy))
+	cfg := windowedConfig(p, signer, checkpointKey, artifacts, clock.now, policy)
+	cfg.RecordIdentity = identity
+	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
 	if err != nil {
 		return openedBook{}, bookError(err)
 	}
@@ -254,7 +257,11 @@ func windowedShelfForReading(ctx context.Context, p cli.Profile) (*evidencebook.
 	if err != nil {
 		return nil, err
 	}
-	shelf, err := evidencebook.OpenSQLiteShelf(ctx, windowedConfig(p, signer, scratchKey, noOriginals{profile: p.Name}, bookNow, policy))
+	cfg := windowedConfig(p, signer, scratchKey, noOriginals{profile: p.Name}, bookNow, policy)
+	if cfg.RecordIdentity, err = recordIdentity(p.Connection.Database, true); err != nil {
+		return nil, err
+	}
+	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
 	return shelf, bookError(err)
 }
 

@@ -18,6 +18,6 @@ func (s *Store) Status(ctx context.Context, dealID string) (xdealv1.StatusValue,
 	if err != nil {
 		return xdealv1.StatusValue{}, err
 	}
-	p := &xdealv1.StatusProvider{Shelf: s.cfg.Shelf, OfferPair: s.OfferPair, RecordKey: s.cfg.RecordKey}
+	p := &xdealv1.StatusProvider{Shelf: s.cfg.Shelf, OfferPair: s.OfferPair}
 	return p.Status(ctx, d.OwnLogID)
 }

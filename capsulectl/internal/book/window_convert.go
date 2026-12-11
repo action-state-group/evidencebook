@@ -115,6 +115,12 @@ func windowConvertCommand() *cobra.Command {
 // closed, the store not yet in place). witnessed reports that the book's
 // final checkpoint is queued for the profile's witness.
 func convertBook(ctx context.Context, p cli.Profile, period evidencebook.WindowPeriod, grace time.Duration) (*evidencebook.WindowPolicy, bool, error) {
+	// Before the book is opened: opening it may finish a pending write.
+	if key, err := recordPublicKey(p.Connection.Database); err != nil {
+		return nil, false, err
+	} else if key != nil {
+		return nil, false, cli.Hint(cli.ErrInput, "a book with an ML-DSA record key cannot be converted to windows: start a new windowed store")
+	}
 	opened, err := openBookKeyedAt(ctx, p, false, nil, false, true)
 	if err != nil {
 		return nil, false, err
@@ -240,6 +246,9 @@ func windowedShelfAt(ctx context.Context, p cli.Profile, policy *evidencebook.Wi
 	}
 	cfg := windowedConfig(p, signer, scratchKey, noOriginals{profile: p.Name}, bookNow, policy)
 	cfg.Path = path
+	if cfg.RecordIdentity, err = recordIdentity(p.Connection.Database, true); err != nil {
+		return nil, err
+	}
 	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
 	return shelf, bookError(err)
 }
