@@ -248,7 +248,9 @@ SHAPES = [
           stranger=["history_card/2"], counterparty=["deal_half"]),
     shape("goose example", {"stranger_safe": ["history_card/2"], "share_deal_file": "counterparty"},
           stranger=["history_card/2"], counterparty=["deal_half"]),
-    shape("loop join.sh default SharePolicy", share_policy(), identified=["standard_history/5"],
+    # A node join.sh makes has no deal store, so it answers no standard_history
+    # derivation and lists none, though the setting defaults to on (section 7).
+    shape("loop join.sh default SharePolicy", share_policy(), identified=[],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"]),
     shape("SharePolicy set to peers", share_policy(history_segments="peers", standard_history="off"), identified=[],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"], narrowed=["history_segments"]),

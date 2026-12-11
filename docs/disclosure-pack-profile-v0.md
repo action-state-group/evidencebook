@@ -228,7 +228,7 @@ admission pack's to say.
 | `history_segments: peers` | narrowed to `counterparties`; a responder says that the setting was narrowed |
 | `record_at_completion: counterparty` / `off`; `receipt` | sending the record is the holder's act and stays a holder setting; `counterparty` lists `deal_half` when on |
 | `adjudications: deliver_to_subjects` / `off` | `counterparty` lists `adjudication` or not |
-| `standard_history: on` / `off` | `identified` lists `standard_history/5` or not |
+| `standard_history: on` / `off` | `identified` lists `standard_history/5` when it is `on` and the book answers it, and not otherwise |
 | `share_standard_history` | `identified` lists the Service History derivations or not |
 | `share_exchange_corroboration` | `identified` lists `exchange_corroboration/1` or not; `counterparty` gets it either way, and it never releases `record` or `exchange` bodies |
 | `advertise_evidence_requests`, `witness` | not disclosure; stay settings |
@@ -237,6 +237,11 @@ admission pack's to say.
 | `under_contract: named_by_contract` | `under_contract` lists its ceiling once `evidence_obligations` exists |
 | `unsigned_asks_per_week` | the stranger budget, per `P7D`, shared; `0` (today's no-limit setting) becomes `asks: null` |
 | `never` | `private` (`items` is `payload_content`, `amounts_beyond_bands` is `amounts`, `counterparties_except_to_themselves` is `counterparty_identities`, `messages` is `free_text`, `rules` is `reasoning`; the other names are added as they are; `forum_exception_holders_own_copy_only` is the holder row of §2.1) |
+
+The table reads what a setting asks for; a member lists only what its book
+answers (§3). A book with no deal store, such as a node loop's `join.sh` makes,
+answers no `standard_history` derivation, so its member lists none even though
+its setting is `on`.
 
 A sealed earlier policy keeps its own name and digest; nothing rewrites it.
 
