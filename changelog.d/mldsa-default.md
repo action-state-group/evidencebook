@@ -15,5 +15,8 @@
 - An adjudicator still signs with Ed25519: `xdealv1.SealRuling` refuses an ML-DSA shelf
   (`ErrAdjudicatorKey`) before anything is appended.
 - The root package adds `ForeignBundleWithKeys` and `OpenOriginalsFileWithOptions`.
+- `capsulectl-book`: a store directory that holds an ML-DSA-65 record key (`record-key.json` and
+  its seed) signs its records with it; no command creates one yet. With the capsule-cli it now
+  requires, `publish` works on such a book when the profile lists the key in `trusted_cose_keys`.
 - Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
   payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).
