@@ -22,7 +22,7 @@ path = "src/lib.rs"
 # until it is on crates.io (capsule-evidence#537); capsule-emit-artifact comes
 # from the same commit wherever this workspace names it, so there is one
 # artifact `Store` trait.
-capsule-emit-store = { git = "https://github.com/action-state-group/capsule-evidence", rev = "eb3cc558581f242768a1aabc84fe2de5df0ca9f7" }
+capsule-emit-store = { git = "https://github.com/action-state-group/capsule-evidence", rev = "0cf4e93843e3ccc9e733ad2d34725fea294d3401" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "1"
@@ -38,7 +38,7 @@ all-features = true
 
 [dev-dependencies]
 # The shelf lock tests (feature `shelf`).
-capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "eb3cc558581f242768a1aabc84fe2de5df0ca9f7", features = ["sqlite"] }
+capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "0cf4e93843e3ccc9e733ad2d34725fea294d3401", features = ["sqlite"] }
 checkpointed-local-log = "0.6.1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 ed25519-dalek = "2"
