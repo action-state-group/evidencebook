@@ -73,7 +73,7 @@ const (
 
 // CaseSetLimit is what no report over a case set shows, stated once per
 // report beside its case lines (as evidencebook.ReportLimit is for windows).
-const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The imported mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
+const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. That mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
 
 // CaseBundleStatement is the statement of a case_bundle record.
 // BundleDigest is the case bundle's own digest (evidencebook.VerifyBundle's
@@ -624,14 +624,16 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	} else if ok {
 		line.FirstSource = first.Format(time.RFC3339Nano)
 	}
-	how := "not all imported"
+	// "Imported" is said as what it means to a reader: added later from
+	// older logs, on the holder's word (evidencebook#1274).
+	var how string
 	switch {
 	case line.BackfillOnly:
-		how = "all imported"
+		how = "all added later from older logs"
 	case line.Imported == 0:
-		how = "no record marked as imported"
+		how = "none marked as added later from older logs"
 	default:
-		how = fmt.Sprintf("%d marked as imported, %d not marked as imported", line.Imported, line.Own)
+		how = fmt.Sprintf("%d marked as added later from older logs, %d not marked that way", line.Imported, line.Own)
 	}
 	text := ""
 	if st.Payloads != CasePayloadsSelected {
@@ -1017,9 +1019,9 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	imported := ""
 	switch {
 	case c.BackfillOnly:
-		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
+		imported = " The holder marks every published record of every case as added later from older logs, not recorded as it happened."
 	case c.SourceBackfillOnly:
-		imported = fmt.Sprintf(" Every case holds records the holder marked as imported after the fact. The %d other published %s as imported; this page does not check what %s.", c.Own,
+		imported = fmt.Sprintf(" Every case holds records the holder marks as added later from older logs, not recorded as they happened. The %d other published %s that way; this page does not check what %s.", c.Own,
 			plural(c.Own, "record is not marked", "records are not marked"), plural(c.Own, "it is", "they are"))
 	}
 	var items strings.Builder

@@ -181,12 +181,13 @@ bundle alone:
   (capsule-viewer `ts/src/core-strip.ts:528-555`) is a finding unless `source_backfill_only` holds,
   so a case with no imported record cannot stand behind it; one that does not read backfill-only
   is a finding only when every published Capsule of the set was imported (`backfill_only`). Beside
-  the holder's own records the Imported stamp therefore stays, and the banner says (Sherlock2's wording,
-  evidencebook#1227): "Every case holds records the holder marked as imported after the fact. The K
-  other published records are not marked as imported; this page does not check what they are." The
-  case line reads "I marked as imported, O not marked as imported" (no imported record: "no record
-  marked as imported"), and the limit adds "The imported mark is the holder's own word; this page
-  does not check it." With no other record the earlier sentence stays. The viewer's "backfilled
+  the holder's own records the Imported stamp therefore stays, and the banner says (evidencebook#1227,
+  worded for a reader who does not know "imported" by evidencebook#1274): "Every case holds records
+  the holder marks as added later from older logs, not recorded as they happened. The K other
+  published records are not marked that way; this page does not check what they are." The case line
+  reads "I marked as added later from older logs, O not marked that way" (no imported record: "none
+  marked as added later from older logs"), and the limit adds "That mark is the holder's own word;
+  this page does not check it." With no other record the earlier sentence stays. The viewer's "backfilled
   after the fact" stamp sits with the banner, since a stamp alone above unmarked records would
   read as covering them (capsule-viewer#828).
 - **Each case's day** (`CaseLine.FirstSource`, the earliest `source_time_span.earliest` of the
