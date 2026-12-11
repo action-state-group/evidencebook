@@ -276,7 +276,7 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 		return openedBook{}, errors.Join(bookError(err), store.Release(), substrate.Release())
 	}
 	if identity == nil && !ephemeral {
-		if err = requireRecordKeyFiles(ctx, book, p.Connection.Database); err != nil {
+		if err = recordkey.RequireEd25519Book(ctx, book, p.Connection.Database); err != nil {
 			return openedBook{}, errors.Join(err, book.Release())
 		}
 	}

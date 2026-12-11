@@ -127,7 +127,12 @@ func (s *dealSession) dealStandaloneReport(dealID, audience, referee string, ext
 	}
 	// The report is signed by the key that signed the deal's last step, or
 	// a copy made now would not verify (DealReportEntry check 2).
-	switch last := DealLastStepKey(b); {
+	// An x-deal-v0 report section has no place for the key an ML-DSA
+	// signature needs.
+	if s.identity != nil {
+		return "", nil, cli.Hint(cli.ErrInput, "an x-deal-v0 deal's report cannot be signed with an ML-DSA record key")
+	}
+	switch last := DealLastStepKey(b, nil); {
 	case last == "":
 		return "", nil, cli.Hint(cli.ErrConflict, "the copy's last step does not verify, so no report can be bound to it")
 	case last != hex.EncodeToString(s.key.Public().(ed25519.PublicKey)):

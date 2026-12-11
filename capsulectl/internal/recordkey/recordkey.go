@@ -6,6 +6,7 @@ package recordkey
 
 import (
 	"bytes"
+	"context"
 	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/hex"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook"
 )
 
 // A store whose records an ML-DSA-65 key signs (evidencebook#1355) holds two
@@ -218,13 +220,24 @@ func RequireListed(p cli.Profile, dir string, identity *emit.SigningIdentity) er
 	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys: add the cose_key value of %s with `capsulectl profile update --profile %s --trusted-cose-key <cose_key>`", p.Name, filepath.Join(dir, File), p.Name))
 }
 
-// RequireEd25519 refuses to write with the Ed25519 key to the store in dir
-// when envelope, the Producer Envelope of a record it holds, is not signed
-// with it: the store has lost both record key files, which would otherwise
-// read as an Ed25519 store.
-func RequireEd25519(dir string, envelope []byte) error {
+// RequireEd25519Book refuses to write with the Ed25519 key to the store in dir
+// when the last record of book is not signed with it: the store has lost both
+// record key files, which would otherwise read as an Ed25519 store.
+func RequireEd25519Book(ctx context.Context, book *evidencebook.Book, dir string) error {
+	size := book.Size()
+	if size == 0 {
+		return nil
+	}
+	last, err := book.Query(ctx, evidencebook.Filter{FromSeq: size, ToSeq: size})
+	if err != nil || len(last) != 1 {
+		return err
+	}
+	sealed, err := book.Sealed(ctx, last[0].RecordID)
+	if err != nil {
+		return err
+	}
 	var message cose.Sign1Message
-	if err := message.UnmarshalCBOR(envelope); err != nil {
+	if err = message.UnmarshalCBOR(sealed.Envelope); err != nil {
 		return err
 	}
 	algorithm, err := message.Headers.Protected.Algorithm()

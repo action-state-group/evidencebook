@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
@@ -28,6 +29,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
@@ -62,17 +64,22 @@ var dealIndexSchema = []string{
 // dealSession holds the write lock, the index handle and the signing key for
 // one deal command, and the store opened for the one deal it acts on.
 type dealSession struct {
-	p      cli.Profile
-	dp     cli.Profile // p with the deal's own log selected
-	db     *sql.DB
-	index  dealIndex // the store's step and report index (deal_index.go)
-	t      *cli.Target
-	key    ed25519.PrivateKey
-	keys   []ed25519.PublicKey
-	secret []byte // the store secret
-	dkey   []byte // the current deal's key
-	unlock func() error
-	shared bool // a read under the shared lock (openDealStoreRead)
+	p     cli.Profile
+	dp    cli.Profile // p with the deal's own log selected
+	db    *sql.DB
+	index dealIndex // the store's step and report index (deal_index.go)
+	t     *cli.Target
+	key   ed25519.PrivateKey
+	keys  []ed25519.PublicKey
+	// identity is the store's ML-DSA record key, nil for a store whose records
+	// the Ed25519 key signs; coseKeys are the ML-DSA keys records verify
+	// under, the profile's trusted_cose_keys and the store's own.
+	identity *emit.SigningIdentity
+	coseKeys []cosekey.Key
+	secret   []byte // the store secret
+	dkey     []byte // the current deal's key
+	unlock   func() error
+	shared   bool // a read under the shared lock (openDealStoreRead)
 	// hostCadence is the witness state dealReportBundle found for the bundle
 	// it last built, what a bundle that is not witnessed no longer carries;
 	// "not_carried" for a bundle read from a file (deal report --from-bundle).
@@ -1259,10 +1266,14 @@ func dealInitCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			identity, err := recordkey.Identity(filepath.Dir(dbPath), false)
+			if err != nil {
+				return err
+			}
 			// Creating the shelf writes no record, so it needs no artifact
 			// store yet: one that refuses every call stands in.
 			shelf, err := evidencebook.OpenSQLiteShelf(c.Context(), evidencebook.ShelfConfig{Path: dbPath, LockPath: dbPath + ".deal.lock", Window: window,
-				Operator: name, Signer: recordSigner, CheckpointKey: cpKey, Originals: noOriginals{}})
+				Operator: name, Signer: recordSigner, RecordIdentity: identity, CheckpointKey: cpKey, Originals: noOriginals{}})
 			if err != nil {
 				return err
 			}
