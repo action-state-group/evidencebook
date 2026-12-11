@@ -1,6 +1,6 @@
 {
   "description": "The core's fixed text (spec/verification-display-v0.md sections 6.1, 6.2 and 8): one banner line per verification state, the refusal, the unable-to-verify lines, the check lists' headings and lines, and the extension rows. A viewer draws exactly these words; no module, wording pack or bundle supplies them.",
-  "count": 25,
+  "count": 24,
   "banner": [
     {
       "id": "checking",
