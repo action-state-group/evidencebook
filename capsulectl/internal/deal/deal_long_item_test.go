@@ -56,6 +56,37 @@ func TestAPayCheckTakesTheLongItemNameTheAgentChose(t *testing.T) {
 	dealRun(t, "report", "--deal", id)
 }
 
+// Every record that states the chosen thing in terms.item takes its long
+// name: whoever bought it can confirm it, cancel it (a refund rests on the
+// cancel check) and note a changed detail of it.
+func TestEveryRecordOfTheChosenThingTakesItsLongName(t *testing.T) {
+	check := func(action string) func(t *testing.T, id string) {
+		return func(t *testing.T, id string) {
+			got := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"`+action+`","terms":{"item":"`+longChosen+`"},"recourse":{"rail":"card","refundable":true}}`))
+			assert.NotEmpty(t, got["check_id"])
+		}
+	}
+	for name, step := range map[string]func(t *testing.T, id string){
+		"confirm": check("commit"),
+		"cancel":  check("cancel"),
+		"a changed detail": func(t *testing.T, id string) {
+			note(t, id, "change", `{"source":"counterparty_message","terms":{"item":"`+longChosen+`"}}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dealFixture(t)
+			id := longItemDeal(t, longChosen)
+			pay := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(longChosen)))
+			if pay["verdict"] == "pause" {
+				_, err := answer(t, id, pay["check_id"].(string), "ok", shownCard(t, pay["card"].(string)))
+				require.NoError(t, err)
+			}
+			note(t, id, "act", `{"action":"pay","amount_minor":80,"payee":"Stickershop","rail":"card","reference":"S-1"}`)
+			step(t, id)
+		})
+	}
+}
+
 // An option listed in capitals and then chosen as normally written is the
 // same name: the scan reads it in any letter case.
 func TestAPayCheckTakesTheChosenNameListedInCapitals(t *testing.T) {
@@ -88,9 +119,13 @@ func TestALongItemNameIsStillRefusedEverywhereElse(t *testing.T) {
 		dealFixture(t)
 		payRefused(t, longItemDeal(t, longChosen), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"note":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
 	})
-	t.Run("the chosen name in a record that is not a payment", func(t *testing.T) {
+	t.Run("an option that was not chosen, in a cancel check", func(t *testing.T) {
 		dealFixture(t)
-		noteRefused(t, longItemDeal(t, longChosen), "change", `{"source":"counterparty_message","terms":{"item":"`+longChosen+`"}}`, "refusing to seal")
+		payRefused(t, longItemDeal(t, longChosen), `{"action":"cancel","terms":{"item":"`+longOther+`"},"recourse":{"rail":"card","refundable":true}}`)
+	})
+	t.Run("an option that was not chosen, in a changed detail", func(t *testing.T) {
+		dealFixture(t)
+		noteRefused(t, longItemDeal(t, longChosen), "change", `{"source":"counterparty_message","terms":{"item":"`+longOther+`"}}`, "refusing to seal")
 	})
 	t.Run("a name that holds the shop's domain", func(t *testing.T) {
 		dealFixture(t)

@@ -217,7 +217,9 @@ capsulectl. Follow them; never make up your own narration of a step.
     has `attach`, send that file next, in its own message, with
     `attach.label` (it marks the page PRIVATE, the user's own copy) as that
     message's only words. Never put the page and buttons in one message.
-  - `error`: say `say`, then stop. Nothing is paid or shared after it. When
+  - `error`: say `say`, then stop. Nothing is paid or shared after it. A
+    "refusing to seal" refusal is one: tell the user, and never reword or
+    drop what you recorded to get it through. When
     the failed step was one that already happened (a payment, a delivery,
     a statement, evidence), never run it again: run `deal list` and `deal
     report` and check what is on the record first. A step that writes a file

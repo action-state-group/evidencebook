@@ -5,7 +5,7 @@
 
 ### Fixed: capsulectl and the report pages
 
-- `deal check` no longer refuses a payment because the item the agent chose has a name of 24 characters or more (#1067). Counterparty identifiers, phone numbers and email addresses are still refused, and the refusal no longer calls every such hit a counterparty identifier.
+- `deal check` no longer refuses a payment, a cancellation or any other record of it because the item the agent chose has a name of 24 characters or more (#1067). Counterparty identifiers, phone numbers and email addresses are still refused, and the refusal no longer calls every such hit a counterparty identifier.
 - After the user confirms new limits, the line says only what changed: the money limit or the lowest price if it moved, and each action now allowed (#1068).
 - A shared copy is no longer refused at random because a record log's id happens to contain a short private number (#1342).
 - A new x-deal-v0 receipt page no longer says "limit limit" on the payment row (#1288). A report already sealed keeps what it sealed.
@@ -13,4 +13,4 @@
 - `book backfill run --case-books`: the pass summary no longer says it retained 0 Tier B Capsules when its cases retained some (#1273).
 - A report over case books says what its "imported" mark means: added later from older logs, on the holder's word (#1274).
 - The case-set check accepts the holder's checkpoint key in any letter case (#1278).
-- The deal skill: after a pause the user said yes to, the agent only names the button; after a no, it asks them to press nothing (#1141).
+- The deal skill: a "refusing to seal" error is told to the user, never worked around. After a pause the user said yes to, the agent only names the button; after a no, it asks them to press nothing (#1141).

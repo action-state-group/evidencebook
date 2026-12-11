@@ -239,33 +239,40 @@ func agentItemName(e dealEvent, name string) bool {
 		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
 }
 
-// payItem is the item a pay proposal's record states in the clear when it is
-// the deal's current selection, the one chosen or picked last; "" for any
-// other record or item.
-func payItem(events []sealedEvent, ev dealEvent) (string, error) {
-	sn := ev.Snapshot
-	if ev.Kind != "snapshot" || sn == nil || sn.Action != "pay" || sn.Terms == nil || sn.Terms.Item == "" {
+// selectedItem is the item a record states in terms.item when it is the
+// deal's current selection, the one chosen or picked last; "" for any other
+// record or item. Checks (before paying, confirming or cancelling) and detail
+// changes are the records that state one.
+func selectedItem(events []sealedEvent, ev dealEvent) (string, error) {
+	var terms *dealTerms
+	switch {
+	case ev.Kind == "snapshot" && ev.Snapshot != nil:
+		terms = ev.Snapshot.Terms
+	case ev.Kind == "change" && ev.Change != nil:
+		terms = ev.Change.Terms
+	}
+	if terms == nil || terms.Item == "" {
 		return "", nil
 	}
 	state, err := foldDeal(events)
 	if err != nil {
 		return "", err
 	}
-	if sn.Terms.Item != state.agreed.Item {
+	if terms.Item != state.agreed.Item {
 		return "", nil
 	}
-	return sn.Terms.Item, nil
+	return terms.Item, nil
 }
 
 // scanLocalValues runs the profile's record checks against the deal's local
-// values. One value is let into one place: the item field of a pay proposal,
-// when it is the current selection, so a long name the agent picked does not
-// stop the payment (evidencebook#1067). It is checked as two reads of the
+// values. One value is let into one place: a record's terms.item, when it is
+// the current selection, so a long name the agent picked does not stop the
+// payment, or the cancellation, of that thing (evidencebook#1067). It is checked as two reads of the
 // record: the whole record against every other value, then the record
 // without that field against every value.
 func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	all := dealLocalValues(events, ev)
-	item, err := payItem(events, ev)
+	item, err := selectedItem(events, ev)
 	if err != nil {
 		return err
 	}
