@@ -183,3 +183,43 @@ func TestMLDSABookIsNotConvertedToWindows(t *testing.T) {
 	assert.Equal(t, before, bookSize(t, p), "nothing was written")
 	assert.NoFileExists(t, shelfFile(p))
 }
+
+func TestMLDSABookPublishesAndReadsItsRecords(t *testing.T) {
+	p, public := mldsaProfile(t)
+	// The book's own originals store: `publish` takes capsule-cli's, which
+	// does not trust ML-DSA keys yet.
+	opened, err := openBook(t.Context(), p, true)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, opened.release()) }()
+	raw, err := os.ReadFile(sealRequestFile(t, "mldsa-publish"))
+	require.NoError(t, err)
+	request, err := cli.ParseRequest(raw)
+	require.NoError(t, err)
+	key, err := cli.PrivateKey(p.Signing)
+	require.NoError(t, err)
+	published, err := publishOwn(t.Context(), opened.book, opened.originals, p, request, key, nil)
+	require.NoError(t, err)
+	assertSignedBy(t, p, published.CapsuleID, public)
+	again, err := publishOwn(t.Context(), opened.book, opened.originals, p, request, key, nil)
+	require.NoError(t, err)
+	assert.Equal(t, published.CapsuleID, again.CapsuleID, "a retry returns the record")
+
+	keys, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+	require.NoError(t, err)
+	signer, err := verifiedKeyID(t.Context(), keyedStore{opened.store, keys}, published.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, hex.EncodeToString(public), signer)
+	_, err = verifiedKeyID(t.Context(), opened.store, published.CapsuleID)
+	require.ErrorIs(t, err, errUnverifiedSigner, "without the key the signer is not known")
+
+	// exportRecord takes a record whose payload is its header, as a Close's is.
+	own, err := opened.book.Append(t.Context(), evidencebook.Entry{
+		RecordType: "exchange", EpistemicType: evidencebook.ObservedEvent,
+		Correlation: evidencebook.Correlation{ExchangeID: "one"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, exportRecord(t.Context(), opened.store, p, own.RecordID, filepath.Join(t.TempDir(), "record.json")))
+	untrusting := p
+	untrusting.TrustedCOSEKeys = nil
+	require.Error(t, exportRecord(t.Context(), opened.store, untrusting, own.RecordID, filepath.Join(t.TempDir(), "untrusted.json")))
+}

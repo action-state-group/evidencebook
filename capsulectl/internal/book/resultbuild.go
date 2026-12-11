@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
@@ -90,12 +91,19 @@ type recordStore interface {
 // under its key_id; the walk refuses rather than read the key as stated.
 var errUnverifiedSigner = errors.New("producer envelope does not verify under its key_id")
 
+// keyedStore is a recordStore with the ML-DSA keys its records may be signed
+// with: an ML-DSA envelope names its key only by thumbprint.
+type keyedStore struct {
+	recordStore
+	keys []cosekey.Key
+}
+
 // verifiedKeyID is the key a book record is signed under, VERIFIED
 // (2026-09-29: "verify the signature under
 // key_id ... and don't let it pass the check"). The CLI holds the record's
 // Producer Envelope, so it checks it: the sealed capsule recomputes to the
 // record id (canonical.ComputeCapsuleID drops the local-only signature and
-// key_id), envelope.Verify -- the aac module's own verifier -- accepts the
+// key_id), envelope.VerifyWithKeys -- the aac module's own verifier -- accepts the
 // envelope over that id, and the key_id is the envelope's kid, the raw
 // Ed25519 public key in hex (evidencebook.KeyID's convention). Anything
 // else is errUnverifiedSigner.
@@ -113,7 +121,11 @@ func verifiedKeyID(ctx context.Context, store recordStore, recordID string) (str
 	if id, err := canonical.ComputeCapsuleID(capsule); err != nil || id != recordID || stored.RecordID != recordID {
 		return "", errUnverifiedSigner
 	}
-	verified := envelope.Verify(recordID, stored.Envelope)
+	var candidates []cosekey.Key
+	if keyed, ok := store.(keyedStore); ok {
+		candidates = keyed.keys
+	}
+	verified := envelope.VerifyWithKeys(recordID, stored.Envelope, candidates)
 	if !verified.OK || len(verified.PublicKey) == 0 {
 		return "", errUnverifiedSigner
 	}
@@ -670,7 +682,11 @@ func resultBuildCommand() *cobra.Command {
 		if e := refuseCaseBookCitations(c.Context(), p, book, checked); e != nil {
 			return e
 		}
-		links, e := resolveResultCitations(c.Context(), book, opened.store, checked)
+		producers, e := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+		if e != nil {
+			return e
+		}
+		links, e := resolveResultCitations(c.Context(), book, keyedStore{opened.store, producers}, checked)
 		if e != nil {
 			return e
 		}

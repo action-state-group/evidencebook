@@ -173,6 +173,13 @@ func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.Arti
 	if err != nil {
 		return cli.Publication{}, err
 	}
+	// The record is signed with the store's record key. plain above stays
+	// Ed25519: it only gives the request its id.
+	if own, err := recordIdentity(p.Connection.Database, false); err != nil {
+		return cli.Publication{}, err
+	} else if own != nil {
+		identity = *own
+	}
 	seal := func(h evidencebook.Header, header []byte) (emit.Result, error) {
 		input := emit.SealInput{Capsule: r.Capsule, Model: r.Model, Runtime: r.Runtime, Identity: identity}
 		input.Capsule.Extensions = append(append([]emit.Extension(nil), r.Capsule.Extensions...), emit.Extension{Name: evidencebook.RecordHeaderMember, Value: header})

@@ -1380,7 +1380,11 @@ func exportRecord(ctx context.Context, store recordStore, p cli.Profile, recordI
 	if err != nil {
 		return err
 	}
-	if _, err = artifact.Verify(record, keys); err != nil {
+	trust, err := trustMLDSA(p)
+	if err != nil {
+		return err
+	}
+	if _, err = artifact.Verify(record, keys, trust...); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(record)
