@@ -106,6 +106,18 @@ func TestAUsersPickOfALongOptionIsRecorded(t *testing.T) {
 	note(t, id, "intent", `{"verbatim":"get the first one","asked":{"item":"`+longChosen+`"},"who":`+shop+`,"allowed":["pay"]}`)
 }
 
+// The user's exact words never enter a record in the clear, even when they are
+// only the item's name: that pick is still refused (evidencebook#1573).
+func TestAPickInOnlyTheItemsNameIsStillRefused(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"show me fox stickers under $2","max_total_minor":200,"allowed":[]},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	shop := `{"name":"Stickershop","domain":"stickershop.example"}`
+	note(t, id, "options", `{"options":[{"item":"`+longChosen+`","price_minor":80,"who":`+shop+`}]}`)
+	noteRefused(t, id, "intent", `{"verbatim":"`+longChosen+`","asked":{"item":"`+longChosen+`"},"who":`+shop+`,"allowed":["pay"]}`, "refusing to seal")
+}
+
 // A sale's log opens with no deal state to read: nothing is exempt, and its
 // records still seal.
 func TestASaleStillSealsItsRecords(t *testing.T) {
