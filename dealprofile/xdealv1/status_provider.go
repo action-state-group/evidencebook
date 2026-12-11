@@ -236,7 +236,7 @@ func (p *StatusProvider) ownBook(ctx context.Context, in evidencebook.StatusInpu
 			return nil, err
 		}
 		var keys [][]byte
-		if p.RecordKey != nil {
+		if len(p.RecordKey) != 0 {
 			keys = [][]byte{p.RecordKey}
 		}
 		pair, err := BookPair(sealed, payload, keys...)

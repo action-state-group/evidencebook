@@ -331,8 +331,25 @@ func TestDealOpenWithMLDSARecordKeys(t *testing.T) {
 	}
 }
 
-// An ML-DSA record key is the offer's party key: the offerer's Ed25519 key
-// does not decline, and the addressed key does.
+// A record added to an ML-DSA side's book carries the key, and a retry
+// rebuilds the same pair.
+func TestStatementWithAnMLDSARecordKey(t *testing.T) {
+	ctx := t.Context()
+	buyer, _, offer, _, _ := handshakeBetween(t, newSideKeyed(t, "buyer", nil, true), newSideKeyed(t, "seller", nil, true))
+	met := StatementIn{Statements: []xdealv1.StatementItem{{Row: "paid_as_agreed", Value: "met"}}}
+	first, err := buyer.store.Statement(ctx, offer.DealID, met)
+	require.NoError(t, err)
+	read, err := xdealv1.VerifyBook(first.Pair)
+	require.NoError(t, err)
+	assert.Equal(t, buyer.keyID(), read.KeyID)
+	again, err := buyer.store.Statement(ctx, offer.DealID, met)
+	require.NoError(t, err)
+	assert.True(t, again.Again)
+	assert.Equal(t, first.Pair, again.Pair)
+}
+
+// An ML-DSA record key is the offer's party key: the addressed key declines
+// it and the offerer takes the decline.
 func TestDeclineWithMLDSARecordKeys(t *testing.T) {
 	ctx := t.Context()
 	buyer, seller := newSideKeyed(t, "buyer", nil, true), newSideKeyed(t, "seller", nil, true)

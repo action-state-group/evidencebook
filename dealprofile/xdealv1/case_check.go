@@ -276,9 +276,10 @@ var ErrRulingConflict = errors.New("xdealv1: the case book already holds a diffe
 // ruling on is refused (ErrRulingConflict). The body must be c's: its row,
 // keys, read and rules digest (Case.RulingOf builds one). The ruling is
 // checked (Check, CheckRuling against c.Agreement, the case-book placement)
-// before it is appended at the book's next place. signerKey is the shelf's
-// ML-DSA record key, as BookPair takes it; none for an Ed25519 shelf.
-func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body RulingBody, at time.Time, signerKey ...[]byte) (SealedRuling, error) {
+// before it is appended at the book's next place. The shelf signs its records
+// with Ed25519: the adjudicator's one key signs its rulings and checkpoints
+// its case books (PROFILE §3), and checkpoints are Ed25519.
+func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body RulingBody, at time.Time) (SealedRuling, error) {
 	book, err := shelf.Open(ctx, c.LogID)
 	if err != nil {
 		return SealedRuling{}, err
@@ -338,7 +339,7 @@ func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body Rul
 				return placeappend.Try{}, err
 			}
 			if bytes.Equal(got, wantBody) {
-				out, err = sealedAt(ctx, book, r, rec, uint64(i+1), bookID, true, signerKey...)
+				out, err = sealedAt(ctx, book, r, rec, uint64(i+1), bookID, true)
 				return placeappend.Try{Skip: true}, err
 			}
 			if rb.Final && rb.Row == body.Row {
@@ -371,7 +372,7 @@ func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body Rul
 				bookID = stored.RecordID
 			}
 			var err error
-			out, err = sealedAt(ctx, book, stored, rec, size+1, bookID, false, signerKey...)
+			out, err = sealedAt(ctx, book, stored, rec, size+1, bookID, false)
 			return err
 		}}, nil
 	}, placeappend.Tries)
@@ -425,7 +426,7 @@ func sameRead(a, b RulingRead) bool {
 }
 
 // sealedAt is the SealedRuling of a case book record.
-func sealedAt(ctx context.Context, book *evidencebook.Book, r evidencebook.Record, rec Record, seq uint64, bookID string, existing bool, signerKey ...[]byte) (SealedRuling, error) {
+func sealedAt(ctx context.Context, book *evidencebook.Book, r evidencebook.Record, rec Record, seq uint64, bookID string, existing bool) (SealedRuling, error) {
 	payload, digest, err := Encode(rec)
 	if err != nil {
 		return SealedRuling{}, err
@@ -434,7 +435,7 @@ func sealedAt(ctx context.Context, book *evidencebook.Book, r evidencebook.Recor
 	if err != nil {
 		return SealedRuling{}, err
 	}
-	pair, err := BookPair(sealed, payload, signerKey...)
+	pair, err := BookPair(sealed, payload)
 	if err != nil {
 		return SealedRuling{}, err
 	}

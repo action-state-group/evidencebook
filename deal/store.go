@@ -113,7 +113,8 @@ type Config struct {
 	SigningKey ed25519.PublicKey
 	// RecordKey is the raw ML-DSA public key of ShelfConfig.RecordIdentity,
 	// set when the shelf has one. It then seals the records, is the key an
-	// offer names, and rides in each pair.
+	// offer names, and rides in each pair. A shelf has its record key from
+	// its creation: a deal opened under one key is not continued under another.
 	RecordKey []byte
 	// CheckpointKey is the public key of ShelfConfig.CheckpointKey, which an
 	// agreement names so the other side binds a stamp proof to it.

@@ -10,7 +10,7 @@
   accept records signed with an ML-DSA key listed in the profile's `trusted_cose_keys`.
 - `deal`: a shelf that signs its records with an ML-DSA key (`ShelfConfig.RecordIdentity`) sets
   `deal.Config.RecordKey` to that public key. It is then the key an offer names, and every pair the
-  store builds carries it. `xdealv1.StatusProvider` has the same `RecordKey`, and `SealRuling`
-  takes the key as an optional argument.
+  store builds carries it. `xdealv1.StatusProvider` has the same `RecordKey`. An adjudicator still
+  signs with Ed25519.
 - Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
   payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).
