@@ -134,6 +134,15 @@ func TestALongItemNameIsStillRefusedEverywhereElse(t *testing.T) {
 		dealFixture(t)
 		noteRefused(t, longItemDeal(t, longChosen), "change", `{"source":"counterparty_message","terms":{"item":"`+longOther+`"}}`, "refusing to seal")
 	})
+	t.Run("a longer text that contains the chosen name", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), longPayInput(longChosen+" gift edition"))
+	})
+	t.Run("the same words in another deal, where they were not chosen", func(t *testing.T) {
+		dealFixture(t)
+		dealRun(t, "check", "--deal", longItemDeal(t, longChosen), "--input", writeJSON(t, longPayInput(longChosen)))
+		payRefused(t, longItemDeal(t, "Quiet Badger enamel pin set"), longPayInput(longOther))
+	})
 	t.Run("a name that holds the shop's domain", func(t *testing.T) {
 		dealFixture(t)
 		name := "Sleepy Fox from stickershop.example"

@@ -239,53 +239,26 @@ func agentItemName(e dealEvent, name string) bool {
 		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
 }
 
-// selectedItem is the item a record states in its terms, when it is the
-// deal's current selection (the one chosen or picked last) in any letter case,
-// and the body member that states it. A check (before paying, confirming or
-// cancelling) and a detail change state it in terms, a close in delivered. It
-// is "" for any other record or item.
-func selectedItem(events []sealedEvent, ev dealEvent) (item, member string, err error) {
-	var terms *dealTerms
-	member = "terms"
-	switch {
-	case ev.Kind == "snapshot" && ev.Snapshot != nil:
-		terms = ev.Snapshot.Terms
-	case ev.Kind == "change" && ev.Change != nil:
-		terms = ev.Change.Terms
-	case ev.Kind == "outcome" && ev.Outcome != nil:
-		terms, member = ev.Outcome.Delivered, "delivered"
-	}
-	if terms == nil || terms.Item == "" {
-		return "", "", nil
+// scanLocalValues runs the profile's record checks against the deal's local
+// values, with one exemption (evidencebook#1067): in any record of the deal, a
+// member named item whose whole value is the deal's current selection (the item
+// chosen or picked last), compared in any letter case, may hold it, so a long
+// name the agent picked stops nothing about that thing. It is checked as two
+// reads of the record: the whole record against every other value, then the
+// record without those members against every value.
+func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
+	all := dealLocalValues(events, ev)
+	// The opening step has nothing before it, so nothing is selected yet.
+	if len(events) == 0 {
+		return dealprofile.Check(json.RawMessage(payload), all)
 	}
 	state, err := foldDeal(events)
 	if err != nil {
-		return "", "", err
-	}
-	if itemFold.String(terms.Item) != itemFold.String(state.agreed.Item) {
-		return "", "", nil
-	}
-	return terms.Item, member, nil
-}
-
-// scanLocalValues runs the profile's record checks against the deal's local
-// values. One value is let into one place: the item a record states in its
-// terms (selectedItem), when it is the current selection, so a long name the
-// agent picked does not stop the payment, the cancellation or the close of
-// that thing (evidencebook#1067). It is checked as two reads of the
-// record: the whole record against every other value, then the record
-// without that field against every value.
-func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
-	all := dealLocalValues(events, ev)
-	item, member, err := selectedItem(events, ev)
-	if err != nil {
 		return err
 	}
-	if item == "" {
+	selected := state.agreed.Item
+	if selected == "" {
 		return dealprofile.Check(json.RawMessage(payload), all)
-	}
-	if err := dealprofile.Check(json.RawMessage(payload), localValuesBut(events, ev, item)); err != nil {
-		return err
 	}
 	var record map[string]interface{}
 	dec := json.NewDecoder(bytes.NewReader(payload))
@@ -293,10 +266,11 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	if err := dec.Decode(&record); err != nil {
 		return err
 	}
-	if body, ok := record["body"].(map[string]interface{}); ok {
-		if terms, ok := body[member].(map[string]interface{}); ok && terms["item"] == item {
-			delete(terms, "item")
-		}
+	if !withoutItem(record["body"], itemFold.String(selected)) {
+		return dealprofile.Check(json.RawMessage(payload), all)
+	}
+	if err := dealprofile.Check(json.RawMessage(payload), localValuesBut(events, ev, selected)); err != nil {
+		return err
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -316,6 +290,27 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 		return err
 	}
 	return nil
+}
+
+// withoutItem deletes, anywhere in v, every member named item whose value
+// folds to folded, and reports whether it deleted one.
+func withoutItem(v interface{}, folded string) bool {
+	found := false
+	switch t := v.(type) {
+	case map[string]interface{}:
+		if s, ok := t["item"].(string); ok && itemFold.String(s) == folded {
+			delete(t, "item")
+			found = true
+		}
+		for _, child := range t {
+			found = withoutItem(child, folded) || found
+		}
+	case []interface{}:
+		for _, child := range t {
+			found = withoutItem(child, folded) || found
+		}
+	}
+	return found
 }
 
 // counterpartyProfileBlock is the sealed shape of a payee's profile-scoped
