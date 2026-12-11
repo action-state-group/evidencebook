@@ -317,6 +317,18 @@ func TestTypedAnswerToAnAskNeedsTheShownCard(t *testing.T) {
 	_, err = answerCheck(t, id, c["check_id"].(string), "yes", "Pay Example Air $558.80 · [Pay]")
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), "the card shown is not the card checked")
+
+	// Nearly the card is not the card.
+	card := c["card"].(string)
+	for name, shown := range map[string]string{
+		"one character differs":    "_" + card[1:],
+		"a line break in the body": strings.Replace(card, " ", "\n", 1),
+	} {
+		require.NotEqual(t, card, shown, name)
+		_, err = answerCheck(t, id, c["check_id"].(string), "yes", shown)
+		require.ErrorIs(t, err, cli.ErrInput, name)
+		assert.Contains(t, cli.SafeError(err), "the card shown is not the card checked", name)
+	}
 }
 
 // DO, within your rules: no approval is sealed; the action rests on the task
