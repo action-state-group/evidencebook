@@ -204,10 +204,22 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	if err != nil {
 		return openedBook{}, err
 	}
+	if identity != nil && !ephemeral {
+		if err = requireListedRecordKey(p, identity); err != nil {
+			return openedBook{}, err
+		}
+	}
 	if onCaseShelf(p) {
 		// A view of the profile on one of its case shelf's books (--case,
 		// or backfill's pass book): never the profile's own store.
-		return openCaseShelfBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral, create)
+		opened, err := openCaseShelfBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral, create)
+		if err != nil || identity != nil || ephemeral {
+			return opened, err
+		}
+		if err = requireRecordKeyFiles(ctx, opened.book, p.Connection.Database); err != nil {
+			return openedBook{}, errors.Join(err, opened.release())
+		}
+		return opened, nil
 	}
 	if windowed, err := isWindowedStore(p); err != nil {
 		return openedBook{}, err
@@ -261,6 +273,11 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	})
 	if err != nil {
 		return openedBook{}, errors.Join(bookError(err), store.Release(), substrate.Release())
+	}
+	if identity == nil && !ephemeral {
+		if err = requireRecordKeyFiles(ctx, book, p.Connection.Database); err != nil {
+			return openedBook{}, errors.Join(err, book.Release())
+		}
 	}
 	if err = clock.floorAtLastRecord(ctx, book); err != nil {
 		return openedBook{}, errors.Join(err, book.Release())

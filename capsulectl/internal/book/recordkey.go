@@ -3,6 +3,8 @@
 package book
 
 import (
+	"bytes"
+	"context"
 	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/hex"
@@ -19,6 +21,7 @@ import (
 	"github.com/veraison/go-cose"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/evidencebook"
 )
 
 // A store whose records an ML-DSA-65 key signs (evidencebook#1355) holds two
@@ -183,4 +186,50 @@ func recordIdentity(dir string, readOnly bool) (*emit.SigningIdentity, error) {
 		return nil, err
 	}
 	return &identity, nil
+}
+
+// requireListedRecordKey refuses to write with a record key the profile does
+// not list in trusted_cose_keys: its originals store would refuse every
+// record, as cli.RequirePublisherKey says for the Ed25519 key.
+func requireListedRecordKey(p cli.Profile, identity *emit.SigningIdentity) error {
+	keys, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if bytes.Equal(key.Pub, identity.PublicKey()) {
+			return nil
+		}
+	}
+	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys", p.Name))
+}
+
+// requireRecordKeyFiles refuses to write with the Ed25519 key to a book whose
+// last record an ML-DSA key signed: the store has lost both record key files,
+// which would otherwise read as an Ed25519 store.
+func requireRecordKeyFiles(ctx context.Context, book *evidencebook.Book, dir string) error {
+	size := book.Size()
+	if size == 0 {
+		return nil
+	}
+	last, err := book.Query(ctx, evidencebook.Filter{FromSeq: size, ToSeq: size})
+	if err != nil || len(last) != 1 {
+		return err
+	}
+	sealed, err := book.Sealed(ctx, last[0].RecordID)
+	if err != nil {
+		return err
+	}
+	var message cose.Sign1Message
+	if err = message.UnmarshalCBOR(sealed.Envelope); err != nil {
+		return err
+	}
+	algorithm, err := message.Headers.Protected.Algorithm()
+	if err != nil {
+		return err
+	}
+	if algorithm == cose.AlgorithmEdDSA {
+		return nil
+	}
+	return cli.InputError(fmt.Sprintf("this store's records are signed with ML-DSA and %s is missing: restore %s and %s from a backup", filepath.Join(dir, recordKeyFile), recordKeyFile, recordSeedFile))
 }

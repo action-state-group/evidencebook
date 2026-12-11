@@ -25,13 +25,19 @@ func mldsaProfile(t *testing.T) (cli.Profile, []byte) {
 	p, _ := bookProfile(t, "effects")
 	public, err := createRecordKey(p.Connection.Database)
 	require.NoError(t, err)
+	p.TrustedCOSEKeys = []string{coseKeyHex(t, public)}
+	require.NoError(t, cli.SaveProfile(p, true))
+	return p, public
+}
+
+// coseKeyHex is an ML-DSA-65 key as trusted_cose_keys writes it.
+func coseKeyHex(t *testing.T, public []byte) string {
+	t.Helper()
 	mode, err := cbor.CoreDetEncOptions().EncMode()
 	require.NoError(t, err)
 	encoded, err := mode.Marshal(map[int]any{1: 7, 3: -49, -1: public})
 	require.NoError(t, err)
-	p.TrustedCOSEKeys = []string{hex.EncodeToString(encoded)}
-	require.NoError(t, cli.SaveProfile(p, true))
-	return p, public
+	return hex.EncodeToString(encoded)
 }
 
 func appendOne(t *testing.T, p cli.Profile, id string) (evidencebook.Record, error) {
@@ -160,8 +166,12 @@ func TestEd25519WindowChainRefusesAnMLDSAKey(t *testing.T) {
 	_, err = appendOne(t, p, "one")
 	require.NoError(t, err)
 
-	_, err = createRecordKey(p.Connection.Database)
+	public, err := createRecordKey(p.Connection.Database)
 	require.NoError(t, err)
+	listed := p
+	listed.TrustedCOSEKeys = []string{coseKeyHex(t, public)}
+	require.NoError(t, cli.SaveProfile(listed, true))
+	p = listed
 	backfillPinClock(t, "2026-09-29T19:05:00Z")
 	_, err = appendOne(t, p, "two")
 	require.Error(t, err)
@@ -214,4 +224,23 @@ func TestMLDSABookPublishesAndReadsItsRecords(t *testing.T) {
 	untrusting := p
 	untrusting.TrustedCOSEKeys = nil
 	require.Error(t, exportRecord(t.Context(), opened.store, untrusting, own.RecordID, filepath.Join(t.TempDir(), "untrusted.json")))
+}
+
+func TestMLDSAStoreRefusals(t *testing.T) {
+	p, _ := mldsaProfile(t)
+	_, err := appendOne(t, p, "one")
+	require.NoError(t, err)
+
+	unlisted := p
+	unlisted.TrustedCOSEKeys = nil
+	_, err = appendOne(t, unlisted, "two")
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, cli.SafeError(err), "trusted_cose_keys")
+
+	// Both key files lost: the store does not read as an Ed25519 one.
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	_, err = appendOne(t, p, "two")
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, cli.SafeError(err), recordKeyFile)
 }
