@@ -412,11 +412,17 @@ func TestAnMLDSAStoreExportsNoV0Report(t *testing.T) {
 func TestAStoreRefusesAnotherRecordKey(t *testing.T) {
 	newMLDSASide(t)
 	dealRun(t, mldsaOffer(t)...)
+	var first string
+	require.NoError(t, openWritableDB(t).QueryRow(`SELECT key_id FROM deal_record_key`).Scan(&first))
 	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
 	public, err := recordkey.Create(filepath.Dir(v1Profile(t).Connection.Database))
 	require.NoError(t, err)
 	trustCOSE(t, mldsaCOSEKey(t, public))
-	assert.Contains(t, v1Err(t, mldsaOffer(t)...), "another key")
+	identity, err := recordkey.Identity(filepath.Dir(v1Profile(t).Connection.Database), false)
+	require.NoError(t, err)
+	refused := v1Err(t, mldsaOffer(t)...)
+	assert.Contains(t, refused, "this store's records are signed with key "+first)
+	assert.Contains(t, refused, "holds ML-DSA key "+hex.EncodeToString(identity.KeyID()))
 }
 
 // A read session signs no report with the Ed25519 key on an ML-DSA store that

@@ -160,19 +160,21 @@ func (s *dealSession) markRecordKey(ctx context.Context, dir string) error {
 	if s.identity == nil {
 		return s.requireUnmarked(ctx, dir)
 	}
-	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL)`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, key_id TEXT NOT NULL)`); err != nil {
 		return err
 	}
 	own := hex.EncodeToString(s.identity.PublicKey())
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key) VALUES (1, ?)`, own); err != nil {
+	ownID := hex.EncodeToString(s.identity.KeyID())
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key, key_id) VALUES (1, ?, ?)`, own, ownID); err != nil {
 		return err
 	}
-	var kept string
-	if err := s.db.QueryRowContext(ctx, `SELECT public_key FROM deal_record_key WHERE id = 1`).Scan(&kept); err != nil {
+	var kept, keptID string
+	if err := s.db.QueryRowContext(ctx, `SELECT public_key, key_id FROM deal_record_key WHERE id = 1`).Scan(&kept, &keptID); err != nil {
 		return err
 	}
 	if kept != own {
-		return cli.InputError(fmt.Sprintf("this store's records are signed with another key than the one in %s: restore %s and %s from this store's backup", filepath.Join(dir, recordkey.File), recordkey.File, recordkey.SeedFile))
+		return cli.InputError(fmt.Sprintf("%s holds ML-DSA key %s, but this store's records are signed with key %s, and the store stays signed with that key: restore %s and %s from this store's backup",
+			filepath.Join(dir, recordkey.File), ownID, keptID, recordkey.File, recordkey.SeedFile))
 	}
 	return nil
 }

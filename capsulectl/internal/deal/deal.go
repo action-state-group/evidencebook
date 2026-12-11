@@ -1221,7 +1221,7 @@ func dealInitCommand() *cobra.Command {
 		// holds a record key is refused before anything is written there.
 		for _, name := range []string{recordkey.File, recordkey.SeedFile} {
 			if _, err = os.Lstat(filepath.Join(dir, name)); err == nil {
-				return cli.InputError(filepath.Join(dir, name) + " already exists, and deal init sets up no store around a record key: pass another --dir")
+				return cli.InputError(filepath.Join(dir, name) + " already exists: deal init does not create a store in a directory that already holds a record key. Pass another --dir.")
 			} else if !errors.Is(err, os.ErrNotExist) {
 				return err
 			}

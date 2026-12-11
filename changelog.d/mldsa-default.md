@@ -31,8 +31,10 @@
 - `spec/verification-display-v0.md`: a bundle whose only shortfall is a checkpoint the page did not
   check is drawn as incomplete with its records, never as verified (section 8, I1). The
   `testdata/viewer-core-text` corpus drops its "failed, records still shown" banner case (#1554).
+  A behavior change: a page whose witness receipt, parent log's witnessed checkpoint or gating
+  category coverage failed is failed and shows the refusal, so it hides records that case showed.
 - `capsulectl-book` and `capsulectl-deal` answer a correlation request with every record whose
   `subject_ref` or `correlation.exchange_id` is the identifier. Before, a record that had an
   `exchange_id` was answered under it alone, and a record citing a subject root was answered under
-  that subject's id; citing one now puts a record under nothing (evidencebook#1513, through the
-  store these now require).
+  that subject's id; citing one now puts a record under nothing. So a responder may disclose a
+  record it did not before (evidencebook#1513, through the store these now require).

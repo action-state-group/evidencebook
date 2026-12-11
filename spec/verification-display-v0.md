@@ -59,14 +59,15 @@ Every term below is used with this meaning throughout this document.
   and payloads are not shown (section 8, I1).
 - **Verified**: the bundle passed the viewer's verification gate (graph closure, interval
   coverage unless the bundle is a producer selection, which has no interval to check,
-  per-record membership proven or unbound, every record's identity, every disclosure a match or
-  withheld), and its strict verdict is not `invalid`, with one exception: records not
-  yet checkpointed (section 6.2). Today this is `bundleVerified` in
-  `ts/src/verification-page.ts` (Go: `bundle.Verified`).
-- **Drawable**: a page may show the bundle's records. A Verified bundle is Drawable, and so is
-  one where no check failed and the only shortfall is a checkpoint the page did not check: it is
-  unsigned, or signed with no key here to check it (section 6.2). Such a bundle is not Verified.
-  Today this is `bundleDrawable` in `ts/src/verification-page.ts` (Go: `bundle.Drawable`).
+  per-record membership proven, every record's identity, every disclosure a match or
+  withheld), and its strict verdict is not `invalid`. Today the gate is `bundleVerified` in
+  `ts/src/verification-page.ts` (Go: `bundle.Verified`), which also passes records not yet
+  checkpointed; those are not Verified here.
+- **Drawable**: a page may show the bundle's records. A Verified bundle is Drawable, and so are
+  two others that are not Verified: one where no check failed and the only shortfall is a
+  checkpoint the page did not check (it is unsigned, or signed with no key here to check it),
+  and one whose records are not yet checkpointed (both in section 6.2). Today this is
+  `bundleDrawable` in `ts/src/verification-page.ts` (Go: `bundle.Drawable`).
 - **Wording pack**: the presentation words a module draws with, identified by the SHA-256 of its
   bytes (`wording_sha256`).
 - **Presentation words**: labels, headings, column names, explanations, notices and button text.
@@ -267,8 +268,8 @@ commitment = lowercase_hex( SHA-256( JCS( { "nonce": N, "text": T } ) ) )
 ## 8. Invariants
 
 - **I1. Failure collapses to the refusal.** A page whose bundle is not Drawable draws the
-  banner, the refusal and the verification page, and no module content, except for records not
-  yet checkpointed (section 6.2). The refusal's text is the core's:
+  banner, the refusal and the verification page, and no module content. The refusal's text is
+  the core's:
   "This bundle did not verify. Its records, rows and payloads are not shown; the verification
   page below lists which checks failed."
 - **I3. Theme, wording, locale and depth never change evidence identifiers.** The bundle
