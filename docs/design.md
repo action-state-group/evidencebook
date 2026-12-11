@@ -300,18 +300,21 @@ answered only to its recipient, carries each record's digest and position
 and only its declared header fields, and is never listed in the manifest. The
 canonical Artifact of the underived subject is never varied per recipient.
 
-**Which records a correlation subject names.** A record is held under its
-header's correlation identifier (`correlation.exchange_id`) when it carries
-one, and under its `subject_ref` only when it carries none. So a host can
-keep `subject_ref` for its own use, for example one value per step of a deal
-for retries, and still answer for the deal as a whole. The two key spaces
-answer the same requested identifier: a record filed under `subject_ref`
-`deal-a` with no `exchange_id` is answered with records whose `exchange_id`
-is `deal-a`. The `subject_ref` authenticated index proves `subject_ref`
-membership only, and does not establish that a correlation answer is
-complete (Personal-Agent History Profile v0 §1). This follows Steven's
-direction of 2026-10-19 (PT); the spec reading is agent-action-capsule#328
-O2, still open.
+**Which records a correlation subject names.** A correlation subject names a
+record when the requested identifier is the whole value of its header's
+`subject_ref` or of its `correlation.exchange_id`, the one field the profile
+designates as equivalent (Evidence Request -01 §3.1.1; Personal-Agent History
+Profile v0 §3.1). A record that carries both is named by each. Nothing else
+names it: not the identifier inside a longer value, such as a per-step
+`subject_ref` `deal-a/1` when `deal-a` is asked for, and not a link, a
+`cites` link to a `subject_root` with that `subject_id` included. So a record
+that should not reach a deal's answer carries the deal id in neither member,
+and a host that keeps `subject_ref` for its own use, for example one value
+per step for retries, puts the deal id in `exchange_id` and keeps its own
+values distinct from deal ids. The `subject_ref` authenticated index proves
+`subject_ref` membership only, and does not establish that a correlation
+answer is complete (Personal-Agent History Profile v0 §1). The ruling is on
+evidencebook#1513.
 
 **What an answer may disclose.** Every artifact is scanned before release
 against its form's declared field set, and refused `policy_declined` if it
