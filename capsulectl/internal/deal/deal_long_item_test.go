@@ -69,6 +69,13 @@ func TestEveryRecordOfTheChosenThingTakesItsLongName(t *testing.T) {
 	for name, step := range map[string]func(t *testing.T, id string){
 		"confirm": check("commit"),
 		"cancel":  check("cancel"),
+		"cancel, the name as the shop's page writes it": func(t *testing.T, id string) {
+			got := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"cancel","terms":{"item":"`+strings.ToUpper(longChosen)+`"},"recourse":{"rail":"card","refundable":true}}`))
+			assert.NotEmpty(t, got["check_id"])
+		},
+		"close as received": func(t *testing.T, id string) {
+			dealRun(t, "close", "--deal", id, "--input", writeJSON(t, `{"status":"received","delivered":{"item":"`+longChosen+`"}}`))
+		},
 		"a changed detail": func(t *testing.T, id string) {
 			note(t, id, "change", `{"source":"counterparty_message","terms":{"item":"`+longChosen+`"}}`)
 		},

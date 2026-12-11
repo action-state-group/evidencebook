@@ -239,40 +239,45 @@ func agentItemName(e dealEvent, name string) bool {
 		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
 }
 
-// selectedItem is the item a record states in terms.item when it is the
-// deal's current selection, the one chosen or picked last; "" for any other
-// record or item. Checks (before paying, confirming or cancelling) and detail
-// changes are the records that state one.
-func selectedItem(events []sealedEvent, ev dealEvent) (string, error) {
+// selectedItem is the item a record states in its terms, when it is the
+// deal's current selection (the one chosen or picked last) in any letter case,
+// and the body member that states it. A check (before paying, confirming or
+// cancelling) and a detail change state it in terms, a close in delivered. It
+// is "" for any other record or item.
+func selectedItem(events []sealedEvent, ev dealEvent) (item, member string, err error) {
 	var terms *dealTerms
+	member = "terms"
 	switch {
 	case ev.Kind == "snapshot" && ev.Snapshot != nil:
 		terms = ev.Snapshot.Terms
 	case ev.Kind == "change" && ev.Change != nil:
 		terms = ev.Change.Terms
+	case ev.Kind == "outcome" && ev.Outcome != nil:
+		terms, member = ev.Outcome.Delivered, "delivered"
 	}
 	if terms == nil || terms.Item == "" {
-		return "", nil
+		return "", "", nil
 	}
 	state, err := foldDeal(events)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if terms.Item != state.agreed.Item {
-		return "", nil
+	if itemFold.String(terms.Item) != itemFold.String(state.agreed.Item) {
+		return "", "", nil
 	}
-	return terms.Item, nil
+	return terms.Item, member, nil
 }
 
 // scanLocalValues runs the profile's record checks against the deal's local
-// values. One value is let into one place: a record's terms.item, when it is
-// the current selection, so a long name the agent picked does not stop the
-// payment, or the cancellation, of that thing (evidencebook#1067). It is checked as two reads of the
+// values. One value is let into one place: the item a record states in its
+// terms (selectedItem), when it is the current selection, so a long name the
+// agent picked does not stop the payment, the cancellation or the close of
+// that thing (evidencebook#1067). It is checked as two reads of the
 // record: the whole record against every other value, then the record
 // without that field against every value.
 func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	all := dealLocalValues(events, ev)
-	item, err := selectedItem(events, ev)
+	item, member, err := selectedItem(events, ev)
 	if err != nil {
 		return err
 	}
@@ -289,7 +294,7 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 		return err
 	}
 	if body, ok := record["body"].(map[string]interface{}); ok {
-		if terms, ok := body["terms"].(map[string]interface{}); ok && terms["item"] == item {
+		if terms, ok := body[member].(map[string]interface{}); ok && terms["item"] == item {
 			delete(terms, "item")
 		}
 	}
