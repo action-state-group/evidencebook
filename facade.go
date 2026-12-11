@@ -191,6 +191,7 @@ type (
 	PolicyChange                 = store.PolicyChange
 	PolicyCheckInput             = store.PolicyCheckInput
 	PolicyCheckResult            = store.PolicyCheckResult
+	PolicyCheckpointProof        = store.PolicyCheckpointProof
 	PolicyEvidence               = store.PolicyEvidence
 	PolicyMismatchFinding        = store.PolicyMismatchFinding
 	PolicyRecordProof            = store.PolicyRecordProof
