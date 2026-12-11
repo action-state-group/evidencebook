@@ -179,7 +179,9 @@ An asker cannot know the responder's count, so a budget never decides the check:
 a `policy_declined` of a request that a finite budget of its tier counts is
 `NOT_CHECKED`.
 
-`policy_declined` does not say why. Under the uniform refusal policy a responder
+`policy_declined` does not say why, whatever the shape of the retained member:
+this reading applies to every member shape, the earlier ones of §8 included.
+Under the uniform refusal policy a responder
 also sends it for coverage it cannot meet and a subject it does not hold, and a
 derivation's definition may require it for a request it does not serve (Service
 History does, for a request without a pin, for a subject other than
@@ -189,7 +191,9 @@ last row above, on a request for `checkpoints`, or for `history_card/1` or
 `history_card/2` over `checkpoints` or `full_history`, which that checkpoint
 always answers. Every other `policy_declined` the tier lists is `NOT_CHECKED`:
 under a freshness floor, for a pin to an earlier log (after a window roll), for
-`checkpoint_range`, for record bodies, and for every other derivation.
+`checkpoint_range`, for record bodies, and for every other derivation. The rows
+above on tiers, budgets and judged rows are the profile's; an earlier member has
+none of them.
 
 The retained commitment a `policy_declined` is checked against is the one the
 asker fetched for this ask. A gap remains between that fetch and the ask: a
@@ -240,4 +244,6 @@ A sealed earlier policy keeps its own name and digest; nothing rewrites it.
 
 Until a holder signs a `disclosure-pack/0` member, a reader checks an earlier
 member by the rules it used before, and reads `NOT_CHECKED` above the stranger
-tier.
+tier. One rule changed for every member shape: a `policy_declined` is a
+`MISMATCH` only as §6 reads it as policy, so a request for what `stranger_safe`
+lists that is not pinned that way is `NOT_CHECKED`.
