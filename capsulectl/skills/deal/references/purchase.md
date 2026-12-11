@@ -120,7 +120,7 @@ A retail checkout is almost always the second shape.
    ```
 
 8. **The user's answer.** Any request to the user to go ahead uses the
-   check's `approval_text`, as it is. On `"proceed": true`, go on. On
+   check's `approval_text`, exactly as returned. On `"proceed": true`, go on. On
    `pause`, show the card exactly as the [Rules](../SKILL.md#rules-never-break-these) say, then seal what the user
    answered, with the card they saw:
 
@@ -144,8 +144,9 @@ A retail checkout is almost always the second shape.
    `sent` only sealed an earlier send's check record, and is not this go), make
    the payment (press the button, or tell the
    sub-task to). When the button is the user's to press after a check that
-   passed, ask them with the check's `approval_text`, as it is; after a
-   pause, its card was shown in step 8, so just name the button. When the
+   passed, ask them with the check's `approval_text`, exactly as returned;
+   after a pause they said yes to, its card was shown in step 8, so just name
+   the button. When the
    rail answers:
 
    ```sh
@@ -293,8 +294,8 @@ almost always the no-layer shape).
    Purchase steps 7 to 9 with `"action": "pay"`. When it charges nothing now
    (pay at the hotel, a free table), `deal check` with `"action": "commit"`,
    the booking as `terms` and its price as `amount_minor`.
-3. Any request to the user to go ahead uses the check's `approval_text`, as
-   it is. On `"proceed": true`, confirm. On `pause`, the user's answer as in
+3. Any request to the user to go ahead uses the check's `approval_text`,
+   exactly as returned. On `"proceed": true`, confirm. On `pause`, the user's answer as in
    Purchase step 8; confirm only if that returns `"proceed": true`.
 4. Right after confirming, on the commit branch, record the booking on that
    check (on the payment branch the payer leg of Purchase step 9 is the
@@ -315,8 +316,8 @@ It is a Purchase up to the agreement (steps 1 to 6).
 1. Read the document, and fill it up to the signature without signing.
 2. **Final review:** `deal check` with `"action": "commit"`, the document's
    terms as `terms` and what it commits the user to pay as `amount_minor`.
-3. Any request to the user to go ahead uses the check's `approval_text`, as
-   it is. On `"proceed": true`, sign. On `pause`, the user's answer as in
+3. Any request to the user to go ahead uses the check's `approval_text`,
+   exactly as returned. On `"proceed": true`, sign. On `pause`, the user's answer as in
    Purchase step 8; sign only if that returns `"proceed": true`.
 4. Right after signing:
 

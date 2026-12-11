@@ -1094,7 +1094,7 @@ func backfillCommands() *cobra.Command {
 		}
 		// cursors is where the next pass starts: per source, rows past this.
 		prior := loadBackfillState(imports)
-		out := map[string]any{"passes": len(imports), "cursors": prior.passed, "last_pass": nil, "limits": backfillSummaryLimits}
+		out := map[string]any{"passes": len(imports), "cursors": prior.passed, "last_pass": nil, "limits": backfillLimits}
 		if prior.last != nil {
 			gaps, anomalies := 0, 0
 			for _, im := range imports {

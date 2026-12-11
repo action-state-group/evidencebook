@@ -68,7 +68,7 @@ func sealError(err error) error {
 		case strings.HasPrefix(se.Detail, "raw email address"):
 			return cli.InputError("refusing to seal: the record would carry a raw email address")
 		default:
-			return cli.InputError("refusing to seal: the record would carry a raw counterparty identifier")
+			return cli.InputError("refusing to seal: the record would carry a counterparty identifier, or other words kept only on this device")
 		}
 	case dealprofile.StageWording:
 		word := se.Detail

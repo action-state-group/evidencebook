@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -53,6 +54,18 @@ func TestAPayCheckTakesTheLongItemNameTheAgentChose(t *testing.T) {
 	}
 	note(t, id, "act", `{"action":"pay","amount_minor":80,"payee":"Stickershop","rail":"card","reference":"S-1"}`)
 	dealRun(t, "report", "--deal", id)
+}
+
+// An option listed in capitals and then chosen as normally written is the
+// same name: the scan reads it in any letter case.
+func TestAPayCheckTakesTheChosenNameListedInCapitals(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"any fox sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	note(t, id, "options", `{"options":[{"item":"`+strings.ToUpper(longChosen)+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}]}`)
+	note(t, id, "chose", `{"item":"`+longChosen+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}`)
+	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(longChosen)))
 }
 
 // The exemption is one name in one place: nothing else gets looser.

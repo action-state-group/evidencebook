@@ -73,7 +73,7 @@ const (
 
 // CaseSetLimit is what no report over a case set shows, stated once per
 // report beside its case lines (as evidencebook.ReportLimit is for windows).
-const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. That mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
+const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The \"added later\" mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
 
 // CaseBundleStatement is the statement of a case_bundle record.
 // BundleDigest is the case bundle's own digest (evidencebook.VerifyBundle's
@@ -629,7 +629,7 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	var how string
 	switch {
 	case line.BackfillOnly:
-		how = "all added later from older logs"
+		how = "all marked as added later from older logs"
 	case line.Imported == 0:
 		how = "none marked as added later from older logs"
 	default:
@@ -1019,7 +1019,7 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	imported := ""
 	switch {
 	case c.BackfillOnly:
-		imported = " The holder marks every published record of every case as added later from older logs, not recorded as it happened."
+		imported = " The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened."
 	case c.SourceBackfillOnly:
 		imported = fmt.Sprintf(" Every case holds records the holder marks as added later from older logs, not recorded as they happened. The %d other published %s that way; this page does not check what %s.", c.Own,
 			plural(c.Own, "record is not marked", "records are not marked"), plural(c.Own, "it is", "they are"))

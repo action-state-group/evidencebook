@@ -157,8 +157,8 @@ func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
 }
 
 // localValuesBut is dealLocalValues without item as a name an agent move
-// committed to (an option, or the item it chose). The same text held for any
-// other reason is still listed.
+// committed to (an option, or the item it chose), in any letter case, as the
+// scan reads it. The same text held for any other reason is still listed.
 func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 	var out []string
 	add := func(e dealEvent) {
@@ -209,7 +209,7 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			}
 		}
 		for name, text := range dealTexts(e) {
-			if item != "" && text == item && agentItemName(e, name) {
+			if item != "" && strings.EqualFold(text, item) && agentItemName(e, name) {
 				continue
 			}
 			if len(text) >= 24 {

@@ -101,13 +101,16 @@ func approvalNarration(w cli.Wording, a dealApproval, events []sealedEvent, stat
 }
 
 // confirmedLimitsLine says what a confirmed change of limits changed: the
-// money limit only when it moved, and each action now allowed that was not
-// (evidencebook#1068).
+// money limit and the lowest price only when they moved, and each action now
+// allowed that was not (evidencebook#1068).
 func confirmedLimitsLine(w cli.Wording, l *dealLimits, currency string) cli.Narration {
 	var lines []string
 	if l != nil {
 		if n, p := l.New.MaxTotalMinor, l.Previous.MaxTotalMinor; n != nil && (p == nil || *n != *p) {
 			lines = append(lines, w.Line("say.approval.confirm_limits", cli.V{"limit": spokenMoney(*n, currency)}))
+		}
+		if n, p := l.New.MinTotalMinor, l.Previous.MinTotalMinor; n != nil && (p == nil || *n != *p) {
+			lines = append(lines, w.Line("say.approval.confirm_limits.floor", cli.V{"floor": spokenMoney(*n, currency)}))
 		}
 		if actions := newlyAllowed(w, l.Previous, l.New); len(actions) > 0 {
 			lines = append(lines, w.Line("say.approval.confirm_limits.permission", cli.V{"action": listWords(actions, "and")}))

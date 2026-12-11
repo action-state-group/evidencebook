@@ -183,6 +183,8 @@ counterparty that another window's record proves, and may count a signed asker i
 either signed tier whatever its evidence shows. So a signed asker's
 `policy_declined` is also `NOT_CHECKED` where only a counterparty is answered, or
 where the budget of either signed tier (`identified` or `counterparty`) is finite.
+This reading and the two below apply only where the tier the asker has shown is
+answered: a refusal of what that tier is not given is `MATCH`.
 
 An `exchange` or `correlation` subject names every record the responder holds for
 it, and a counterparty is answered only when all of them name it. The asker's own
@@ -269,6 +271,7 @@ A sealed earlier policy keeps its own name and digest; nothing rewrites it.
 
 Until a holder signs a `disclosure-pack/0` member, a reader checks an earlier
 member by the rules it used before, and reads `NOT_CHECKED` above the stranger
-tier. One rule changed for every member shape: a `policy_declined` is a
+tier. Two rules changed for every member shape: a `policy_declined` is a
 `MISMATCH` only as §6 reads it as policy, so a request for what `stranger_safe`
-lists that is not pinned that way is `NOT_CHECKED`.
+lists that is not pinned that way is `NOT_CHECKED`; and a refusal of a derivation
+that does not apply to the subject asked is `MATCH`.

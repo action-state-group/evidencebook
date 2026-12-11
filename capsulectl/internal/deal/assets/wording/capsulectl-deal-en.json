@@ -221,6 +221,7 @@
     "report.title": "Receipt report",
     "report.view_details": "View details",
     "say.approval.confirm_limits": "Got it: your limit is now {limit}.",
+    "say.approval.confirm_limits.floor": "Got it: the lowest price you'll take is now {floor}.",
     "say.approval.confirm_limits.other": "Got it: your limits are updated.",
     "say.approval.confirm_limits.permission": "Got it: I can now also {action} on this errand.",
     "say.approval.hold": "OK, I've held off. Nothing was paid or shared.",

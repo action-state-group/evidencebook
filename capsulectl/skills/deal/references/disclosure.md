@@ -15,8 +15,8 @@ sent in a message. Use the deal of the errand it belongs to.
    {"name": ..., "domain": ...}`) or `"other"` (with a `"recipient"` naming
    them). The check pauses the first time a class goes to this recipient and
    passes with a `note` when you have told them before.
-3. Any request to the user to go ahead uses the check's `approval_text`, as
-   it is. On `"proceed": true`, note it (step 4) and then send. On `pause`,
+3. Any request to the user to go ahead uses the check's `approval_text`,
+   exactly as returned. On `"proceed": true`, note it (step 4) and then send. On `pause`,
    show the card, seal the user's answer as in [Purchase](purchase.md#purchase) step 8, and go on
    only if that returns `"proceed": true`.
 4. With the form filled and **not yet sent**: `deal note --kind disclosure`

@@ -154,23 +154,33 @@ func (s *dealSession) v1PaymentRowNotes(ctx context.Context, d *v1Deal, rows []s
 // characters.
 var bookLogIDForm = regexp.MustCompile(`^deal/[0-9a-f]{32}$`)
 
-// scrubLogIDs blanks, in the copy the gate reads, every field that holds one
-// of the report's own book log ids and nothing else (the id, or the id and a
-// record number: deal/<hex>#3). They are random hex, so a short private
+// scrubLogIDs blanks, in the copy the gate reads, the fields that name a book
+// log and hold one of the report's own log ids: log_id, book_id and
+// received_log_id holding the id, and action_id holding the id and a record
+// number (deal/<hex>#3). They are random hex, so a short private
 // number the holder keeps (a locker, a PIN) turns up inside one by chance and
-// refused an honest copy (evidencebook#1342). The same text inside any other
-// value is still read.
+// refused an honest copy (evidencebook#1342). The same text in any other
+// field, a payment reference included, is still read.
 func scrubLogIDs(data []byte, r xdealv1.Report) []byte {
 	ids := []string{r.RestsOn.Own.LogID}
 	if c := r.RestsOn.Counterparty; c != nil {
 		ids = append(ids, c.LogID)
 	}
-	holds := func(s string) bool {
-		id, n, numbered := strings.Cut(s, "#")
-		if numbered {
+	holds := func(field, s string) bool {
+		id := s
+		switch field {
+		case "log_id", "book_id", "received_log_id":
+		case "action_id":
+			var n string
+			var numbered bool
+			if id, n, numbered = strings.Cut(s, "#"); !numbered {
+				return false
+			}
 			if _, err := strconv.ParseUint(n, 10, 64); err != nil {
 				return false
 			}
+		default:
+			return false
 		}
 		return bookLogIDForm.MatchString(id) && slices.Contains(ids, id)
 	}
@@ -181,26 +191,24 @@ func scrubLogIDs(data []byte, r xdealv1.Report) []byte {
 		return data
 	}
 	changed := false
-	var walk func(any) any
-	walk = func(x any) any {
+	var walk func(any)
+	walk = func(x any) {
 		switch t := x.(type) {
 		case map[string]any:
 			for k, child := range t {
-				t[k] = walk(child)
+				if str, ok := child.(string); ok && holds(k, str) {
+					t[k], changed = "", true
+					continue
+				}
+				walk(child)
 			}
 		case []any:
-			for i, child := range t {
-				t[i] = walk(child)
-			}
-		case string:
-			if holds(t) {
-				changed = true
-				return ""
+			for _, child := range t {
+				walk(child)
 			}
 		}
-		return x
 	}
-	v = walk(v)
+	walk(v)
 	if !changed {
 		return data
 	}

@@ -678,7 +678,9 @@ func caseSetView(bundle []byte, holderKey, witnessDirectory string, diagnostic, 
 	case holderKey == "":
 		return nil, cli.InputError("this is a report over case books: --holder-checkpoint-key is required, the holder's key obtained independently of the bundle")
 	}
-	return &report.CaseSet{HolderCheckpointKey: holderKey}, nil
+	// A key copied from a profile may be in upper case; it names the same key
+	// (evidencebook#1278).
+	return &report.CaseSet{HolderCheckpointKey: strings.ToLower(holderKey)}, nil
 }
 
 // latestCoveringCheckpoint is the book's latest checkpoint when it covers
@@ -709,7 +711,7 @@ type caseSetCoverageResult struct {
 }
 
 func caseSetCoverageOutput(c *cobra.Command, bundle []byte, holderKey string) error {
-	coverage, err := report.VerifyCaseSet(bundle, report.CaseSetOptions{CheckpointKey: holderKey})
+	coverage, err := report.VerifyCaseSet(bundle, report.CaseSetOptions{CheckpointKey: strings.ToLower(holderKey)})
 	if err != nil {
 		return cli.Hint(cli.ErrInput, "the report over case books cannot be checked: "+err.Error())
 	}

@@ -3,6 +3,8 @@ package deal
 import (
 	"testing"
 
+	"github.com/action-state-group/capsule-cli/cli"
+
 	"github.com/stretchr/testify/assert"
 )
 
@@ -24,4 +26,11 @@ func TestAConfirmationSaysOnlyWhatChanged(t *testing.T) {
 			assert.Equal(t, tc.want, confirmed["say"])
 		})
 	}
+}
+
+// A seller who confirms a lower floor hears the new lowest price.
+func TestAConfirmationSaysTheNewLowestPrice(t *testing.T) {
+	was, now := int64(10000), int64(8000)
+	got := confirmedLimitsLine(cli.BuiltinWording(), &dealLimits{Previous: dealLimitSet{MinTotalMinor: &was}, New: dealLimitSet{MinTotalMinor: &now}}, "USD")
+	assert.Equal(t, "Got it: the lowest price you'll take is now $80.", got.Say)
 }

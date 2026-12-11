@@ -30,6 +30,8 @@ func TestARandomLogIDThatSpellsAPrivateNumberIsNotRefused(t *testing.T) {
 		"the id inside other text":       `{"item":"lamp ` + own + `"}`,
 		"the id with other text after":   `{"action_id":"` + own + `#4471x"}`,
 		"another log id, not the book's": `{"log_id":"deal/aaaaaaaaaaaaaaaaaaaaaaaaaaaa4471"}`,
+		"the id in a payment reference":  `{"payment_ref":{"value":"` + own + `#4471"}}`,
+		"the id as another field":        `{"item":"` + own + `"}`,
 		"the number beside the id":       `{"log_id":"` + own + `","item":"locker 4471"}`,
 	} {
 		assert.Error(t, gate(data), name)

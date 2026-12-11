@@ -64,8 +64,8 @@ the copy's records 1 to k against the records the page shows). Each row carries
 the `independent_of` list your directory states for it, and the page says the
 entry does not list the countersigner as independent unless that list names both
 parties. For a witness, `deal verify --witness-directory` reports the same list,
-and `own_witness` when your directory marks the witness as its own; the page then
-does not say it. A History card does not say countersigned. [COUNTERSIGN.md](COUNTERSIGN.md) says what
+and `own_witness` when your directory marks the witness as its own; for such a
+witness the page does not say it is not listed as independent. A History card does not say countersigned. [COUNTERSIGN.md](COUNTERSIGN.md) says what
 each rung and finding means.
 
 ## Other implementations
