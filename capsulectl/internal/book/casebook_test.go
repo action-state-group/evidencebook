@@ -112,6 +112,11 @@ func TestCaseBooksPlaceEachCase(t *testing.T) {
 	assert.Equal(t, map[string]backfillCursor{"tau2.airline.gpt-4.1": {Through: &one}}, a.Window, "a case's window is its own rows' cursor range")
 	assert.Equal(t, map[string]backfillCursor{"tau2.airline.gpt-4.1": {Through: &two}}, b.Window)
 	assert.Len(t, a.Retained, 2, "both of A's rows are within promote_around of its handoff")
+	// The pass's line never says none were retained beside a case that
+	// retained some (evidencebook#1273).
+	assert.NotContains(t, result.Summary, "retained 0")
+	assert.Contains(t, result.Summary, "Backfilled Capsules (Tier B) are kept in each case's own book")
+	assert.Contains(t, a.Summary, "retained 2 as backfilled Capsules")
 	assert.Empty(t, b.Retained)
 	assert.Contains(t, strings.Join(b.Notes, "\n"), "the source names no person for this case: the task names no user")
 	assert.Contains(t, strings.Join(a.Notes, "\n"), "commits the id")
@@ -185,6 +190,7 @@ func TestCaseBooksRepeatAndRecovery(t *testing.T) {
 		assert.Equal(t, caseOf(t, first, id).ImportRecordID, c.ImportRecordID, "its earlier import record stands")
 	}
 	assert.Empty(t, again.TierA, "the pass record digests nothing twice")
+	assert.NotContains(t, again.Summary, "retained 0 as backfilled", "the pass counts no Tier B of its own")
 	assert.Equal(t, 3, again.RereadVerified)
 
 	// The next pass's oldest row is cursor 5: cursors 3..4 were lost

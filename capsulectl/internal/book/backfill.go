@@ -959,8 +959,18 @@ func appendBackfillImport(ctx context.Context, book *evidencebook.Book, st backf
 }
 
 func backfillSummary(st backfillImport) string {
-	return fmt.Sprintf("Digested %d new host records (Tier A) and retained %d as backfilled Capsules (Tier B; %d already retained, %d re-read rows verified); %d refused, %d anomalies, %d gaps declared. Effects only: these say what the host recorded, not what was charged and not who approved it. Detectability of absence, not prevention.",
+	return fmt.Sprintf("Digested %d new host records (Tier A) and retained %d as backfilled Capsules (Tier B; %d already retained, %d re-read rows verified); %d refused, %d anomalies, %d gaps declared. "+backfillSummaryLimits,
 		len(st.TierA), len(st.Retained), st.AlreadyRetained, st.RereadVerified, len(st.Refused), len(st.Anomalies), len(st.Gaps))
+}
+
+const backfillSummaryLimits = "Effects only: these say what the host recorded, not what was charged and not who approved it. Detectability of absence, not prevention."
+
+// passSummary is a --case-books pass's own line. The pass's book retains no
+// Capsules (each case's book retains its own), so it counts none rather than
+// say 0 beside cases that retained some (evidencebook#1273).
+func passSummary(st backfillImport) string {
+	return fmt.Sprintf("Digested %d new host records (Tier A); %d refused, %d anomalies, %d gaps declared. Backfilled Capsules (Tier B) are kept in each case's own book and counted in that case's summary. "+backfillSummaryLimits,
+		len(st.TierA), len(st.Refused), len(st.Anomalies), len(st.Gaps))
 }
 
 // backfillClock is the importer's clock (imported_at); tests pin it.
@@ -1084,7 +1094,7 @@ func backfillCommands() *cobra.Command {
 		}
 		// cursors is where the next pass starts: per source, rows past this.
 		prior := loadBackfillState(imports)
-		out := map[string]any{"passes": len(imports), "cursors": prior.passed, "last_pass": nil, "limits": backfillLimits}
+		out := map[string]any{"passes": len(imports), "cursors": prior.passed, "last_pass": nil, "limits": backfillSummaryLimits}
 		if prior.last != nil {
 			gaps, anomalies := 0, 0
 			for _, im := range imports {
