@@ -239,35 +239,45 @@ func agentItemName(e dealEvent, name string) bool {
 		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
 }
 
+// itemSlots are the body members under which the record builder writes an item
+// in the clear (termsBody): the terms of a check, an opening or a changed
+// detail, what a close says was delivered, and what a user's intent asks for.
+// Each states it as its member "item"; nothing else does, so a condition the
+// caller names "item" is not a slot.
+var itemSlots = []string{"terms", "delivered", "asked"}
+
 // scanLocalValues runs the profile's record checks against the deal's local
-// values, with one exemption (evidencebook#1067): in any record of the deal, a
-// member named item whose whole value is the deal's current selection (the item
-// chosen or picked last), compared in any letter case, may hold it, so a long
-// name the agent picked stops nothing about that thing. It is checked as two
-// reads of the record: the whole record against every other value, then the
-// record without those members against every value.
+// values, with one exemption (evidencebook#1067): an item slot whose whole
+// value is the deal's current selection (the item chosen or picked last, this
+// step's own pick included), compared in any letter case, may hold it, so a
+// long name the agent picked stops nothing about that thing. It is checked as
+// two reads of the record: the whole record against every other value, then the
+// record without those slots' item against every value. A log whose state
+// cannot be read, such as a sale's, gets no exemption.
 func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	all := dealLocalValues(events, ev)
-	// The opening step has nothing before it, so nothing is selected yet.
-	if len(events) == 0 {
-		return dealprofile.Check(json.RawMessage(payload), all)
-	}
-	state, err := foldDeal(events)
-	if err != nil {
-		return err
-	}
-	selected := state.agreed.Item
-	if selected == "" {
-		return dealprofile.Check(json.RawMessage(payload), all)
-	}
+	full := func() error { return dealprofile.Check(json.RawMessage(payload), all) }
 	var record map[string]interface{}
 	dec := json.NewDecoder(bytes.NewReader(payload))
 	dec.UseNumber()
 	if err := dec.Decode(&record); err != nil {
 		return err
 	}
-	if !withoutItem(record["body"], itemFold.String(selected)) {
-		return dealprofile.Check(json.RawMessage(payload), all)
+	body, _ := record["body"].(map[string]interface{})
+	selected := currentSelection(events, ev)
+	if selected == "" {
+		return full()
+	}
+	found := false
+	for _, slot := range itemSlots {
+		m, _ := body[slot].(map[string]interface{})
+		if item, ok := m["item"].(string); ok && itemFold.String(item) == itemFold.String(selected) {
+			delete(m, "item")
+			found = true
+		}
+	}
+	if !found {
+		return full()
 	}
 	if err := dealprofile.Check(json.RawMessage(payload), localValuesBut(events, ev, selected)); err != nil {
 		return err
@@ -292,25 +302,21 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	return nil
 }
 
-// withoutItem deletes, anywhere in v, every member named item whose value
-// folds to folded, and reports whether it deleted one.
-func withoutItem(v interface{}, folded string) bool {
-	found := false
-	switch t := v.(type) {
-	case map[string]interface{}:
-		if s, ok := t["item"].(string); ok && itemFold.String(s) == folded {
-			delete(t, "item")
-			found = true
-		}
-		for _, child := range t {
-			found = withoutItem(child, folded) || found
-		}
-	case []interface{}:
-		for _, child := range t {
-			found = withoutItem(child, folded) || found
-		}
+// currentSelection is the item chosen or picked last, with ev's own pick when
+// ev is the user's intent; "" when there is none or the log's state cannot be
+// read (it does not start with a deal's opening).
+func currentSelection(events []sealedEvent, ev dealEvent) string {
+	if ev.Kind == "intent" {
+		events = append(slices.Clone(events), sealedEvent{Event: ev})
 	}
-	return found
+	if len(events) == 0 || events[0].Event.Open == nil {
+		return ""
+	}
+	state, err := foldDeal(events)
+	if err != nil {
+		return ""
+	}
+	return state.agreed.Item
 }
 
 // counterpartyProfileBlock is the sealed shape of a payee's profile-scoped

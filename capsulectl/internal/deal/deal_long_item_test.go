@@ -94,6 +94,26 @@ func TestEveryRecordOfTheChosenThingTakesItsLongName(t *testing.T) {
 	}
 }
 
+// The user picking one of the options by its long name is recorded: the pick
+// is the selection from then on.
+func TestAUsersPickOfALongOptionIsRecorded(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"show me fox stickers under $2","max_total_minor":200,"allowed":[]},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	shop := `{"name":"Stickershop","domain":"stickershop.example"}`
+	note(t, id, "options", `{"options":[{"item":"`+longChosen+`","price_minor":80,"who":`+shop+`},{"item":"`+longOther+`","price_minor":90,"who":`+shop+`}]}`)
+	note(t, id, "intent", `{"verbatim":"get the first one","asked":{"item":"`+longChosen+`"},"who":`+shop+`,"allowed":["pay"]}`)
+}
+
+// A sale's log opens with no deal state to read: nothing is exempt, and its
+// records still seal.
+func TestASaleStillSealsItsRecords(t *testing.T) {
+	dealFixture(t)
+	out := dealRun(t, "sale", "new", "--input", repFile("sale.json"))
+	assert.NotEmpty(t, out["task_authority_digest"], "the record after the sale's root")
+}
+
 // An option listed in capitals and then chosen as normally written is the
 // same name: the scan reads it in any letter case.
 func TestAPayCheckTakesTheChosenNameListedInCapitals(t *testing.T) {
@@ -141,7 +161,18 @@ func TestALongItemNameIsStillRefusedEverywhereElse(t *testing.T) {
 	t.Run("the same words in another deal, where they were not chosen", func(t *testing.T) {
 		dealFixture(t)
 		dealRun(t, "check", "--deal", longItemDeal(t, longChosen), "--input", writeJSON(t, longPayInput(longChosen)))
-		payRefused(t, longItemDeal(t, "Quiet Badger enamel pin set"), longPayInput(longOther))
+		// The second deal offers the same name but chooses the other one.
+		other := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+			"intent":{"verbatim":"any sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
+			"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+		shop := `"who":{"name":"Stickershop","domain":"stickershop.example"}`
+		note(t, other, "options", `{"options":[{"item":"`+longOther+`","price_minor":80,`+shop+`},{"item":"`+longChosen+`","price_minor":80,`+shop+`}]}`)
+		note(t, other, "chose", `{"item":"`+longOther+`","price_minor":80,`+shop+`}`)
+		payRefused(t, other, longPayInput(longChosen))
+	})
+	t.Run("a condition the caller names item", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"item":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
 	})
 	t.Run("a name that holds the shop's domain", func(t *testing.T) {
 		dealFixture(t)
