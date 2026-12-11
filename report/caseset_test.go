@@ -440,7 +440,7 @@ func TestAReportOverCaseBooksStatesItsCasesOrRendersNothing(t *testing.T) {
 	assert.Contains(t, html, `data-case-set="3"`)
 	assert.Contains(t, html, "The conversation text the cases were judged on is not in this copy")
 	assert.Contains(t, html, "<strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong>")
-	assert.Contains(t, html, "Every published Capsule of every case is marked by the holder as imported after the fact.")
+	assert.Contains(t, html, "The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened.")
 	assertNoticeAfterReport(t, html, caseSetNoticeGolden)
 	_, err = page.Permalink("")
 	require.ErrorContains(t, err, "no permalink")
@@ -475,7 +475,7 @@ func TestASealedCaseSetPageIsNamedByItsTitle(t *testing.T) {
 // c4de0c80, before the notice moved: the move changes its place, not its
 // markup. It is kept here rather than under testdata/, which capsulectl's CI
 // reads, so a change to it does not run capsulectl's jobs.
-const caseSetNoticeGolden = `<div class="aac-banner" data-state="verified" data-case-set="3" role="status"><strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong> Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it. The conversation text the cases were judged on is not in this copy: each case carries its records' Capsules and headers, with their payloads withheld by digest. Every published Capsule of every case is marked by the holder as imported after the fact. The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. Each case is the holder&#39;s signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case&#39;s latest state. The records&#39; field values are the holder&#39;s word. The imported mark is the holder&#39;s own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out. <details><summary>The 3 cases and what each carries</summary><ul><li>case urn:tau2:airline:m:task-1:trial-0: 7 records at its signed checkpoint, 2 published Capsules, all imported; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-2:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all imported; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-3:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all imported; its conversation text is not in this copy</li></ul></details></div>`
+const caseSetNoticeGolden = `<div class="aac-banner" data-state="verified" data-case-set="3" role="status"><strong>Covers the 3 case books the holder's shelf held when the set was sealed.</strong> Each case carries every record of its own book, from record 1 to the count its line gives, at a tree the holder signed, and the Result cites it. The conversation text the cases were judged on is not in this copy: each case carries its records' Capsules and headers, with their payloads withheld by digest. The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened. The page's builder checked this from this page's bundle, under the holder checkpoint key the builder obtained, when the page was built; the page does not check it again when opened. Each case is the holder&#39;s signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case&#39;s latest state. The records&#39; field values are the holder&#39;s word. The &#34;added later&#34; mark is the holder&#39;s own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out. <details><summary>The 3 cases and what each carries</summary><ul><li>case urn:tau2:airline:m:task-1:trial-0: 7 records at its signed checkpoint, 2 published Capsules, all marked as added later from older logs; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-2:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all marked as added later from older logs; its conversation text is not in this copy</li><li>case urn:tau2:airline:m:task-3:trial-0: 6 records at its signed checkpoint, 1 published Capsules, all marked as added later from older logs; its conversation text is not in this copy</li></ul></details></div>`
 
 // assertNoticeAfterReport checks that the page carries exactly one case-set
 // notice, that it is the element directly after the viewer's mount point, so
@@ -583,6 +583,22 @@ func TestACaseSetUnderAnotherKeyIsNotTheHolders(t *testing.T) {
 	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
 	_, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: holderKeyID()})
 	requireKeyMismatch(t, err, hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
+}
+
+// A holder key typed in upper case, as capsulectl accepts it, names the same
+// key (evidencebook#1278). Another key is still refused.
+func TestAHolderKeyInAnyLetterCaseIsTheHolders(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: strings.ToUpper(holderKeyID())})
+	require.NoError(t, err)
+	assert.Empty(t, got.Findings)
+	assert.Len(t, got.Cases, len(threeCases))
+
+	other := strings.ToUpper(hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)))
+	_, err = VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: other})
+	require.Error(t, err)
 }
 
 // An unsigned checkpoint is refused as unsigned, under the holder's own
@@ -813,7 +829,7 @@ func TestAResultMayReadBackfillOnlyBesideTheHoldersOwnRecords(t *testing.T) {
 		assert.Equal(t, 1, got.Cases[0].Imported)
 		assert.Equal(t, 2, got.Cases[0].Own)
 		assert.Equal(t, 3, got.Cases[0].Capsules)
-		assert.Contains(t, got.Cases[0].Line, "1 marked as imported, 2 not marked as imported")
+		assert.Contains(t, got.Cases[0].Line, "1 marked as added later from older logs, 2 not marked that way")
 		assert.Equal(t, got.Cases[0].Record, s.bundles[specs[0].id])
 	}
 }
@@ -827,7 +843,7 @@ func TestACaseWithNoImportedRecordIsNotCoveredByABackfillOnlyResult(t *testing.T
 	require.NoError(t, err)
 	assert.Empty(t, got.Findings, "a Result that does not read backfill-only is not contradicted")
 	assert.False(t, got.SourceBackfillOnly)
-	assert.Contains(t, got.Cases[1].Line, "no record marked as imported")
+	assert.Contains(t, got.Cases[1].Line, "none marked as added later from older logs")
 }
 
 func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
@@ -835,16 +851,16 @@ func TestTheBannerSeparatesImportedRecordsFromTheHoldersOwn(t *testing.T) {
 	c := CaseSetCoverage{Selection: CaseSetSelectionAll, Limit: CaseSetLimit, SourceBackfillOnly: true, Own: 4, Cases: []CaseLine{{Case: "a", Payloads: CasePayloadsNone, Line: "case a"}}}
 	got, err := markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "Every case holds records the holder marked as imported after the fact. The 4 other published records are not marked as imported; this page does not check what they are.")
+	assert.Contains(t, got, "Every case holds records the holder marks as added later from older logs, not recorded as they happened. The 4 other published Capsules are not marked that way; this page does not check what they are.")
 	assert.NotContains(t, got, "Every published Capsule of every case")
 	c.Own = 1
 	got, err = markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "The 1 other published record is not marked as imported; this page does not check what it is.")
+	assert.Contains(t, got, "The 1 other published Capsule is not marked that way; this page does not check what it is.")
 	c.BackfillOnly, c.Own = true, 0
 	got, err = markCaseSet(page, c)
 	require.NoError(t, err)
-	assert.Contains(t, got, "Every published Capsule of every case is marked by the holder as imported after the fact.")
+	assert.Contains(t, got, "The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened.")
 }
 
 // A page over a 2-day, 3-case set carries each case's UTC day as its page
@@ -873,7 +889,7 @@ func TestAPageOverACaseSetCarriesEachCasesFirstSourceDay(t *testing.T) {
 	for record, day := range page.CaseDays {
 		assert.Contains(t, html, `"`+record+`":"`+day+`"`)
 	}
-	assert.Contains(t, html, "marked by the holder as imported after the fact", "the case-set banner is on the same page as the setting")
+	assert.Contains(t, html, "as added later from older logs", "the case-set banner is on the same page as the setting")
 
 	untimed := []caseSpec{specs[0], {id: "urn:t:u", capsules: b}}
 	f = newCaseFixture(t)

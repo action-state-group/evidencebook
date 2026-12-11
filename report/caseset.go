@@ -73,7 +73,7 @@ const (
 
 // CaseSetLimit is what no report over a case set shows, stated once per
 // report beside its case lines (as evidencebook.ReportLimit is for windows).
-const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The imported mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
+const CaseSetLimit = "Each case is the holder's signed snapshot of its book at the tree listed: it does not show that the holder never signed another tree for the same case, nor that this is the case's latest state. The records' field values are the holder's word. The \"added later\" mark is the holder's own word; this page does not check it. The set lists the case books the shelf held when it was sealed; no proof shows that none was left out."
 
 // CaseBundleStatement is the statement of a case_bundle record.
 // BundleDigest is the case bundle's own digest (evidencebook.VerifyBundle's
@@ -351,6 +351,7 @@ func resultEvidence(result []byte) (map[string]int, error) {
 // is a finding; err is for input that cannot be read at all.
 func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 	out := CaseSetCoverage{Cases: []CaseLine{}, Findings: []string{}, Limit: CaseSetLimit}
+	key = checkpointKeyID(key)
 	if key == "" {
 		return out, errors.New("the holder's checkpoint key is required, obtained independently of the bundle")
 	}
@@ -506,6 +507,7 @@ func checkCaseBundleRecord(entry CaseSetEntry, record CaseBundleRecord, key stri
 // subject_root (kind case, membership log, subject id the case); its payloads are all carried (selected) or all
 // withheld (none). It returns the case's line and every finding.
 func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLine, []string) {
+	key = checkpointKeyID(key)
 	line := CaseLine{Case: st.Case, LogID: st.LogID, Entries: st.Entries, Payloads: st.Payloads}
 	fail := func(format string, args ...any) (CaseLine, []string) {
 		return line, []string{fmt.Sprintf("case %s: ", st.Case) + fmt.Sprintf(format, args...)}
@@ -622,14 +624,16 @@ func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLi
 	} else if ok {
 		line.FirstSource = first.Format(time.RFC3339Nano)
 	}
-	how := "not all imported"
+	// "Imported" is said as what it means to a reader: added later from
+	// older logs, on the holder's word (evidencebook#1274).
+	var how string
 	switch {
 	case line.BackfillOnly:
-		how = "all imported"
+		how = "all marked as added later from older logs"
 	case line.Imported == 0:
-		how = "no record marked as imported"
+		how = "none marked as added later from older logs"
 	default:
-		how = fmt.Sprintf("%d marked as imported, %d not marked as imported", line.Imported, line.Own)
+		how = fmt.Sprintf("%d marked as added later from older logs, %d not marked that way", line.Imported, line.Own)
 	}
 	text := ""
 	if st.Payloads != CasePayloadsSelected {
@@ -803,6 +807,11 @@ func ResultBackfillOnly(result []byte) bool {
 	return records > 0
 }
 
+// checkpointKeyID is a given holder key in the form an anchor's key id is
+// written, lower-case hex: capsulectl trusts a key in any letter case
+// (evidencebook#1278).
+func checkpointKeyID(key string) string { return strings.ToLower(key) }
+
 // VerifyCaseSet checks a report bundle over a case set from the bundle
 // alone: it verifies the bundle in full, finds its one Result, and runs
 // CheckCaseSet over the case_set and case_bundle records it carries, under
@@ -810,6 +819,7 @@ func ResultBackfillOnly(result []byte) bool {
 // bundle that does not verify, holds no single Result, or is not a report
 // over a case set; every gap in one is a finding.
 func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) {
+	opts.CheckpointKey = checkpointKeyID(opts.CheckpointKey)
 	if opts.CheckpointKey == "" {
 		return CaseSetCoverage{}, errors.New("the holder's checkpoint key is required, obtained independently of the bundle")
 	}
@@ -1009,10 +1019,10 @@ func markCaseSet(page string, c CaseSetCoverage) (string, error) {
 	imported := ""
 	switch {
 	case c.BackfillOnly:
-		imported = " Every published Capsule of every case is marked by the holder as imported after the fact."
+		imported = " The holder marks every published Capsule of every case as added later from older logs, not recorded as it happened."
 	case c.SourceBackfillOnly:
-		imported = fmt.Sprintf(" Every case holds records the holder marked as imported after the fact. The %d other published %s as imported; this page does not check what %s.", c.Own,
-			plural(c.Own, "record is not marked", "records are not marked"), plural(c.Own, "it is", "they are"))
+		imported = fmt.Sprintf(" Every case holds records the holder marks as added later from older logs, not recorded as they happened. The %d other published %s that way; this page does not check what %s.", c.Own,
+			plural(c.Own, "Capsule is not marked", "Capsules are not marked"), plural(c.Own, "it is", "they are"))
 	}
 	var items strings.Builder
 	for _, line := range c.Cases {

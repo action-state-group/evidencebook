@@ -307,7 +307,7 @@ A second final ruling on a row that differs from the first is refused.`,
 	cmd.Flags().StringArray("answer", nil, "A party's full answer to your request for the deal (deal respond); at most one per party")
 	cmd.Flags().StringArray("binding", nil, "A controller-binding record between your key and a party's, to deliver with the ruling (repeatable)")
 	cmd.Flags().String("out", "", "Where to write the file to send (default: standard output)")
-	cmd.Flags().String("decided-by", "", "Rule only as `deal ruling check` decides: the deciding record's id it printed (with --answer)")
+	cmd.Flags().String("decided-by", "", "Rule only as deal ruling check decides: the deciding `record-id` it printed (with --answer)")
 	cmd.AddCommand(dealRulingEntriesCommand())
 	cmd.AddCommand(dealRulingCheckCommand())
 	return cmd

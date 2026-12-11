@@ -41,8 +41,8 @@ import (
 // markup outside <script> and <style>, the bundle, and the page's data, but
 // not the runtime, the presentation module or a stylesheet, whatever their
 // bytes. A needle shorter than eight characters is not counted inside a
-// digest or a signature: a run of 64 or more hex or base64 characters, where
-// a six-digit code occurs by chance. Anywhere else (G739142,
+// digest or a signature (a run of 64 or more hex or base64 characters) or a
+// deal book's log id, where a six-digit code occurs by chance. Anywhere else (G739142,
 // ?order_ref=G739142, track/ABCDEFGHIJ739142) it counts.
 //
 // allowed are values the copy may carry although the local store holds them:
@@ -410,7 +410,7 @@ var (
 		`|\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b` +
 		`|\b\d{1,2}:\d{2}(?::\d{2})?\b|[$€£¥]\s?\d[\d,]*(?:\.\d{2})?|\b\d{1,3}(?:,\d{3})+(?:\.\d{2})?\b`)
 	gateWord   = regexp.MustCompile(`[0-9A-Za-z]+`)
-	gateDigest = regexp.MustCompile(`^(?:[0-9a-f]{64,}|[0-9A-Za-z+/=_-]{64,})$`)
+	gateDigest = regexp.MustCompile(`^(?:[0-9a-f]{64,}|[0-9A-Za-z+/=_-]{64,}|deal/[0-9a-f]{32})$`)
 )
 
 var gateEncoded = regexp.MustCompile(`[A-Za-z0-9+/_-]{8,}={0,2}`)
@@ -894,7 +894,10 @@ func gateWriteLetter(b *strings.Builder, r rune, skeleton bool) {
 	}
 }
 
-var gateTokens = regexp.MustCompile(`[0-9A-Za-z+/=_-]{64,}`)
+// gateTokens are the whole runs long enough to be one of gateDigest's (a log
+// id is 37 characters); gateDigest reads each run whole, as gateInDigest
+// does, so the front of a longer run is never taken for a log id.
+var gateTokens = regexp.MustCompile(`[0-9A-Za-z+/=_-]{37,}`)
 
 // gateLettersOf is a value as its lower-cased letters and digits alone, or
 // as their confusable skeleton.
@@ -982,8 +985,11 @@ func gateContains(page, needle []byte) bool {
 }
 
 // gateInDigest reports whether page[start:end] lies inside a digest or a
-// signature: a run of 64 or more characters, all hex or all base64. A shorter
-// run (an order reference, a URL path) is text, and a needle in it counts.
+// signature: a run of 64 or more characters, all hex or all base64, or a deal
+// book's log id (deal/ and 32 hex characters), which is random too: a short
+// private number turned up inside one by chance and refused an honest copy
+// (evidencebook#1342). Any other shorter run (an order reference, a URL path)
+// is text, and a needle in it counts.
 func gateInDigest(page []byte, start, end int) bool {
 	token := func(c byte) bool {
 		return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '+' || c == '/' || c == '_' || c == '-' || c == '='

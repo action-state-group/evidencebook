@@ -14,6 +14,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"golang.org/x/text/cases"
 )
 
 // boundsText adds an intent's commercial-bounds/v0 document to the texts its
@@ -153,6 +154,13 @@ func dealTexts(ev dealEvent) map[string]string {
 // record: every identifier seen in the deal and every committed text long
 // enough not to collide with a token.
 func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
+	return localValuesBut(events, ev, "")
+}
+
+// localValuesBut is dealLocalValues without item as a name an agent move
+// committed to (an option, or the item it chose), in any letter case, as the
+// scan reads it. The same text held for any other reason is still listed.
+func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 	var out []string
 	add := func(e dealEvent) {
 		var whos []dealWho
@@ -201,7 +209,10 @@ func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
 				}
 			}
 		}
-		for _, text := range dealTexts(e) {
+		for name, text := range dealTexts(e) {
+			if item != "" && itemFold.String(text) == itemFold.String(item) && agentItemName(e, name) {
+				continue
+			}
 			if len(text) >= 24 {
 				out = append(out, text)
 			}
@@ -212,6 +223,100 @@ func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
 	}
 	add(ev)
 	return out
+}
+
+// itemFold is full Unicode case folding, as the record scan compares a local
+// value with a record's text (Straße and STRASSE are one name).
+var itemFold = cases.Fold()
+
+// agentItemName reports whether the committed text called name is an item
+// name of an agent move.
+func agentItemName(e dealEvent, name string) bool {
+	if e.AgentMove == nil {
+		return false
+	}
+	return e.AgentMove.Move == moveChose && name == "item" ||
+		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
+}
+
+// itemSlots are the body members under which the record builder writes an item
+// in the clear (termsBody): the terms of a check, an opening or a changed
+// detail, what a close says was delivered, and what a user's intent asks for.
+// Each states it as its member "item"; nothing else does, so a condition the
+// caller names "item" is not a slot.
+var itemSlots = []string{"terms", "delivered", "asked"}
+
+// scanLocalValues runs the profile's record checks against the deal's local
+// values, with one exemption (evidencebook#1067): an item slot whose whole
+// value is the deal's current selection (the item chosen or picked last, this
+// step's own pick included), compared in any letter case, may hold it, so a
+// long name the agent picked stops nothing about that thing. It is checked as
+// two reads of the record: the whole record against every other value, then the
+// record without those slots' item against every value. A log whose state
+// cannot be read, such as a sale's, gets no exemption.
+func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
+	all := dealLocalValues(events, ev)
+	full := func() error { return dealprofile.Check(json.RawMessage(payload), all) }
+	var record map[string]interface{}
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	dec.UseNumber()
+	if err := dec.Decode(&record); err != nil {
+		return err
+	}
+	body, _ := record["body"].(map[string]interface{})
+	selected := currentSelection(events, ev)
+	if selected == "" {
+		return full()
+	}
+	found := false
+	for _, slot := range itemSlots {
+		m, _ := body[slot].(map[string]interface{})
+		if item, ok := m["item"].(string); ok && itemFold.String(item) == itemFold.String(selected) {
+			delete(m, "item")
+			found = true
+		}
+	}
+	if !found {
+		return full()
+	}
+	if err := dealprofile.Check(json.RawMessage(payload), localValuesBut(events, ev, selected)); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	rest, err := canonical.JCS(doc)
+	if err != nil {
+		return err
+	}
+	// The schema was checked on the record as sealed, above.
+	var se *dealprofile.StageError
+	if err := dealprofile.Check(json.RawMessage(rest), all); err != nil && !(errors.As(err, &se) && se.Stage == dealprofile.StageSchema) {
+		return err
+	}
+	return nil
+}
+
+// currentSelection is the item chosen or picked last, with ev's own pick when
+// ev is the user's intent; "" when there is none or the log's state cannot be
+// read (it does not start with a deal's opening).
+func currentSelection(events []sealedEvent, ev dealEvent) string {
+	if ev.Kind == "intent" {
+		events = append(slices.Clone(events), sealedEvent{Event: ev})
+	}
+	if len(events) == 0 || events[0].Event.Open == nil {
+		return ""
+	}
+	state, err := foldDeal(events)
+	if err != nil {
+		return ""
+	}
+	return state.agreed.Item
 }
 
 // counterpartyProfileBlock is the sealed shape of a payee's profile-scoped
@@ -1406,7 +1511,7 @@ func encodeDealRecord(ev dealEvent, events []sealedEvent, key []byte) ([]byte, s
 // record-level checks (dealprofile.Check: canonicalization, the privacy and
 // wording scans, the schema). Such a step is not sealed.
 func checkSealable(payload []byte, events []sealedEvent, ev dealEvent) error {
-	err := dealprofile.Check(json.RawMessage(payload), dealLocalValues(events, ev))
+	err := scanLocalValues(payload, events, ev)
 	if err == nil {
 		return nil
 	}

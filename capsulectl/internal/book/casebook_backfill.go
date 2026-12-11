@@ -265,7 +265,7 @@ func runCaseBackfill(ctx context.Context, t *cli.Target, base cli.Profile, src b
 			written++
 		}
 	}
-	result.Summary = fmt.Sprintf("%d cases, %d with a new import record in their own book. Pass: %s", len(result.Cases), written, committed.Summary)
+	result.Summary = fmt.Sprintf("%d cases, %d with a new import record in their own book. Pass: %s", len(result.Cases), written, passSummary(committed.backfillImport))
 	return result, nil
 }
 

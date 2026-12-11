@@ -19,10 +19,10 @@ func TestDealSkillShowsApprovalTextOnAPassTheUserActsOn(t *testing.T) {
 
 	rules := flat(section(t, skill, "Rules (never break these)"))
 	for _, want := range []string{
-		"**A pass the user acts on shows its text.** When `deal check` passes and the final button (\"Place order\", \"Cancel order\" or any other) is the user's to press, ask them to press it with the check's `approval_text`, shown as the rule above says.",
-		"`approval_text`, shown as the rule above says. One sentence of your own may lead in and name the button;",
+		"**A pass the user acts on shows its text.** When `deal check` passes and the final button (\"Place order\", \"Cancel order\" or any other) is the user's to press, ask them to press it with the check's `approval_text` (on a pass, the question and the money facts), shown as the rule above says.",
+		"shown as the rule above says. One sentence of your own may lead in and name the button;",
 		"never your own summary of the amount, the payee or the terms.",
-		"When the check you act on paused instead, its card was already shown and the user's answer sealed: do not show it again, just name the button.",
+		"When the check you act on paused instead and they said yes, its card was already shown and their answer sealed: do not show it again, just name the button. When they said no, do not ask them to press anything.",
 	} {
 		assert.Contains(t, rules, want)
 	}
@@ -31,8 +31,8 @@ func TestDealSkillShowsApprovalTextOnAPassTheUserActsOn(t *testing.T) {
 	assert.Contains(t, voice, "`silent`: the step is on the record; say nothing about it. A passing `deal check` is silent, but when the act is the user's own (the final button is theirs to press), your request to them is the check's `approval_text`, as the Rules say: `silent` drops your narration, never that text.")
 
 	purchase := flat(section(t, readSkillText(t, "references/purchase.md"), "Purchase"))
-	assert.Contains(t, purchase, "When the button is the user's to press after a check that passed, ask them with the check's `approval_text`, as it is; after a pause, its card was shown in step 8, so just name the button.")
+	assert.Contains(t, purchase, "When the button is the user's to press after a check that passed, ask them with the check's `approval_text`, exactly as returned; after a pause they said yes to, its card was shown in step 8, so just name the button.")
 
 	cancel := flat(readSkillText(t, "references/cancellation.md"))
-	assert.Contains(t, cancel, "When the cancel button is the user's to press after a check that passed, ask them with the check's `approval_text`, as it is; after a pause, its card was already shown, so just name the button.")
+	assert.Contains(t, cancel, "When the cancel button is the user's to press after a check that passed, ask them with the check's `approval_text`, exactly as returned; after a pause they said yes to, its card was already shown, so just name the button.")
 }

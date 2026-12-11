@@ -511,5 +511,5 @@ func TestSealRefusalsKeepTheirWording(t *testing.T) {
 	}
 	err = scanRecord(map[string]interface{}{"body": map[string]interface{}{"text": "ask for m. torres"}}, []string{"M. Torres"})
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), "refusing to seal: the record would carry a raw counterparty identifier")
+	assert.Contains(t, cli.SafeError(err), "refusing to seal: the record would carry a counterparty identifier, or other text kept only on this device")
 }

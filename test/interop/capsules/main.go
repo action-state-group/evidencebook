@@ -136,6 +136,18 @@ func appendEveryLinkType(ctx context.Context, book *evidencebook.Book) (string, 
 	if err != nil {
 		return "", err
 	}
+	amended, err := add("claim", evidencebook.ProducerClaim, link(evidencebook.Amends, corrected))
+	if err != nil {
+		return "", err
+	}
+	disputed, err := add("dispute", evidencebook.HumanReport, link(evidencebook.Disputes, amended))
+	if err != nil {
+		return "", err
+	}
+	resolved, err := add("resolution", evidencebook.ProducerClaim, link(evidencebook.Resolves, disputed))
+	if err != nil {
+		return "", err
+	}
 	return add("adjudication", evidencebook.Adjudication,
-		link(evidencebook.Adjudicates, acknowledged), link(evidencebook.Adjudicates, rebutted), link(evidencebook.Cites, closed))
+		link(evidencebook.Adjudicates, acknowledged), link(evidencebook.Adjudicates, rebutted), link(evidencebook.Cites, closed), link(evidencebook.Cites, resolved))
 }

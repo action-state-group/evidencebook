@@ -258,6 +258,13 @@ func TestReportCoveragePrintsACaseSet(t *testing.T) {
 	assert.Contains(t, printed.Cases[0], "its conversation text is not in this copy")
 	assert.Equal(t, []string{report.CaseSetLimit}, printed.Limits)
 
+	// The same key in upper case is the holder's, in both commands
+	// (evidencebook#1278).
+	upper, err := invoke(t, "", "report", "coverage", "--bundle", bundlePath, "--holder-checkpoint-key", strings.ToUpper(holderKey))
+	require.NoError(t, err, upper)
+	_, _, err = runReportBuild(t, bundlePath, "--card", "outcome", "--holder-checkpoint-key", strings.ToUpper(holderKey))
+	require.NoError(t, err)
+
 	// A wrong key is refused without naming the key the bundle is anchored
 	// under, which a caller could paste back (evidencebook#1263).
 	wrongKey := strings.Repeat("ab", 32)

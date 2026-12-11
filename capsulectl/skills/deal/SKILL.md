@@ -217,7 +217,9 @@ capsulectl. Follow them; never make up your own narration of a step.
     has `attach`, send that file next, in its own message, with
     `attach.label` (it marks the page PRIVATE, the user's own copy) as that
     message's only words. Never put the page and buttons in one message.
-  - `error`: say `say`, then stop. Nothing is paid or shared after it. When
+  - `error`: say `say`, then stop. Nothing is paid or shared after it. A
+    "refusing to seal" refusal is one: tell the user, and never reword or
+    drop what you recorded to get it through. When
     the failed step was one that already happened (a payment, a delivery,
     a statement, evidence), never run it again: run `deal list` and `deal
     report` and check what is on the record first. A step that writes a file
@@ -308,12 +310,13 @@ capsulectl. Follow them; never make up your own narration of a step.
   which checks ran) stays in the check's record; never add it.
 - **A pass the user acts on shows its text.** When `deal check` passes and
   the final button ("Place order", "Cancel order" or any other) is the
-  user's to press, ask them to press it with the check's `approval_text`,
-  shown as the rule above says. One sentence of your own may lead in and name the
-  button; nothing else of yours goes with it, never your own summary of the
-  amount, the payee or the terms. When the check you act on paused instead, its
-  card was already shown and the user's answer sealed: do not show it
-  again, just name the button.
+  user's to press, ask them to press it with the check's `approval_text` (on
+  a pass, the question and the money facts), shown as the rule above says. One
+  sentence of your own may lead in and name the button; nothing else of yours
+  goes with it, never your own summary of the amount, the payee or the terms.
+  When the check you act on paused instead and they said yes, its card was
+  already shown and their answer sealed: do not show it again, just name the
+  button. When they said no, do not ask them to press anything.
 - **Options are buttons, never text.** Never print an option label as text
   (no "[Hold]", no "Share anyway"). Offer the check's `options` as real
   buttons where your agent host supports them; where it does not, end with
