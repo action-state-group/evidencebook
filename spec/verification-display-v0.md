@@ -162,7 +162,7 @@ or that covers only part of the log leaves the strict verdict as it was and chan
 | checking | `checking` | (absent) | no |
 | verified | `verified` | `valid` | yes |
 | incomplete | `incomplete` | `incomplete` or `valid` (unwitnessed, below) | yes |
-| failed | `failed` | `invalid` | no (the refusal of section 8 follows the banner); see the known gap below |
+| failed | `failed` | `invalid` | no (the refusal of section 8 follows the banner) |
 | unable to verify | `unable` | (absent) | no |
 
 - **checking** is drawn as soon as rendering starts and stays until the checks finish. No
@@ -190,9 +190,6 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   was authenticated or carries no signature. The records are shown, each such row saying it is
   sealed and not yet checkpointed, and the per-record membership check is listed as not
   checked, not as failed, an exception to section 6.1. A record that claims a position its proof does not hold is a failure.
-  Known gap (not normative): a runtime that reaches no strict verdict still draws a record bound to no log
-  position as failed and shows the records, against the table above
-  ([agent-action-capsule#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
 - **a checkpoint not checked** is the **incomplete** state with `data-verdict` `incomplete`:
   nothing failed, and the checkpoint was not checked because it carries no signature or because
   the page holds no key to check it. The records are shown (the bundle is Drawable), and the
