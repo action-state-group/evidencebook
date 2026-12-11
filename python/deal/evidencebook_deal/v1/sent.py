@@ -21,6 +21,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from agent_action_capsule import cosekey
 from agent_action_capsule.canonical import jcs
 from capsule_emit.produce import verify_capsule, verify_envelope
 
@@ -180,8 +181,54 @@ def _raw_message(v: Any) -> str:
     return text
 
 
-def _verify_capsule(stage: str, members: dict[str, str]) -> tuple[bytes, str, str]:
-    """A signed Capsule's JCS bytes, id and key (Go ``verifyCapsule``)."""
+# The sizes of an ML-DSA-65 and an ML-DSA-87 public key (FIPS 204, table 2).
+_ML_DSA_ALGS = {1952: cosekey.ALG_MLDSA65, 2592: cosekey.ALG_MLDSA87}
+#: The pair member that carries an ML-DSA signer's raw public key.
+_PUBLIC_KEY = "public_key"
+
+
+def _lower_hex(text: str | None) -> bytes | None:
+    if text is None or len(text) % 2 or not all(c in "0123456789abcdef" for c in text):
+        return None
+    return bytes.fromhex(text)
+
+
+def _verify_signature(stage: str, capsule_id: str, envelope: bytes, key_id: str, public_key: str | None) -> str:
+    """The signer's public key in hex (Go ``verifySignature``).
+    ``public_key`` is the pair's member as written, ``None`` when it has
+    none: then ``key_id`` is the signer's Ed25519 public key. Otherwise it is
+    an ML-DSA key, ``key_id`` its RFC 9679 thumbprint (SHA-256, or SHA-384
+    for ML-DSA-87), and the envelope verifies under it."""
+    key, keys = None, ()
+    if public_key is not None:
+        text = _string(public_key)
+        key = _lower_hex(text)
+        alg = _ML_DSA_ALGS.get(len(key)) if key is not None else None
+        if alg is None:
+            raise _err(stage, "public_key is not an ML-DSA-65 or ML-DSA-87 public key in lowercase hex")
+        kid = _lower_hex(key_id)
+        algorithm = cosekey.thumbprint_hash(kid) if kid is not None else None
+        if (algorithm is None or (algorithm == "sha384" and alg != cosekey.ALG_MLDSA87)
+                or cosekey.thumbprint(cosekey.Key(cosekey.KTY_AKP, alg, 0, key), algorithm) != kid):
+            raise _err(stage, "key_id is not the thumbprint of public_key")
+        keys = (key,)
+    try:
+        verified = verify_envelope(capsule_id, envelope, keys=keys)
+    except Exception as exc:  # noqa: BLE001 - the envelope's refusal
+        raise _err(stage, f"the signature does not verify: {exc}") from None
+    signer = bytes(verified.public_key)
+    if key is None:
+        # An envelope verified with no candidate key is Ed25519's.
+        if signer.hex() != key_id:
+            raise _err(stage, "the Capsule is signed by another key than its key_id")
+    elif signer != key:
+        raise _err(stage, "the Capsule is signed by another key than its public_key")
+    return signer.hex()
+
+
+def _verify_capsule(stage: str, members: dict[str, str], public_key: str | None) -> tuple[bytes, str, str]:
+    """A signed Capsule's JCS bytes, id and signer's key (Go
+    ``verifyCapsule``). ``public_key`` is its pair's member."""
     sig, key_id = _string(members.get("signature")), _string(members.get("key_id"))
     if not sig or not key_id:
         raise _err(stage, "the Capsule carries no signature and key_id")
@@ -202,17 +249,12 @@ def _verify_capsule(stage: str, members: dict[str, str]) -> tuple[bytes, str, st
     if len(sig) % 2 or not all(c in "0123456789abcdefABCDEF" for c in sig):
         raise _err(stage, "the signature is not hex")
     envelope = bytes.fromhex(sig)
-    try:
-        verified = verify_envelope(result.capsule_id, envelope)
-    except Exception as exc:  # noqa: BLE001 - the envelope's refusal
-        raise _err(stage, f"the signature does not verify: {exc}") from None
-    if bytes(verified.public_key).hex() != key_id:
-        raise _err(stage, "the Capsule is signed by another key than its key_id")
+    signer = _verify_signature(stage, result.capsule_id, envelope, key_id, public_key)
     # What the profile reads of it, by exact names (Go readCapsule).
     why = exact.exact_object(json.loads(capsule), exact.CAPSULE, True, "the Capsule")
     if why:
         raise _err(stage, why)
-    return capsule, result.capsule_id, key_id
+    return capsule, result.capsule_id, signer
 
 
 def _agent_input_digest(capsule: bytes) -> str:
@@ -224,10 +266,12 @@ def _agent_input_digest(capsule: bytes) -> str:
 def _pair_members(raw: bytes, stage: str, names: tuple[str, ...], what: str) -> dict[str, Any]:
     """The pair's members as Go reads them: its text check, then
     ``strictUnmarshal`` into a struct of these fields, ``record`` a map of
-    raw members and the others raw (:mod:`.rawjson`)."""
+    raw members and the others raw (:mod:`.rawjson`). ``public_key`` is
+    also a field, ``None`` when the pair has none."""
     text = rawjson.text_check(bytes(raw))
+    fields = (*names, _PUBLIC_KEY)
     try:
-        out = rawjson.strict_struct(text, {n: "map" if n == "record" else "raw" for n in names})
+        out = rawjson.strict_struct(text, {n: "map" if n == "record" else "raw" for n in fields})
     except rawjson.GoJSONError as exc:
         raise _err(stage, f"not a {what}: {exc}") from None
     if any(out[n] is None for n in names):
@@ -238,7 +282,7 @@ def _pair_members(raw: bytes, stage: str, names: tuple[str, ...], what: str) -> 
         top = rawjson.unmarshal_map(text) or {}
     except rawjson.GoJSONError as exc:
         raise _err(stage, f"not a {what}: {exc}") from None
-    why = exact.exact_object(top, {n: None for n in names}, False, "the pair")
+    why = exact.exact_object(top, {n: None for n in fields}, False, "the pair")
     if why:
         raise _err(stage, f"not a {what}: {why}")
     return out
@@ -248,7 +292,7 @@ def _record_members(raw: bytes) -> dict[str, str]:
     """A verified pair's record members, as Go's ``json.Unmarshal`` into
     ``struct{Record map[string]json.RawMessage}`` reads them."""
     out = rawjson.strict_struct(bytes(raw).decode("utf-8"), {"record": "map", "agent_input": "raw", "header": "raw",
-                                                                 "payload": "raw"})
+                                                                 "payload": "raw", _PUBLIC_KEY: "raw"})
     return out["record"] or {}
 
 
@@ -288,7 +332,7 @@ def verify_sent(raw: bytes, offer: OfferContext | None = None) -> Sent:
     raw = bytes(raw)
     p = _pair_members(raw, STAGE_SENT, ("record", "agent_input"), "pair {record, agent_input}")
     members, agent_input = p["record"], p["agent_input"]
-    capsule, capsule_id, key_id = _verify_capsule(STAGE_SENT, members)
+    capsule, capsule_id, key_id = _verify_capsule(STAGE_SENT, members, p[_PUBLIC_KEY])
     c = json.loads(capsule)
     chain = members.get("chain")
     chained = chain is not None and chain.strip() != "null"
@@ -423,7 +467,7 @@ def verify_book(raw: bytes) -> BookRead:
     members = p["record"]
     if _RECORD_HEADER_MEMBER in members:
         raise _err(STAGE_BOOK, "the Capsule carries its header inline; a book record commits it")
-    capsule, record_id, key_id = _verify_capsule(STAGE_BOOK, members)
+    capsule, record_id, key_id = _verify_capsule(STAGE_BOOK, members, p[_PUBLIC_KEY])
     try:
         hjcs = jcs(_read_text(p["header"].encode("utf-8")))
     except StageError as exc:

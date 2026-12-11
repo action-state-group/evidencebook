@@ -3,6 +3,9 @@
 package xdealv1
 
 import (
+	"bytes"
+	"crypto"
+	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +13,7 @@ import (
 	"reflect"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	emit "github.com/action-state-group/capsule-emit/go"
 )
 
@@ -29,31 +33,22 @@ const StageSent = "sent"
 
 // Pair is a sent record's pair from its sealed Capsule, its Producer
 // Envelope and its payload (the record's JCS bytes): the Capsule's members
-// with signature (the envelope, lowercase hex) and key_id (the signer's
-// public key, lowercase hex) added, and the record as agent_input.
-func Pair(capsule, envelope, payload []byte) ([]byte, error) {
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(capsule, &members); err != nil {
-		return nil, fmt.Errorf("xdealv1: the Capsule is not a JSON object: %w", err)
-	}
-	var id struct {
-		CapsuleID string `json:"capsule_id"`
-	}
-	if err := json.Unmarshal(capsule, &id); err != nil {
+// with signature (the envelope, lowercase hex) and key_id added, and the
+// record as agent_input. For Ed25519, key_id is the signer's public key.
+//
+// An ML-DSA envelope names its key by thumbprint, so signerKey must hold the
+// signer's raw ML-DSA-65 or ML-DSA-87 public key; key_id is then that
+// thumbprint, as AAC defines it, and the pair carries the key as public_key.
+func Pair(capsule, envelope, payload []byte, signerKey ...[]byte) ([]byte, error) {
+	signed, publicKey, err := signedCapsule(capsule, envelope, signerKey...)
+	if err != nil {
 		return nil, err
 	}
-	verified, err := emit.VerifyEnvelope(id.CapsuleID, envelope)
-	if err != nil {
-		return nil, fmt.Errorf("xdealv1: the envelope: %w", err)
-	}
-	sig, _ := json.Marshal(hex.EncodeToString(envelope))
-	key, _ := json.Marshal(hex.EncodeToString(verified.PublicKey))
-	members["signature"], members["key_id"] = sig, key
-	return json.Marshal(map[string]any{"record": members, "agent_input": json.RawMessage(payload)})
+	return marshalPair(map[string]json.RawMessage{"record": signed, "agent_input": payload}, publicKey)
 }
 
 // Sent is what a verified sent pair shows: the record, its record digest,
-// the Capsule's id and the key that signed it (lowercase hex).
+// the Capsule's id and the public key that signed it (lowercase hex).
 type Sent struct {
 	Record    Record
 	Digest    string
@@ -90,6 +85,7 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	var p struct {
 		Record     map[string]json.RawMessage `json:"record"`
 		AgentInput json.RawMessage            `json:"agent_input"`
+		PublicKey  json.RawMessage            `json:"public_key"`
 	}
 	if err := strictUnmarshal(pair, &p); err != nil || p.Record == nil || p.AgentInput == nil {
 		return bad("not a pair {record, agent_input}: %v", err)
@@ -122,12 +118,9 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	if err != nil {
 		return bad("the signature is not hex")
 	}
-	verified, err := emit.VerifyEnvelope(*result.CapsuleID, envelope)
+	signer, err := verifySignature(*result.CapsuleID, envelope, keyID, p.PublicKey)
 	if err != nil {
-		return bad("the signature does not verify: %v", err)
-	}
-	if hex.EncodeToString(verified.PublicKey) != keyID {
-		return bad("the Capsule is signed by another key than its key_id")
+		return bad("%v", err)
 	}
 	c, err := readCapsule(capsule)
 	if err != nil {
@@ -166,7 +159,7 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	default:
 		return bad("a %s is not sent whole: only an offer, a decline or a cancellation is", r.Block.RecordType)
 	}
-	out := Sent{Record: r, Digest: digest, CapsuleID: *result.CapsuleID, KeyID: keyID}
+	out := Sent{Record: r, Digest: digest, CapsuleID: *result.CapsuleID, KeyID: signer}
 	if offer == nil || !isAgree {
 		return out, nil
 	}
@@ -186,13 +179,75 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	}
 	switch ag.Kind {
 	case KindDecline:
-		if !of.To.Present || of.To.V == nil || *of.To.V != keyID {
+		if !of.To.Present || of.To.V == nil || *of.To.V != signer {
 			return bad("a decline is signed by the key the offer was sent to")
 		}
 	case KindCancellation:
-		if offer.Signer != keyID {
+		if offer.Signer != signer {
 			return bad("a cancellation is signed by the offer's signer")
 		}
 	}
 	return out, nil
+}
+
+// publicKeyMember is the pair member that carries an ML-DSA signer's raw
+// public key. An Ed25519 pair has none.
+const publicKeyMember = "public_key"
+
+// marshalPair is a pair's members, with publicKey when there is one.
+func marshalPair(members map[string]json.RawMessage, publicKey json.RawMessage) ([]byte, error) {
+	if publicKey != nil {
+		members[publicKeyMember] = publicKey
+	}
+	return json.Marshal(members)
+}
+
+// verifySignature verifies the Producer Envelope of a pair's Capsule and
+// returns the signer's public key in lowercase hex. publicKey is the pair's
+// public_key member, nil when it has none: then key_id is the signer's
+// Ed25519 public key. Otherwise public_key is an ML-DSA key, key_id its RFC
+// 9679 COSE Key Thumbprint (SHA-256, or SHA-384 for ML-DSA-87), and the
+// envelope verifies under it. A public_key the pair itself carries shows the
+// bytes are unaltered, not who signed.
+func verifySignature(capsuleID string, envelope []byte, keyID string, publicKey json.RawMessage) (string, error) {
+	if publicKey == nil {
+		verified, err := emit.VerifyEnvelope(capsuleID, envelope)
+		if err != nil {
+			return "", fmt.Errorf("the signature does not verify: %w", err)
+		}
+		if hex.EncodeToString(verified.PublicKey) != keyID {
+			return "", errors.New("the Capsule is signed by another key than its key_id")
+		}
+		return keyID, nil
+	}
+	var text string
+	if err := json.Unmarshal(publicKey, &text); err != nil {
+		return "", errors.New("public_key is not a string")
+	}
+	key, err := hex.DecodeString(text)
+	var alg int64
+	switch {
+	case err != nil || hex.EncodeToString(key) != text:
+	case len(key) == mldsa.MLDSA65PublicKeySize:
+		alg = cosekey.AlgMLDSA65
+	case len(key) == mldsa.MLDSA87PublicKeySize:
+		alg = cosekey.AlgMLDSA87
+	}
+	if alg == 0 {
+		return "", errors.New("public_key is not an ML-DSA-65 or ML-DSA-87 public key in lowercase hex")
+	}
+	kid, err := hex.DecodeString(keyID)
+	hash := cosekey.ThumbprintHash(kid)
+	if err != nil || hex.EncodeToString(kid) != keyID || hash == 0 || (hash == crypto.SHA384 && alg != cosekey.AlgMLDSA87) ||
+		!bytes.Equal(cosekey.Thumbprint(cosekey.Key{Kty: cosekey.KtyAKP, Alg: alg, Pub: key}, hash), kid) {
+		return "", errors.New("key_id is not the thumbprint of public_key")
+	}
+	verified, err := emit.VerifyEnvelopeWithKeys(capsuleID, envelope, key)
+	if err != nil {
+		return "", fmt.Errorf("the signature does not verify: %w", err)
+	}
+	if !bytes.Equal(verified.PublicKey, key) {
+		return "", errors.New("the Capsule is signed by another key than its public_key")
+	}
+	return text, nil
 }

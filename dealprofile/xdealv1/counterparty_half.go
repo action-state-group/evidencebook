@@ -93,14 +93,15 @@ func MakeCounterpartyHalf(ctx context.Context, pairs [][]byte, proof evidenceboo
 // foreignRecord is a verified book pair as the bundle producer takes it.
 func foreignRecord(pair []byte, read BookRead) (evidencebook.ForeignRecord, error) {
 	var p struct {
-		Record  map[string]json.RawMessage `json:"record"`
-		Header  json.RawMessage            `json:"header"`
-		Payload json.RawMessage            `json:"payload"`
+		Record    map[string]json.RawMessage `json:"record"`
+		Header    json.RawMessage            `json:"header"`
+		Payload   json.RawMessage            `json:"payload"`
+		PublicKey json.RawMessage            `json:"public_key"`
 	}
 	if err := json.Unmarshal(pair, &p); err != nil {
 		return evidencebook.ForeignRecord{}, err
 	}
-	capsule, _, _, err := verifyCapsule(StageCounterpartyHalf, p.Record)
+	capsule, _, _, err := verifyCapsule(StageCounterpartyHalf, p.Record, p.PublicKey)
 	if err != nil {
 		return evidencebook.ForeignRecord{}, err
 	}

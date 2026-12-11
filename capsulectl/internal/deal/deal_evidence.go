@@ -436,7 +436,7 @@ func (s *dealSession) replyCapsule(responseRecord string, record map[string]inte
 // replyStore is the deal profile's artifact store, in the deal store's own
 // database.
 func (s *dealSession) replyStore(ctx context.Context) (cli.ArtifactStore, error) {
-	store, err := cli.NewArtifactStore(s.p, s.db, s.keys)
+	store, err := dealOriginals(s.p, s.db, s.keys)
 	if err != nil {
 		return nil, err
 	}

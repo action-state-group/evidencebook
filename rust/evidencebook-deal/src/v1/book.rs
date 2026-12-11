@@ -111,7 +111,7 @@ pub fn verify_book(pair: &[u8]) -> Result<BookRead, Error> {
             "the Capsule carries its header inline; a book record commits it",
         ));
     }
-    let (capsule, _, record_id, key_id) = verify_capsule(STAGE_BOOK, &record)?;
+    let (capsule, _, record_id, key_id) = verify_capsule(STAGE_BOOK, &record, o.get("public_key"))?;
     let header_bytes = jcs(&o["header"]).map_err(|e| bad(format!("the header: {e}")))?;
     let committed = capsule
         .get("model_attestation") // vocabulary-gate: AAC capsule member

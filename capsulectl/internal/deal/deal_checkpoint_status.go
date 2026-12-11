@@ -200,7 +200,7 @@ func openDealStoreRead(ctx context.Context, p cli.Profile) (_ *dealSession, err 
 			return nil, cli.InputError("the deal store has not moved onto its shelf yet: run any deal command on its writable profile once, then read it again")
 		}
 	}
-	originals, err := cli.NewArtifactStore(p, s.db, keys)
+	originals, err := dealOriginals(p, s.db, keys)
 	if err != nil {
 		return nil, err
 	}

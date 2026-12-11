@@ -295,10 +295,14 @@ func openBookOriginals(ctx context.Context, p cli.Profile, create bool) (cli.Art
 	if err != nil {
 		return nil, err
 	}
-	if len(keys) == 0 {
+	trust, err := trustMLDSA(p)
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) == 0 && len(trust) == 0 {
 		return nil, cli.InputError("artifact operations require producer trusted_keys")
 	}
-	store, err := artifactjsonl.New(filepath.Join(p.Connection.Database, cli.JSONLArtifactFile), p.Namespace, keys)
+	store, err := artifactjsonl.New(filepath.Join(p.Connection.Database, cli.JSONLArtifactFile), p.Namespace, keys, trust...)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +312,20 @@ func openBookOriginals(ctx context.Context, p cli.Profile, create bool) (cli.Art
 		}
 	}
 	return durableOriginals(p, store)
+}
+
+// trustMLDSA authorizes the ML-DSA producer keys the profile lists in
+// trusted_cose_keys, beside its Ed25519 trusted_keys.
+func trustMLDSA(p cli.Profile) ([]artifact.Option, error) {
+	cose, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+	if err != nil || len(cose) == 0 {
+		return nil, err
+	}
+	public := make([][]byte, len(cose))
+	for i, key := range cose {
+		public[i] = key.Pub
+	}
+	return []artifact.Option{artifact.TrustMLDSA(public...)}, nil
 }
 
 // durableOriginals is a book profile's artifact store as its book needs it:
@@ -335,7 +353,7 @@ func requireArtifactStore(p cli.Profile) error {
 	if p.Namespace == "" {
 		return nil // noOriginals: no file to find
 	}
-	if len(p.TrustedKeys) == 0 {
+	if len(p.TrustedKeys) == 0 && len(p.TrustedCOSEKeys) == 0 {
 		// As bookOriginals: store init needs the keys too, so they come first.
 		return cli.InputError("artifact operations require producer trusted_keys")
 	}

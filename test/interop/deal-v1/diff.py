@@ -17,6 +17,10 @@ kinds it answers; it answers "skip" for the others.
 
 A verify_report_bundle request holds a sealed report pair of testdata/deal-v1/report-bundle and the
 bundle extension as text, mutated in the extension.
+
+Every run also reads each pair of testdata/x-deal-v1-mldsa (signed with
+Ed25519, ML-DSA-65 and ML-DSA-87) on every side, and fails unless each side
+gives the vector's expected result.
 """
 
 import argparse
@@ -217,6 +221,19 @@ def verify_reports():
     return out
 
 
+def signed_pairs():
+    """The pairs of testdata/x-deal-v1-mldsa, each its request and the
+    answer every side must give."""
+    raw = json.loads((ROOT / "testdata" / "x-deal-v1-mldsa" / "vectors.json").read_text())
+    out = []
+    for c in raw["cases"]:
+        q = {"kind": "verify_pair", "reader": c["kind"], "record": json.dumps(c["pair"], separators=(",", ":"))}
+        if "first" in c:
+            q["first"] = json.dumps(c["first"], separators=(",", ":"))
+        out.append((c["name"], q, '"ok"' if c.get("valid") else '"refused"'))
+    return out
+
+
 # A placeholder bundle() writes as a number that overflows a float64.
 BIG = "@@overflow@@"
 
@@ -301,7 +318,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=1,
                     help="worker processes shared by the sides (each side's inputs are cut into this many chunks)")
     a = ap.parse_args()
-    reqs = requests(random.Random(a.seed), a.n)
+    signed = signed_pairs()
+    reqs = [q for _, q, _ in signed] + requests(random.Random(a.seed), a.n)
     lines = [json.dumps(q) for q in reqs]
     sides = {"go": a.go, "rust": a.rust}
     if a.python:
@@ -328,7 +346,12 @@ def main():
         print(f"seed {a.seed}: Python answered {len(answered)} inputs, {len(py_bad)} disagreements with Go")
         for i, kind, g, p in py_bad[:5]:
             print(f"  input {i} ({kind}):\n    request {lines[i][:600]}\n    go     {g[:300]}\n    python {p[:300]}")
-    sys.exit(1 if bad or py_bad else 0)
+    wrong = [(side, name, want, got[i]) for side, got in answers.items()
+             for i, (name, _, want) in enumerate(signed) if got[i] != want]
+    print(f"seed {a.seed}: {len(signed)} signed pairs on {', '.join(sorted(answers))}, {len(wrong)} unexpected results")
+    for side, name, want, got in wrong:
+        print(f"  {side} {name}: want {want}, got {got[:200]}")
+    sys.exit(1 if bad or py_bad or wrong else 0)
 
 
 if __name__ == "__main__":

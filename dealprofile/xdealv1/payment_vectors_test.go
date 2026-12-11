@@ -128,7 +128,7 @@ func resealHeader(t *testing.T, name string, pair []byte, edit func(map[string]a
 	sealed, err := emit.Seal(emit.SealInput{Capsule: emit.Input{ActionID: c.ActionID, ActionType: emit.ActionTypeFYI,
 		Operator: c.Operator, Developer: c.Developer, Timestamp: at, References: refs}, Payload: json.RawMessage(header), Identity: id})
 	require.NoError(t, err)
-	signed, err := signedCapsule(sealed.Payload, sealed.Envelope)
+	signed, _, err := signedCapsule(sealed.Payload, sealed.Envelope)
 	require.NoError(t, err)
 	out, err := json.Marshal(map[string]json.RawMessage{"record": signed, "header": header, "payload": p.Payload})
 	require.NoError(t, err)

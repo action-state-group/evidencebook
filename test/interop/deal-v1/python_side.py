@@ -2,8 +2,8 @@
 """The Python side of the x-deal-v1 differential check (diff.py): one JSON
 request per line on stdin, and one answer line for each, as the Go side
 (main.go) answers. It answers the kinds the Python package implements
-(check, sealed, against, status, report, verify_report, verify_report_bundle) and "skip" for
-any other.
+(check, sealed, against, status, report, verify_report, verify_report_bundle, verify_pair) and
+"skip" for any other.
 
     python3 test/interop/deal-v1/python_side.py < requests
 """
@@ -83,7 +83,20 @@ def answer(req):
         return verify_report(req["payload"], req["first"])
     if kind == "verify_report_bundle":
         return verify_report_bundle(req["report"], req["extension"])
+    if kind == "verify_pair":
+        return verify_pair(req["reader"], req["record"].encode(), req.get("first", "").encode())
     return '"skip"'
+
+
+def verify_pair(reader, pair, first):
+    """Reads a signed pair and answers whether it verifies, as main.go does."""
+    read = {"sent": lambda: v1.verify_sent(pair), "book": lambda: v1.verify_book(pair),
+            "report": lambda: v1.verify_report(pair, first)}[reader]
+    try:
+        read()
+    except v1.StageError:
+        return '"refused"'
+    return '"ok"'
 
 
 def verify_report(payload, first):
