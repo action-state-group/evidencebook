@@ -191,6 +191,12 @@ always answers. Every other `policy_declined` the tier lists is `NOT_CHECKED`:
 under a freshness floor, for a pin to an earlier log (after a window roll), for
 `checkpoint_range`, for record bodies, and for every other derivation.
 
+The retained commitment a `policy_declined` is checked against is the one the
+asker fetched for this ask. A gap remains between that fetch and the ask: a
+responder that serves only its current log and rolls it then, or that hands
+over the pinned window then, refuses honestly, and the refusal can still read
+`MISMATCH`. A responder that still holds the window answers the pin.
+
 - `MISMATCH` when the policy lists the subject or derivation for a tier the asker
   has shown it holds, every input above is met, and the refusal withholds it:
   `derivation_unsupported`; `no_such_subject` for a subject the responder's own

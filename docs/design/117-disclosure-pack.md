@@ -313,7 +313,9 @@ A `policy_declined` does not say why: the uniform refusal policy sends it for un
 unheld subject too, and a definition may require it (Service History). So it is a `MISMATCH` only
 for a request that pins a current-log checkpoint the responder signed and asks for `checkpoints`,
 or a history card over `checkpoints` or `full_history`, which that checkpoint always answers
-(evidencebook#1529). Otherwise it is `NOT_CHECKED`.
+(evidencebook#1529). Otherwise it is `NOT_CHECKED`. The retained commitment is the one fetched for
+this ask; a responder that rolls or hands over the pinned window between that fetch and the ask, and
+no longer serves it, can still read `MISMATCH`.
 
 - `MISMATCH` when the policy lists the subject or derivation for a tier the asker has shown it
   holds, every prerequisite above is met, and the refusal withholds it: `derivation_unsupported`;
