@@ -441,6 +441,9 @@ offer is sent to. A book pair and a report pair carry the same members.
 The payment check below does not read an ML-DSA signed leg yet: AAC's settlement verifier takes no
 ML-DSA key (action-state-group/agent-action-capsule#911), so it refuses such an offer's terms leg.
 
+An adjudicator signs with Ed25519 for now: its signing key must be the key that checkpoints its
+case books (§4), and checkpoints cannot be ML-DSA yet.
+
 An offer whose terms have exactly one payment row (a recomputed row whose `owed` is exactly
 `{"amount_minor", "currency"}` in a currency with a known `assetScale`) MUST carry, on its sent
 Capsule only, the settlement terms leg as a top-level `settlement` member: `{"version": "0",
