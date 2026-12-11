@@ -137,7 +137,7 @@ func (s *Store) send(ctx context.Context, request, dealID, kind string, payload 
 	}
 	// A record with an error is stored and its Capsule comes with it: the
 	// pair is made from that Capsule and the record is not sealed again.
-	pair, perr := xdealv1.Pair(sent.Capsule, sent.Envelope, sent.Payload)
+	pair, perr := xdealv1.Pair(sent.Capsule, sent.Envelope, sent.Payload, s.signerKeys()...)
 	if perr != nil {
 		return nil, errors.Join(err, perr)
 	}

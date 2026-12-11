@@ -464,7 +464,7 @@ func (s *Store) agreement(ctx context.Context, cad *evidencebook.Cadence, d *Dea
 	if err != nil {
 		return Agreement{}, err
 	}
-	pair, err := xdealv1.BookPair(sealed, payload)
+	pair, err := xdealv1.BookPair(sealed, payload, s.signerKeys()...)
 	if err != nil {
 		return Agreement{}, err
 	}
