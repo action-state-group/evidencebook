@@ -8,6 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	store "github.com/action-state-group/capsule-emit/go/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func readJSON[T any](t *testing.T, path string) T {
@@ -92,4 +96,39 @@ func TestLinkAndRetentionVocabularyParity(t *testing.T) {
 	if len(schema.Defs.RetentionState.Enum) != 5 || RetentionState("ARCHIVED").Valid() {
 		t.Fatal("retention states are not exactly the five registered values")
 	}
+}
+
+// A book that answers no standard_history derivation, as a node loop's
+// join.sh makes, lists none although its setting defaults to on (disclosure
+// pack profile section 7, evidencebook#1558). One that says it answers lists
+// standard_history/5.
+func TestAJoinedBooksPolicyListsNoStandardHistory(t *testing.T) {
+	raw, err := os.ReadFile("testdata/disclosure-pack/shapes.json")
+	require.NoError(t, err)
+	var shapes []struct {
+		Name   string          `json:"name"`
+		Policy json.RawMessage `json:"policy"`
+		Reads  struct {
+			Identified []string `json:"identified"`
+		} `json:"reads"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &shapes))
+	const joined = "loop join.sh default SharePolicy"
+	for _, s := range shapes {
+		if s.Name != joined {
+			continue
+		}
+		silent, err := ReadEarlierPolicy(s.Policy, store.EarlierDefinitions{})
+		require.NoError(t, err)
+		require.NotNil(t, silent.Identified)
+		assert.Empty(t, *silent.Identified)
+		assert.Equal(t, s.Reads.Identified, *silent.Identified, "the shared vector")
+
+		answering, err := ReadEarlierPolicy(s.Policy, store.EarlierDefinitions{StandardHistory: true})
+		require.NoError(t, err)
+		require.NotNil(t, answering.Identified)
+		assert.Equal(t, []string{"standard_history/5"}, *answering.Identified)
+		return
+	}
+	t.Fatalf("no shape %q", joined)
 }

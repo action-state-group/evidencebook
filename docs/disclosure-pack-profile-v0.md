@@ -176,8 +176,26 @@ evidence it holds.
 | for a `policy_declined`, the checkpoint the request's `expected_pin` names, signed by the responder, held when the asker asked, and of the same log (log id) as the checkpoint of the retained commitment | `NOT_CHECKED` for `policy_declined` |
 
 An asker cannot know the responder's count, so a budget never decides the check:
-a `policy_declined` of a request that a finite budget of its tier counts is
-`NOT_CHECKED`.
+a `policy_declined` of a request that a finite budget may have counted is
+`NOT_CHECKED`. A responder that serves one window of its log at a time knows an
+asker from the records of one window, so the log that answered may not name a
+counterparty that another window's record proves, and may count a signed asker in
+either signed tier whatever its evidence shows. So a signed asker's
+`policy_declined` is also `NOT_CHECKED` where only a counterparty is answered, or
+where the budget of either signed tier (`identified` or `counterparty`) is finite.
+
+An `exchange` or `correlation` subject names every record the responder holds for
+it, and a counterparty is answered only when all of them name it. The asker's own
+list of those records cannot show that it is the whole set. So a refusal of such a
+subject is `NOT_CHECKED` where it would rest on that list: `no_such_subject`, or
+any other refusal where only a counterparty is answered.
+
+A derivation that does not apply to the subject asked is promised by no policy, so
+a refusal of it withholds nothing: where it would otherwise be `MISMATCH`, it is
+`MATCH`. `history_card/1` and `history_card/2` apply to `full_history` and
+`checkpoints`; `standard_history` and a Service History to `full_history`;
+`exchange_corroboration/1` to `correlation`. The name of a subject form or of
+another answer, sent as a derivation, applies to nothing.
 
 `policy_declined` does not say why, whatever the shape of the retained member:
 this reading applies to every member shape, the earlier ones of §8 included.
@@ -205,9 +223,10 @@ over the pinned window then, refuses honestly, and the refusal can still read
   has shown it holds, every input above is met, and the refusal withholds it:
   `derivation_unsupported`; `no_such_subject` for a subject the responder's own
   signed record proves; or, under `evidence-interop/1`, `not_authorized`, or
-  `policy_declined` of a request no finite budget counts that the paragraph
-  above reads as policy.
-- `MATCH` when neither that tier nor a lower one lists it, when a required purpose
+  `policy_declined` of a request no finite budget counts that the paragraphs
+  above read as policy, for a derivation that applies to the subject.
+- `MATCH` when the derivation does not apply to the subject and the refusal would
+  otherwise be `MISMATCH`, when neither that tier nor a lower one lists it, when a required purpose
   is missing, when the commitment does not list the subject form, when the reason
   blames the request, or when a policy refusal under `evidence-interop/1` is of
   record bodies the policy gives no one.
