@@ -1,7 +1,9 @@
 package deal
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -223,13 +225,15 @@ func flipLast(s string) string {
 }
 
 // "peers" is read as "counterparties". A requester a record does not name is refused it; the counterparty it names is
-// answered with the record's Capsule (digests) and not its payload originals: a sealed prompt does not leave with it.
+// answered with the record's Capsule, which holds digests only: the prompt does not leave with it.
 func TestDealNodeRespondUnderPeersDoesNotCarryAPrompt(t *testing.T) {
 	dealFixture(t)
 	got, err := sealModelCall(t)
 	require.NoError(t, err)
 	unnamed := got["record"].(map[string]any)["record_id"].(string)
-	named := appendPromptNaming(t, "peer-1", `{"messages":[{"role":"user","content":"hi"}]}`)
+	const prompt = `{"messages":[{"role":"user","content":"hi"}]}`
+	record := appendPromptNaming(t, "peer-1", prompt)
+	named := record.RecordID
 	p, err := cli.LoadProfile("deal")
 	require.NoError(t, err)
 	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
@@ -256,13 +260,18 @@ func TestDealNodeRespondUnderPeersDoesNotCarryAPrompt(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(reply), "messages", "the prompt text is not in the reply")
 	assert.NotContains(t, string(capsule), "messages")
-	assert.Contains(t, string(capsule), "agent_input_digest", "the Capsule carries the prompt's digest")
+	// What is served is that record's Capsule (its id is the digest of these bytes), which commits by digest to the
+	// record header, and the header to the prompt.
+	capsuleID := sha256.Sum256(capsule)
+	assert.Equal(t, named, hex.EncodeToString(capsuleID[:]))
+	assert.Contains(t, string(capsule), `"agent_input_digest"`)
+	promptDigest := sha256.Sum256([]byte(prompt))
+	assert.Equal(t, []string{hex.EncodeToString(promptDigest[:])}, record.Header.PayloadCommitments)
 }
 
 // appendPromptNaming appends a record to the node book that keeps prompt as its
-// payload and names its counterparty, which no node verb writes. It returns the
-// record's id.
-func appendPromptNaming(t *testing.T, counterparty, prompt string) string {
+// payload and names its counterparty, which no node verb writes.
+func appendPromptNaming(t *testing.T, counterparty, prompt string) evidencebook.Record {
 	t.Helper()
 	p, err := cli.LoadProfile("deal")
 	require.NoError(t, err)
@@ -276,7 +285,7 @@ func appendPromptNaming(t *testing.T, counterparty, prompt string) string {
 		CounterpartyRef: counterparty, Payloads: [][]byte{[]byte(prompt)},
 	})
 	require.NoError(t, err)
-	return record.RecordID
+	return record
 }
 
 // Under the default share policy a requester the operator authenticated is not
