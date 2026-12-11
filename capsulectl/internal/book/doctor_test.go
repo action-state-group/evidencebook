@@ -88,6 +88,20 @@ func TestBookDoctorSharingOff(t *testing.T) {
 	assert.Equal(t, evidencebook.DoctorStateMatch, findings[evidencebook.DoctorProbeCheckpoints].State, "commitments stay public")
 }
 
+// history_segments "peers" is answered as "counterparties", and doctor says so
+// (evidencebook#1533).
+func TestBookDoctorSaysPeersWasNarrowed(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	bookClock(t, day0)
+	p, _ := bookProfile(t, "node")
+	appendHalves(t, p, half{"x1", "r1", "p1"})
+	checkpointProfile(t, p)
+	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
+
+	findings := runDoctor(t, "--profile", "node", "--policy", policy)
+	assert.Contains(t, findings[evidencebook.DoctorSharing].Detail, "history_segments=peers was narrowed to counterparties")
+}
+
 // A node whose served checkpoints are signed under a key other than the
 // one its profile now holds (a checkpoint key rotated after the book was
 // checkpointed): its served answer disagrees with what it advertises.

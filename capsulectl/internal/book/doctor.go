@@ -96,7 +96,7 @@ func doctorCommand() *cobra.Command {
 		findings = append(findings, describeDerivations(packs))
 		return cli.Output(c, map[string]any{"findings": findings})
 	}}
-	cmd.Flags().String("policy", "", "The share policy this node advertises and answers under, as `book respond --policy` reads it (default: the documented defaults); a disclosure policy the book holds (`book policy`) overrides its standard-history and record-at-completion switches")
+	cmd.Flags().String("policy", "", "The share policy this node advertises and answers under, as `book respond --policy` reads it (default: the documented defaults); a disclosure policy the book holds (`book policy`) overrides its standard-history and record-at-completion switches. What each requester tier is answered, and the budget for strangers, follow from the switches and the held policy together; history_segments=peers is read as counterparties")
 	cmd.Flags().StringArray("controller-binding", nil, "A controller binding record (controller-binding/0) this node holds; repeatable")
 	cmd.Flags().Bool("probe", false, "Also ask for checkpoints, then history_card/2, as a stranger through the in-process `book respond` path (no --requester, not a network endpoint), and verify both; a match shows what a stranger is served, not that the policy is verified")
 	cmd.Flags().String("as", "", "With --probe, who the probe asks as: `stranger` asks only the public questions; `signed` (default) also shows what a signed asker receives")
