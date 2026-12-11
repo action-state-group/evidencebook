@@ -299,6 +299,7 @@ holds itself, and otherwise the answer stays `NOT_CHECKED`. Its inputs:
 | a declared purpose, where the tier's entry requires one (no entry does in v0, §4) | the purpose member of its own request | `MATCH` for a refusal of that derivation |
 | that a contract names the subject | the signed contract's `evidence_obligations` (not specified yet) | `NOT_CHECKED` for `under_contract` |
 | that no judged row applies | the policy's `judged` is empty, or the rows cannot cap this request | `NOT_CHECKED` |
+| for a `policy_declined`, that nothing but policy explains it (evidencebook#1529) | the checkpoint its `expected_pin` names, signed by the responder, held when it asked, of the same log as the checkpoint of the retained commitment | `NOT_CHECKED` for `policy_declined` |
 
 With those inputs:
 
@@ -306,12 +307,19 @@ An asker cannot know the responder's count: an ask may be lost or arrive in anot
 one refused at the limit is not counted (§5). So a budget never decides the check. A refusal that a
 budget could explain is `NOT_CHECKED`: a `policy_declined` of a request that a finite budget of
 its tier counts. A tier with `asks: null`, and the stranger tier's own answers, which no budget
-counts (§5), keep their `MISMATCH`.
+counts (§5), can still be a `MISMATCH`.
+
+A `policy_declined` does not say why: the uniform refusal policy sends it for unmet coverage and an
+unheld subject too, and a definition may require it (Service History). So it is a `MISMATCH` only
+for a request that pins a current-log checkpoint the responder signed and asks for `checkpoints`,
+or a history card over `checkpoints` or `full_history`, which that checkpoint always answers
+(evidencebook#1529). Otherwise it is `NOT_CHECKED`.
 
 - `MISMATCH` when the policy lists the subject or derivation for a tier the asker has shown it
   holds, every prerequisite above is met, and the refusal withholds it: `derivation_unsupported`;
   `no_such_subject` for a subject the responder's own signed record proves; or, under
-  `evidence-interop/1`, `not_authorized`, and `policy_declined` of a request no finite budget counts.
+  `evidence-interop/1`, `not_authorized`, and `policy_declined` of a request no finite budget counts
+  that only policy explains (above).
 - `MATCH` when the policy does not list it for that tier and no lower tier lists it, when a
   required purpose is missing, or by the plugin's `MATCH` rules.
 - `NOT_CHECKED` in every other case, including each plugin `NOT_CHECKED` rule.
@@ -320,7 +328,8 @@ The vectors carry the plugin's existing cases unchanged and add: a counterparty 
 about another deal; a subject naming records of two counterparties; a record only the asker sealed;
 a subject the responder does not hold; a missing and a present purpose; a `policy_declined` under a
 finite budget (lost, delayed and refused-at-limit asks), under `asks: null`, and of an exempt
-stranger answer; a counterparty asking `standard_history/1` with `standard_history: off`; a policy changed between two asks (the retained
+stranger answer; the `policy_declined` cases above (a pin, a freshness floor, an earlier log,
+Service History, record bodies); a counterparty asking `standard_history/1` with `standard_history: off`; a policy changed between two asks (the retained
 body decides); a nonempty `judged`; and a member in one of today's shapes, which keeps the plugin's
 rules and reads `NOT_CHECKED` above the stranger tier.
 

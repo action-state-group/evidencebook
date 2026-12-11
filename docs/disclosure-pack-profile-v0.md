@@ -173,16 +173,30 @@ evidence it holds.
 | a declared purpose, where a tier's entry requires one (none does in v0) | `MATCH` for a refusal of that derivation |
 | a signed contract whose `evidence_obligations` names the subject (not specified yet) | `NOT_CHECKED` for `under_contract` |
 | the policy's judged rows, if any, are known not to cap this request | `NOT_CHECKED` |
+| for a `policy_declined`, the checkpoint the request's `expected_pin` names, signed by the responder, held when the asker asked, and of the same log (log id) as the checkpoint of the retained commitment | `NOT_CHECKED` for `policy_declined` |
 
 An asker cannot know the responder's count, so a budget never decides the check:
 a `policy_declined` of a request that a finite budget of its tier counts is
 `NOT_CHECKED`.
 
+`policy_declined` does not say why. Under the uniform refusal policy a responder
+also sends it for coverage it cannot meet and a subject it does not hold, and a
+derivation's definition may require it for a request it does not serve (Service
+History does, for a request without a pin, for a subject other than
+`full_history`, and for a pin off a period boundary). So it is read as policy
+only when the asker's own evidence leaves no other cause: the checkpoint of the
+last row above, on a request for `checkpoints`, or for `history_card/1` or
+`history_card/2` over `checkpoints` or `full_history`, which that checkpoint
+always answers. Every other `policy_declined` the tier lists is `NOT_CHECKED`:
+under a freshness floor, for a pin to an earlier log (after a window roll), for
+`checkpoint_range`, for record bodies, and for every other derivation.
+
 - `MISMATCH` when the policy lists the subject or derivation for a tier the asker
   has shown it holds, every input above is met, and the refusal withholds it:
   `derivation_unsupported`; `no_such_subject` for a subject the responder's own
   signed record proves; or, under `evidence-interop/1`, `not_authorized`, or
-  `policy_declined` of a request no finite budget counts.
+  `policy_declined` of a request no finite budget counts that the paragraph
+  above reads as policy.
 - `MATCH` when neither that tier nor a lower one lists it, when a required purpose
   is missing, when the commitment does not list the subject form, when the reason
   blames the request, or when a policy refusal under `evidence-interop/1` is of
