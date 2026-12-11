@@ -8,7 +8,7 @@ require (
 	github.com/action-state-group/capsule-emit/go v0.7.1-0.20261211041151-eb3cc558581f
 	github.com/action-state-group/capsule-viewer/go v0.35.0
 	github.com/action-state-group/checkpointed-local-log/go v0.5.0
-	github.com/action-state-group/evidencebook v0.26.1-0.20261210090958-476fc4974d60
+	github.com/action-state-group/evidencebook v0.26.1-0.20261211080302-a65668867b5a
 	github.com/action-state-group/evidencebook/report v0.9.1-0.20261207083732-b6fdd59d7cb8
 	github.com/emersion/go-msgauth v0.7.0
 	github.com/fxamacker/cbor/v2 v2.9.0
