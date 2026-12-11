@@ -173,9 +173,10 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   words, and is never the verified state, never a green tick and never "Unchanged since it was
   sealed" alone. When the verdict is `incomplete` for another reason, the banner keeps its
   line for that state and its details line names the missing witness in addition.
-- **failed** is drawn whenever one of the bundle's own checks failed, or a witness receipt, a
-  parent log's witnessed checkpoint or a category coverage property that gates the strict
-  verdict failed, except for records not yet checkpointed. The details line names each one.
+- **failed** is drawn whenever one of the bundle's own checks (including the producer
+  signatures and the signed checkpoint) failed, or a witness receipt, a parent log's witnessed
+  checkpoint or a category coverage property that gates the strict verdict failed, except for
+  records not yet checkpointed. The details line names each one.
 - **records not yet checkpointed** is the **incomplete** state with `data-verdict`
   `incomplete`, never failed and never verified. It applies only when all of these hold: the one
   thing that failed is per-record membership; it failed only for records that claim no log
@@ -183,7 +184,7 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   was authenticated or carries no signature. The records are shown, each such row saying it is
   sealed and not yet checkpointed, and the per-record membership check is listed as not
   checked, not as failed. A record that claims a position its proof does not hold is a failure.
-  Known gap: a runtime that reaches no strict verdict still draws a record bound to no log
+  Known gap (not normative): a runtime that reaches no strict verdict still draws a record bound to no log
   position as failed and shows the records, against the table above
   ([agent-action-capsule#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
 - **unable to verify** means the runtime could not run the checks at all. It is never drawn
