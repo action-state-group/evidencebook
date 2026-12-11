@@ -18,8 +18,10 @@ import (
 	"strings"
 
 	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/fxamacker/cbor/v2"
 	"github.com/veraison/go-cose"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 )
@@ -38,6 +40,8 @@ const (
 type recordKeyDoc struct {
 	Algorithm string `json:"algorithm"`
 	PublicKey string `json:"public_key"`
+	// COSEKey is the same key as a profile's trusted_cose_keys writes it.
+	COSEKey string `json:"cose_key"`
 }
 
 // createRecordKey gives the store in dir an ML-DSA-65 record key and returns
@@ -67,7 +71,16 @@ func createRecordKey(dir string) ([]byte, error) {
 		return nil, err
 	}
 	public := private.PublicKey().Bytes()
-	data, err := json.Marshal(recordKeyDoc{Algorithm: recordKeyAlgorithm, PublicKey: hex.EncodeToString(public)})
+	// COSE_Key (RFC 9964): kty AKP, alg, pub, in deterministic CBOR.
+	mode, err := cbor.CoreDetEncOptions().EncMode()
+	if err != nil {
+		return nil, err
+	}
+	coseKey, err := mode.Marshal(map[int]any{1: cosekey.KtyAKP, 3: cosekey.AlgMLDSA65, -1: public})
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(recordKeyDoc{Algorithm: recordKeyAlgorithm, PublicKey: hex.EncodeToString(public), COSEKey: hex.EncodeToString(coseKey)})
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +94,7 @@ func createRecordKey(dir string) ([]byte, error) {
 	if held.Equal(private.PublicKey()) {
 		return public, nil
 	}
-	return nil, cli.InputError(fmt.Sprintf("%s and %s in %s are not one key", recordKeyFile, recordSeedFile, dir))
+	return nil, cli.InputError(fmt.Sprintf("%s and %s in %s do not belong to the same key", recordKeyFile, recordSeedFile, dir))
 }
 
 // writeNew writes a file of mode 0600 that appears whole or not at all, and
@@ -178,7 +191,7 @@ func recordIdentity(dir string, readOnly bool) (*emit.SigningIdentity, error) {
 			return nil, e
 		}
 		if !private.PublicKey().Equal(public) {
-			return nil, cli.InputError(fmt.Sprintf("%s and %s in %s are not one key", recordKeyFile, recordSeedFile, dir))
+			return nil, cli.InputError(fmt.Sprintf("%s and %s in %s do not belong to the same key", recordKeyFile, recordSeedFile, dir))
 		}
 		identity, err = emit.NewMLDSA65SigningIdentity(private)
 	}
@@ -201,7 +214,7 @@ func requireListedRecordKey(p cli.Profile, identity *emit.SigningIdentity) error
 			return nil
 		}
 	}
-	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys: add it there as a COSE_Key (`capsulectl profile update --profile %s --trusted-cose-key <hex>`)", p.Name, p.Name))
+	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys: add the cose_key value of %s with `capsulectl profile update --profile %s --trusted-cose-key <cose_key>`", p.Name, filepath.Join(p.Connection.Database, recordKeyFile), p.Name))
 }
 
 // requireRecordKeyFiles refuses to write with the Ed25519 key to a book whose

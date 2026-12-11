@@ -4,6 +4,7 @@ package book
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -73,6 +74,15 @@ func TestCreateRecordKeyKeepsItsKey(t *testing.T) {
 	again, err := createRecordKey(dir)
 	require.NoError(t, err)
 	assert.Equal(t, first, again)
+	// The file gives the key in the form a profile's trusted_cose_keys takes.
+	data, err := os.ReadFile(filepath.Join(dir, recordKeyFile))
+	require.NoError(t, err)
+	var doc recordKeyDoc
+	require.NoError(t, json.Unmarshal(data, &doc))
+	assert.Equal(t, coseKeyHex(t, first), doc.COSEKey)
+	parsed, err := cli.ParseCOSEKeys([]string{doc.COSEKey})
+	require.NoError(t, err)
+	assert.Equal(t, first, []byte(parsed[0].Pub))
 	info, err := os.Stat(filepath.Join(dir, recordSeedFile))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
