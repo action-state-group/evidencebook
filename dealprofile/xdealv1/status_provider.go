@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/evidencebook"
 )
 
@@ -28,16 +29,22 @@ type StatusProvider struct {
 	// Capsule (SealSent hands it to the host). Nil, or a nil pair, leaves a
 	// payment row's check not run.
 	OfferPair func(ctx context.Context, offerDigest string) ([]byte, error)
-	// RecordKey is the raw ML-DSA public key that signs the shelf's records,
-	// nil for a shelf that signs them with Ed25519: the holder's own book
-	// pairs are built with it.
-	RecordKey []byte
 }
 
 var (
 	_ evidencebook.BookStatusProvider  = (*StatusProvider)(nil)
 	_ evidencebook.BeforeStampProvider = (*StatusProvider)(nil)
 )
+
+// SignerKeys is what Pair, BookPair and ReportPair need for a record shelf
+// sealed: its ML-DSA record key, or nothing for an Ed25519 one, whose
+// envelope carries its key.
+func SignerKeys(shelf *evidencebook.Shelf) [][]byte {
+	if key := shelf.RecordKey(); key.Alg != cosekey.AlgEdDSA {
+		return [][]byte{key.Pub}
+	}
+	return nil
+}
 
 // BeforeStamp names, before each stamp, every counted ruling the holder
 // holds that its deal book does not name yet (NameAllRulings): a naming a
@@ -235,11 +242,7 @@ func (p *StatusProvider) ownBook(ctx context.Context, in evidencebook.StatusInpu
 		if err != nil {
 			return nil, err
 		}
-		var keys [][]byte
-		if len(p.RecordKey) != 0 {
-			keys = [][]byte{p.RecordKey}
-		}
-		pair, err := BookPair(sealed, payload, keys...)
+		pair, err := BookPair(sealed, payload, SignerKeys(p.Shelf)...)
 		if err != nil {
 			return nil, err
 		}

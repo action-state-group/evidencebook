@@ -8,9 +8,12 @@
   pairs too.
 - `capsulectl`: the originals stores that `capsulectl-book` and `capsulectl-deal` open themselves
   accept records signed with an ML-DSA key listed in the profile's `trusted_cose_keys`.
-- `deal`: a shelf that signs its records with an ML-DSA key (`ShelfConfig.RecordIdentity`) sets
-  `deal.Config.RecordKey` to that public key. It is then the key an offer names, and every pair the
-  store builds carries it. `xdealv1.StatusProvider` has the same `RecordKey`. An adjudicator still
-  signs with Ed25519.
+- `deal`: on a shelf that signs its records with an ML-DSA key (`ShelfConfig.RecordIdentity`), that
+  key is the one an offer names, and every pair the store builds carries it. A holder builds and
+  verifies the counterparty's half when either side signs with ML-DSA. `xdealv1.SignerKeys(shelf)`
+  is what `Pair`, `BookPair` and `ReportPair` need for a shelf's own records.
+- An adjudicator still signs with Ed25519: `xdealv1.SealRuling` refuses an ML-DSA shelf
+  (`ErrAdjudicatorKey`) before anything is appended.
+- The root package adds `ForeignBundleWithKeys` and `OpenOriginalsFileWithOptions`.
 - Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
   payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).

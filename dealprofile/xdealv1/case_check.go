@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"slices"
 	"time"
 
@@ -270,16 +271,24 @@ type SealedRuling struct {
 // adjudicator never replaces it; a challenge of it records disagreement.
 var ErrRulingConflict = errors.New("xdealv1: the case book already holds a different final ruling on this row")
 
+// ErrAdjudicatorKey is a ruling asked of a shelf that signs its records with
+// ML-DSA.
+var ErrAdjudicatorKey = errors.New("xdealv1: an adjudicator signs with Ed25519, and this shelf signs its records with ML-DSA: rule from a shelf with an Ed25519 record key (no ShelfConfig.RecordIdentity)")
+
 // SealRuling seals body in the case book of c on shelf, at time at, once: a
 // ruling of the deal with the same body already there is returned as it is
 // (Existing), and any other ruling on a row the book already holds a final
 // ruling on is refused (ErrRulingConflict). The body must be c's: its row,
 // keys, read and rules digest (Case.RulingOf builds one). The ruling is
 // checked (Check, CheckRuling against c.Agreement, the case-book placement)
-// before it is appended at the book's next place. The shelf signs its records
-// with Ed25519: the adjudicator's one key signs its rulings and checkpoints
-// its case books (PROFILE §4), and checkpoints are Ed25519.
+// before it is appended at the book's next place. A shelf that signs its
+// records with ML-DSA is refused before anything is appended
+// (ErrAdjudicatorKey): the adjudicator's one key signs its rulings and
+// checkpoints its case books (PROFILE §4), and checkpoints are Ed25519.
 func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body RulingBody, at time.Time) (SealedRuling, error) {
+	if shelf.RecordKey().Alg != cosekey.AlgEdDSA {
+		return SealedRuling{}, ErrAdjudicatorKey
+	}
 	book, err := shelf.Open(ctx, c.LogID)
 	if err != nil {
 		return SealedRuling{}, err

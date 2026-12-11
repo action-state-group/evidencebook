@@ -5,7 +5,6 @@ package deal
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/mldsa"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -108,14 +107,12 @@ type Config struct {
 	// store's tables sit beside the books, and a handle on another file would
 	// leave its rows naming books that file does not hold.
 	DB *sql.DB
-	// SigningKey is the public key of ShelfConfig.Signer. Without RecordKey
-	// it seals the records, and an offer names it as its addressee.
+	// SigningKey is the public key of ShelfConfig.Signer. It seals the
+	// records, and an offer names it as its addressee, unless the shelf has
+	// an ML-DSA record key (ShelfConfig.RecordIdentity), which then does
+	// both and rides in each pair. A shelf has its record key from its
+	// creation: a deal opened under one key is not continued under another.
 	SigningKey ed25519.PublicKey
-	// RecordKey is the raw ML-DSA public key of ShelfConfig.RecordIdentity,
-	// set when the shelf has one. It then seals the records, is the key an
-	// offer names, and rides in each pair. A shelf has its record key from
-	// its creation: a deal opened under one key is not continued under another.
-	RecordKey []byte
 	// CheckpointKey is the public key of ShelfConfig.CheckpointKey, which an
 	// agreement names so the other side binds a stamp proof to it.
 	CheckpointKey ed25519.PublicKey
@@ -151,9 +148,6 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 	}
 	if len(cfg.SigningKey) != ed25519.PublicKeySize || len(cfg.CheckpointKey) != ed25519.PublicKeySize {
 		return nil, errors.New("deal: Open needs the shelf's signing and checkpoint public keys")
-	}
-	if n := len(cfg.RecordKey); n != 0 && n != mldsa.MLDSA65().PublicKeySize() && n != mldsa.MLDSA87().PublicKeySize() {
-		return nil, errors.New("deal: RecordKey is not an ML-DSA public key")
 	}
 	if cfg.ShelfLogID == "" {
 		return nil, errors.New("deal: Open needs the shelf's cadence log id, which an agreement names")
@@ -387,20 +381,15 @@ func (s *Store) newOwnLogID() (string, error) {
 
 // keyID is the store's signing key as the other side sees it (lowercase hex).
 func (s *Store) keyID() string {
-	if len(s.cfg.RecordKey) != 0 {
-		return hex.EncodeToString(s.cfg.RecordKey)
+	if keys := s.signerKeys(); keys != nil {
+		return hex.EncodeToString(keys[0])
 	}
 	return hex.EncodeToString(s.cfg.SigningKey)
 }
 
 // signerKeys is what a pair builder needs to read the records' envelopes: an
 // ML-DSA envelope names its key only by thumbprint.
-func (s *Store) signerKeys() [][]byte {
-	if len(s.cfg.RecordKey) == 0 {
-		return nil
-	}
-	return [][]byte{s.cfg.RecordKey}
-}
+func (s *Store) signerKeys() [][]byte { return xdealv1.SignerKeys(s.cfg.Shelf) }
 
 // Deal is a deal this store holds, as its tables record it.
 type Deal struct {

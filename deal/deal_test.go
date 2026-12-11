@@ -105,14 +105,14 @@ func newSideKeyed(t *testing.T, name string, window *evidencebook.WindowPolicy, 
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = p.db.Close() })
 	p.store, err = Open(ctx, Config{
-		Shelf: shelf, DB: p.db, SigningKey: p.key.Public().(ed25519.PublicKey), RecordKey: p.recordKey,
+		Shelf: shelf, DB: p.db, SigningKey: p.key.Public().(ed25519.PublicKey),
 		CheckpointKey: checkpointKey.Public().(ed25519.PublicKey), ShelfLogID: testCadenceLog,
 		Now: clock, Random: detrand.New("deal store tests\x00" + name + " store"), ReceiveProfile: profile,
 	})
 	require.NoError(t, err)
 	p.cadence, err = shelf.Cadence(ctx, evidencebook.CadenceConfig{LogID: testCadenceLog,
 		Ended:  func(context.Context, string) (bool, error) { return false, nil },
-		Status: &xdealv1.StatusProvider{Shelf: shelf, OfferPair: p.store.OfferPair, RecordKey: p.recordKey}})
+		Status: &xdealv1.StatusProvider{Shelf: shelf, OfferPair: p.store.OfferPair}})
 	require.NoError(t, err)
 	// The journal and SealSent need a shelf of book facts.
 	if migrated, err := p.cadence.Migrated(ctx); err == nil && !migrated {
@@ -329,6 +329,39 @@ func TestDealOpenWithMLDSARecordKeys(t *testing.T) {
 			assert.Equal(t, ba.Pair, again.Pair)
 		})
 	}
+}
+
+// A holder builds and verifies the half of a counterparty whatever key
+// signs either side's records.
+func TestCounterpartyHalfWithMLDSARecordKeys(t *testing.T) {
+	for name, c := range map[string]struct{ buyer, seller bool }{
+		"both": {true, true}, "the holder": {true, false}, "the counterparty": {false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			buyer, seller, _, _, ba := handshakeBetween(t,
+				newSideKeyed(t, "buyer", nil, c.buyer), newSideKeyed(t, "seller", nil, c.seller))
+			half, err := xdealv1.HeldCounterpartyHalf(t.Context(), buyer.shelf, ba.Pair)
+			require.NoError(t, err)
+			require.NotNil(t, half)
+			read, err := xdealv1.VerifyCounterpartyHalf(ba.Pair, half)
+			require.NoError(t, err)
+			assert.Equal(t, seller.keyID(), read.Key)
+		})
+	}
+}
+
+// An adjudicator signs with Ed25519: a shelf that signs its records with
+// ML-DSA is refused before its case book exists.
+func TestSealRulingRefusesAnMLDSAShelf(t *testing.T) {
+	ctx := t.Context()
+	p := newSideKeyed(t, "adjudicator", nil, true)
+	before, err := p.shelf.Books(ctx)
+	require.NoError(t, err)
+	_, err = xdealv1.SealRuling(ctx, p.shelf, xdealv1.Case{LogID: "case/0123456789abcdef0123456789abcdef"}, xdealv1.RulingBody{}, p.now)
+	require.ErrorIs(t, err, xdealv1.ErrAdjudicatorKey)
+	after, err := p.shelf.Books(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
 }
 
 // A record added to an ML-DSA side's book carries the key, and a retry
@@ -976,7 +1009,6 @@ func TestOpenRefusesAnIncompleteConfig(t *testing.T) {
 		"no signing key":   func(c *Config) { c.SigningKey = nil },
 		"no shelf log id":  func(c *Config) { c.ShelfLogID = "" },
 		"short checkpoint": func(c *Config) { c.CheckpointKey = c.CheckpointKey[:8] },
-		"short record key": func(c *Config) { c.RecordKey = make([]byte, 32) },
 	} {
 		cfg := good
 		edit(&cfg)

@@ -16,8 +16,10 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/capsule-emit/go/artifact"
 	store "github.com/action-state-group/capsule-emit/go/store"
 )
 
@@ -695,6 +697,11 @@ func ForeignBundle(ctx context.Context, checkpoint []byte, records []store.Forei
 	return store.ForeignBundle(ctx, checkpoint, records, root)
 }
 
+// ForeignBundleWithKeys is store.ForeignBundleWithKeys.
+func ForeignBundleWithKeys(ctx context.Context, checkpoint []byte, records []store.ForeignRecord, root string, candidateKeys []cosekey.Key) ([]byte, error) {
+	return store.ForeignBundleWithKeys(ctx, checkpoint, records, root, candidateKeys)
+}
+
 // KeyID is store.KeyID.
 func KeyID(s store.Signer) string {
 	return store.KeyID(s)
@@ -778,6 +785,11 @@ func OpenHalf(h store.Half, openings map[string]store.Opening) store.Half {
 // OpenOriginalsFile is store.OpenOriginalsFile.
 func OpenOriginalsFile(ctx context.Context, path string, namespace string, trusted ...ed25519.PublicKey) (store.ArtifactStore, error) {
 	return store.OpenOriginalsFile(ctx, path, namespace, trusted...)
+}
+
+// OpenOriginalsFileWithOptions is store.OpenOriginalsFileWithOptions.
+func OpenOriginalsFileWithOptions(ctx context.Context, path string, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (store.ArtifactStore, error) {
+	return store.OpenOriginalsFileWithOptions(ctx, path, namespace, trusted, opts...)
 }
 
 // OpenSQLiteIndex is store.OpenSQLiteIndex.
