@@ -39,8 +39,8 @@ This note settles where the other half rides, how the page reads it, and what ea
 
 ## What exists
 
-- **A container for both halves: AAC `composed/v1`.** See agent-disclosure-bundle-01,
-  "The composed/v1 Extension". The containing bundle is an ordinary `evidence-bundle/v2` whose
+- **A container for both halves: AAC `composed/v1`.** See draft-mih-zhang-agent-disclosure-bundle-03,
+  Section 8.2, "The composed/v1 Extension". The containing bundle is an ordinary `evidence-bundle/v2` whose
   root is the composing party's own record. Each member is the outcome of one Evidence Request
   and carries that request's digest: `artifact` (a bundle, plus the signed response without the
   artifact bytes), `refusal` (the signed refusal) or `absence` (the requester's recorded absence,
