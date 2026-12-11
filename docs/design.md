@@ -307,14 +307,17 @@ designates as equivalent (Evidence Request -01 §3.1.1; Personal-Agent History
 Profile v0 §3.1). A record that carries both is named by each. Nothing else
 names it: not the identifier inside a longer value, such as a per-step
 `subject_ref` `deal-a/1` when `deal-a` is asked for, and not a link, a
-`cites` link to a `subject_root` with that `subject_id` included. So a record
-that should not reach a deal's answer carries the deal id in neither member,
-and a host that keeps `subject_ref` for its own use, for example one value
-per step for retries, puts the deal id in `exchange_id` and keeps its own
-values distinct from deal ids. The `subject_ref` authenticated index proves
-`subject_ref` membership only, and does not establish that a correlation
-answer is complete (Personal-Agent History Profile v0 §1). The ruling is on
-evidencebook#1513.
+`cites` link to a `subject_root` with that `subject_id` included. An answer
+discloses every record that carries the identifier, so a record that should
+not reach a deal's answer carries the deal id in neither member. A host whose
+correlation rule names only a deal's steps therefore keeps the id out of both
+members of every record about the deal, such as a report on it, a Result
+about it, a record that it was shared or a composition built from it. A host
+that keeps `subject_ref` for its own use, for example one value per step for
+retries, puts the deal id in `exchange_id` and keeps its own values distinct
+from deal ids. The `subject_ref` authenticated index proves `subject_ref`
+membership only, and does not establish that a correlation answer is complete
+(Personal-Agent History Profile v0 §1). The ruling is on evidencebook#1513.
 
 **What an answer may disclose.** Every artifact is scanned before release
 against its form's declared field set, and refused `policy_declined` if it
