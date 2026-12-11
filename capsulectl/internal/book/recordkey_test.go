@@ -244,3 +244,16 @@ func TestMLDSAStoreRefusals(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 	assert.Contains(t, cli.SafeError(err), recordKeyFile)
 }
+
+func TestMLDSACaseShelfThatLostItsKeyFiles(t *testing.T) {
+	p, _ := mldsaProfile(t)
+	_, err := appendOne(t, caseProfile(p, passLogID(p)), "one")
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	for _, logID := range []string{passLogID(p), p.LogID + caseSegment + "second"} {
+		_, err = appendOne(t, caseProfile(p, logID), "two")
+		require.ErrorIs(t, err, cli.ErrInput, logID)
+		assert.Contains(t, cli.SafeError(err), recordKeyFile)
+	}
+}

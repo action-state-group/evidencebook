@@ -233,3 +233,25 @@ func requireRecordKeyFiles(ctx context.Context, book *evidencebook.Book, dir str
 	}
 	return cli.InputError(fmt.Sprintf("this store's records are signed with ML-DSA and %s is missing: restore %s and %s from a backup", filepath.Join(dir, recordKeyFile), recordKeyFile, recordSeedFile))
 }
+
+// requireShelfRecordKeyFiles is requireRecordKeyFiles on a case shelf. A new
+// case book has no record of its own, so another book of the shelf is read.
+func requireShelfRecordKeyFiles(ctx context.Context, opened openedBook, dir string) error {
+	if opened.book.Size() > 0 {
+		return requireRecordKeyFiles(ctx, opened.book, dir)
+	}
+	ids, err := opened.caseShelf.Books(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		other, err := opened.caseShelf.Open(ctx, id)
+		if err != nil {
+			return bookError(err)
+		}
+		if other.Size() > 0 {
+			return requireRecordKeyFiles(ctx, other, dir)
+		}
+	}
+	return nil
+}
