@@ -51,6 +51,9 @@ type shelfDealIndex struct {
 	shelf     *evidencebook.Shelf
 	originals cli.ArtifactStore
 	db        *sql.DB
+	// verify trusts the ML-DSA record keys, beside the Ed25519 keys each
+	// read is given.
+	verify []artifact.Option
 }
 
 // errBookStep is a write meant for the SQLite index on a deal kept on a
@@ -821,7 +824,7 @@ func (s *dealSession) appendTo(ctx context.Context, book *evidencebook.Book, at 
 	if len(cli.MissingBindings(plain)) != 0 {
 		return evidencebook.Record{}, cli.ErrPartial
 	}
-	identity, err := emit.NewEd25519SigningIdentity(s.key)
+	identity, err := s.recordSigningIdentity()
 	if err != nil {
 		return evidencebook.Record{}, err
 	}
@@ -899,7 +902,7 @@ func (s *dealSession) verifiedPayload(ctx context.Context, capsuleID string) ([]
 	if err != nil {
 		return nil, err
 	}
-	checks, err := artifact.Verify(record, s.keys)
+	checks, err := artifact.Verify(record, s.keys, s.verifyOptions()...)
 	if err != nil {
 		return nil, err
 	}
@@ -946,7 +949,7 @@ func (s *dealSession) cutMilestone(ctx context.Context) (uint64, error) {
 
 // books is the session's step source over both kinds of deal.
 func (s *dealSession) books() shelfDealIndex {
-	return shelfDealIndex{legacy: sqliteDealIndex{s.db}, shelf: s.shelf, originals: s.originals, db: s.db}
+	return shelfDealIndex{legacy: sqliteDealIndex{s.db}, shelf: s.shelf, originals: s.originals, db: s.db, verify: s.verifyOptions()}
 }
 
 // settleEnded reads which live book deals have ended (a final close on their

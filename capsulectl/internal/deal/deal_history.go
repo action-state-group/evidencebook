@@ -168,7 +168,7 @@ func (s *dealSession) dealHistory(ctx context.Context, ids []string, audience, r
 		if err != nil {
 			return nil, nil, err
 		}
-		if err = cli.VerifyProducedBundle(value, true); err != nil {
+		if err = s.verifyProducedBundle(value, true); err != nil {
 			return nil, nil, err
 		}
 		deals[id] = value
@@ -233,14 +233,14 @@ func (s *dealSession) historyBundle(ctx context.Context, audience, recipient str
 		err = errors.Join(err, s.t.Close())
 		s.t = nil
 	}()
-	pub, err := s.t.Publish(ctx, request, s.key)
+	pub, err := s.publishRecord(ctx, s.t, request)
 	if err != nil {
 		return nil, "", err
 	}
 	if _, err = cli.CutCheckpoint(ctx, localOnly(s.dp), s.t.Log); err != nil {
 		return nil, "", err
 	}
-	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{
+	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys,
 		Root: pub.CapsuleID, Payloads: "selected", WithDisclosure: true,
 	})
 	if err != nil {

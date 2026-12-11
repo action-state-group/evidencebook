@@ -21,7 +21,7 @@ EXPECTED = {
     "judgment": 5,
     "deal-reconcile-v0": 14,
     "evidence-dataset": 32,
-    "viewer-core-text": 25,
+    "viewer-core-text": 24,
     "history-frame-v0": 15,
     "standard-history-v0": 88,
     "standard-history-reader": 26,

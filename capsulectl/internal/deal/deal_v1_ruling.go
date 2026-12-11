@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/evidencebook"
@@ -112,7 +113,7 @@ func checkRuledSide(row, owedBy, value string, against xdealv1.Null[string]) err
 // readCaseCopyFile reads a party's adjudicator copy (`deal report --share
 // adjudicator --bundle`): the bundle must verify, and its report and
 // x-deal-v1 extension are what xdealv1.CheckCase reads.
-func readCaseCopyFile(path string) (xdealv1.CaseCopy, error) {
+func readCaseCopyFile(path string, keys ...cosekey.Key) (xdealv1.CaseCopy, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return xdealv1.CaseCopy{}, cli.InputError("cannot read --copy " + path)
@@ -124,7 +125,7 @@ func readCaseCopyFile(path string) (xdealv1.CaseCopy, error) {
 	if err != nil {
 		return bad("is not a bundle: " + err.Error())
 	}
-	if err := cli.VerifyProducedBundle(decoded, true); err != nil {
+	if err := verifyProducedWith(decoded, true, keys); err != nil {
 		return bad("does not verify: " + err.Error())
 	}
 	var b struct {
@@ -358,7 +359,7 @@ func (s *dealSession) rule(ctx context.Context, c *cobra.Command, f rulingFlags)
 		}
 		break
 	}
-	dispute, copies, err := readCaseInputs(f.dispute, f.copies)
+	dispute, copies, err := readCaseInputs(f.dispute, f.copies, s.coseKeys...)
 	if err != nil {
 		return err
 	}

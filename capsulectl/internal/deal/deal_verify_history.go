@@ -9,12 +9,14 @@ package deal
 
 import (
 	"encoding/json"
-	"github.com/action-state-group/evidencebook/dealprofile"
 	"regexp"
 	"sort"
 	"strings"
 
+	"github.com/action-state-group/evidencebook/dealprofile"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
@@ -80,7 +82,7 @@ var hexDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 //
 // signatures is each record's producer-signature verdict by capsule id, as
 // AAC strict gives it (verify --bundle's record_signatures).
-func historyEntry(value map[string]interface{}, result aacbundle.VerificationResult, signatures map[string]string, directory *witness.Directory) (map[string]any, aacbundle.ClaimResult) {
+func historyEntry(value map[string]interface{}, result aacbundle.VerificationResult, signatures map[string]string, directory *witness.Directory, keys ...cosekey.Key) (map[string]any, aacbundle.ClaimResult) {
 	var failed, notShown []string
 	exts, _ := value["extensions"].(map[string]interface{})
 	ext, _ := exts[HistorySelectionExtension].(map[string]interface{})
@@ -190,7 +192,7 @@ func historyEntry(value map[string]interface{}, result aacbundle.VerificationRes
 			member["verdict"] = "INVALID"
 			continue
 		}
-		verdict, report := nestedBundleVerdict(tb, directory)
+		verdict, report := nestedBundleVerdict(tb, directory, keys...)
 		member["verdict"], member["report"] = verdict, report
 		if JCSDigest(tb) != picked[id] {
 			failed = append(failed, "deal_bundle_not_the_selected_one:"+id)

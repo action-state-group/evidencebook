@@ -453,9 +453,11 @@ func v1ReportError(dealID string, p cli.Profile, err error) error {
 // first record (VerifyReport). It stores nothing and returns the pair and
 // its Capsule id.
 func (s *dealSession) sealV1Report(p cli.Profile, r xdealv1.Report, at time.Time) ([]byte, string, error) {
-	key, err := cli.PrivateKey(p.Signing)
-	if err != nil || key == nil {
-		return nil, "", cli.InputError("--out seals the report with your profile's signing key, and this profile has none")
+	// An ML-DSA store signs the report with its record key alone.
+	if s.identity == nil {
+		if key, err := cli.PrivateKey(p.Signing); err != nil || key == nil {
+			return nil, "", cli.InputError("--out seals the report with your profile's signing key, and this profile has none")
+		}
 	}
 	payload, err := xdealv1.ReportPayload(r)
 	if err != nil {
@@ -465,11 +467,17 @@ func (s *dealSession) sealV1Report(p cli.Profile, r xdealv1.Report, at time.Time
 	if err != nil {
 		return nil, "", err
 	}
-	record, err := cli.Seal(cli.Request{Version: "capsule-seal-request/v1", Capsule: capsule, Payload: payload}, key)
+	// The report is signed with the key that signed the deal's first record,
+	// the store's record key; an ML-DSA pair carries that key.
+	identity, err := s.recordSigningIdentity()
 	if err != nil {
 		return nil, "", err
 	}
-	pair, err := xdealv1.ReportPair(record.Capsule, record.ProducerEnvelope, payload)
+	record, err := cli.SealWith(cli.Request{Version: "capsule-seal-request/v1", Capsule: capsule, Payload: payload}, identity)
+	if err != nil {
+		return nil, "", err
+	}
+	pair, err := xdealv1.ReportPair(record.Capsule, record.ProducerEnvelope, payload, xdealv1.SignerKeys(s.shelf)...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -629,11 +637,16 @@ func (s *dealSession) v1ReportBundle(ctx context.Context, logID string, snap xde
 	var carried struct {
 		Record     json.RawMessage `json:"record"`
 		AgentInput json.RawMessage `json:"agent_input"`
+		PublicKey  json.RawMessage `json:"public_key"`
 	}
 	if err := json.Unmarshal(pair, &carried); err != nil {
 		return nil, err
 	}
-	reportExt, err := json.Marshal(map[string]json.RawMessage{"record": carried.Record, "agent_input": carried.AgentInput})
+	section := map[string]json.RawMessage{"record": carried.Record, "agent_input": carried.AgentInput}
+	if carried.PublicKey != nil {
+		section["public_key"] = carried.PublicKey
+	}
+	reportExt, err := json.Marshal(section)
 	if err != nil {
 		return nil, err
 	}
@@ -657,7 +670,7 @@ func (s *dealSession) v1ReportBundle(ctx context.Context, logID string, snap xde
 	if err != nil {
 		return nil, err
 	}
-	if err := cli.VerifyProducedBundle(decoded, true); err != nil {
+	if err := s.verifyProducedBundle(decoded, true); err != nil {
 		return nil, err
 	}
 	if err := checkProducedReport(decoded); err != nil {

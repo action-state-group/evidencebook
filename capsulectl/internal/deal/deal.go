@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
@@ -28,6 +29,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	dealapi "github.com/action-state-group/evidencebook/deal"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
@@ -62,17 +64,22 @@ var dealIndexSchema = []string{
 // dealSession holds the write lock, the index handle and the signing key for
 // one deal command, and the store opened for the one deal it acts on.
 type dealSession struct {
-	p      cli.Profile
-	dp     cli.Profile // p with the deal's own log selected
-	db     *sql.DB
-	index  dealIndex // the store's step and report index (deal_index.go)
-	t      *cli.Target
-	key    ed25519.PrivateKey
-	keys   []ed25519.PublicKey
-	secret []byte // the store secret
-	dkey   []byte // the current deal's key
-	unlock func() error
-	shared bool // a read under the shared lock (openDealStoreRead)
+	p     cli.Profile
+	dp    cli.Profile // p with the deal's own log selected
+	db    *sql.DB
+	index dealIndex // the store's step and report index (deal_index.go)
+	t     *cli.Target
+	key   ed25519.PrivateKey
+	keys  []ed25519.PublicKey
+	// identity is the store's ML-DSA record key, nil for a store whose records
+	// the Ed25519 key signs; coseKeys are the ML-DSA keys records verify
+	// under, the profile's trusted_cose_keys and the store's own.
+	identity *emit.SigningIdentity
+	coseKeys []cosekey.Key
+	secret   []byte // the store secret
+	dkey     []byte // the current deal's key
+	unlock   func() error
+	shared   bool // a read under the shared lock (openDealStoreRead)
 	// hostCadence is the witness state dealReportBundle found for the bundle
 	// it last built, what a bundle that is not witnessed no longer carries;
 	// "not_carried" for a bundle read from a file (deal report --from-bundle).
@@ -477,7 +484,7 @@ func (s *dealSession) load(ctx context.Context, dealID string) (_ []sealedEvent,
 		if err != nil {
 			return nil, err
 		}
-		checks, err := artifact.Verify(record, s.keys)
+		checks, err := artifact.Verify(record, s.keys, s.verifyOptions()...)
 		if err != nil {
 			return nil, err
 		}
@@ -903,7 +910,7 @@ func (s *dealSession) fixStep(dealID string, events []sealedEvent, ev dealEvent)
 // publishStep persists and appends a prepared step and records its log
 // position.
 func (s *dealSession) publishStep(ctx context.Context, request cli.Request, se sealedEvent) (sealedEvent, error) {
-	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.t.Publish(ctx, request, s.key) })
+	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.publishRecord(ctx, s.t, request) })
 	if err != nil {
 		return sealedEvent{}, err
 	}
@@ -1209,6 +1216,15 @@ func dealInitCommand() *cobra.Command {
 		cpKey, err := resolveKey(checkpointFrom)
 		if err != nil {
 			return err
+		}
+		// A new store signs with its Ed25519 key: a directory that already
+		// holds a record key is refused before anything is written there.
+		for _, name := range []string{recordkey.File, recordkey.SeedFile} {
+			if _, err = os.Lstat(filepath.Join(dir, name)); err == nil {
+				return cli.InputError(filepath.Join(dir, name) + " already exists: deal init does not create a store in a directory that already holds a record key. Pass another --dir.")
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
 		}
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return err

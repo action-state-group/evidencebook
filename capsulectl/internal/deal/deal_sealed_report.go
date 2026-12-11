@@ -41,7 +41,7 @@ func (s *dealSession) dealSealReport(ctx context.Context, dealID, audience, refe
 	if err = s.index.prepareReport(ctx, dealID, record.CapsuleID, audience); err != nil {
 		return "", err
 	}
-	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.t.Publish(ctx, request, s.key) })
+	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.publishRecord(ctx, s.t, request) })
 	if err == nil && pub.CapsuleID != record.CapsuleID {
 		err = cli.ErrConflict
 	}
@@ -121,13 +121,17 @@ func dealReportOf(b map[string]interface{}) map[string]interface{} {
 // It returns the report's capsule id and the copy's x-deal-report/v0
 // section. Nothing is stored: a later copy seals its own.
 func (s *dealSession) dealStandaloneReport(dealID, audience, referee string, ext, b map[string]interface{}) (string, map[string]interface{}, error) {
+	// `deal history` comes here without the export's own check.
+	if s.identity != nil {
+		return "", nil, cli.Hint(cli.ErrInput, "an x-deal-v0 deal's report cannot be signed with an ML-DSA record key")
+	}
 	bound, err := dealBoundCheckpoint(b)
 	if err != nil {
 		return "", nil, err
 	}
 	// The report is signed by the key that signed the deal's last step, or
 	// a copy made now would not verify (DealReportEntry check 2).
-	switch last := DealLastStepKey(b); {
+	switch last := DealLastStepKey(b, nil); {
 	case last == "":
 		return "", nil, cli.Hint(cli.ErrConflict, "the copy's last step does not verify, so no report can be bound to it")
 	case last != hex.EncodeToString(s.key.Public().(ed25519.PublicKey)):

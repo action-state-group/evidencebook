@@ -106,6 +106,11 @@ func (s *dealSession) dealReportBundleAt(ctx context.Context, events []sealedEve
 		}
 		delete(withhold, heldReport)
 	}
+	// An x-deal-v0 report has no place for the key an ML-DSA signature
+	// needs: refused before a checkpoint is cut or a report appended.
+	if s.identity != nil && sealReport && heldReport == "" {
+		return nil, cli.Hint(cli.ErrInput, "an x-deal-v0 deal's report cannot be signed with an ML-DSA record key")
+	}
 	b, cadence, err := s.dealAssemble(ctx, events, withhold)
 	if err != nil {
 		return nil, err
@@ -160,7 +165,7 @@ func (s *dealSession) dealReportBundleAt(ctx context.Context, events []sealedEve
 		extensions[dealSellerExtension] = map[string]interface{}{}
 	}
 	b["extensions"] = extensions
-	if err = cli.VerifyProducedBundle(b, true); err != nil {
+	if err = s.verifyProducedBundle(b, true); err != nil {
 		return nil, err
 	}
 	// A copy is written only when its standalone report verifies, as a
@@ -217,7 +222,7 @@ func (s *dealSession) dealAssemble(ctx context.Context, events []sealedEvent, wi
 // as it stands: it cuts nothing, so every event in events must be covered
 // by that checkpoint.
 func (s *dealSession) dealAssembleAtCheckpoint(ctx context.Context, events []sealedEvent, withhold map[string]bool) (map[string]interface{}, map[string]interface{}, error) {
-	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{
+	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys,
 		Root: events[len(events)-1].CapsuleID, ClosureDepth: len(events) - 1, Payloads: "selected", WithDisclosure: true, Withhold: withhold,
 	})
 	if err != nil {
@@ -450,6 +455,9 @@ func dealReportHTML(ctx context.Context, b map[string]interface{}, countersign *
 			return "", err
 		}
 		extra = append(extra, "--"+stampProofFlag, proofPath, "--witness-directory", pageWitness.directory)
+	}
+	if err := refuseMLDSAPage(b); err != nil {
+		return "", err
 	}
 	report, err := selfVerifyReport(ctx, bundle, nil, "", extra)
 	if err != nil {

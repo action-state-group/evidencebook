@@ -19,6 +19,7 @@ import (
 	"github.com/action-state-group/capsule-emit/go/artifact"
 	artifactjsonl "github.com/action-state-group/capsule-emit/go/artifact/jsonl"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	"github.com/spf13/cobra"
 )
 
@@ -200,12 +201,12 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	if err != nil {
 		return openedBook{}, err
 	}
-	identity, err := recordIdentity(p.Connection.Database, ephemeral)
+	identity, err := recordkey.Identity(p.Connection.Database, ephemeral)
 	if err != nil {
 		return openedBook{}, err
 	}
 	if identity != nil && !ephemeral {
-		if err = requireListedRecordKey(p, identity); err != nil {
+		if err = recordkey.RequireListed(p, p.Connection.Database, identity); err != nil {
 			return openedBook{}, err
 		}
 	}
@@ -275,7 +276,7 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 		return openedBook{}, errors.Join(bookError(err), store.Release(), substrate.Release())
 	}
 	if identity == nil && !ephemeral {
-		if err = requireRecordKeyFiles(ctx, book, p.Connection.Database); err != nil {
+		if err = recordkey.RequireEd25519Book(ctx, book, p.Connection.Database); err != nil {
 			return openedBook{}, errors.Join(err, book.Release())
 		}
 	}

@@ -10,10 +10,20 @@ import (
 	"strings"
 	"time"
 
+	"crypto/ed25519"
+	"encoding/hex"
+	"path/filepath"
+
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 )
 
@@ -75,6 +85,19 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 	if err != nil {
 		return err
 	}
+	// A store whose records an ML-DSA key signs keeps it beside deal.db. A
+	// read needs only its public key; a write needs the seed, and the profile
+	// must list the key, or the store's originals refuse every record.
+	dir := filepath.Dir(dbPath)
+	identity, err := recordkey.Identity(dir, s.shared)
+	if err != nil {
+		return err
+	}
+	if identity != nil && !s.shared {
+		if err = recordkey.RequireListed(s.p, dir, identity); err != nil {
+			return err
+		}
+	}
 	// An x-deal-v1 verb that takes a record from the other side asks, through
 	// its context, for the shelf's store of received records, with the v1
 	// profile that reads them (v1ReceiveContext); no other verb opens it.
@@ -94,7 +117,7 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 	shelf, err := evidencebook.OpenSQLiteShelf(ctx, evidencebook.ShelfConfig{
 		Path: dbPath, LockPath: dbPath + ".deal.lock", Receive: receive, Window: window,
 		Operator: s.p.Name, Developer: "capsulectl-deal",
-		Signer: signer, CheckpointKey: checkpointKey, Originals: originals,
+		Signer: signer, RecordIdentity: identity, CheckpointKey: checkpointKey, Originals: originals,
 		// The deal clock (cli.Clock), or, while a book record is appended,
 		// the time it carries (appendBook, note §2.2).
 		Now: func() time.Time {
@@ -115,7 +138,172 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 		s.v1Profile.Shelf = shelf
 	}
 	s.unlock = shelf.Release
+	s.identity = identity
+	if s.coseKeys, err = cli.ParseCOSEKeys(s.p.TrustedCOSEKeys); err != nil {
+		return err
+	}
+	if identity != nil {
+		s.coseKeys = append(s.coseKeys, shelf.RecordKey())
+	}
+	if s.shared {
+		return nil
+	}
+	return s.markRecordKey(ctx, dir)
+}
+
+// markRecordKey keeps in the store itself which ML-DSA key signs its
+// records, and refuses to write with any other: another key restored over it,
+// or the Ed25519 key of a store that lost both record key files and would
+// otherwise read as an Ed25519 one, whatever its profile still lists. An
+// Ed25519 store gets no table.
+func (s *dealSession) markRecordKey(ctx context.Context, dir string) error {
+	if s.identity == nil {
+		return s.requireUnmarked(ctx, dir)
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, key_id TEXT NOT NULL)`); err != nil {
+		return err
+	}
+	own := hex.EncodeToString(s.identity.PublicKey())
+	ownID := hex.EncodeToString(s.identity.KeyID())
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key, key_id) VALUES (1, ?, ?)`, own, ownID); err != nil {
+		return err
+	}
+	var kept, keptID string
+	if err := s.db.QueryRowContext(ctx, `SELECT public_key, key_id FROM deal_record_key WHERE id = 1`).Scan(&kept, &keptID); err != nil {
+		return err
+	}
+	if kept != own {
+		return cli.InputError(fmt.Sprintf("%s holds ML-DSA key %s, but this store's records are signed with key %s, and the store stays signed with that key: restore %s and %s from this store's backup",
+			filepath.Join(dir, recordkey.File), ownID, keptID, recordkey.File, recordkey.SeedFile))
+	}
 	return nil
+}
+
+// requireUnmarked refuses the Ed25519 key on a store whose records an ML-DSA
+// key signs.
+func (s *dealSession) requireUnmarked(ctx context.Context, dir string) error {
+	var marked int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'deal_record_key'`).Scan(&marked); err != nil {
+		return err
+	}
+	if marked == 0 {
+		return nil
+	}
+	return cli.InputError(fmt.Sprintf("this store's records are signed with ML-DSA and %s is missing: restore %s and %s from a backup", filepath.Join(dir, recordkey.File), recordkey.File, recordkey.SeedFile))
+}
+
+// recordSigningIdentity is the identity that signs the records the plugin
+// seals itself: the store's ML-DSA record key, else the profile's Ed25519 key.
+// The responses, refusals, card registrations, pins and checkpoints a store
+// signs stay with the Ed25519 key.
+func (s *dealSession) recordSigningIdentity() (emit.SigningIdentity, error) {
+	// A read session holds the public key only; a report it signs (--out)
+	// needs the seed, which is refused when missing.
+	if s.identity != nil && s.shared {
+		identity, err := recordkey.Identity(filepath.Dir(s.p.Connection.Database), false)
+		if err != nil {
+			return emit.SigningIdentity{}, err
+		}
+		if identity == nil {
+			return emit.SigningIdentity{}, cli.ErrConflict
+		}
+		return *identity, nil
+	}
+	if s.identity != nil {
+		return *s.identity, nil
+	}
+	// A read session did not check this when it opened.
+	if s.shared {
+		if err := s.requireUnmarked(context.Background(), filepath.Dir(s.p.Connection.Database)); err != nil {
+			return emit.SigningIdentity{}, err
+		}
+	}
+	return emit.NewEd25519SigningIdentity(s.key)
+}
+
+// sealRecord is cli.Seal under the store's record key.
+func (s *dealSession) sealRecord(request cli.Request) (artifact.Record, error) {
+	if s.identity == nil {
+		return cli.Seal(request, s.key)
+	}
+	identity, err := s.recordSigningIdentity()
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	return cli.SealWith(request, identity)
+}
+
+// publishRecord is t.Publish under the store's record key.
+func (s *dealSession) publishRecord(ctx context.Context, t *cli.Target, request cli.Request) (cli.Publication, error) {
+	if s.identity == nil {
+		return t.Publish(ctx, request, s.key)
+	}
+	identity, err := s.recordSigningIdentity()
+	if err != nil {
+		return cli.Publication{}, err
+	}
+	return t.PublishWith(ctx, request, identity)
+}
+
+// verifyOptions trusts the ML-DSA keys in artifact.Verify.
+func (s *dealSession) verifyOptions() []artifact.Option {
+	if len(s.coseKeys) == 0 {
+		return nil
+	}
+	return []artifact.Option{artifact.TrustMLDSA(s.candidateKeys()...)}
+}
+
+// partyKey is the hex of the store's record key: the key that names this
+// party in a deal.
+func (s *dealSession) partyKey() string {
+	if s.identity != nil {
+		return hex.EncodeToString(s.identity.PublicKey())
+	}
+	return hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
+}
+
+// verifyProducedBundle is verifyProducedWith under the session's ML-DSA keys.
+func (s *dealSession) verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
+	return verifyProducedWith(value, disclosuresRequired, s.coseKeys)
+}
+
+// verifyProducedWith is cli.VerifyProducedBundle, which checks no ML-DSA
+// signature. On a bundle with ML-DSA records it makes the same checks with
+// keys and refuses one whose verdict is not VALID, so with no key that
+// verifies them it is refused.
+func verifyProducedWith(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
+	if !hasMLDSARecord(value) {
+		return cli.VerifyProducedBundle(value, disclosuresRequired)
+	}
+	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
+	if result.GraphClosure.Status == "fail" || result.IntervalCoverage.Status != "pass" || result.PerRecordMembership.Status != "pass" {
+		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s membership=%s", result.GraphClosure.Status, result.IntervalCoverage.Status, result.PerRecordMembership.Status)
+	}
+	if disclosuresRequired {
+		for _, d := range result.Disclosures {
+			if d.Status == disclosure.Mismatch || d.Status == disclosure.Ineligible || d.Status == disclosure.NoCommittedDigest {
+				return errors.New("authoritative bundle verification rejected disclosures")
+			}
+		}
+	}
+	verdict, _, _, err := cli.AssessBundleWithKeys(value, nil, keys, dealReaderWith(keys))
+	if err != nil {
+		return err
+	}
+	if verdict != "VALID" {
+		return fmt.Errorf("authoritative bundle verification rejected produced evidence: verdict %s", verdict)
+	}
+	return nil
+}
+
+// candidateKeys are the raw ML-DSA public keys a record may verify under: an
+// ML-DSA envelope does not carry its key.
+func (s *dealSession) candidateKeys() [][]byte {
+	var keys [][]byte
+	for _, key := range s.coseKeys {
+		keys = append(keys, key.Pub)
+	}
+	return keys
 }
 
 // cadenceOf opens the profile's cadence on the shelf, once per session.

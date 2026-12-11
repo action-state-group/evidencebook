@@ -103,7 +103,7 @@ func (s *dealSession) v1CapsuleWithInput(capsuleID string, events []sealedEvent)
 	if err != nil {
 		return nil, err
 	}
-	record, err := cli.Seal(request, s.key)
+	record, err := s.sealRecord(request)
 	if err != nil {
 		return nil, err
 	}

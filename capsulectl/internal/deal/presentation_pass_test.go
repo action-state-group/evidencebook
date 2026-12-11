@@ -221,6 +221,10 @@ const (
 	// files unpacked beside the launcher; these commands run with no plugin
 	// installed (see TestPresentationPassADealWithoutThePluginModules).
 	passDealDiffers = "deal report --html built the golden with the receipt module; with no plugin module installed, presentation build's page is the fallback"
+	// The golden is drawn with the contract's wording pack, which report
+	// build takes (--wording); presentation build is given none, so its page
+	// has no obligation texts.
+	passPackDiffers = "report build draws the golden with the wording pack; presentation build is given none"
 	passCardDiffers = "report build stamps the card extension into the bundle; presentation build packages the bundle as given, so the bundle digest differs"
 )
 
@@ -229,7 +233,7 @@ var passFixtures = []passFixture{
 	{dir: "2-unilateral-receipt", list: passNoAggregate, view: "no-aggregate", differs: passDealDiffers},
 	{dir: "3-bilateral-composed", list: passNoAggregate, view: "no-aggregate"},
 	{dir: "4-monthly-outcome", list: "aac.builtin.result-outcome-report/v0", view: "outcome-report", differs: passCardDiffers},
-	{dir: "5-monthly-compliance", list: "aac.builtin.result-compliance/v0", view: "compliance", differs: passCardDiffers},
+	{dir: "5-monthly-compliance", list: "capsuleviewer.contract-report/v0", view: "contract-report", differs: passPackDiffers},
 	{dir: "6-generic-fallback", list: passNoAggregate, view: "no-aggregate"},
 	{dir: "6-generic-fallback-unknown-extension", list: passNoAggregate, view: "no-aggregate"},
 	{dir: "7-receipt-declared-rules", list: passNoAggregate, view: "no-aggregate", differs: passDealDiffers},

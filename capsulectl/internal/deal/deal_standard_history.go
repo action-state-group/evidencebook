@@ -415,7 +415,7 @@ func shCardCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if err = cli.VerifyProducedBundle(value, true); err != nil {
+		if err = s.verifyProducedBundle(value, true); err != nil {
 			return err
 		}
 		if err = cli.AtomicFile(out, encoded, false); err != nil {
@@ -623,7 +623,7 @@ func (x shelfDealIndex) sealedPayload(ctx context.Context, keys []ed25519.Public
 	if err != nil {
 		return nil, false, err
 	}
-	return payloadOf(held, keys)
+	return payloadOf(held, keys, x.verify...)
 }
 
 // standardHistoryBundle seals the card as a Capsule on a log of its own,
@@ -670,14 +670,14 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 		err = errors.Join(err, s.t.Close())
 		s.t = nil
 	}()
-	pub, err := s.t.Publish(ctx, request, s.key)
+	pub, err := s.publishRecord(ctx, s.t, request)
 	if err != nil {
 		return nil, err
 	}
 	if _, err = cli.CutCheckpoint(ctx, localOnly(s.dp), s.t.Log); err != nil {
 		return nil, err
 	}
-	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{
+	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys,
 		Root: pub.CapsuleID, Payloads: "all", WithDisclosure: true,
 	})
 	if err != nil {
@@ -786,8 +786,8 @@ func shAsOfBlock(h standardHistoryCard) map[string]interface{} {
 
 // payloadOf is a held Capsule's payload, and whether the Capsule verifies
 // under keys with that payload bound.
-func payloadOf(held artifact.Record, keys []ed25519.PublicKey) ([]byte, bool, error) {
-	checks, err := artifact.Verify(held, keys)
+func payloadOf(held artifact.Record, keys []ed25519.PublicKey, opts ...artifact.Option) ([]byte, bool, error) {
+	checks, err := artifact.Verify(held, keys, opts...)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: a held Capsule: %v", cli.ErrConflict, err)
 	}

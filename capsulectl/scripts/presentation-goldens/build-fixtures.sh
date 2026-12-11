@@ -340,14 +340,29 @@ month() { # fixture dir, kind, card
     jq -n --arg k "$key" --arg v "$(publish "requests/$file")" '{($k): $v}' >>ids.jsonl
   done < <(jq -r '.[] | [.key, .file] | @tsv' requests/manifest.json)
   jq -s 'add' ids.jsonl >ids.json
+  if [[ "$2" == compliance ]]; then
+    python3 "$here/month.py" calibration "$2" ids.json calibration
+    while IFS=$'\t' read -r key file; do
+      jq -n --arg k "$key" --arg v "$(publish "calibration/$file")" '{($k): $v}' >>ids.jsonl
+    done < <(jq -r '.[] | [.key, .file] | @tsv' calibration/manifest.json)
+    jq -s 'add' ids.jsonl >ids.json
+  fi
   python3 "$here/month.py" result "$2" ids.json >result-request.json
   root_id=$(publish result-request.json)
   capsulectl cll checkpoint create --profile example >/dev/null
   capsulectl disclose --profile example --root "$root_id" --out disclosed.json >/dev/null
   jq --argjson ext "$(python3 "$here/month.py" extension "$2")" '.extensions = ((.extensions // {}) + $ext)' disclosed.json >bundle.json
-  capsulectl book report build --bundle bundle.json --card "$3" --out page.html >/dev/null
+  # The compliance card takes its words from a wording pack.
+  local wording=() digest=""
+  if [[ "$2" == compliance ]]; then
+    python3 "$here/month.py" wording "$2" >wording.json
+    digest=$(shasum -a 256 wording.json | cut -d' ' -f1)
+    wording=(--wording wording.json --wording-digest "$digest")
+    cp wording.json "$out/$1/"
+  fi
+  capsulectl book report build --bundle bundle.json --card "$3" ${wording[@]+"${wording[@]}"} --out page.html >/dev/null
   cp bundle.json page.html "$out/$1/"
-  meta "$1" "$(jq -n --arg k "$2" --arg card "$3" --arg v "$(verdict bundle.json)" '{kind: ("monthly-" + $k), emitted_by: ("capsulectl book report build --bundle bundle.json --card " + $card + " --out page.html"), rerender: "report-build", card: $card, page: "written", verify: $v}')"
+  meta "$1" "$(jq -n --arg k "$2" --arg card "$3" --arg d "$digest" --arg v "$(verdict bundle.json)" '(if $d == "" then "" else " --wording wording.json --wording-digest " + $d end) as $w | {kind: ("monthly-" + $k), emitted_by: ("capsulectl book report build --bundle bundle.json --card " + $card + $w + " --out page.html"), rerender: "report-build", card: $card, page: "written", verify: $v} + (if $d == "" then {} else {wording: "wording.json", wording_sha256: $d} end)')"
 }
 month 4-monthly-outcome outcome outcome
 month 5-monthly-compliance compliance obligation

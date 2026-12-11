@@ -164,7 +164,7 @@ func (s *dealSession) dealBundleFrom(raw []byte, dealID string, events []sealedE
 	if err != nil {
 		return nil, err
 	}
-	if err = cli.VerifyProducedBundle(b, true); err != nil {
+	if err = s.verifyProducedBundle(b, true); err != nil {
 		return nil, notThis("it does not verify")
 	}
 	if err = CheckDealStandaloneReport(b); err != nil {

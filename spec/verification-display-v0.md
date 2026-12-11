@@ -59,10 +59,15 @@ Every term below is used with this meaning throughout this document.
   and payloads are not shown (section 8, I1).
 - **Verified**: the bundle passed the viewer's verification gate (graph closure, interval
   coverage unless the bundle is a producer selection, which has no interval to check,
-  per-record membership proven or unbound, every record's identity, every disclosure a match or
-  withheld), and its strict verdict is not `invalid`, with one exception: records not
-  yet checkpointed (section 6.2). Today this is `bundleVerified` in
-  `ts/src/verification-page.ts` (Go: `bundle.Verified`).
+  per-record membership proven, every record's identity, every disclosure a match or
+  withheld), and its strict verdict is not `invalid`. Today the gate is `bundleVerified` in
+  `ts/src/verification-page.ts` (Go: `bundle.Verified`), which also passes records not yet
+  checkpointed; those are not Verified here.
+- **Drawable**: a page may show the bundle's records. A Verified bundle is Drawable, and so are
+  two others that are not Verified: one where no check failed and the only shortfall is a
+  checkpoint the page did not check (it is unsigned, or signed with no key here to check it),
+  and one whose records are not yet checkpointed (both in section 6.2). Today this is
+  `bundleDrawable` in `ts/src/verification-page.ts` (Go: `bundle.Drawable`).
 - **Wording pack**: the presentation words a module draws with, identified by the SHA-256 of its
   bytes (`wording_sha256`).
 - **Presentation words**: labels, headings, column names, explanations, notices and button text.
@@ -158,7 +163,7 @@ or that covers only part of the log leaves the strict verdict as it was and chan
 | checking | `checking` | (absent) | no |
 | verified | `verified` | `valid` | yes |
 | incomplete | `incomplete` | `incomplete` or `valid` (unwitnessed, below) | yes |
-| failed | `failed` | `invalid` | no (the refusal of section 8 follows the banner); see the known gap below |
+| failed | `failed` | `invalid` | no (the refusal of section 8 follows the banner) |
 | unable to verify | `unable` | (absent) | no |
 
 - **checking** is drawn as soon as rendering starts and stays until the checks finish. No
@@ -186,9 +191,13 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   was authenticated or carries no signature. The records are shown, each such row saying it is
   sealed and not yet checkpointed, and the per-record membership check is listed as not
   checked, not as failed, an exception to section 6.1. A record that claims a position its proof does not hold is a failure.
-  Known gap (not normative): a runtime that reaches no strict verdict still draws a record bound to no log
-  position as failed and shows the records, against the table above
-  ([agent-action-capsule#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
+- **a checkpoint not checked** is the **incomplete** state with `data-verdict` `incomplete`:
+  nothing failed, and the checkpoint was not checked because it carries no signature or because
+  the page holds no key to check it. The records are shown (the bundle is Drawable), and the
+  details line names the unchecked checkpoint. It is never drawn as verified. A checkpoint that
+  was checked and failed is **failed**, and the page draws the refusal. This does not widen the
+  records-not-yet-checkpointed case above, which still needs a checkpoint that was
+  authenticated or carries no signature.
 - **unable to verify** means the runtime could not run the checks at all. It is never drawn
   as failed.
 - "Records shown" is what the checks allow.
@@ -258,7 +267,7 @@ commitment = lowercase_hex( SHA-256( JCS( { "nonce": N, "text": T } ) ) )
 
 ## 8. Invariants
 
-- **I1. Failure collapses to the refusal.** A page whose bundle is not Verified draws the
+- **I1. Failure collapses to the refusal.** A page whose bundle is not Drawable draws the
   banner, the refusal and the verification page, and no module content. The refusal's text is
   the core's:
   "This bundle did not verify. Its records, rows and payloads are not shown; the verification

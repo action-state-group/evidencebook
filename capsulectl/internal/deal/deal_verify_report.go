@@ -18,6 +18,7 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/evidencebook/dealprofile"
 )
 
@@ -99,11 +100,22 @@ func standaloneReportEntry(value map[string]interface{}, x map[string]interface{
 	fail := map[string]any{"kind": profile, "status": "fail", "findings": []string{"sealed_report_unverified"}}
 	record, _ := x["record"].(map[string]interface{})
 	input, _ := x["agent_input"].(map[string]interface{})
-	if len(x) != 2 || record == nil || input == nil || record["capsule_id"] != id || record["action_id"] != DealReportActionID {
+	// An x-deal-v1 report an ML-DSA key signed carries that key beside the
+	// record; no other section has a third member.
+	members, publicKey := 2, []byte(nil)
+	if carried, present := x["public_key"]; present && profile == DealProfileV1 {
+		text, _ := carried.(string)
+		decoded, err := hex.DecodeString(text)
+		if err != nil || len(decoded) == 0 {
+			return fail
+		}
+		members, publicKey = 3, decoded
+	}
+	if len(x) != members || record == nil || input == nil || record["capsule_id"] != id || record["action_id"] != DealReportActionID {
 		return fail
 	}
-	key, ok := verifiedProducerKey(record)
-	if !ok || key != DealLastStepKey(value) || profile == DealProfileV1 && hasUnclassifiedRecord(value) {
+	key, ok := verifiedProducerKey(record, publicKey)
+	if !ok || key != DealLastStepKey(value, publicKey) || profile == DealProfileV1 && hasUnclassifiedRecord(value) {
 		return fail
 	}
 	if checked := agentInputDisclosure(record, input); !checked.OK() || checked.DisclosuresMatched() != 1 {
@@ -152,7 +164,7 @@ func standaloneReportEntry(value map[string]interface{}, x map[string]interface{
 			// The deal plugin registered the profile's report rule
 			// (the plugin's own rule, dealV1ReportVerifier): the pass below rests on it.
 			entry := map[string]any{"kind": profile, "status": "pass", DealReportPointer: id, "report": "standalone", "as_of": dealReportAsOfV1(asOf)}
-			if err := runDealV1ReportRule(record, input, section); err != nil {
+			if err := runDealV1ReportRule(record, input, x["public_key"], section); err != nil {
 				entry["status"] = "fail"
 				entry["findings"] = []string{DealV1ReportRuleFailed}
 				entry["note"] = "the x-deal-v1 report rule failed: " + err.Error()
@@ -236,8 +248,9 @@ func dealReportAsOf(value map[string]interface{}, witnesses aacbundle.ClaimResul
 var dealCopyAudiences = map[string]bool{dealprofile.AudienceCounterparty: true, dealprofile.AudienceAdjudicator: true, dealprofile.AudienceKeep: true}
 
 // verifiedProducerKey is a record's producer key, hex, when its signature
-// verifies under its own key_id.
-func verifiedProducerKey(record map[string]interface{}) (string, bool) {
+// verifies under its own key_id. An ML-DSA signature does not carry its key:
+// publicKey is the one to check it with, and nil for an Ed25519 record.
+func verifiedProducerKey(record map[string]interface{}, publicKey []byte) (string, bool) {
 	id, _ := record["capsule_id"].(string)
 	sig, _ := record["signature"].(string)
 	key, _ := record["key_id"].(string)
@@ -245,6 +258,13 @@ func verifiedProducerKey(record map[string]interface{}) (string, bool) {
 	keyBytes, keyErr := hex.DecodeString(key)
 	if sigErr != nil || keyErr != nil || id == "" {
 		return "", false
+	}
+	if publicKey != nil {
+		signed, err := emit.VerifyEnvelopeWithKeys(id, envelopeBytes, publicKey)
+		if err != nil || !bytes.Equal(signed.PublicKey, publicKey) || !bytes.Equal(envelope.ProtectedKID(envelopeBytes), keyBytes) {
+			return "", false
+		}
+		return hex.EncodeToString(signed.PublicKey), true
 	}
 	result := envelope.Verify(id, envelopeBytes)
 	if !result.OK || !bytes.Equal(result.PublicKey, keyBytes) {
@@ -256,13 +276,14 @@ func verifiedProducerKey(record map[string]interface{}) (string, bool) {
 // DealLastStepKey is the verified producer key (hex) of a deal's last step
 // in a bundle: the record at the highest log position whose evidence record
 // header is a step's. "" when there is none, or it does not verify. A
-// standalone report must be signed by it (capsule-cli#294).
-func DealLastStepKey(value map[string]interface{}) string {
+// standalone report must be signed by it (capsule-cli#294). publicKey is as
+// verifiedProducerKey takes it.
+func DealLastStepKey(value map[string]interface{}, publicKey []byte) string {
 	last := lastStepRecord(value)
 	if last == nil {
 		return ""
 	}
-	key, ok := verifiedProducerKey(last)
+	key, ok := verifiedProducerKey(last, publicKey)
 	if !ok {
 		return ""
 	}
@@ -393,8 +414,12 @@ func init() { dealV1ReportVerifier = verifyV1Report }
 
 // runDealV1ReportRule hands the plugin's rule the report pair and the
 // bundle's x-deal-v1 extension.
-func runDealV1ReportRule(record, input, section map[string]interface{}) error {
-	report, err := json.Marshal(map[string]interface{}{"record": record, "agent_input": input})
+func runDealV1ReportRule(record, input map[string]interface{}, publicKey interface{}, section map[string]interface{}) error {
+	pair := map[string]interface{}{"record": record, "agent_input": input}
+	if publicKey != nil {
+		pair["public_key"] = publicKey
+	}
+	report, err := json.Marshal(pair)
 	if err != nil {
 		return err
 	}

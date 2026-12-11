@@ -104,14 +104,6 @@ export const BANNER_STATES: readonly WireBannerState[] = [
     line: VERIFICATION_BANNER_LINES.incompleteNoList,
   },
   {
-    id: "failed",
-    description: "A check failed and the records are still shown.",
-    data_verify: "failed",
-    data_verdict: "invalid",
-    records_shown: true,
-    line: VERIFICATION_BANNER_LINES.failed,
-  },
-  {
     id: "refused",
     description:
       "A check failed and the page's own checks refuse the records; the refusal line follows.",

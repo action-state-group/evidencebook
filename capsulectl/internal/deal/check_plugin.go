@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	emitartifact "github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
@@ -313,7 +314,12 @@ func mapRulesAnswer(orig *dealRules, now dealRules) cli.CheckAnswer {
 
 // shelfCheckLog is cli.CheckLog over the shelf's check host log. Every call
 // runs under the shelf's lock through HostLog.Write, on the log's own stores.
-type shelfCheckLog struct{ host *evidencebook.HostLog }
+type shelfCheckLog struct {
+	host *evidencebook.HostLog
+	// cose is the profile's trusted_cose_keys: PublishWith refuses an
+	// identity they do not list.
+	cose []string
+}
 
 // shelfArtifacts is the shelf's artifact store as cli.ArtifactStore asks for
 // it: the shelf provisions its own originals, so Init has nothing to do.
@@ -329,18 +335,38 @@ func (l shelfCheckLog) target(st evidencebook.HostLogStores) *cli.Target {
 // (nil in the plugin).
 var checkPublishHook func(kind string) error
 
+func runCheckPublishHook(r cli.Request) error {
+	if checkPublishHook == nil {
+		return nil
+	}
+	var body struct {
+		Kind string `json:"kind"`
+	}
+	_ = json.Unmarshal(r.Payload, &body)
+	return checkPublishHook(body.Kind)
+}
+
 func (l shelfCheckLog) Publish(ctx context.Context, r cli.Request, key ed25519.PrivateKey) (pub cli.Publication, err error) {
-	if hook := checkPublishHook; hook != nil {
-		var body struct {
-			Kind string `json:"kind"`
-		}
-		_ = json.Unmarshal(r.Payload, &body)
-		if err = hook(body.Kind); err != nil {
-			return pub, err
-		}
+	if err = runCheckPublishHook(r); err != nil {
+		return pub, err
 	}
 	err = l.host.Write(ctx, func(st evidencebook.HostLogStores) error {
 		pub, err = l.target(st).Publish(ctx, r, key)
+		return err
+	})
+	return pub, err
+}
+
+// PublishWith is Publish under the store's ML-DSA record key
+// (cli.CheckIdentityLog).
+func (l shelfCheckLog) PublishWith(ctx context.Context, r cli.Request, identity emit.SigningIdentity) (pub cli.Publication, err error) {
+	if err = runCheckPublishHook(r); err != nil {
+		return pub, err
+	}
+	err = l.host.Write(ctx, func(st evidencebook.HostLogStores) error {
+		t := l.target(st)
+		t.Profile.TrustedCOSEKeys = l.cose
+		pub, err = t.PublishWith(ctx, r, identity)
 		return err
 	})
 	return pub, err
@@ -428,7 +454,15 @@ func (s *dealSession) checker(ctx context.Context) (cli.Checker, error) {
 	if operator == "" {
 		operator = "capsulectl"
 	}
-	return cli.Checker{Log: shelfCheckLog{host}, Key: s.key, Trusted: trusted, Pin: s.contract.pin, Operator: operator, Developer: "capsulectl"}, nil
+	checker := cli.Checker{Log: shelfCheckLog{host: host, cose: s.p.TrustedCOSEKeys}, Key: s.key, Trusted: trusted, Pin: s.contract.pin, Operator: operator, Developer: "capsulectl"}
+	if s.identity != nil {
+		identity, err := s.recordSigningIdentity()
+		if err != nil {
+			return cli.Checker{}, err
+		}
+		checker.Identity, checker.TrustedCOSE = &identity, s.coseKeys
+	}
+	return checker, nil
 }
 
 // ---- the gate ------------------------------------------------------------

@@ -26,6 +26,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	clljsonl "github.com/action-state-group/checkpointed-local-log/go/store/jsonl"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 )
 
 // A book profile has one log: its evidence book. `publish` seals the
@@ -175,7 +176,7 @@ func publishOwn(ctx context.Context, book *evidencebook.Book, artifacts cli.Arti
 	}
 	// The record is signed with the store's record key. plain above stays
 	// Ed25519: it only gives the request its id.
-	if own, err := recordIdentity(p.Connection.Database, false); err != nil {
+	if own, err := recordkey.Identity(p.Connection.Database, false); err != nil {
 		return cli.Publication{}, err
 	} else if own != nil {
 		identity = *own

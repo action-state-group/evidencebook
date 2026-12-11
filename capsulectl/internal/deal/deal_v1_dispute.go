@@ -58,7 +58,7 @@ func (s *dealSession) bookPairAt(ctx context.Context, d *v1Deal, seq int) ([]byt
 	if err != nil {
 		return nil, err
 	}
-	return xdealv1.BookPair(sealed, payload)
+	return xdealv1.BookPair(sealed, payload, xdealv1.SignerKeys(s.shelf)...)
 }
 
 // writePush writes a book record's pair as the file to send, and prints what

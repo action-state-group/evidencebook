@@ -260,7 +260,7 @@ func (s *dealSession) resultsBundle(ctx context.Context, dealID, root string, wi
 		return nil, nil, err
 	}
 	defer func() { err = errors.Join(err, t.Close()) }()
-	b, err := cli.AssembleBundle(ctx, t.Artifacts, t.Log, lp.LogID, cli.BundleOptions{
+	b, err := cli.AssembleBundle(ctx, t.Artifacts, t.Log, lp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys,
 		Root: root, ClosureDepth: 0, Payloads: "selected", WithDisclosure: true, Withhold: withhold,
 	})
 	if err != nil {
@@ -427,7 +427,7 @@ func (s *dealSession) shareTermsResult(c *cobra.Command, dealID string, events [
 	}
 	extensions := map[string]interface{}{}
 	b["extensions"] = extensions
-	if err = cli.VerifyProducedBundle(b, true); err != nil {
+	if err = s.verifyProducedBundle(b, true); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(b)

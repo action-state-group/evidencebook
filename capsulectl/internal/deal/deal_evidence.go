@@ -18,6 +18,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -377,7 +378,11 @@ func dealRecordResponse(c *cobra.Command, p cli.Profile, forID string, raw []byt
 			return bookError(e)
 		}
 		record["outcome"], record["artifact_kind"], record["artifact_digest"], record["anchor"] = evidencebook.OutcomeArtifact, a.ArtifactKind, a.ArtifactDigest, a.Anchor
-		if failure := verifyDealCopy(sent.request, *a, keys.Checkpoint, directory); failure != "" {
+		cose, e := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+		if e != nil {
+			return e
+		}
+		if failure := verifyDealCopy(sent.request, *a, keys.Checkpoint, directory, cose...); failure != "" {
 			record["outcome"], record["failure"] = dealOutcomeArtifactFailed, failure
 		}
 	default:
@@ -430,7 +435,7 @@ func (s *dealSession) replyCapsule(responseRecord string, record map[string]inte
 	if octets != nil {
 		request.Artifacts = []artifact.Artifact{{Name: "reply", State: artifact.Present, Content: octets}}
 	}
-	return cli.Seal(request, s.key)
+	return s.sealRecord(request)
 }
 
 // replyStore is the deal profile's artifact store, in the deal store's own
@@ -496,7 +501,7 @@ func (s *dealSession) keptReply(ctx context.Context, response *dealExchangeRow) 
 // checkpoint is signed by the pinned checkpoint key, is on the named deal's
 // own log, is the signed anchor, and meets the request's coverage. It
 // returns why it does not, or "".
-func verifyDealCopy(req dealEvidenceRequest, a dealArtifactResponse, checkpointKey string, directory *witness.Directory) string {
+func verifyDealCopy(req dealEvidenceRequest, a dealArtifactResponse, checkpointKey string, directory *witness.Directory, keys ...cosekey.Key) string {
 	if a.ArtifactKind != dealArtifactBundle {
 		return fmt.Sprintf("artifact kind %q is not %s", a.ArtifactKind, dealArtifactBundle)
 	}
@@ -507,7 +512,7 @@ func verifyDealCopy(req dealEvidenceRequest, a dealArtifactResponse, checkpointK
 	if value["bundle_kind"] != "evidence-bundle/v2" {
 		return "the artifact is not an evidence-bundle/v2"
 	}
-	if verdict, _ := nestedBundleVerdict(value, directory); verdict != "VALID" {
+	if verdict, _ := nestedBundleVerdict(value, directory, keys...); verdict != "VALID" {
 		return "the copy verifies " + verdict + ", not VALID"
 	}
 	_, statement := cli.CheckpointClaim(value)
@@ -1304,14 +1309,14 @@ func (s *dealSession) sealComposition(ctx context.Context, dealID, digest string
 		return nil, err
 	}
 	defer func() { _ = t.Close() }()
-	pub, err := t.Publish(ctx, request, s.key)
+	pub, err := s.publishRecord(ctx, t, request)
 	if err != nil {
 		return nil, err
 	}
 	if _, err = cli.CutCheckpoint(ctx, localOnly(lp), t.Log); err != nil {
 		return nil, err
 	}
-	b, err := cli.AssembleBundle(ctx, t.Artifacts, t.Log, lp.LogID, cli.BundleOptions{Root: pub.CapsuleID, Payloads: "selected", WithDisclosure: true})
+	b, err := cli.AssembleBundle(ctx, t.Artifacts, t.Log, lp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys, Root: pub.CapsuleID, Payloads: "selected", WithDisclosure: true})
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
 )
@@ -131,7 +132,7 @@ func (s *dealSession) ownDealHalf(ctx context.Context, dealID string) (*dealHalf
 	if !covered {
 		return nil, nil, cli.InputError("the deal's final close is not under a checkpoint yet: run `deal checkpoint` first")
 	}
-	capsule, err := cli.GetCapsule(ctx, s.t.Artifacts, record.RecordID)
+	capsule, err := cli.GetCapsuleWithKeys(ctx, s.t.Artifacts, record.RecordID, s.coseKeys)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -139,9 +140,10 @@ func (s *dealSession) ownDealHalf(ctx context.Context, dealID string) (*dealHalf
 	if err != nil {
 		return nil, nil, err
 	}
-	if half.book != hex.EncodeToString(s.key.Public().(ed25519.PublicKey)) {
+	if !signedBy(capsule, record.RecordID, s.partyKey()) {
 		return nil, nil, cli.Hint(cli.ErrConflict, "the deal's final close is not signed under this profile's signing key")
 	}
+	half.book = s.partyKey()
 	if !stepOfDeal(half.header, dealID) {
 		return nil, nil, cli.ErrConflict
 	}
@@ -221,9 +223,12 @@ func admitPeerHalf(dealID string, peer dealPeerCopy, digest string, openings map
 	}
 	record := copyRecord(peer.bundle, half.recordID)
 	// 1. Signed under the responder key the response pinned.
-	if half.book != peer.pinned || !signedBy(record, half.recordID, peer.pinned) {
+	if !signedBy(record, half.recordID, peer.pinned) {
 		return dealHalf{}, cli.InputError("record " + half.recordID + " is not signed under the responder key pinned for the response")
 	}
+	// The half names its signer by the public key; an ML-DSA record's key_id
+	// is that key's thumbprint.
+	half.book = peer.pinned
 	// 2. A step of this deal's book.
 	if !stepOfDeal(half.header, dealID) {
 		return dealHalf{}, cli.InputError("record " + half.recordID + " is not a step of deal " + dealID)
@@ -398,11 +403,21 @@ func signedBy(capsule map[string]interface{}, id, pinned string) bool {
 	sig, _ := capsule["signature"].(string)
 	key, _ := capsule["key_id"].(string)
 	envelopeBytes, err := hex.DecodeString(sig)
-	if err != nil || key != pinned {
+	if err != nil {
 		return false
 	}
 	keyBytes, err := hex.DecodeString(pinned)
 	if err != nil {
+		return false
+	}
+	if len(keyBytes) != ed25519.PublicKeySize {
+		// An ML-DSA key: the record names it by thumbprint.
+		// An Ed25519 envelope verifies under the key it carries, so the
+		// verified signer is compared with the key asked for.
+		signed, err := emit.VerifyEnvelopeWithKeys(id, envelopeBytes, keyBytes)
+		return err == nil && bytes.Equal(signed.PublicKey, keyBytes) && key == hex.EncodeToString(envelope.ProtectedKID(envelopeBytes))
+	}
+	if key != pinned {
 		return false
 	}
 	result := envelope.Verify(id, envelopeBytes)

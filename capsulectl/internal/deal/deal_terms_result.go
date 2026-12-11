@@ -3,16 +3,15 @@ package deal
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/action-state-group/evidencebook/dealprofile"
 	"os"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/action-state-group/evidencebook/dealprofile"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -178,10 +177,8 @@ func (s *dealSession) peerSide(ctx context.Context, dealID, response string, ope
 	return side, nil
 }
 
-// ownKey is this profile's signing key, as the hex a half's key_id carries.
-func (s *dealSession) ownKey() string {
-	return hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
-}
+// ownKey is this profile's record key, as the hex a half names its signer by.
+func (s *dealSession) ownKey() string { return s.partyKey() }
 
 // recompute runs evidencebook's recompute over the two sides.
 func recompute(a, b reconcileSide, period evidencebook.ResultPeriod, generatedAt string) (evidencebook.DealReconcile, error) {

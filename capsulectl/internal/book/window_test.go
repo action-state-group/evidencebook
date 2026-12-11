@@ -14,6 +14,7 @@ import (
 
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	"github.com/action-state-group/evidencebook/report"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,11 +35,24 @@ type windowExchange struct {
 
 func newWindowExchange(t *testing.T) *windowExchange {
 	t.Helper()
+	return newWindowExchangeWith(t, nil)
+}
+
+// newWindowExchangeWith runs holder, when set, on the two profiles before
+// the holder's store is created.
+func newWindowExchangeWith(t *testing.T, holder func(a, b cli.Profile)) *windowExchange {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	set := bookClock(t, time.Date(2026, 9, 24, 10, 0, 0, 0, time.UTC))
 	a, _ := bookProfile(t, "a")
 	initBook(t, a)
 	b, bKeys := bookProfile(t, "b")
+	if holder != nil {
+		holder(a, b)
+		var err error
+		b, err = cli.LoadProfile("b")
+		require.NoError(t, err)
+	}
 	out, err := invoke(t, "", "book", "window", "init", "--profile", "b", "--period", "month")
 	require.NoError(t, err, out)
 	var created windowInitResult
@@ -101,6 +115,59 @@ func (x *windowExchange) windowsResult(responses []string) string {
 	path := filepath.Join(x.dir, "windows-result.json")
 	require.NoError(x.t, os.WriteFile(path, raw, 0o600))
 	return path
+}
+
+// The holder signs its records with ML-DSA-65: the requester, who lists that
+// key in trusted_cose_keys, checks the chain and the report's coverage with it,
+// and without it the chain is refused.
+func TestAReportOverWindowsAnMLDSAKeySigned(t *testing.T) {
+	var asker cli.Profile
+	var listed []string
+	x := newWindowExchangeWith(t, func(a, b cli.Profile) {
+		public, err := recordkey.Create(b.Connection.Database)
+		require.NoError(t, err)
+		listed = []string{coseKeyHex(t, public)}
+		b.TrustedCOSEKeys, a.TrustedCOSEKeys = listed, listed
+		require.NoError(t, cli.SaveProfile(b, true))
+		require.NoError(t, cli.SaveProfile(a, true))
+		asker = a
+	})
+	out, err := invoke(t, "", "book", "window", "roll", "--profile", "b")
+	require.NoError(t, err, out)
+	chainPath := filepath.Join(x.dir, "chain.json")
+	out, err = invoke(t, "", "book", "window", "chain", "--profile", "b", "--from", "2026-09", "--to", "2026-11", "--out", chainPath)
+	require.NoError(t, err, out)
+	var chain evidencebook.WindowChain
+	require.NoError(t, json.Unmarshal(mustRead(t, chainPath), &chain))
+	var responses []string
+	for i, w := range chain.Windows {
+		responses = append(responses, x.answer(w, i+1))
+	}
+	derive := func(name string) (string, error) {
+		bundle := filepath.Join(x.dir, name)
+		args := []string{"report", "derive", "--profile", "a", "--chain", chainPath, "--pack", x.digest, "--result", x.windowsResult(responses), "--out", bundle}
+		for _, r := range responses {
+			args = append(args, "--response", r)
+		}
+		return invoke(t, "", args...)
+	}
+
+	asker.TrustedCOSEKeys = nil
+	require.NoError(t, cli.SaveProfile(asker, true))
+	out, err = derive("unlisted.json")
+	require.Error(t, err, out)
+
+	other, err := recordkey.Create(t.TempDir())
+	require.NoError(t, err)
+	asker.TrustedCOSEKeys = []string{coseKeyHex(t, other)}
+	require.NoError(t, cli.SaveProfile(asker, true))
+	out, err = derive("wrong.json")
+	require.Error(t, err, out)
+
+	asker.TrustedCOSEKeys = listed
+	require.NoError(t, cli.SaveProfile(asker, true))
+	out, err = derive("bundle.json")
+	require.NoError(t, err, out)
 }
 
 func TestAReportOverMonthWindowsThroughTheCommands(t *testing.T) {

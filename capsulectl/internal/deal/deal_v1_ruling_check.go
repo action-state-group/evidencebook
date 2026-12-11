@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/spf13/cobra"
@@ -22,7 +23,7 @@ import (
 
 // readCaseInputs reads the dispute file (its record) and the case-opening
 // copies, as `deal ruling` and `deal ruling check` both take them.
-func readCaseInputs(dispute string, copies []string) ([]byte, []xdealv1.CaseCopy, error) {
+func readCaseInputs(dispute string, copies []string, keys ...cosekey.Key) ([]byte, []xdealv1.CaseCopy, error) {
 	raw, err := os.ReadFile(dispute)
 	if err != nil {
 		return nil, nil, cli.InputError("cannot read --dispute " + dispute)
@@ -33,7 +34,7 @@ func readCaseInputs(dispute string, copies []string) ([]byte, []xdealv1.CaseCopy
 	}
 	var cc []xdealv1.CaseCopy
 	for _, path := range copies {
-		c, err := readCaseCopyFile(path)
+		c, err := readCaseCopyFile(path, keys...)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -48,7 +49,7 @@ func readCaseInputs(dispute string, copies []string) ([]byte, []xdealv1.CaseCopy
 func (s *dealSession) gatherAnswered(dispute []byte, cc []xdealv1.CaseCopy, answers []string, dealID, me string) (xdealv1.GatheredCase, error) {
 	var as []xdealv1.CaseAnswer
 	for _, path := range answers {
-		a, err := readAnswerFile(path, dealID)
+		a, err := readAnswerFile(path, dealID, s.coseKeys...)
 		if err != nil {
 			return xdealv1.GatheredCase{}, err
 		}
@@ -169,7 +170,7 @@ fewer copies can decide what the ruling could not. Seals nothing.`,
 					return err
 				}
 				me := hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
-				rec, cc, err := readCaseInputs(dispute, copies)
+				rec, cc, err := readCaseInputs(dispute, copies, s.coseKeys...)
 				if err != nil {
 					return err
 				}

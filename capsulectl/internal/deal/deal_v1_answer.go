@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
@@ -323,7 +324,7 @@ func caseCopyOfBundle(raw []byte) (xdealv1.CaseCopy, error) {
 // file `deal respond` wrote): its request must be a deal_adjudicator_copy/1
 // request for deal dealID, and its bundle must verify as a bundle; the full
 // copy and the facts are checked by xdealv1.GatherCase.
-func readAnswerFile(path, dealID string) (xdealv1.CaseAnswer, error) {
+func readAnswerFile(path, dealID string, keys ...cosekey.Key) (xdealv1.CaseAnswer, error) {
 	bad := func(why string) (xdealv1.CaseAnswer, error) {
 		return xdealv1.CaseAnswer{}, cli.InputError("--answer " + path + " " + why)
 	}
@@ -349,7 +350,7 @@ func readAnswerFile(path, dealID string) (xdealv1.CaseAnswer, error) {
 	if err != nil {
 		return bad("does not carry a bundle: " + err.Error())
 	}
-	if err := cli.VerifyProducedBundle(decoded, true); err != nil {
+	if err := verifyProducedWith(decoded, true, keys); err != nil {
 		return bad("carries a bundle that does not verify: " + err.Error())
 	}
 	cc, err := caseCopyOfBundle(a.Bundle)
