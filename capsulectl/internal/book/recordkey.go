@@ -107,7 +107,7 @@ func recordPublicKey(dir string) (*mldsa.PublicKey, error) {
 		// A seed alone is a creation that did not finish, or a lost
 		// record-key.json: neither may fall back to Ed25519.
 		if _, err = os.Stat(filepath.Join(dir, recordSeedFile)); err == nil {
-			return nil, cli.InputError(fmt.Sprintf("%s holds %s but no %s", dir, recordSeedFile, recordKeyFile))
+			return nil, cli.InputError(fmt.Sprintf("%s holds %s but no %s: restore %s from a backup", dir, recordSeedFile, recordKeyFile, recordKeyFile))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -201,7 +201,7 @@ func requireListedRecordKey(p cli.Profile, identity *emit.SigningIdentity) error
 			return nil
 		}
 	}
-	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys", p.Name))
+	return cli.InputError(fmt.Sprintf("the store's ML-DSA record key is not in profile %s's trusted_cose_keys: add it there as a COSE_Key (`capsulectl profile update --profile %s --trusted-cose-key <hex>`)", p.Name, p.Name))
 }
 
 // requireRecordKeyFiles refuses to write with the Ed25519 key to a book whose
