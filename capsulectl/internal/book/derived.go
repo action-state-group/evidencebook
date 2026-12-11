@@ -202,6 +202,19 @@ func readResultInput(c *cobra.Command, path string) ([]byte, error) {
 	return raw, nil
 }
 
+// trustedProducerKeys are the ML-DSA public keys of p's trusted_cose_keys.
+func trustedProducerKeys(p cli.Profile) ([][]byte, error) {
+	parsed, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+	if err != nil {
+		return nil, err
+	}
+	var keys [][]byte
+	for _, key := range parsed {
+		keys = append(keys, key.Pub)
+	}
+	return keys, nil
+}
+
 // reportWindowsResult is what `report derive --chain` prints.
 type reportWindowsResult struct {
 	Chain          string   `json:"chain_record_id"`
@@ -265,7 +278,13 @@ func deriveOverWindows(c *cobra.Command, chainPath string, responses []string, p
 	if err = json.Unmarshal(first.Header.Statement, &statement); err != nil {
 		return err
 	}
-	chainOpts := evidencebook.VerifyChainOptions{CheckpointKey: statement.CheckpointKey}
+	// The holder's window records may be signed with an ML-DSA key, which an
+	// envelope does not carry: the profile's trusted_cose_keys name it.
+	producerKeys, err := trustedProducerKeys(p)
+	if err != nil {
+		return err
+	}
+	chainOpts := evidencebook.VerifyChainOptions{CheckpointKey: statement.CheckpointKey, ProducerKeys: producerKeys}
 	digest, err := chainDigest(chain)
 	if err != nil {
 		return err
@@ -288,7 +307,7 @@ func deriveOverWindows(c *cobra.Command, chainPath string, responses []string, p
 	if err != nil {
 		return errors.Join(bookError(err), cli.Output(c, printed))
 	}
-	coverage, err := evidencebook.VerifyReportCoverage(report.Bundle.JSON, evidencebook.CoverageOptions{CheckpointKey: statement.CheckpointKey})
+	coverage, err := evidencebook.VerifyReportCoverage(report.Bundle.JSON, evidencebook.CoverageOptions{CheckpointKey: statement.CheckpointKey, ProducerKeys: producerKeys})
 	if err != nil {
 		return errors.Join(err, cli.Output(c, printed))
 	}
