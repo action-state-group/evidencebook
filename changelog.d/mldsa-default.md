@@ -20,3 +20,14 @@
   requires, `publish` works on such a book when the profile lists the key in `trusted_cose_keys`.
 - Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
   payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).
+- `capsulectl-deal`: a deal store whose directory holds an ML-DSA-65 record key runs an
+  x-deal-v1 deal under it: the key names the party, signs every record and the sealed report, and
+  `verify --bundle` checks them with the keys in `trusted_cose_keys`. A missing seed, or both key
+  files lost, refuses to write; nothing falls back to Ed25519. Not yet for such records: an HTML
+  page (refused), an x-deal-v0 deal's report (refused), and payment checks over ML-DSA legs
+  (evidencebook#1552). No command creates the key yet.
+- `capsulectl-book`: window chains and report coverage are checked with the ML-DSA keys in
+  `trusted_cose_keys`.
+- `spec/verification-display-v0.md`: a bundle whose only shortfall is a checkpoint the page did not
+  check is drawn as incomplete with its records, never as verified (section 8, I1). The
+  `testdata/viewer-core-text` corpus drops its "failed, records still shown" banner case (#1554).
