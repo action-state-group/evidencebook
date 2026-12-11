@@ -197,7 +197,7 @@ func (s *Store) SealInBook(ctx context.Context, dealID string, in BookRecord) (S
 			if err != nil {
 				return err
 			}
-			pair, err := xdealv1.BookPair(sealed, payload)
+			pair, err := xdealv1.BookPair(sealed, payload, s.signerKeys()...)
 			if err != nil {
 				return err
 			}

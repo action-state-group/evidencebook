@@ -5,6 +5,7 @@ package deal
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -15,6 +16,9 @@ import (
 	"testing"
 	"time"
 
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/capsule-emit/go/artifact"
+	artifactjsonl "github.com/action-state-group/capsule-emit/go/artifact/jsonl"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/action-state-group/evidencebook/internal/detrand"
@@ -40,6 +44,9 @@ type side struct {
 	cadence *evidencebook.Cadence
 	store   *Store
 	db      *sql.DB
+	// recordKey is the ML-DSA public key that signs the side's records, nil
+	// for a side that signs with key.
+	recordKey []byte
 }
 
 func newSide(t *testing.T, name string) *side {
@@ -51,19 +58,38 @@ func newSide(t *testing.T, name string) *side {
 // set (evidencebook#689, #797).
 func newSideWindowed(t *testing.T, name string, window *evidencebook.WindowPolicy) *side {
 	t.Helper()
+	return newSideKeyed(t, name, window, false)
+}
+
+// newSideKeyed is newSideWindowed; mldsaRecords signs the side's records with
+// an ML-DSA-65 key.
+func newSideKeyed(t *testing.T, name string, window *evidencebook.WindowPolicy, mldsaRecords bool) *side {
+	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
 	p := &side{t: t, name: name, now: time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC), key: seed(name + " record key")}
 	signer, err := evidencebook.NewEd25519Signer(p.key)
 	require.NoError(t, err)
-	originals, err := evidencebook.OpenOriginalsFile(ctx, filepath.Join(dir, "originals.jsonl"), "x-deal-v1", signer.PublicKey())
+	var identity *emit.SigningIdentity
+	var trust []artifact.Option
+	if mldsaRecords {
+		recordSeed := sha256.Sum256([]byte("deal store tests\x00" + name + " ML-DSA record key"))
+		private, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), recordSeed[:])
+		require.NoError(t, err)
+		made, err := emit.NewMLDSA65SigningIdentity(private)
+		require.NoError(t, err)
+		identity, p.recordKey = &made, made.PublicKey()
+		trust = []artifact.Option{artifact.TrustMLDSA(p.recordKey)}
+	}
+	originals, err := artifactjsonl.New(filepath.Join(dir, "originals.jsonl"), "x-deal-v1", []ed25519.PublicKey{signer.PublicKey()}, trust...)
 	require.NoError(t, err)
+	require.NoError(t, originals.Init(ctx))
 	checkpointKey := seed(name + " checkpoint key")
 	profile := &xdealv1.ReceiveProfile{}
 	path := filepath.Join(dir, "shelf.db")
 	clock := func() time.Time { return p.now }
 	shelf, err := evidencebook.OpenSQLiteShelf(ctx, evidencebook.ShelfConfig{
-		Path: path, Operator: name, Signer: signer, CheckpointKey: checkpointKey, Originals: originals, Now: clock,
+		Path: path, Operator: name, Signer: signer, RecordIdentity: identity, CheckpointKey: checkpointKey, Originals: originals, Now: clock,
 		Random:  detrand.New("deal store tests\x00" + name + " shelf"),
 		Receive: evidencebook.ReceiveConfig{Profile: profile},
 		AuthenticatedIndexes: func(string) []evidencebook.AuthenticatedIndex {
@@ -79,14 +105,14 @@ func newSideWindowed(t *testing.T, name string, window *evidencebook.WindowPolic
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = p.db.Close() })
 	p.store, err = Open(ctx, Config{
-		Shelf: shelf, DB: p.db, SigningKey: p.key.Public().(ed25519.PublicKey),
+		Shelf: shelf, DB: p.db, SigningKey: p.key.Public().(ed25519.PublicKey), RecordKey: p.recordKey,
 		CheckpointKey: checkpointKey.Public().(ed25519.PublicKey), ShelfLogID: testCadenceLog,
 		Now: clock, Random: detrand.New("deal store tests\x00" + name + " store"), ReceiveProfile: profile,
 	})
 	require.NoError(t, err)
 	p.cadence, err = shelf.Cadence(ctx, evidencebook.CadenceConfig{LogID: testCadenceLog,
 		Ended:  func(context.Context, string) (bool, error) { return false, nil },
-		Status: &xdealv1.StatusProvider{Shelf: shelf, OfferPair: p.store.OfferPair}})
+		Status: &xdealv1.StatusProvider{Shelf: shelf, OfferPair: p.store.OfferPair, RecordKey: p.recordKey}})
 	require.NoError(t, err)
 	// The journal and SealSent need a shelf of book facts.
 	if migrated, err := p.cadence.Migrated(ctx); err == nil && !migrated {
@@ -98,8 +124,13 @@ func newSideWindowed(t *testing.T, name string, window *evidencebook.WindowPolic
 	return p
 }
 
-func (p *side) tick()         { p.now = p.now.Add(time.Minute) }
-func (p *side) keyID() string { return hex.EncodeToString(p.key.Public().(ed25519.PublicKey)) }
+func (p *side) tick() { p.now = p.now.Add(time.Minute) }
+func (p *side) keyID() string {
+	if p.recordKey != nil {
+		return hex.EncodeToString(p.recordKey)
+	}
+	return hex.EncodeToString(p.key.Public().(ed25519.PublicKey))
+}
 
 // offerTo is a buyer's offer of one payment row to key (null: to a party
 // that keeps no records).
@@ -208,22 +239,25 @@ func inputReason(t *testing.T, err error) string {
 // admits and agrees.
 func handshake(t *testing.T) (buyer, seller *side, offer Sent, sa, ba Agreement) {
 	t.Helper()
+	return handshakeBetween(t, newSide(t, "buyer"), newSide(t, "seller"))
+}
+
+func handshakeBetween(t *testing.T, buyer, seller *side) (*side, *side, Sent, Agreement, Agreement) {
+	t.Helper()
 	ctx := t.Context()
-	buyer, seller = newSide(t, "buyer"), newSide(t, "seller")
 	sk := seller.keyID()
-	var err error
-	offer, err = buyer.store.Offer(ctx, offerTo(t, &sk), "offer-1")
+	offer, err := buyer.store.Offer(ctx, offerTo(t, &sk), "offer-1")
 	require.NoError(t, err)
 	require.NoError(t, buyer.store.MarkWritten(ctx, offer))
 	seller.receiveSent(offer.Pair, nil)
 
 	seller.admit(offer.DealID)
-	sa, err = seller.store.Agree(ctx, seller.cadence, offer.Digest, AgreeOptions{})
+	sa, err := seller.store.Agree(ctx, seller.cadence, offer.Digest, AgreeOptions{})
 	require.NoError(t, err)
 
 	buyer.receiveAgreement(sa)
 	buyer.admit(offer.DealID)
-	ba, err = buyer.store.Agree(ctx, buyer.cadence, offer.Digest, AgreeOptions{})
+	ba, err := buyer.store.Agree(ctx, buyer.cadence, offer.Digest, AgreeOptions{})
 	require.NoError(t, err)
 	return buyer, seller, offer, sa, ba
 }
@@ -270,6 +304,51 @@ func TestDealOpenEndToEnd(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, offer.Pair, pair, p.name)
 	}
+}
+
+// A side whose records an ML-DSA key signs opens a deal with either kind of
+// side: its offer names that key and every pair carries it.
+func TestDealOpenWithMLDSARecordKeys(t *testing.T) {
+	for name, c := range map[string]struct{ buyer, seller bool }{
+		"both": {true, true}, "the buyer": {true, false}, "the seller": {false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			buyer, seller, offer, sa, ba := handshakeBetween(t,
+				newSideKeyed(t, "buyer", nil, c.buyer), newSideKeyed(t, "seller", nil, c.seller))
+			sent, err := xdealv1.VerifySent(offer.Pair, nil)
+			require.NoError(t, err)
+			assert.Equal(t, buyer.keyID(), sent.KeyID)
+			for want, ag := range map[*side]Agreement{seller: sa, buyer: ba} {
+				read, err := xdealv1.VerifyBook(ag.Pair)
+				require.NoError(t, err)
+				assert.Equal(t, want.keyID(), read.KeyID, want.name)
+			}
+			// Agreeing again rebuilds the same pair.
+			again, err := buyer.store.Agree(t.Context(), buyer.cadence, offer.Digest, AgreeOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, ba.Pair, again.Pair)
+		})
+	}
+}
+
+// An ML-DSA record key is the offer's party key: the offerer's Ed25519 key
+// does not decline, and the addressed key does.
+func TestDeclineWithMLDSARecordKeys(t *testing.T) {
+	ctx := t.Context()
+	buyer, seller := newSideKeyed(t, "buyer", nil, true), newSideKeyed(t, "seller", nil, true)
+	sk := seller.keyID()
+	offer, err := buyer.store.Offer(ctx, offerTo(t, &sk), "o")
+	require.NoError(t, err)
+	seller.receiveSent(offer.Pair, nil)
+	seller.admit(offer.DealID)
+	dec, err := seller.store.DeclineOffer(ctx, offer.Digest, "", "d")
+	require.NoError(t, err)
+	held, err := buyer.store.HeldOffer(ctx, offer.Digest)
+	require.NoError(t, err)
+	buyer.receiveSent(dec.Pair, &xdealv1.OfferContext{Offer: held.Record, Signer: held.Signer})
+	d, err := buyer.store.Deal(ctx, offer.DealID)
+	require.NoError(t, err)
+	assert.Equal(t, "declined", d.State)
 }
 
 func TestOfferIsSealedOnceForARequest(t *testing.T) {
@@ -880,6 +959,7 @@ func TestOpenRefusesAnIncompleteConfig(t *testing.T) {
 		"no signing key":   func(c *Config) { c.SigningKey = nil },
 		"no shelf log id":  func(c *Config) { c.ShelfLogID = "" },
 		"short checkpoint": func(c *Config) { c.CheckpointKey = c.CheckpointKey[:8] },
+		"short record key": func(c *Config) { c.RecordKey = make([]byte, 32) },
 	} {
 		cfg := good
 		edit(&cfg)

@@ -394,7 +394,7 @@ func (s *Store) sealedAt(ctx context.Context, d *Deal, seq int, rec xdealv1.Reco
 	if err != nil {
 		return Sealed{}, err
 	}
-	pair, err := xdealv1.BookPair(stored, payload)
+	pair, err := xdealv1.BookPair(stored, payload, s.signerKeys()...)
 	if err != nil {
 		return Sealed{}, err
 	}

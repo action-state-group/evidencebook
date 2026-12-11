@@ -28,6 +28,10 @@ type StatusProvider struct {
 	// Capsule (SealSent hands it to the host). Nil, or a nil pair, leaves a
 	// payment row's check not run.
 	OfferPair func(ctx context.Context, offerDigest string) ([]byte, error)
+	// RecordKey is the raw ML-DSA public key that signs the shelf's records,
+	// nil for a shelf that signs them with Ed25519: the holder's own book
+	// pairs are built with it.
+	RecordKey []byte
 }
 
 var (
@@ -231,7 +235,11 @@ func (p *StatusProvider) ownBook(ctx context.Context, in evidencebook.StatusInpu
 		if err != nil {
 			return nil, err
 		}
-		pair, err := BookPair(sealed, payload)
+		var keys [][]byte
+		if p.RecordKey != nil {
+			keys = [][]byte{p.RecordKey}
+		}
+		pair, err := BookPair(sealed, payload, keys...)
 		if err != nil {
 			return nil, err
 		}
