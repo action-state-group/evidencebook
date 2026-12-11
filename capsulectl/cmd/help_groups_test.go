@@ -157,7 +157,7 @@ func TestBookHelpGroups(t *testing.T) {
 	})
 	checkHelp(t, bin, []string{"report"}, []helpSection{
 		{"Record", []string{"derive"}},
-		{"Verify", []string{"check", "coverage"}},
+		{"Verify", []string{"check", "check-wording", "coverage"}},
 		{"Show", []string{"build"}},
 	})
 	checkHelp(t, bin, []string{"card"}, []helpSection{
