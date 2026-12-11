@@ -239,7 +239,8 @@ admission pack's to say.
 | `never` | `private` (`items` is `payload_content`, `amounts_beyond_bands` is `amounts`, `counterparties_except_to_themselves` is `counterparty_identities`, `messages` is `free_text`, `rules` is `reasoning`; the other names are added as they are; `forum_exception_holders_own_copy_only` is the holder row of §2.1) |
 
 The table reads what a setting asks for; a member lists only what its book
-answers (§3). A book with no deal store, such as a node loop's `join.sh` makes,
+answers (§3). A book whose responder has no standard-history source, such as a
+node that loop's `join.sh` makes and `capsulectl book respond` answers for,
 answers no `standard_history` derivation, so its member lists none even though
 its setting is `on`.
 
