@@ -1,0 +1,7 @@
+- The Basic History profile's correlation rule (`spec/personal-agent-history-profile-v0.md`) follows ER
+  (`draft-mih-agent-evidence-request`) -01 §3.1.1: a record's `subject_ref` is always a correlation
+  member, and a record is in a correlation answer when the whole value of any of its correlation members
+  is the identifier. A host gives the deal's reference to every step of the deal, and to no record about
+  the deal, such as a report or a Result. A deal with a step sealed without the reference is not
+  selected and is refused whole. What capsulectl seals does not change: the steps of an x-deal-v1 deal
+  already carry the deal id in `subject_ref` (evidencebook#1513).

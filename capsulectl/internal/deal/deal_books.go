@@ -381,8 +381,8 @@ func isDealStep(recordType string) bool {
 }
 
 // stepOfDeal is whether a step's header belongs to the deal: its book is the
-// deal's, and a correlation identifier it carries, if any, is the deal id
-// (capsule-cli#264: a later build sets correlation.exchange_id on steps).
+// deal's, and a correlation identifier it carries, if any, is the deal id.
+// This build's steps carry none; a copy from another build may.
 func stepOfDeal(h evidencebook.Header, dealID string) bool {
 	if !isDealStep(h.RecordType) || h.BookID != dealLogID(dealID) {
 		return false
@@ -390,9 +390,12 @@ func stepOfDeal(h evidencebook.Header, dealID string) bool {
 	return h.Correlation == nil || h.Correlation.ExchangeID == "" || h.Correlation.ExchangeID == dealID
 }
 
-// dealStepHeader is the record type and correlation a step is sealed with.
-// This build seals the constant type and no correlation; tests replace it
-// to seal steps as the History profile's later writer will.
+// dealStepHeader is the record type and correlation an x-deal-v0 step is
+// sealed with: the constant type and no correlation. No command opens an
+// x-deal-v0 deal any more, and the steps an older one still takes stay
+// uncorrelated, so a correlation request for that deal is refused whole
+// rather than answered with its later steps alone (evidencebook#1513). Tests
+// replace it to read steps another build sealed with a correlation.
 var dealStepHeader = func(dealID string, ev dealEvent) (string, evidencebook.Correlation) {
 	return dealprofile.StepRecordType, evidencebook.Correlation{}
 }
