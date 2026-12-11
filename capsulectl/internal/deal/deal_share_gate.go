@@ -894,7 +894,10 @@ func gateWriteLetter(b *strings.Builder, r rune, skeleton bool) {
 	}
 }
 
-var gateTokens = regexp.MustCompile(`[0-9A-Za-z+/=_-]{64,}|deal/[0-9a-f]{32}`)
+// gateTokens are the whole runs long enough to be one of gateDigest's (a log
+// id is 37 characters); gateDigest reads each run whole, as gateInDigest
+// does, so the front of a longer run is never taken for a log id.
+var gateTokens = regexp.MustCompile(`[0-9A-Za-z+/=_-]{37,}`)
 
 // gateLettersOf is a value as its lower-cased letters and digits alone, or
 // as their confusable skeleton.
