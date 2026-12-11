@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	evidencebook "github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
@@ -81,13 +82,13 @@ func (s *dealSession) v1WithheldBundle(ctx context.Context, p cli.Profile, logID
 	if err != nil {
 		return nil, err
 	}
-	return withheldForm(raw)
+	return withheldForm(raw, s.coseKeys...)
 }
 
 // withheldForm reduces a verified Evidence Bundle to withheldBundleMembers
 // and its producer-key/v1 extension, states payloads_mode selected, and
 // checks the result as a reader checks it.
-func withheldForm(raw []byte) ([]byte, error) {
+func withheldForm(raw []byte, keys ...cosekey.Key) ([]byte, error) {
 	full, err := cli.DecodeBundleJSON(raw)
 	if err != nil {
 		return nil, err
@@ -141,7 +142,7 @@ func withheldForm(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := cli.VerifyProducedBundle(decoded, true); err != nil {
+	if err := verifyProducedWith(decoded, true, keys); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -187,7 +188,7 @@ func (s *dealSession) v1BundleCheck(ctx context.Context, raw []byte, d *v1Deal, 
 	if err != nil {
 		return nil, 0, notThis("it is not an Evidence Bundle")
 	}
-	if err = cli.VerifyProducedBundle(b, true); err != nil {
+	if err = s.verifyProducedBundle(b, true); err != nil {
 		return nil, 0, notThis("it does not verify")
 	}
 	cert, _ := b["completeness_certificate"].(map[string]interface{})

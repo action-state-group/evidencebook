@@ -484,7 +484,7 @@ func (s *dealSession) load(ctx context.Context, dealID string) (_ []sealedEvent,
 		if err != nil {
 			return nil, err
 		}
-		checks, err := artifact.Verify(record, s.keys)
+		checks, err := artifact.Verify(record, s.keys, s.verifyOptions()...)
 		if err != nil {
 			return nil, err
 		}
@@ -910,7 +910,7 @@ func (s *dealSession) fixStep(dealID string, events []sealedEvent, ev dealEvent)
 // publishStep persists and appends a prepared step and records its log
 // position.
 func (s *dealSession) publishStep(ctx context.Context, request cli.Request, se sealedEvent) (sealedEvent, error) {
-	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.t.Publish(ctx, request, s.key) })
+	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.publishRecord(ctx, s.t, request) })
 	if err != nil {
 		return sealedEvent{}, err
 	}

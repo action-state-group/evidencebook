@@ -1,7 +1,6 @@
 package deal
 
 import (
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
@@ -105,7 +105,7 @@ the completion. --developer names who built the agent and is required.`,
 			}
 			actionID := "model-call-" + hex.EncodeToString(idBytes)
 			at := cli.Clock().UTC().Truncate(time.Second)
-			identity, err := emit.NewEd25519SigningIdentity(s.key)
+			identity, err := s.recordSigningIdentity()
 			if err != nil {
 				return err
 			}
@@ -135,7 +135,7 @@ the completion. --developer names who built the agent and is required.`,
 			if err != nil {
 				return err
 			}
-			capsule, err := capsuleAsVerified(sealed, s)
+			capsule, err := capsuleAsVerified(sealed)
 			if err != nil {
 				return err
 			}
@@ -184,7 +184,7 @@ func readJSONValue(c *cobra.Command, flag string) (any, error) {
 
 // capsuleAsVerified is the sealed Capsule as a verifier reads it: its JSON
 // with the producer envelope's signature and the signing key_id added.
-func capsuleAsVerified(sealed emit.Result, s *dealSession) ([]byte, error) {
+func capsuleAsVerified(sealed emit.Result) ([]byte, error) {
 	var capsule map[string]json.RawMessage
 	if err := json.Unmarshal(sealed.Payload, &capsule); err != nil {
 		return nil, err
@@ -193,7 +193,7 @@ func capsuleAsVerified(sealed emit.Result, s *dealSession) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyID, err := json.Marshal(hex.EncodeToString(s.key.Public().(ed25519.PublicKey)))
+	keyID, err := json.Marshal(hex.EncodeToString(envelope.ProtectedKID(sealed.Envelope)))
 	if err != nil {
 		return nil, err
 	}

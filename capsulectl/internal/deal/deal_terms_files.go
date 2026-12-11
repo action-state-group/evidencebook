@@ -1,10 +1,13 @@
 package deal
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
 
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -27,8 +30,8 @@ func parsePartyKeys(values []string) ([]partyKeys, error) {
 	keys := make([]partyKeys, 0, len(values))
 	for _, v := range values {
 		signer, checkpoint, ok := strings.Cut(v, ":")
-		if !ok || len(signer) != 64 || len(checkpoint) != 64 || !cli.IsLowerHex(signer) || !cli.IsLowerHex(checkpoint) {
-			return nil, cli.InputError("--party-key is SIGNER:CHECKPOINT, each a public key as 64 lowercase hex characters")
+		if !ok || !isRecordKeyHex(signer) || len(checkpoint) != 64 || !cli.IsLowerHex(checkpoint) {
+			return nil, cli.InputError("--party-key is SIGNER:CHECKPOINT, each a public key in lowercase hex: 64 characters for an Ed25519 key, and the signer may be an ML-DSA-65 or ML-DSA-87 key")
 		}
 		keys = append(keys, partyKeys{signer: signer, checkpoint: checkpoint})
 	}
@@ -36,6 +39,34 @@ func parsePartyKeys(values []string) ([]partyKeys, error) {
 		return nil, cli.InputError("the two --party-key pairs must name two parties: their signing keys differ, and so do their checkpoint keys")
 	}
 	return keys, nil
+}
+
+// isRecordKeyHex reports whether s is a record signing key in lowercase hex:
+// an Ed25519 key, or an ML-DSA-65 or ML-DSA-87 public key.
+func isRecordKeyHex(s string) bool {
+	switch len(s) / 2 {
+	case ed25519.PublicKeySize, cosekey.PublicKeySize(cosekey.AlgMLDSA65), cosekey.PublicKeySize(cosekey.AlgMLDSA87):
+		return len(s)%2 == 0 && cli.IsLowerHex(s)
+	}
+	return false
+}
+
+// mldsaPartyKeys are the ML-DSA signer keys among keys, to verify a party's
+// copy with.
+func mldsaPartyKeys(keys []partyKeys) []cosekey.Key {
+	var out []cosekey.Key
+	for _, k := range keys {
+		pub, err := hex.DecodeString(k.signer)
+		if err != nil {
+			continue
+		}
+		for _, alg := range []int64{cosekey.AlgMLDSA65, cosekey.AlgMLDSA87} {
+			if len(pub) == cosekey.PublicKeySize(alg) {
+				out = append(out, cosekey.Key{Kty: cosekey.KtyAKP, Alg: alg, Pub: pub})
+			}
+		}
+	}
+	return out
 }
 
 // fileCopy is one party's file, verified and its half admitted.
@@ -121,7 +152,7 @@ func admitFileCopy(raw []byte, keys []partyKeys) (copyOf fileCopy, ok bool, err 
 	if err != nil || bundle["bundle_kind"] != "evidence-bundle/v2" {
 		return fileCopy{}, false, cli.InputError("a --copy is not an evidence-bundle/v2 deal copy")
 	}
-	if verdict, _ := dealBundleVerdict(bundle); verdict != "VALID" {
+	if verdict, _ := dealBundleVerdict(bundle, mldsaPartyKeys(keys)...); verdict != "VALID" {
 		return fileCopy{}, false, cli.InputError("a --copy verifies " + verdict + ", not VALID")
 	}
 	_, statement := cli.CheckpointClaim(bundle)

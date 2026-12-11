@@ -15,6 +15,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
 )
@@ -23,8 +24,8 @@ import (
 // thread, a History's deal) as rc47's BundleVerdict gave it: the core's
 // assessment with the plugin's reader, so the nested deal sections are read
 // as the top level's are. A reader bug reads INVALID.
-func nestedBundleVerdict(value map[string]interface{}, directory *witness.Directory) (string, map[string]any) {
-	verdict, _, report, err := cli.AssessBundle(value, directory, newDealReader)
+func nestedBundleVerdict(value map[string]interface{}, directory *witness.Directory, keys ...cosekey.Key) (string, map[string]any) {
+	verdict, _, report, err := cli.AssessBundleWithKeys(value, directory, keys, dealReaderWith(keys))
 	if err != nil {
 		return "INVALID", map[string]any{"verdict": "INVALID", "reader_error": err.Error()}
 	}

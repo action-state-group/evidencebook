@@ -5,14 +5,17 @@ package deal
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/spf13/cobra"
+	"github.com/veraison/go-cose"
 )
 
 // The deal formats' reader (evidencebook#735). capsule-cli#609 removed the
@@ -44,6 +47,8 @@ const dealReaderName = "capsulectl-deal"
 // dealReader is one bundle's reader: the core builds one per bundle and per
 // composed member, so its state is that bundle's.
 type dealReader struct {
+	// keys are the verifier's own ML-DSA keys, for nested bundles.
+	keys []cosekey.Key
 	// anchored and cadence are the Witnesses result: the cadence claim is the
 	// witness claim a v0 standalone report's as_of reads, as in rc47.
 	anchored bool
@@ -74,6 +79,12 @@ type countersignInput struct {
 
 // newDealReader is the factory the plugin passes the core.
 func newDealReader() cli.ExtensionReader { return &dealReader{} }
+
+// dealReaderWith is newDealReader for a verifier that holds ML-DSA keys: the
+// bundles nested in the one it reads are verified with them too.
+func dealReaderWith(keys []cosekey.Key) cli.ExtensionReaderFactory {
+	return func() cli.ExtensionReader { return &dealReader{keys: keys} }
+}
 
 func (r *dealReader) Name() string { return dealReaderName }
 
@@ -135,10 +146,10 @@ func (r *dealReader) Read(ctx *cli.ExtensionContext, kind string) (map[string]an
 		}
 		return entry, claims, true
 	case DealSaleExtension:
-		entry, claim := saleBundleEntry(ctx.Value, ctx.Result, ctx.Directory)
+		entry, claim := saleBundleEntry(ctx.Value, ctx.Result, ctx.Directory, r.keys...)
 		return entry, []aacbundle.ClaimResult{claim}, true
 	case HistorySelectionExtension:
-		entry, claim := historyEntry(ctx.Value, ctx.Result, ctx.SignatureStates, ctx.Directory)
+		entry, claim := historyEntry(ctx.Value, ctx.Result, ctx.SignatureStates, ctx.Directory, r.keys...)
 		return entry, []aacbundle.ClaimResult{claim}, true
 	}
 	return nil, nil, false
@@ -167,14 +178,41 @@ func dealAssess(value map[string]interface{}) (verdict, pageVerdict string, repo
 
 // dealBundleVerdict is rc47's cli.BundleVerdict for a deal copy: the verdict
 // and report with the plugin's reader. A reader bug reads INVALID.
-func dealBundleVerdict(value map[string]interface{}) (string, map[string]any) {
-	return nestedBundleVerdict(value, nil)
+func dealBundleVerdict(value map[string]interface{}, keys ...cosekey.Key) (string, map[string]any) {
+	return nestedBundleVerdict(value, nil, keys...)
 }
 
 // dealCopyPageGate is rc47's cli.PageGate for a deal page: the core's gate with
 // the plugin's reader.
 func dealCopyPageGate(value map[string]interface{}) error {
+	// The page runtime this build ships draws a valid ML-DSA record as a
+	// failed check (capsule-viewer#1066), so no page is made for one.
+	if hasMLDSARecord(value) {
+		return cli.Hint(cli.ErrInput, "no page can be made yet for records signed with ML-DSA: write the bundle with --bundle and check it with `capsulectl deal verify --bundle`")
+	}
 	return cli.PageGateWith(value, newDealReader)
+}
+
+// hasMLDSARecord reports whether a record of the bundle names an ML-DSA
+// signature.
+func hasMLDSARecord(value map[string]interface{}) bool {
+	records, _ := value["records"].([]interface{})
+	for _, raw := range records {
+		record, _ := raw.(map[string]interface{})
+		sig, _ := record["signature"].(string)
+		data, err := hex.DecodeString(sig)
+		if err != nil || len(data) == 0 {
+			continue
+		}
+		var message cose.Sign1Message
+		if message.UnmarshalCBOR(data) != nil {
+			continue
+		}
+		if alg, err := message.Headers.Protected.Algorithm(); err == nil && alg != cose.AlgorithmEdDSA {
+			return true
+		}
+	}
+	return false
 }
 
 // cardAnchorVerifyHelp is what verify adds to its help for a History card.
@@ -254,8 +292,12 @@ func WithDealVerify(root *cobra.Command) *cobra.Command {
 				}
 				cs = &countersignInput{ctx: ctx, directory: csDir, producerKeys: keys}
 			}
+			keys, err := verifyCOSEKeys(c)
+			if err != nil {
+				return err
+			}
 			reader := func() cli.ExtensionReader {
-				return &dealReader{proof: proof, v0Chain: v0Chain, witnessRows: rows, countersign: cs}
+				return &dealReader{proof: proof, v0Chain: v0Chain, witnessRows: rows, countersign: cs, keys: keys}
 			}
 			return cli.VerifyBundleFileWith(c, bundle, reader)
 		}
@@ -329,4 +371,18 @@ func dealVerifyOwnInput(c *cobra.Command) (handled bool, err error) {
 		}
 	}
 	return false, nil
+}
+
+// verifyCOSEKeys are the ML-DSA keys `verify --bundle` is given, as the core
+// reads them: --trusted-cose-key and the selected profile's
+// trusted_cose_keys.
+func verifyCOSEKeys(c *cobra.Command) ([]cosekey.Key, error) {
+	var values []string
+	if c.Flags().Lookup("trusted-cose-key") != nil {
+		values, _ = c.Flags().GetStringArray("trusted-cose-key")
+	}
+	if p, err := cli.Selected(c); err == nil {
+		values = append(values, p.TrustedCOSEKeys...)
+	}
+	return cli.ParseCOSEKeys(values)
 }

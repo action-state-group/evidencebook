@@ -41,7 +41,7 @@ func (s *dealSession) dealSealReport(ctx context.Context, dealID, audience, refe
 	if err = s.index.prepareReport(ctx, dealID, record.CapsuleID, audience); err != nil {
 		return "", err
 	}
-	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.t.Publish(ctx, request, s.key) })
+	pub, err := s.appendLegacy(ctx, func() (cli.Publication, error) { return s.publishRecord(ctx, s.t, request) })
 	if err == nil && pub.CapsuleID != record.CapsuleID {
 		err = cli.ErrConflict
 	}

@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/capsule-emit/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
@@ -207,6 +209,38 @@ func (s *dealSession) recordSigningIdentity() (emit.SigningIdentity, error) {
 	return emit.NewEd25519SigningIdentity(s.key)
 }
 
+// sealRecord is cli.Seal under the store's record key.
+func (s *dealSession) sealRecord(request cli.Request) (artifact.Record, error) {
+	if s.identity == nil {
+		return cli.Seal(request, s.key)
+	}
+	identity, err := s.recordSigningIdentity()
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	return cli.SealWith(request, identity)
+}
+
+// publishRecord is t.Publish under the store's record key.
+func (s *dealSession) publishRecord(ctx context.Context, t *cli.Target, request cli.Request) (cli.Publication, error) {
+	if s.identity == nil {
+		return t.Publish(ctx, request, s.key)
+	}
+	identity, err := s.recordSigningIdentity()
+	if err != nil {
+		return cli.Publication{}, err
+	}
+	return t.PublishWith(ctx, request, identity)
+}
+
+// verifyOptions trusts the ML-DSA keys in artifact.Verify.
+func (s *dealSession) verifyOptions() []artifact.Option {
+	if len(s.coseKeys) == 0 {
+		return nil
+	}
+	return []artifact.Option{artifact.TrustMLDSA(s.candidateKeys()...)}
+}
+
 // partyKey is the hex of the store's record key: the key that names this
 // party in a deal.
 func (s *dealSession) partyKey() string {
@@ -216,14 +250,19 @@ func (s *dealSession) partyKey() string {
 	return hex.EncodeToString(s.key.Public().(ed25519.PublicKey))
 }
 
-// verifyProducedBundle is cli.VerifyProducedBundle, which checks no ML-DSA
+// verifyProducedBundle is verifyProducedWith under the session's ML-DSA keys.
+func (s *dealSession) verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
+	return verifyProducedWith(value, disclosuresRequired, s.coseKeys)
+}
+
+// verifyProducedWith is cli.VerifyProducedBundle, which checks no ML-DSA
 // signature; with ML-DSA keys in play it makes the same checks with them and
 // refuses a bundle whose verdict is not VALID.
-func (s *dealSession) verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
-	if len(s.coseKeys) == 0 {
+func verifyProducedWith(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
+	if len(keys) == 0 {
 		return cli.VerifyProducedBundle(value, disclosuresRequired)
 	}
-	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: s.coseKeys})
+	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
 	if result.GraphClosure.Status == "fail" || result.IntervalCoverage.Status != "pass" || result.PerRecordMembership.Status != "pass" {
 		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s membership=%s", result.GraphClosure.Status, result.IntervalCoverage.Status, result.PerRecordMembership.Status)
 	}
@@ -234,7 +273,7 @@ func (s *dealSession) verifyProducedBundle(value map[string]interface{}, disclos
 			}
 		}
 	}
-	verdict, _, _, err := cli.AssessBundleWithKeys(value, nil, s.coseKeys, newDealReader)
+	verdict, _, _, err := cli.AssessBundleWithKeys(value, nil, keys, dealReaderWith(keys))
 	if err != nil {
 		return err
 	}

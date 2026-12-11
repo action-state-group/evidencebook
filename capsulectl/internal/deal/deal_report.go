@@ -160,7 +160,7 @@ func (s *dealSession) dealReportBundleAt(ctx context.Context, events []sealedEve
 		extensions[dealSellerExtension] = map[string]interface{}{}
 	}
 	b["extensions"] = extensions
-	if err = cli.VerifyProducedBundle(b, true); err != nil {
+	if err = s.verifyProducedBundle(b, true); err != nil {
 		return nil, err
 	}
 	// A copy is written only when its standalone report verifies, as a
@@ -217,7 +217,7 @@ func (s *dealSession) dealAssemble(ctx context.Context, events []sealedEvent, wi
 // as it stands: it cuts nothing, so every event in events must be covered
 // by that checkpoint.
 func (s *dealSession) dealAssembleAtCheckpoint(ctx context.Context, events []sealedEvent, withhold map[string]bool) (map[string]interface{}, map[string]interface{}, error) {
-	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{
+	b, err := cli.AssembleBundle(ctx, s.t.Artifacts, s.t.Log, s.dp.LogID, cli.BundleOptions{CandidateKeys: s.coseKeys,
 		Root: events[len(events)-1].CapsuleID, ClosureDepth: len(events) - 1, Payloads: "selected", WithDisclosure: true, Withhold: withhold,
 	})
 	if err != nil {

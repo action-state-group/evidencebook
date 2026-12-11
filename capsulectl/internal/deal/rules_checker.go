@@ -1223,7 +1223,7 @@ var dealBoundsOpening = boundsOpeningInForce
 // capsuleWithInput is a sealed capsule with its disclosed agent_input; nil
 // when the input is not retained.
 func (s *dealSession) capsuleWithInput(ctx context.Context, capsuleID string) (map[string]interface{}, error) {
-	capsule, err := cli.GetCapsule(ctx, s.t.Artifacts, capsuleID)
+	capsule, err := cli.GetCapsuleWithKeys(ctx, s.t.Artifacts, capsuleID, s.coseKeys)
 	if err != nil {
 		return nil, err
 	}
