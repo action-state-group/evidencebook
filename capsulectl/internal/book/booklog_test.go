@@ -3,6 +3,7 @@ package book
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	clljsonl "github.com/action-state-group/checkpointed-local-log/go/store/jsonl"
 	"github.com/action-state-group/evidencebook"
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -1415,4 +1417,59 @@ func TestAppendedCapsuleIsInTheBooksStore(t *testing.T) {
 	published := publishFile(t, "a", sealRequestFile(t, "sealed-elsewhere"))
 	assert.Equal(t, record.CapsuleID, published.CapsuleID)
 	assert.Empty(t, published.SealedID)
+}
+
+// The book's originals take a record signed with an ML-DSA key the profile
+// lists in trusted_cose_keys, and no other.
+func TestBookOriginalsTrustListedMLDSAKeys(t *testing.T) {
+	record, listed := mldsaRecord(t, 7)
+	_, other := mldsaRecord(t, 8)
+	public, _, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	for name, c := range map[string]struct {
+		keys    []string
+		trusted bool
+	}{
+		"the signer's key": {[]string{listed}, true},
+		"another key":      {[]string{other}, false},
+		"none listed":      {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := cli.Profile{Name: "b", Type: "jsonl", Namespace: "capsule", TrustedKeys: []string{hex.EncodeToString(public)}, TrustedCOSEKeys: c.keys}
+			p.Connection.Database = t.TempDir()
+			store, err := openBookOriginals(t.Context(), p, true)
+			require.NoError(t, err)
+			err = store.Put(t.Context(), record)
+			if !c.trusted {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			got, err := store.Get(t.Context(), record.CapsuleID)
+			require.NoError(t, err)
+			assert.Equal(t, record.ProducerEnvelope, got.ProducerEnvelope)
+		})
+	}
+}
+
+// mldsaRecord is a record signed with the ML-DSA-65 key of seed, and that
+// key as a profile's trusted_cose_keys writes it.
+func mldsaRecord(t *testing.T, seed byte) (artifact.Record, string) {
+	t.Helper()
+	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), bytes.Repeat([]byte{seed}, mldsa.PrivateKeySize))
+	require.NoError(t, err)
+	identity, err := emit.NewMLDSA65SigningIdentity(key)
+	require.NoError(t, err)
+	sealed, err := emit.Seal(emit.SealInput{
+		Capsule: emit.Input{ActionID: "book-1", ActionType: emit.ActionTypeFYI, Operator: "op", Developer: "dev",
+			Timestamp: time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)},
+		Payload: json.RawMessage(`{"a":1}`), Identity: identity,
+	})
+	require.NoError(t, err)
+	mode, err := cbor.CoreDetEncOptions().EncMode()
+	require.NoError(t, err)
+	// COSE_Key (RFC 9964): kty AKP, alg ML-DSA-65, pub.
+	encoded, err := mode.Marshal(map[int]any{1: 7, 3: -49, -1: key.PublicKey().Bytes()})
+	require.NoError(t, err)
+	return artifact.Record{CapsuleID: sealed.CapsuleID, Capsule: sealed.Payload, ProducerEnvelope: sealed.Envelope}, hex.EncodeToString(encoded)
 }

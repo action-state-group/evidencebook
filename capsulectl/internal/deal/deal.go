@@ -24,6 +24,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/capsule-emit/go/artifact"
+	artifactsqlite "github.com/action-state-group/capsule-emit/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
@@ -152,6 +153,24 @@ func openOwnedTarget(ctx context.Context, p cli.Profile, use cli.TargetUse, w cl
 	return cli.OpenOwnedTarget(ctx, p, use, w)
 }
 
+// dealOriginals is the artifact store in a deal profile's own sqlite
+// database. It trusts the profile's Ed25519 keys and the ML-DSA producer
+// keys the profile lists in trusted_cose_keys.
+func dealOriginals(p cli.Profile, db *sql.DB, keys []ed25519.PublicKey) (cli.ArtifactStore, error) {
+	cose, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
+	if err != nil {
+		return nil, err
+	}
+	if len(cose) == 0 {
+		return cli.NewArtifactStore(p, db, keys)
+	}
+	public := make([][]byte, len(cose))
+	for i, key := range cose {
+		public[i] = key.Pub
+	}
+	return artifactsqlite.New(db, p.Namespace, keys, artifact.TrustMLDSA(public...))
+}
+
 func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err error) {
 	if p.Type != "sqlite" {
 		return nil, cli.InputError("deal commands need a sqlite profile; create one with `deal init`")
@@ -189,7 +208,7 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 	if s.db, _, err = cli.SqliteConnection(p); err != nil {
 		return nil, err
 	}
-	originals, err := cli.NewArtifactStore(p, s.db, keys)
+	originals, err := dealOriginals(p, s.db, keys)
 	if err != nil {
 		return nil, err
 	}
