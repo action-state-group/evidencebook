@@ -615,7 +615,9 @@ func dealJourney(events []sealedEvent, w cli.Wording) []dealJourneyStep {
 				key := "journey.agent.act.pay"
 				if state, err := foldDeal(events[:i]); err == nil && state.intent.MaxTotalMinor != nil &&
 					strings.EqualFold(cur, currency) && *a.AmountMinor <= *state.intent.MaxTotalMinor {
-					key, vals["limit"] = "journey.agent.act.pay.within", limitPhrase(spokenMoney(*state.intent.MaxTotalMinor, cur), perOrderKind)
+					// The value stops before "limit": the sentence says it, here
+					// and on capsule-viewer's page (evidencebook#1288).
+					key, vals["limit"] = "journey.agent.act.pay.within", spokenMoney(*state.intent.MaxTotalMinor, cur)+" "+perOrderKind
 				}
 				add("agent", move, key, se, vals)
 				continue

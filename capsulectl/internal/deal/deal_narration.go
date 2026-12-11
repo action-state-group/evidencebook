@@ -25,6 +25,11 @@ import (
 func dealErrorPhase(c *cobra.Command) string {
 	switch c.Name() {
 	case "check":
+		// `deal ruling check` only reads: there is no step of the user's to
+		// speak of (evidencebook#1391).
+		if c.Parent() != nil && c.Parent().Name() == "ruling" {
+			return "other"
+		}
 		return "before"
 	case "close":
 		return "after"
