@@ -36,8 +36,8 @@ const StageBook = "book"
 // BookPair is a book record as it is sent: sealed is the record as its book
 // sealed it (evidencebook.Book.Sealed), and payload the x-deal-v1 record's
 // JCS bytes, its one payload.
-func BookPair(sealed evidencebook.StoredRecord, payload []byte) ([]byte, error) {
-	signed, err := signedCapsule(sealed.Capsule, sealed.Envelope)
+func BookPair(sealed evidencebook.StoredRecord, payload []byte, signerKey ...[]byte) ([]byte, error) {
+	signed, err := signedCapsule(sealed.Capsule, sealed.Envelope, signerKey...)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func BookPair(sealed evidencebook.StoredRecord, payload []byte) ([]byte, error) 
 
 // signedCapsule is the Capsule's members with signature (the envelope,
 // lowercase hex) and key_id (the signer's public key, lowercase hex) added.
-func signedCapsule(capsule, envelope []byte) ([]byte, error) {
+func signedCapsule(capsule, envelope []byte, signerKey ...[]byte) ([]byte, error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(capsule, &members); err != nil {
 		return nil, fmt.Errorf("xdealv1: the Capsule is not a JSON object: %w", err)
@@ -57,7 +57,7 @@ func signedCapsule(capsule, envelope []byte) ([]byte, error) {
 	if err := json.Unmarshal(capsule, &id); err != nil {
 		return nil, err
 	}
-	verified, err := emit.VerifyEnvelope(id.CapsuleID, envelope)
+	verified, err := emit.VerifyEnvelopeWithKeys(id.CapsuleID, envelope, signerKey...)
 	if err != nil {
 		return nil, fmt.Errorf("xdealv1: the envelope: %w", err)
 	}
@@ -103,7 +103,7 @@ func verifyCapsule(stage string, members map[string]json.RawMessage) (capsule []
 	if err != nil {
 		return bad("the signature is not hex")
 	}
-	verified, err := emit.VerifyEnvelope(*result.CapsuleID, envelope)
+	verified, err := verifyUnderKeyID(*result.CapsuleID, envelope, keyID)
 	if err != nil {
 		return bad("the signature does not verify: %v", err)
 	}

@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package xdealv1
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"testing"
+
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// mldsaVectors are sent, book and report pairs signed with ML-DSA, which Go,
+// Rust and Python read the same way. An ML-DSA signature differs on every
+// signing, so the file is committed and never regenerated to compare:
+// EB_WRITE_MLDSA_VECTORS=1 rewrites it.
+const mldsaVectors = "../../testdata/x-deal-v1-mldsa/vectors.json"
+
+type mldsaCase struct {
+	Name string `json:"name"`
+	// Kind is the reader: "sent" (VerifySent), "book" (VerifyBook) or
+	// "report" (VerifyReport, against First).
+	Kind  string          `json:"kind"`
+	Pair  json.RawMessage `json:"pair"`
+	First json.RawMessage `json:"first,omitempty"`
+	Valid bool            `json:"valid"`
+}
+
+func mldsaIdentity(t *testing.T, params mldsa.Parameters, seed byte) emit.SigningIdentity {
+	t.Helper()
+	key, err := mldsa.NewPrivateKey(params, bytes.Repeat([]byte{seed}, mldsa.PrivateKeySize))
+	require.NoError(t, err)
+	var identity emit.SigningIdentity
+	if params == mldsa.MLDSA65() {
+		identity, err = emit.NewMLDSA65SigningIdentity(key)
+	} else {
+		identity, err = emit.NewMLDSA87SigningIdentity(key)
+	}
+	require.NoError(t, err)
+	return identity
+}
+
+// resign signs the Capsule of a signed record again under identity and states
+// keyID as its signer's key. The Capsule does not change.
+func resign(t *testing.T, record map[string]json.RawMessage, identity emit.SigningIdentity, keyID []byte) map[string]json.RawMessage {
+	t.Helper()
+	rest := map[string]json.RawMessage{}
+	for name, value := range record {
+		if name != "signature" && name != "key_id" {
+			rest[name] = value
+		}
+	}
+	raw, err := json.Marshal(rest)
+	require.NoError(t, err)
+	doc, err := decodeJSON(raw)
+	require.NoError(t, err)
+	capsule, err := canonical.JCS(doc)
+	require.NoError(t, err)
+	var id string
+	require.NoError(t, json.Unmarshal(rest["capsule_id"], &id))
+	envelope, err := emit.Sign(emit.BuiltPayload{CapsuleID: id, JSON: capsule}, identity)
+	require.NoError(t, err)
+	rest["signature"], err = json.Marshal(hex.EncodeToString(envelope))
+	require.NoError(t, err)
+	rest["key_id"], err = json.Marshal(hex.EncodeToString(keyID))
+	require.NoError(t, err)
+	return rest
+}
+
+// resignPair is pair with its record signed again.
+func resignPair(t *testing.T, pair []byte, identity emit.SigningIdentity, keyID []byte) []byte {
+	t.Helper()
+	var members map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(pair, &members))
+	var record map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(members["record"], &record))
+	raw, err := json.Marshal(resign(t, record, identity, keyID))
+	require.NoError(t, err)
+	members["record"] = raw
+	out, err := json.Marshal(members)
+	require.NoError(t, err)
+	return out
+}
+
+// ed25519Pairs are one valid sent pair, and one valid report with its deal's
+// first record (a book pair), from the committed vectors.
+func ed25519Pairs(t *testing.T) (sent, report, first []byte) {
+	t.Helper()
+	var decline struct {
+		Cases []struct {
+			Name string          `json:"name"`
+			Pair json.RawMessage `json:"pair"`
+		} `json:"cases"`
+	}
+	raw, err := os.ReadFile(declineDir + "/vectors.json")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &decline))
+	require.Equal(t, "decline-alone", decline.Cases[1].Name)
+	var verify struct {
+		Cases []struct {
+			Name   string `json:"name"`
+			Report string `json:"report"`
+			First  string `json:"first"`
+		} `json:"cases"`
+	}
+	raw, err = os.ReadFile(reportVerifyVectors)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &verify))
+	report, err = hex.DecodeString(verify.Cases[0].Report)
+	require.NoError(t, err)
+	first, err = hex.DecodeString(verify.Cases[0].First)
+	require.NoError(t, err)
+	return decline.Cases[1].Pair, report, first
+}
+
+func buildMLDSACases(t *testing.T) []mldsaCase {
+	t.Helper()
+	sent, report, first := ed25519Pairs(t)
+	cases := []mldsaCase{
+		{Name: "ed25519-sent", Kind: "sent", Pair: sent, Valid: true},
+		{Name: "ed25519-book", Kind: "book", Pair: first, Valid: true},
+		{Name: "ed25519-report", Kind: "report", Pair: report, First: first, Valid: true},
+	}
+	edKey := []byte(testKey(1).Public().(ed25519.PublicKey))
+	for _, alg := range []struct {
+		name   string
+		params mldsa.Parameters
+	}{{"mldsa65", mldsa.MLDSA65()}, {"mldsa87", mldsa.MLDSA87()}} {
+		signer := mldsaIdentity(t, alg.params, 7)
+		other := mldsaIdentity(t, alg.params, 8)
+		key := signer.PublicKey()
+		signedSent := resignPair(t, sent, signer, key)
+		signedFirst := resignPair(t, first, signer, key)
+		cases = append(cases,
+			mldsaCase{Name: alg.name + "-sent", Kind: "sent", Pair: signedSent, Valid: true},
+			mldsaCase{Name: alg.name + "-sent-key-id-of-another-key", Kind: "sent", Pair: resignPair(t, sent, signer, other.PublicKey())},
+			mldsaCase{Name: alg.name + "-sent-key-id-of-an-ed25519-key", Kind: "sent", Pair: resignPair(t, sent, signer, edKey)},
+			mldsaCase{Name: alg.name + "-book", Kind: "book", Pair: signedFirst, Valid: true},
+			mldsaCase{Name: alg.name + "-book-key-id-of-another-key", Kind: "book", Pair: resignPair(t, first, signer, other.PublicKey())},
+			mldsaCase{Name: alg.name + "-report", Kind: "report", Pair: resignPair(t, report, signer, key), First: signedFirst, Valid: true},
+			mldsaCase{Name: alg.name + "-report-signed-by-another-key", Kind: "report", Pair: resignPair(t, report, other, other.PublicKey()), First: signedFirst},
+		)
+	}
+	return cases
+}
+
+func TestMLDSAPairVectors(t *testing.T) {
+	if os.Getenv("EB_WRITE_MLDSA_VECTORS") == "1" {
+		out, err := json.MarshalIndent(map[string]any{
+			"description": "x-deal-v1 sent, book and report pairs signed with Ed25519, ML-DSA-65 and ML-DSA-87 (evidencebook#1355). Written by TestMLDSAPairVectors.",
+			"cases":       buildMLDSACases(t),
+		}, "", " ")
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll("../../testdata/x-deal-v1-mldsa", 0o755))
+		require.NoError(t, os.WriteFile(mldsaVectors, append(out, '\n'), 0o644))
+	}
+	raw, err := os.ReadFile(mldsaVectors)
+	require.NoError(t, err)
+	var vectors struct {
+		Cases []mldsaCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &vectors))
+	require.Len(t, vectors.Cases, 17)
+	for _, c := range vectors.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			// The file is indented; a pair is read as the compact bytes.
+			pair := compact(t, c.Pair)
+			var err error
+			switch c.Kind {
+			case "sent":
+				_, err = VerifySent(pair, nil)
+			case "book":
+				_, err = VerifyBook(pair)
+			case "report":
+				_, err = VerifyReport(pair, compact(t, c.First))
+			default:
+				t.Fatalf("unknown kind %q", c.Kind)
+			}
+			if c.Valid {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func compact(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	require.NoError(t, json.Compact(&out, raw))
+	return out.Bytes()
+}
+
+// A pair is made from an ML-DSA envelope only with the signer's public key.
+func TestPairNeedsTheMLDSASignerKey(t *testing.T) {
+	sent, _, _ := ed25519Pairs(t)
+	signer := mldsaIdentity(t, mldsa.MLDSA65(), 7)
+	var p struct {
+		Record     map[string]json.RawMessage `json:"record"`
+		AgentInput json.RawMessage            `json:"agent_input"`
+	}
+	require.NoError(t, json.Unmarshal(resignPair(t, sent, signer, signer.PublicKey()), &p))
+	var sigHex string
+	require.NoError(t, json.Unmarshal(p.Record["signature"], &sigHex))
+	envelope, err := hex.DecodeString(sigHex)
+	require.NoError(t, err)
+	delete(p.Record, "signature")
+	delete(p.Record, "key_id")
+	capsule, err := json.Marshal(p.Record)
+	require.NoError(t, err)
+
+	_, err = Pair(capsule, envelope, p.AgentInput)
+	assert.ErrorContains(t, err, "xdealv1: the envelope")
+	_, err = Pair(capsule, envelope, p.AgentInput, mldsaIdentity(t, mldsa.MLDSA65(), 8).PublicKey())
+	assert.Error(t, err)
+	pair, err := Pair(capsule, envelope, p.AgentInput, signer.PublicKey())
+	require.NoError(t, err)
+	read, err := VerifySent(pair, nil)
+	require.NoError(t, err)
+	assert.Equal(t, hex.EncodeToString(signer.PublicKey()), read.KeyID)
+}

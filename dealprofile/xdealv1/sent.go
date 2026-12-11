@@ -3,6 +3,7 @@
 package xdealv1
 
 import (
+	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"reflect"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
 	emit "github.com/action-state-group/capsule-emit/go"
 )
 
@@ -31,7 +33,11 @@ const StageSent = "sent"
 // Envelope and its payload (the record's JCS bytes): the Capsule's members
 // with signature (the envelope, lowercase hex) and key_id (the signer's
 // public key, lowercase hex) added, and the record as agent_input.
-func Pair(capsule, envelope, payload []byte) ([]byte, error) {
+//
+// An Ed25519 envelope carries its key. An ML-DSA envelope names its key by
+// thumbprint, so signerKey must hold the signer's raw ML-DSA-65 or ML-DSA-87
+// public key.
+func Pair(capsule, envelope, payload []byte, signerKey ...[]byte) ([]byte, error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(capsule, &members); err != nil {
 		return nil, fmt.Errorf("xdealv1: the Capsule is not a JSON object: %w", err)
@@ -42,7 +48,7 @@ func Pair(capsule, envelope, payload []byte) ([]byte, error) {
 	if err := json.Unmarshal(capsule, &id); err != nil {
 		return nil, err
 	}
-	verified, err := emit.VerifyEnvelope(id.CapsuleID, envelope)
+	verified, err := emit.VerifyEnvelopeWithKeys(id.CapsuleID, envelope, signerKey...)
 	if err != nil {
 		return nil, fmt.Errorf("xdealv1: the envelope: %w", err)
 	}
@@ -122,7 +128,7 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	if err != nil {
 		return bad("the signature is not hex")
 	}
-	verified, err := emit.VerifyEnvelope(*result.CapsuleID, envelope)
+	verified, err := verifyUnderKeyID(*result.CapsuleID, envelope, keyID)
 	if err != nil {
 		return bad("the signature does not verify: %v", err)
 	}
@@ -195,4 +201,15 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 		}
 	}
 	return out, nil
+}
+
+// verifyUnderKeyID verifies a Producer Envelope of a Capsule that states its
+// signer's public key in key_id. An ML-DSA envelope names its key only by
+// thumbprint, so a key_id of an ML-DSA key's size resolves it; the caller
+// still compares the verified key with key_id.
+func verifyUnderKeyID(capsuleID string, envelope []byte, keyID string) (upstreamenvelope.VerificationResult, error) {
+	if key, err := hex.DecodeString(keyID); err == nil && (len(key) == mldsa.MLDSA65PublicKeySize || len(key) == mldsa.MLDSA87PublicKeySize) {
+		return emit.VerifyEnvelopeWithKeys(capsuleID, envelope, key)
+	}
+	return emit.VerifyEnvelope(capsuleID, envelope)
 }

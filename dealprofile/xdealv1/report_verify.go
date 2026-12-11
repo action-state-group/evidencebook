@@ -21,8 +21,8 @@ const StageReport = "report"
 // ReportPair is a sealed report as it travels: the report Capsule with its
 // signature and key_id, and the report payload as its agent_input, the form
 // of a sent pair (Pair).
-func ReportPair(capsule, envelope, payload []byte) ([]byte, error) {
-	return Pair(capsule, envelope, payload)
+func ReportPair(capsule, envelope, payload []byte, signerKey ...[]byte) ([]byte, error) {
+	return Pair(capsule, envelope, payload, signerKey...)
 }
 
 // ReportRead is what a verified report shows: the report, its Capsule id and
