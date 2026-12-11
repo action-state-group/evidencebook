@@ -292,6 +292,57 @@ def test_the_users_words_are_in_no_record_the_deal_bundle_discloses(pair):
     assert json.loads(bundle.read_text())["disclosures"], "the context and the decision it cites are disclosed"
 
 
+DEAL_NOTES = (gn.DEAL_WORDS, gn.DEAL_CONTEXT, gn.DEAL_ADMIT, gn.DEAL_INTENT)
+
+
+def test_no_note_about_a_deal_names_it_in_a_correlation_member(pair):
+    """A request for ``{"correlation": <deal id>}`` resolves by a record's ``subject_ref`` and ``correlation``, so the
+    sealed header of a note about a deal carries the id in neither (evidencebook#1546)."""
+    buyer, seller, deal, offer, tmp = pair
+    seller.respond(str(offer), "sell tokens", str(tmp / "s.json"))
+    buyer.receive(str(tmp / "s.json"))
+    buyer.agree(deal, str(tmp / "b.json"))
+    records = buyer.notes()
+    assert {r["record_type"] for r in records} >= set(DEAL_NOTES)
+    for i, record in enumerate(records):
+        out = tmp / f"note-{i}.json"
+        buyer.bundle(gn.NODE_BOOK, record["record_id"], str(out), disclose=True)
+        # the header as sealed: `node records` does not print `correlation`
+        header = json.loads(out.read_text())["disclosures"][record["record_id"]]["agent_input"]
+        assert header["record_type"] == record["record_type"]
+        assert deal not in json.dumps([header.get("subject_ref"), header.get("correlation")]), record["record_type"]
+    for kind in DEAL_NOTES:
+        first, = buyer.notes(kind)
+        assert first["statement"]["deal_id"] == deal
+        assert buyer.note(kind, first["statement"], once="deal_id")["record_id"] == first["record_id"]
+
+
+def test_a_book_whose_deal_notes_name_the_deal_in_subject_ref_is_still_read(tmp_path):
+    """Notes sealed before evidencebook#1546 keep the deal id in ``subject_ref``: the node finds them by their
+    statement, and a retry seals no second one."""
+    deal, peer = "deal-0123456789abcdef", "a" * 64
+    terms = {"item": "tokens", "price_minor": 50, "currency": "USD", "refundable": False}
+    old = {gn.DEAL_WORDS: {"deal_id": deal, "asked": "buy tokens"},
+           gn.DEAL_CONTEXT: {"deal_id": deal, "role": "buyer", "peer": peer, **terms, "rail": "lightning",
+                             "offer": "b" * 64},
+           gn.DEAL_ADMIT: {"deal_id": deal, "admit": "c" * 64},
+           gn.DEAL_INTENT: {"deal_id": deal, "intent": "d" * 64}}
+    with gn.Node.open(tmp_path / "node", operator="goose-test") as before:
+        admission = before.note(gn.ADMITTED, {"peer": peer, "decision": "GO"}, once="peer")["record_id"]
+        sealed = {kind: before.note(kind, statement, once="deal_id", subject_ref=deal)
+                  for kind, statement in old.items()}
+    assert [r["subject_ref"] for r in sealed.values()] == [deal] * len(DEAL_NOTES)
+    with gn.Node.open(tmp_path / "node", operator="goose-test") as node:
+        count = len(node.notes())
+        context = node.context(deal)
+        assert (context["record_id"], context["asked"]) == (sealed[gn.DEAL_CONTEXT]["record_id"], "buy tokens")
+        assert node._admit(deal, peer, terms) == "c" * 64
+        assert node._intent(deal, "buy tokens", "lightning", "the seller", "purchase", ["pay"], 50) == "d" * 64
+        again = node._remember(deal, "buyer", peer, terms, "buy tokens", "lightning", admission, "b" * 64)
+        assert again["record_id"] == sealed[gn.DEAL_CONTEXT]["record_id"]
+        assert len(node.notes()) == count, "nothing more was sealed"
+
+
 def test_settings_given_as_arguments_reach_the_node_when_the_provider_passes_no_envs(tmp_path):
     """Claude Code ACP starts the extension without the config block's ``envs``: the node's settings are the
     server's arguments, and two nodes keep two homes (evidencebook#624). Neither program is on the child's

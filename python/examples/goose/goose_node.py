@@ -291,9 +291,11 @@ class Node:
     def _remember(self, deal_id: str, role: str, peer: str, terms: dict, asked: str, rail: str, admission: str,
                   offer: str, asked_item: str = "") -> dict:
         words = {"deal_id": deal_id, "asked": asked, **({"asked_item": asked_item} if asked_item else {})}
-        self.note(DEAL_WORDS, words, once="deal_id", subject_ref=deal_id)
+        # A note about a deal names it in its statement only, never in subject_ref: that is a correlation member,
+        # so a request for the deal id would resolve to the note (evidencebook#1546)
+        self.note(DEAL_WORDS, words, once="deal_id")
         return self.note(DEAL_CONTEXT, {"deal_id": deal_id, "role": role, "peer": peer, **terms, "rail": rail,
-                                        "offer": offer}, once="deal_id", cites=(admission,), subject_ref=deal_id)
+                                        "offer": offer}, once="deal_id", cites=(admission,))
 
     def _decision(self, peer: str, terms: dict) -> dict:
         """The engine's decision on ``peer`` for these terms, and the pack's digest. Seals nothing."""
@@ -338,7 +340,7 @@ class Node:
             if "already has an admission decision" not in str(exc):
                 raise
             return ""  # sealed by a call that stopped before it noted it: the agreement cites the deal's own
-        self.note(DEAL_ADMIT, {"deal_id": deal_id, "admit": admit}, once="deal_id", subject_ref=deal_id)
+        self.note(DEAL_ADMIT, {"deal_id": deal_id, "admit": admit}, once="deal_id")
         return admit
 
     def open_deal(self, peer: str, item: str, price_minor: int, currency: str, rail: str, asked: str,
@@ -402,7 +404,7 @@ class Node:
             # does not print again (a second intent with the same words changes nothing, and is refused): the
             # intent is sealed, so the agreement goes without citing it
             return ""
-        self.note(DEAL_INTENT, {"deal_id": deal_id, "intent": intent}, once="deal_id", subject_ref=deal_id)
+        self.note(DEAL_INTENT, {"deal_id": deal_id, "intent": intent}, once="deal_id")
         return intent
 
     def respond(self, offer_file: str, asked: str, out: str, asked_item: str = "") -> dict:
