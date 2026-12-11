@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 )
 
@@ -131,6 +133,34 @@ func askCorrelation(t *testing.T, bookID, id string) (digests []string, refused 
 	return digests, refused
 }
 
+// carrierTypes are the record types of the headers in a written JSON file
+// that hold id as the whole value of a correlation member, wherever the file
+// nests them: a file can hold Capsules and records no shelf lists.
+func carrierTypes(t *testing.T, path, id string) (types []string) {
+	t.Helper()
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			c, _ := v["correlation"].(map[string]any)
+			for _, held := range []any{v["subject_ref"], c["exchange_id"], c["request_digest"], c["twin_bracket_id"]} {
+				if held == id {
+					types = append(types, fmt.Sprint(v["record_type"]))
+				}
+			}
+			for _, e := range v {
+				walk(e)
+			}
+		}
+	}
+	walk(exactBundle(t, string(mustRead(t, path))))
+	return types
+}
+
 // ownBookID is the id of the selected party's book of an x-deal-v1 deal.
 func ownBookID(t *testing.T, dealID string) (id string) {
 	t.Helper()
@@ -154,6 +184,13 @@ func TestAV1DealAnswersACorrelationWithExactlyItsRecords(t *testing.T) {
 	dealRun(t, "dispute", "--deal", h.dealID, "--row", "paid_as_agreed", "--out", dispute)
 	buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
 	sellerCopy := adjudicatorCopy(t, h.seller, h.dealID)
+	for _, shared := range []string{buyerCopy, sellerCopy} {
+		types := carrierTypes(t, shared, h.dealID)
+		require.NotEmpty(t, types)
+		for _, recordType := range types {
+			assert.Equal(t, dealprofile.StepRecordType, recordType, "a copy's report carries no deal id in its header")
+		}
+	}
 	adj.act(t)
 	ruling := filepath.Join(t.TempDir(), "ruling.json")
 	ruled := dealRun(t, "ruling", "--deal", h.dealID, "--row", "paid_as_agreed", "--value", "met", "--against", "seller", "--offer", h.offerFile, "--final",
@@ -199,33 +236,60 @@ func TestAV1DealAnswersACorrelationWithExactlyItsRecords(t *testing.T) {
 	}
 }
 
-// The rules Result of a v1 deal's check is a record about the deal, on the
-// deal's rules book, and carries its id in no correlation member.
-func TestAV1DealsRulesRecordsCarryNoDealID(t *testing.T) {
-	h, check, _ := heldPay(t)
-	rulesResultOf(t, h.dealID, check)
-	all := shelfRecords(t)
-	require.NotEmpty(t, onBook(all, dealRulesLogID(h.dealID)))
-	bookID := ownBookID(t, h.dealID)
-	for _, r := range all {
-		assert.Equal(t, r.Header.BookID == bookID, carries(r.Header, h.dealID), "%s record %d of %s", r.Header.RecordType, r.Header.Seq, r.Header.BookID)
-	}
+// What a check seals on the deal's rules book is about the deal, and carries
+// its id in no correlation member: the rules input and Result of an x-deal-v1
+// deal. An x-deal-v0 deal's check keeps no input, so it has no such record.
+func TestADealsRulesRecordsCarryNoDealID(t *testing.T) {
+	t.Run("x-deal-v1", func(t *testing.T) {
+		h, check, _ := heldPay(t)
+		result := rulesResultOf(t, h.dealID, check)
+		require.Equal(t, rulesResultSealed, result["status"], "%v", result)
+		all := shelfRecords(t)
+		var sealed []string
+		for _, r := range onBook(all, dealRulesLogID(h.dealID)) {
+			sealed = append(sealed, r.RecordID)
+		}
+		assert.Contains(t, sealed, sealedRulesInput(t, h.dealID, check))
+		assert.Contains(t, sealed, result["record_id"])
+		bookID := ownBookID(t, h.dealID)
+		for _, r := range all {
+			assert.Equal(t, r.Header.BookID == bookID, carries(r.Header, h.dealID), "%s record %d of %s", r.Header.RecordType, r.Header.Seq, r.Header.BookID)
+		}
+	})
+	t.Run("x-deal-v0", func(t *testing.T) {
+		dealFixture(t)
+		id := stickerDeal(t, "card", false)
+		pinEverydayLimits(t, 5000, 100000)
+		check := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, stickerPay))
+		require.Equal(t, "evaluated", check["rules"].(map[string]any)["status"], "%v", check)
+		assert.Empty(t, onBook(shelfRecords(t), dealRulesLogID(id)))
+		for _, r := range shelfRecords(t) {
+			assert.False(t, carries(r.Header, id), "%s record %d of %s", r.Header.RecordType, r.Header.Seq, r.Header.BookID)
+		}
+	})
 }
 
 // No record about an x-deal-v0 deal, and no step of it, carries the bare
 // deal id: not its reports, on the deal's log or off it, its Results, its
 // shares or its compositions.
 func TestNoRecordAboutAV0DealCarriesItsID(t *testing.T) {
-	inBothReportModes(t, func(t *testing.T, _ bool) {
+	inBothReportModes(t, func(t *testing.T, inLog bool) {
 		pair := closedPair(t, received, received)
 		_, _, out, err := runTermsResult(t, pair.id, pair.response, "--openings", pair.sellerFile)
 		require.NoError(t, err, out)
-		dealRun(t, "report", "--deal", pair.id)
-		sharedCopy(t, pair.id, "counterparty", "the seller")
+		kept := filepath.Join(t.TempDir(), "keep.json")
+		dealRun(t, "report", "--deal", pair.id, "--bundle", kept)
+		shared := discloseTo(t, pair.id, "the seller")
 		own, _ := pinnedCopy(t, pair.buyer, pair.buyer, pair.id)
 		theirs, _ := pinnedCopy(t, pair.buyer, pair.seller, pair.id)
-		out, err = composeMembers(t, pair.id, own, theirs)
-		require.NoError(t, err, out)
+		composed, err := composeMembers(t, pair.id, own, theirs)
+		require.NoError(t, err, composed)
+		// A copy's own report and a composition's root are Capsules the files
+		// carry and no book lists.
+		for _, written := range []string{kept, shared, composed} {
+			assert.Empty(t, carrierTypes(t, written, pair.id), written)
+			require.NotEmpty(t, carrierTypes(t, written, pair.id+"/1"), "the file's step headers are read")
+		}
 
 		assertNoHeaders(t, dealDisclosureLogID(pair.id))
 		assertNoHeaders(t, dealCompositionsLogID(pair.id))
@@ -233,6 +297,13 @@ func TestNoRecordAboutAV0DealCarriesItsID(t *testing.T) {
 			party(t, side.config)
 			all := shelfRecords(t)
 			require.NotEmpty(t, onBook(all, dealLogID(pair.id)), name)
+			reports := 0
+			for _, r := range onBook(all, dealLogID(pair.id)) {
+				if r.Header.RecordType == dealprofile.ReportRecordType {
+					reports++
+				}
+			}
+			assert.Equal(t, inLog, reports > 0, "%s: a report is a record of the deal's log only in that mode", name)
 			if name == "buyer" {
 				require.NotEmpty(t, onBook(all, dealResultsLogID(pair.id)))
 			}
