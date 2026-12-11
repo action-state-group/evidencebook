@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
 	"github.com/action-state-group/capsule-viewer/go/pageruntime"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
@@ -48,6 +49,13 @@ const v1PageVerifyTimeout = 2 * time.Minute
 // run, which takes no dispute, so the receipt offers and announces none
 // (capsule-viewer#1110, evidencebook-skills#990). The bundle is the same.
 func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proof *entryProof, dirPath string, countersigned *v1PageCountersignedCopy, guestRun bool) ([]byte, error) {
+	decoded, err := cli.DecodeBundleJSON(bundle)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseMLDSAPage(decoded); err != nil {
+		return nil, err
+	}
 	report, err := selfVerifyReport(ctx, bundle, proof, dirPath, nil)
 	if err != nil {
 		return nil, err

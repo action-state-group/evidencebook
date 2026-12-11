@@ -29,6 +29,9 @@ func historyPageHTML(ctx context.Context, b map[string]interface{}, verifyComman
 	if err != nil {
 		return "", err
 	}
+	if err := refuseMLDSAPage(value); err != nil {
+		return "", err
+	}
 	report, err := selfVerifyReport(ctx, bundle, nil, "", nil)
 	if err != nil {
 		return "", err

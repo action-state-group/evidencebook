@@ -3,12 +3,17 @@
 package deal
 
 import (
+	"crypto/mldsa"
 	"encoding/hex"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -120,4 +125,167 @@ func TestAnMLDSADealRunsEndToEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+// mldsaOffer is a deal offer addressed to no key, to a new file.
+func mldsaOffer(t *testing.T) []string {
+	t.Helper()
+	return []string{"offer", "--input", writeJSON(t, v1OfferInput), "--out", filepath.Join(t.TempDir(), "offer.json")}
+}
+
+func removeKeyFiles(t *testing.T, names ...string) {
+	t.Helper()
+	dir := filepath.Dir(v1Profile(t).Connection.Database)
+	for _, name := range names {
+		require.NoError(t, os.Remove(filepath.Join(dir, name)))
+	}
+}
+
+// A store with only its public record key reads and does not write: a missing
+// seed is refused, never answered with the Ed25519 key.
+func TestAnMLDSAStoreWithoutItsSeedDoesNotWrite(t *testing.T) {
+	newMLDSASide(t)
+	dealRun(t, mldsaOffer(t)...)
+	removeKeyFiles(t, recordkey.SeedFile)
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), recordkey.SeedFile)
+	out, err := invoke(t, "", "--profile", "deal", "deal", "list")
+	require.NoError(t, err, out)
+}
+
+// An ML-DSA key the profile does not list writes nothing.
+func TestAnUnlistedRecordKeyDoesNotWrite(t *testing.T) {
+	newMLDSASide(t)
+	p := v1Profile(t)
+	p.TrustedCOSEKeys = nil
+	require.NoError(t, cli.SaveProfile(p, true))
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), "trusted_cose_keys")
+}
+
+// A store that lost both key files does not read as an Ed25519 one, even when
+// all it holds is an offer, which only the journal has.
+func TestAStoreThatLostItsKeyFilesDoesNotSignWithEd25519(t *testing.T) {
+	newMLDSASide(t)
+	dealRun(t, mldsaOffer(t)...)
+	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), recordkey.File)
+}
+
+// The same loss is found in a deal's book when an earlier book of the shelf is
+// an Ed25519 one.
+func TestALostKeyIsFoundInALaterBook(t *testing.T) {
+	h := agreedMLDSA(t, true)
+	h.buyer.act(t)
+	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), recordkey.File)
+}
+
+// Re-running an offer before it is delivered returns the stored pair, since an
+// ML-DSA signature differs on every signing; with the pair lost, the record
+// cannot be rebuilt and the run is refused.
+func TestARerunOfAnMLDSAOfferReturnsTheStoredPair(t *testing.T) {
+	newMLDSASide(t)
+	input := writeJSON(t, v1OfferInput)
+	first := filepath.Join(t.TempDir(), "offer.json")
+	run := func(out string) (string, error) {
+		return invoke(t, "", "--profile", "deal", "deal", "offer", "--input", input, "--out", out)
+	}
+	_, err := run(first)
+	require.NoError(t, err)
+	_, err = openWritableDB(t).Exec(`UPDATE deal_sent SET state=?, written=0`, sentSealed)
+	require.NoError(t, err)
+	again := filepath.Join(t.TempDir(), "again.json")
+	out, err := run(again)
+	require.NoError(t, err, out)
+	assert.Equal(t, string(mustRead(t, first)), string(mustRead(t, again)))
+
+	_, err = openWritableDB(t).Exec(`UPDATE deal_sent SET state=?, pair=NULL, written=0`, sentSealing)
+	require.NoError(t, err)
+	_, err = run(filepath.Join(t.TempDir(), "lost.json"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "was sealed but its file was not made")
+}
+
+// An ML-DSA deal's bundle verifies with the signer's key, and not with another
+// key or none. A report section whose public key is removed or replaced fails.
+func TestAnMLDSABundleNeedsItsSignersKey(t *testing.T) {
+	h := agreedMLDSA(t, true)
+	h.buyer.act(t)
+	clockAt(t, cli.Clock().Add(72*time.Hour))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	bundle := filepath.Join(t.TempDir(), "bundle.json")
+	dealRun(t, "report", "--deal", h.dealID, "--bundle", bundle)
+	listed := v1Profile(t).TrustedCOSEKeys
+	verify := func(path string) string {
+		out, _ := invoke(t, "", "--profile", "deal", "verify", "--bundle", path)
+		return out
+	}
+	assert.Contains(t, verify(bundle), `"verdict":"VALID"`)
+
+	other, err := recordkey.Create(t.TempDir())
+	require.NoError(t, err)
+	for name, keys := range map[string][]string{"another key": {mldsaCOSEKey(t, other)}, "no key": nil} {
+		p := v1Profile(t)
+		p.TrustedCOSEKeys = keys
+		require.NoError(t, cli.SaveProfile(p, true))
+		assert.NotContains(t, verify(bundle), `"verdict":"VALID"`, name)
+	}
+	p := v1Profile(t)
+	p.TrustedCOSEKeys = listed
+	require.NoError(t, cli.SaveProfile(p, true))
+
+	var value map[string]any
+	require.NoError(t, json.Unmarshal(mustRead(t, bundle), &value))
+	section := value["extensions"].(map[string]any)["x-deal-report/v0"].(map[string]any)
+	require.Contains(t, section, "public_key")
+	for name, replacement := range map[string]any{"removed": nil, "replaced": hex.EncodeToString(other)} {
+		if replacement == nil {
+			delete(section, "public_key")
+		} else {
+			section["public_key"] = replacement
+		}
+		raw, err := json.Marshal(value)
+		require.NoError(t, err)
+		changed := filepath.Join(t.TempDir(), "changed.json")
+		require.NoError(t, os.WriteFile(changed, raw, 0o600))
+		assert.NotContains(t, verify(changed), `"verdict":"VALID"`, name)
+	}
+
+	// No page is made for it: the page runtime would draw it as failed.
+	page := filepath.Join(t.TempDir(), "page.html")
+	assert.Contains(t, v1Err(t, "report", "--deal", h.dealID, "--html", page), "no page can be made yet")
+	assert.NoFileExists(t, page)
+}
+
+// A record signed with ML-DSA-87 is checked by the plugin's own signature
+// reads with its key, and not with another or none.
+func TestThePluginReadsAnMLDSA87Record(t *testing.T) {
+	signer := func() (emit.SigningIdentity, []byte) {
+		key, err := mldsa.GenerateKey(mldsa.MLDSA87())
+		require.NoError(t, err)
+		identity, err := emit.NewMLDSA87SigningIdentity(key)
+		require.NoError(t, err)
+		return identity, key.PublicKey().Bytes()
+	}
+	identity, public := signer()
+	_, other := signer()
+	sealed, err := cli.SealWith(cli.Request{Version: "capsule-seal-request/v1", Capsule: emit.Input{
+		ActionID: "mldsa87", ActionType: emit.ActionTypeFYI, Operator: "o", Developer: "d", Timestamp: time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC),
+	}, Payload: []byte(`{"a":1}`)}, identity)
+	require.NoError(t, err)
+	var record map[string]any
+	require.NoError(t, json.Unmarshal(sealed.Capsule, &record))
+	record["signature"] = hex.EncodeToString(sealed.ProducerEnvelope)
+	record["key_id"] = hex.EncodeToString(envelope.ProtectedKID(sealed.ProducerEnvelope))
+
+	key, ok := verifiedProducerKey(record, public)
+	require.True(t, ok)
+	assert.Equal(t, hex.EncodeToString(public), key)
+	assert.True(t, signedBy(record, sealed.CapsuleID, hex.EncodeToString(public)))
+	for name, wrong := range map[string][]byte{"another key": other, "no key": nil} {
+		_, ok = verifiedProducerKey(record, wrong)
+		assert.False(t, ok, name)
+	}
+	assert.False(t, signedBy(record, sealed.CapsuleID, hex.EncodeToString(other)))
+	assert.True(t, isRecordKeyHex(hex.EncodeToString(public)))
+	assert.False(t, isRecordKeyHex("ab"))
 }

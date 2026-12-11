@@ -451,6 +451,9 @@ func dealReportHTML(ctx context.Context, b map[string]interface{}, countersign *
 		}
 		extra = append(extra, "--"+stampProofFlag, proofPath, "--witness-directory", pageWitness.directory)
 	}
+	if err := refuseMLDSAPage(b); err != nil {
+		return "", err
+	}
 	report, err := selfVerifyReport(ctx, bundle, nil, "", extra)
 	if err != nil {
 		return "", err
