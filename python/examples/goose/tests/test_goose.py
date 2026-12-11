@@ -43,21 +43,19 @@ def run(tmp_path_factory):
     return out
 
 
-def verify_bundle(run: Path, node: str, file: Path) -> dict:
-    """Go's offline check of an Evidence Bundle (``capsulectl-deal verify --bundle``), as the node's profile."""
-    done = subprocess.run([os.environ.get("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), "--profile", f"goose-{node}",
-                           "verify", "--bundle", str(file)], capture_output=True, text=True,
-                          env={**os.environ, "HOME": str(run / node)})
+def verify_bundle(file: Path) -> dict:
+    """Go's offline check of an Evidence Bundle (``capsulectl-deal verify --bundle``), from the file alone: it
+    names no profile, so it reads none."""
+    done = subprocess.run([os.environ.get("GOOSE_CAPSULECTL_DEAL", "capsulectl-deal"), "verify", "--bundle", str(file)],
+                          capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
     return json.loads(done.stdout)
 
 
-@pytest.mark.parametrize("node, name", [("buyer", "buyer-card.json"), ("seller", "seller-card.json"),
-                                        ("buyer", "buyer-report.json"), ("seller", "seller-report.json"),
-                                        ("buyer", "buyer-opening-bundle.json"),
-                                        ("buyer", "buyer-model-call-bundle.json")])
-def test_go_verifies_each_bundle_the_run_wrote(run, node, name):
-    assert verify_bundle(run, node, run / name)["verdict"] == "VALID"
+@pytest.mark.parametrize("name", ["buyer-card.json", "seller-card.json", "buyer-report.json", "seller-report.json",
+                                  "buyer-opening-bundle.json", "buyer-model-call-bundle.json"])
+def test_go_verifies_each_bundle_the_run_wrote(run, name):
+    assert verify_bundle(run / name)["verdict"] == "VALID"
 
 
 def test_the_run_wrote_the_files_of_the_exchange(run):

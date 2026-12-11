@@ -230,7 +230,7 @@ derives from the store, and nothing in this example computes it.
 The card is a bundle that `capsulectl-deal verify --bundle` checks offline from the file alone, which is Go's check of it:
 
 ```bash
-capsulectl-deal --profile goose-buyer verify --bundle /tmp/goose-run/buyer-card.json
+capsulectl-deal verify --bundle /tmp/goose-run/buyer-card.json
 ```
 
 CI runs it on every bundle the scripted run writes (`python/examples/goose/tests`).
