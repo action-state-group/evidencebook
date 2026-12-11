@@ -393,14 +393,9 @@ func verifyCOSEKeys(c *cobra.Command) ([]cosekey.Key, error) {
 		}
 		values = given
 	}
-	// Only the profile's keys are read, so one whose log owner is undeclared
-	// gives them too, as the core's verify takes it.
-	p, err := cli.Selected(c)
-	if name, _ := c.Flags().GetString("profile"); err != nil && name != "" {
-		p, err = cli.LoadProfile(name)
-	}
-	if err == nil {
-		values = append(values, p.TrustedCOSEKeys...)
-	}
-	return cli.ParseCOSEKeys(values)
+	// Only the profile's keys are read. Selected returns the profile it
+	// loaded, named by the flag or inherited, even when it refuses it for an
+	// undeclared log owner, which the core's verify does not ask for.
+	p, _ := cli.Selected(c)
+	return cli.ParseCOSEKeys(append(values, p.TrustedCOSEKeys...))
 }

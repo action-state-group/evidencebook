@@ -151,18 +151,35 @@ func (s *dealSession) openShelf(ctx context.Context, dbPath string, originals ev
 	return s.markRecordKey(ctx, dir)
 }
 
-// markRecordKey keeps in the store itself that an ML-DSA key signs its
-// records, and refuses to write with the Ed25519 key to a store so marked:
-// one that lost both record key files would otherwise read as an Ed25519
-// store, whatever its profile still lists. An Ed25519 store gets no table.
+// markRecordKey keeps in the store itself which ML-DSA key signs its
+// records, and refuses to write with any other: another key restored over it,
+// or the Ed25519 key of a store that lost both record key files and would
+// otherwise read as an Ed25519 one, whatever its profile still lists. An
+// Ed25519 store gets no table.
 func (s *dealSession) markRecordKey(ctx context.Context, dir string) error {
-	if s.identity != nil {
-		if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL)`); err != nil {
-			return err
-		}
-		_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key) VALUES (1, ?)`, hex.EncodeToString(s.identity.PublicKey()))
+	if s.identity == nil {
+		return s.requireUnmarked(ctx, dir)
+	}
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS deal_record_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL)`); err != nil {
 		return err
 	}
+	own := hex.EncodeToString(s.identity.PublicKey())
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_record_key (id, public_key) VALUES (1, ?)`, own); err != nil {
+		return err
+	}
+	var kept string
+	if err := s.db.QueryRowContext(ctx, `SELECT public_key FROM deal_record_key WHERE id = 1`).Scan(&kept); err != nil {
+		return err
+	}
+	if kept != own {
+		return cli.InputError(fmt.Sprintf("this store's records are signed with another key than the one in %s: restore %s and %s from this store's backup", filepath.Join(dir, recordkey.File), recordkey.File, recordkey.SeedFile))
+	}
+	return nil
+}
+
+// requireUnmarked refuses the Ed25519 key on a store whose records an ML-DSA
+// key signs.
+func (s *dealSession) requireUnmarked(ctx context.Context, dir string) error {
 	var marked int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'deal_record_key'`).Scan(&marked); err != nil {
 		return err
@@ -192,6 +209,12 @@ func (s *dealSession) recordSigningIdentity() (emit.SigningIdentity, error) {
 	}
 	if s.identity != nil {
 		return *s.identity, nil
+	}
+	// A read session did not check this when it opened.
+	if s.shared {
+		if err := s.requireUnmarked(context.Background(), filepath.Dir(s.p.Connection.Database)); err != nil {
+			return emit.SigningIdentity{}, err
+		}
 	}
 	return emit.NewEd25519SigningIdentity(s.key)
 }

@@ -121,6 +121,10 @@ func dealReportOf(b map[string]interface{}) map[string]interface{} {
 // It returns the report's capsule id and the copy's x-deal-report/v0
 // section. Nothing is stored: a later copy seals its own.
 func (s *dealSession) dealStandaloneReport(dealID, audience, referee string, ext, b map[string]interface{}) (string, map[string]interface{}, error) {
+	// `deal history` comes here without the export's own check.
+	if s.identity != nil {
+		return "", nil, cli.Hint(cli.ErrInput, "an x-deal-v0 deal's report cannot be signed with an ML-DSA record key")
+	}
 	bound, err := dealBoundCheckpoint(b)
 	if err != nil {
 		return "", nil, err

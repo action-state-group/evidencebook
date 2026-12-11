@@ -406,3 +406,29 @@ func TestAnMLDSAStoreExportsNoV0Report(t *testing.T) {
 	assert.Contains(t, v1Err(t, "report", "--deal", id, "--bundle", bundle), "cannot be signed with an ML-DSA record key")
 	assert.NoFileExists(t, bundle)
 }
+
+// Another record key restored over the store's own does not write, even when
+// the profile lists it.
+func TestAStoreRefusesAnotherRecordKey(t *testing.T) {
+	newMLDSASide(t)
+	dealRun(t, mldsaOffer(t)...)
+	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
+	public, err := recordkey.Create(filepath.Dir(v1Profile(t).Connection.Database))
+	require.NoError(t, err)
+	trustCOSE(t, mldsaCOSEKey(t, public))
+	assert.Contains(t, v1Err(t, mldsaOffer(t)...), "another key")
+}
+
+// A read session signs no report with the Ed25519 key on an ML-DSA store that
+// lost its key files.
+func TestAReadSessionDoesNotSignAfterTheKeysAreLost(t *testing.T) {
+	newMLDSASide(t)
+	dealRun(t, mldsaOffer(t)...)
+	removeKeyFiles(t, recordkey.File, recordkey.SeedFile)
+	s, err := openDealStoreRead(t.Context(), v1Profile(t))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, s.close()) }()
+	_, err = s.recordSigningIdentity()
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, cli.SafeError(err), recordkey.File)
+}
