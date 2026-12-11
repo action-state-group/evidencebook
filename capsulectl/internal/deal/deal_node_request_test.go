@@ -289,7 +289,7 @@ func appendPromptNaming(t *testing.T, counterparty, prompt string) evidencebook.
 }
 
 // Under the default share policy a requester the operator authenticated is not
-// served a node book's record by its id either: serving a node book takes a policy that says so.
+// served a node book's record by its id either: it names no counterparty.
 func TestDealNodeRespondDoesNotServeARecordUnderTheDefaultPolicy(t *testing.T) {
 	dealFixture(t)
 	appended, err := nodeAppend(t, "--book", "goose/node", "--type", "goose_joined", "--statement", writeJSON(t, `{"node":"n1"}`))
