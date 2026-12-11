@@ -317,9 +317,9 @@ that it was shared or a composition built from it. A host that keeps
 `subject_ref` for its own use, for example one value per step for retries,
 puts the deal id in `exchange_id` and keeps its own values distinct from
 deal ids. The `subject_ref` authenticated index proves `subject_ref`
-membership only: it covers no record named through `exchange_id`, and does
-not establish that a correlation answer is complete (Personal-Agent History
-Profile v0 §1). The ruling is on evidencebook#1513.
+membership only: it covers no record named only through `exchange_id`, and
+does not establish that a correlation answer is complete (Personal-Agent
+History Profile v0 §1). The ruling is on evidencebook#1513.
 
 **What an answer may disclose.** Every artifact is scanned before release
 against its form's declared field set, and refused `policy_declined` if it
