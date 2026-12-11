@@ -186,24 +186,16 @@ func TestMLDSABookIsNotConvertedToWindows(t *testing.T) {
 
 func TestMLDSABookPublishesAndReadsItsRecords(t *testing.T) {
 	p, public := mldsaProfile(t)
-	// The book's own originals store: `publish` takes capsule-cli's, which
-	// does not trust ML-DSA keys yet.
-	opened, err := openBook(t.Context(), p, true)
+	_, err := invoke(t, "", "store", "init", "--profile", p.Name)
 	require.NoError(t, err)
-	defer func() { require.NoError(t, opened.release()) }()
-	raw, err := os.ReadFile(sealRequestFile(t, "mldsa-publish"))
-	require.NoError(t, err)
-	request, err := cli.ParseRequest(raw)
-	require.NoError(t, err)
-	key, err := cli.PrivateKey(p.Signing)
-	require.NoError(t, err)
-	published, err := publishOwn(t.Context(), opened.book, opened.originals, p, request, key, nil)
-	require.NoError(t, err)
+	published := publishFile(t, p.Name, sealRequestFile(t, "mldsa-publish"))
 	assertSignedBy(t, p, published.CapsuleID, public)
-	again, err := publishOwn(t.Context(), opened.book, opened.originals, p, request, key, nil)
-	require.NoError(t, err)
+	again := publishFile(t, p.Name, sealRequestFile(t, "mldsa-publish"))
 	assert.Equal(t, published.CapsuleID, again.CapsuleID, "a retry returns the record")
 
+	opened, err := openBook(t.Context(), p, false)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, opened.release()) }()
 	keys, err := cli.ParseCOSEKeys(p.TrustedCOSEKeys)
 	require.NoError(t, err)
 	signer, err := verifiedKeyID(t.Context(), keyedStore{opened.store, keys}, published.CapsuleID)
