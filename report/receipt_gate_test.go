@@ -3,7 +3,11 @@
 package report
 
 import (
+	"crypto"
+	"crypto/mldsa"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,9 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/capsule-viewer/go/emitter"
 	"github.com/action-state-group/capsule-viewer/go/receipt"
+	"github.com/fxamacker/cbor/v2"
 )
 
 // testdata/viewer-receipts holds two receipts from capsule-viewer's
@@ -53,8 +61,10 @@ func TestAProducerSelectedReceiptPassesThePagesVerdict(t *testing.T) {
 	assert.NoError(t, receiptPageGate(decoded(t, sellerKeep)))
 }
 
-// The exemption is the producer selection's alone: a receipt with anything
-// else unmet stays refused, with the page gate's reason.
+// The exemption is the producer selection's coverage alone: a receipt with
+// anything else unmet stays refused, with the page gate's reason. A record
+// that is unsigned, or whose signature cannot be checked, is refused too
+// (TestAReceiptWithARecordNotSignedByItsProducerIsRefused).
 func TestAReceiptWithAnythingElseUnmetIsStillRefused(t *testing.T) {
 	cases := map[string]func(map[string]interface{}){
 		// Not a producer selection: its coverage is withheld for another reason.
@@ -86,6 +96,108 @@ func TestAReceiptWithAnythingElseUnmetIsStillRefused(t *testing.T) {
 			assert.Error(t, receiptPageGate(mutated(t, meshPayer, change)))
 		})
 	}
+}
+
+// mldsaSign replaces record's producer signature with an ML-DSA-65 Producer
+// Envelope over its capsule_id, and returns the key that verifies it.
+func mldsaSign(t *testing.T, record map[string]interface{}) cosekey.Key {
+	t.Helper()
+	private, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), make([]byte, mldsa.PrivateKeySize))
+	require.NoError(t, err)
+	key := cosekey.Key{Kty: cosekey.KtyAKP, Alg: envelope.COSEAlgorithmMLDSA65, Pub: private.PublicKey().Bytes()}
+	payload, err := hex.DecodeString(record["capsule_id"].(string))
+	require.NoError(t, err)
+	mode, err := cbor.CanonicalEncOptions().EncMode()
+	require.NoError(t, err)
+	kid := cosekey.Thumbprint(key, crypto.SHA256)
+	protected, err := mode.Marshal(map[int64]interface{}{1: key.Alg, 3: envelope.ContentType, 4: kid})
+	require.NoError(t, err)
+	toBeSigned, err := mode.Marshal([]interface{}{"Signature1", protected, []byte{}, payload})
+	require.NoError(t, err)
+	signature, err := private.SignDeterministic(toBeSigned, nil)
+	require.NoError(t, err)
+	data, err := mode.Marshal(cbor.Tag{Number: 18, Content: []interface{}{protected, map[int64]interface{}{}, payload, signature}})
+	require.NoError(t, err)
+	record["signature"], record["key_id"] = hex.EncodeToString(data), hex.EncodeToString(kid)
+	return key
+}
+
+// Build carries a producer selection only when every record's producer
+// signature verifies: one with no signature, or with one whose key is not
+// available, is refused with no page, naming the record (evidencebook#1543).
+func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
+	module, err := receipt.Module(receipt.Unilateral)
+	require.NoError(t, err)
+	var keys []cosekey.Key
+	cases := map[string]struct {
+		change func(map[string]interface{})
+		grade  string
+		// refusal is what Build's error says; "" admits the receipt.
+		refusal func(id string) string
+	}{
+		"signed": {change: func(map[string]interface{}) {}, grade: envelope.Authored},
+		"unsigned": {
+			change: func(r map[string]interface{}) { delete(r, "signature"); delete(r, "key_id") },
+			grade:  envelope.Unclaimed,
+			refusal: func(id string) string {
+				return `receipts: the receipt bundle of deal "d1" is not carried: record ` + id + ` is not signed by its producer`
+			},
+		},
+		"no key for the signature": {
+			change: func(r map[string]interface{}) { keys = []cosekey.Key{mldsaSign(t, r)} },
+			grade:  envelope.Unchecked,
+			refusal: func(id string) string {
+				return `receipts: the receipt bundle of deal "d1" is not carried: record ` + id + ` has a signature that cannot be checked here, because the key it names is not available`
+			},
+		},
+		"invalid signature": {
+			change:  func(r map[string]interface{}) { r["signature"] = strings.Repeat("A", len(r["signature"].(string))) },
+			grade:   envelope.Invalid,
+			refusal: func(string) string { return `receipts: the receipt bundle of deal "d1" does not pass the page gate` },
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var id string
+			value := mutated(t, meshPayer, func(b map[string]interface{}) {
+				record := b["records"].([]interface{})[0].(map[string]interface{})
+				id = record["capsule_id"].(string)
+				c.change(record)
+			})
+			strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{})
+			require.Equal(t, c.grade, strict.Records[0].Signature)
+			if c.grade == envelope.Unchecked {
+				// The signature itself is good: only its key is missing.
+				with := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: aacbundle.Options{CandidateKeys: keys}})
+				require.Equal(t, envelope.Authored, with.Records[0].Signature)
+			}
+			text, err := json.Marshal(value)
+			require.NoError(t, err)
+			view := settlementView(t, Receipt{Exchange: exchange(t), Bundle: string(text)})
+			view.Receipts.Modules = []emitter.Module{module}
+
+			page, err := Build(mustRead(t, settlementBundle), view)
+			if c.refusal != nil {
+				require.ErrorIs(t, err, ErrRefused)
+				assert.ErrorContains(t, err, c.refusal(id))
+				assert.Nil(t, page)
+				return
+			}
+			require.NoError(t, err)
+			assert.Empty(t, page.IgnoredReceipts)
+			receipts, ok := optionsOf(t, string(page.HTML))["receipts"].(map[string]any)
+			require.True(t, ok, "the page carries the receipts setting")
+			assert.Equal(t, string(text), receipts["d1"])
+		})
+	}
+}
+
+// Only the strict "signatures" claim admits: a bundle it does not pass for a
+// reason other than a withheld record keeps the page gate's refusal.
+func TestAFailedSignaturesClaimKeepsThePageGatesRefusal(t *testing.T) {
+	gate := errors.New("the page gate's reason")
+	assert.Equal(t, gate, producerSigned(map[string]interface{}{}, gate))
+	assert.NoError(t, producerSigned(decoded(t, meshPayer), gate))
 }
 
 // The real receipt modules take the receipts they are for: a Mesh payer's

@@ -5,12 +5,14 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"sort"
 	"strings"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/capsule-viewer/go/emitter"
@@ -91,7 +93,8 @@ type Receipt struct {
 	Exchange string
 	// Bundle is the receipt bundle as the node served it (JSON text, kept
 	// exactly as given). It must pass the verdict of the page that opens it
-	// (receiptPageGate) and be one that one of the page's receipt modules takes.
+	// (receiptPageGate), with every record signed by its producer, and be one
+	// that one of the page's receipt modules takes.
 	Bundle string
 	// Held says the holder's disclosure policy keeps this deal's receipt off
 	// the page; the page says so on its claims. Exactly one of Bundle, Held
@@ -324,6 +327,10 @@ func checkReceiptBundle(deal string, r Receipt, modules []moduleManifest) error 
 		return refusef("receipts: the receipt bundle of deal %q carries the buyer's opening (the seller's name and the buyer's own limits), which only the holder's own keep copy may carry, so it is not carried in a settlement report", deal)
 	}
 	verified, err := receiptPageVerdict(value)
+	var unsigned unsignedRecordError
+	if errors.As(err, &unsigned) {
+		return refusef("receipts: the receipt bundle of deal %q is not carried: %s", deal, unsigned)
+	}
 	if err != nil {
 		return refusef("receipts: the receipt bundle of deal %q does not pass the page gate, so it is not carried: %s", deal, cli.SafeError(err))
 	}
@@ -420,7 +427,8 @@ func scanReceipt(raw []byte) (receiptScan, error) {
 // node's receipt: its interval coverage is withheld as
 // selection_not_checkable, by design), agent-action-capsule's page verdict,
 // which the page runtime and the receipt modules apply
-// (bundle.VerifyBundleForPage and bundle.Verified; capsule-viewer#386). Any
+// (bundle.VerifyBundleForPage and bundle.Verified; capsule-viewer#386), when
+// every record's producer signature also verifies (evidencebook#1543). Any
 // other bundle the page gate refuses stays refused, with its reason.
 func receiptPageGate(value map[string]interface{}) error {
 	_, err := receiptPageVerdict(value)
@@ -444,7 +452,40 @@ func receiptPageVerdict(value map[string]interface{}) (aacbundle.VerificationRes
 	if shown, total, ok := cli.ReportRowsShown(value); ok && (total == 0 || shown < total) {
 		return verified, gate
 	}
+	if err := producerSigned(value, gate); err != nil {
+		return verified, err
+	}
 	return verified, nil
+}
+
+// unsignedRecordError names a record of a receipt whose producer signature is
+// missing or could not be checked, and says which.
+type unsignedRecordError struct{ record, why string }
+
+func (e unsignedRecordError) Error() string { return "record " + e.record + " " + e.why }
+
+// producerSigned requires the strict "signatures" claim of value to pass: the
+// page verdict reads no producer signature, so it would admit a record with
+// none, or one whose key is not available (evidencebook#1543). A record
+// withheld for either reason is named; any other failure is gate, the page
+// gate's own refusal.
+func producerSigned(value map[string]interface{}, gate error) error {
+	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{})
+	claim := strict.Claim("signatures")
+	if claim != nil && claim.Status == "pass" {
+		return nil
+	}
+	if claim != nil && claim.Status == "withheld" {
+		for _, record := range strict.Records {
+			switch record.Signature {
+			case envelope.Unclaimed:
+				return unsignedRecordError{record.CapsuleID, "is not signed by its producer"}
+			case envelope.Unchecked:
+				return unsignedRecordError{record.CapsuleID, "has a signature that cannot be checked here, because the key it names is not available"}
+			}
+		}
+	}
+	return gate
 }
 
 // admittedSelection says whether a page verdict admits a bundle the page
