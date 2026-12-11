@@ -59,14 +59,6 @@
       "line": "None of the bundle's checks failed, but some were not run"
     },
     {
-      "id": "failed",
-      "description": "A check failed and the records are still shown.",
-      "data_verify": "failed",
-      "data_verdict": "invalid",
-      "records_shown": true,
-      "line": "✗ A check failed: do not rely on this page"
-    },
-    {
       "id": "refused",
       "description": "A check failed and the page's own checks refuse the records; the refusal line follows.",
       "data_verify": "failed",

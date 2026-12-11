@@ -58,7 +58,7 @@ checksums and case count (17 sets, 470 cases) and that this table lists it; the 
 | `testdata/judgment/` | `x-judgment-v1` extension (provisional), 5 | `spec/judgment-extension-v1.md` | `schemas/check_judgment_extension_examples.py`, `python/tests/test_judgment_extension_vectors.py` |
 | `testdata/deal-reconcile-v0/` | Deal Reconcile Contract (`ec:deal-reconcile@1`), 14 | `spec/deal-reconcile-contract-v0.md` | `python/tests/test_deal_reconcile_v0_vectors.py`, `example_guide_test.go` |
 | `testdata/evidence-dataset/` | dataset plans and datasets, 32 | `spec/evidence-plan-ir-v0.md` §5.1, §6.2 | `evidenceplan/`, `schemas/check_evidence_dataset_examples.py` |
-| `testdata/viewer-core-text/` | the verification display's fixed text, 25 | `spec/verification-display-v0.md` §6.1, §6.2 | `ts/test/verification-states.test.ts` |
+| `testdata/viewer-core-text/` | the verification display's fixed text, 24 | `spec/verification-display-v0.md` §6.1, §6.2 | `ts/test/verification-states.test.ts` |
 | `testdata/history-frame-v0/` | history frame counting tables and wording packs, 15 | `spec/history-frame-v0.md` | `python/tests/test_history_frame_v0_vectors.py` |
 | `testdata/standard-history-v0/` | `standard_history/1` to `/5` cards, 88 | `spec/standard-history-v0.md` | `standardhistory/`, `python/tests/test_standard_history_v0_vectors.py`, `ts/test/standard-history-reader.test.ts` |
 | `testdata/standard-history-reader/` | the reference checks' input handling, 26 | `spec/standard-history-v0.md` §6 | `standardhistory/`, `python/tests/test_standard_history_reader_vectors.py`, `ts/test/standard-history-reader.test.ts` |

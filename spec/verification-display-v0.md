@@ -63,6 +63,10 @@ Every term below is used with this meaning throughout this document.
   withheld), and its strict verdict is not `invalid`, with one exception: records not
   yet checkpointed (section 6.2). Today this is `bundleVerified` in
   `ts/src/verification-page.ts` (Go: `bundle.Verified`).
+- **Drawable**: a page may show the bundle's records. A Verified bundle is Drawable, and so is
+  one where no check failed and the only shortfall is a checkpoint the page did not check: it is
+  unsigned, or signed with no key here to check it (section 6.2). Such a bundle is not Verified.
+  Today this is `bundleDrawable` in `ts/src/verification-page.ts` (Go: `bundle.Drawable`).
 - **Wording pack**: the presentation words a module draws with, identified by the SHA-256 of its
   bytes (`wording_sha256`).
 - **Presentation words**: labels, headings, column names, explanations, notices and button text.
@@ -189,6 +193,13 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   Known gap (not normative): a runtime that reaches no strict verdict still draws a record bound to no log
   position as failed and shows the records, against the table above
   ([agent-action-capsule#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
+- **a checkpoint not checked** is the **incomplete** state with `data-verdict` `incomplete`:
+  nothing failed, and the checkpoint was not checked because it carries no signature or because
+  the page holds no key to check it. The records are shown (the bundle is Drawable), and the
+  details line names the unchecked checkpoint. It is never drawn as verified. A checkpoint that
+  was checked and failed is **failed**, and the page draws the refusal. This does not widen the
+  records-not-yet-checkpointed case above, which still needs a checkpoint that was
+  authenticated or carries no signature.
 - **unable to verify** means the runtime could not run the checks at all. It is never drawn
   as failed.
 - "Records shown" is what the checks allow.
@@ -258,9 +269,9 @@ commitment = lowercase_hex( SHA-256( JCS( { "nonce": N, "text": T } ) ) )
 
 ## 8. Invariants
 
-- **I1. Failure collapses to the refusal.** A page whose bundle is not Verified draws the
-  banner, the refusal and the verification page, and no module content. The refusal's text is
-  the core's:
+- **I1. Failure collapses to the refusal.** A page whose bundle is not Drawable draws the
+  banner, the refusal and the verification page, and no module content, except for records not
+  yet checkpointed (section 6.2). The refusal's text is the core's:
   "This bundle did not verify. Its records, rows and payloads are not shown; the verification
   page below lists which checks failed."
 - **I3. Theme, wording, locale and depth never change evidence identifiers.** The bundle
