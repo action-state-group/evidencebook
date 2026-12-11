@@ -1,0 +1,1 @@
+- A derivation's field-path member name may hold `-` after its first character, so a pack can declare a member such as `x-mesh-poc-v1` instead of its whole parent object. The store pin moves to capsule-evidence `eb3cc558`. A holder on an earlier version refuses a definition with such a path, and the Plan IR's dataset-plan paths do not allow `-` (evidencebook#1540).
