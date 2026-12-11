@@ -153,6 +153,13 @@ func dealTexts(ev dealEvent) map[string]string {
 // record: every identifier seen in the deal and every committed text long
 // enough not to collide with a token.
 func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
+	return localValuesBut(events, ev, "")
+}
+
+// localValuesBut is dealLocalValues without item as a name an agent move
+// committed to (an option, or the item it chose). The same text held for any
+// other reason is still listed.
+func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 	var out []string
 	add := func(e dealEvent) {
 		var whos []dealWho
@@ -201,7 +208,10 @@ func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
 				}
 			}
 		}
-		for _, text := range dealTexts(e) {
+		for name, text := range dealTexts(e) {
+			if item != "" && text == item && agentItemName(e, name) {
+				continue
+			}
 			if len(text) >= 24 {
 				out = append(out, text)
 			}
@@ -212,6 +222,83 @@ func dealLocalValues(events []sealedEvent, ev dealEvent) []string {
 	}
 	add(ev)
 	return out
+}
+
+// agentItemName reports whether the committed text called name is an item
+// name of an agent move.
+func agentItemName(e dealEvent, name string) bool {
+	if e.AgentMove == nil {
+		return false
+	}
+	return e.AgentMove.Move == moveChose && name == "item" ||
+		e.AgentMove.Move == moveOptions && strings.HasPrefix(name, "option_")
+}
+
+// payItem is the item a pay proposal's record states in the clear when it is
+// the deal's current selection, the one chosen or picked last; "" for any
+// other record or item.
+func payItem(events []sealedEvent, ev dealEvent) (string, error) {
+	sn := ev.Snapshot
+	if ev.Kind != "snapshot" || sn == nil || sn.Action != "pay" || sn.Terms == nil || sn.Terms.Item == "" {
+		return "", nil
+	}
+	state, err := foldDeal(events)
+	if err != nil {
+		return "", err
+	}
+	if sn.Terms.Item != state.agreed.Item {
+		return "", nil
+	}
+	return sn.Terms.Item, nil
+}
+
+// scanLocalValues runs the profile's record checks against the deal's local
+// values. One value is let into one place: the item field of a pay proposal,
+// when it is the current selection, so a long name the agent picked does not
+// stop the payment (evidencebook#1067). It is checked as two reads of the
+// record: the whole record against every other value, then the record
+// without that field against every value.
+func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
+	all := dealLocalValues(events, ev)
+	item, err := payItem(events, ev)
+	if err != nil {
+		return err
+	}
+	if item == "" {
+		return dealprofile.Check(json.RawMessage(payload), all)
+	}
+	if err := dealprofile.Check(json.RawMessage(payload), localValuesBut(events, ev, item)); err != nil {
+		return err
+	}
+	var record map[string]interface{}
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	dec.UseNumber()
+	if err := dec.Decode(&record); err != nil {
+		return err
+	}
+	if body, ok := record["body"].(map[string]interface{}); ok {
+		if terms, ok := body["terms"].(map[string]interface{}); ok && terms["item"] == item {
+			delete(terms, "item")
+		}
+	}
+	raw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	rest, err := canonical.JCS(doc)
+	if err != nil {
+		return err
+	}
+	// The schema was checked on the record as sealed, above.
+	var se *dealprofile.StageError
+	if err := dealprofile.Check(json.RawMessage(rest), all); err != nil && !(errors.As(err, &se) && se.Stage == dealprofile.StageSchema) {
+		return err
+	}
+	return nil
 }
 
 // counterpartyProfileBlock is the sealed shape of a payee's profile-scoped
@@ -1406,7 +1493,7 @@ func encodeDealRecord(ev dealEvent, events []sealedEvent, key []byte) ([]byte, s
 // record-level checks (dealprofile.Check: canonicalization, the privacy and
 // wording scans, the schema). Such a step is not sealed.
 func checkSealable(payload []byte, events []sealedEvent, ev dealEvent) error {
-	err := dealprofile.Check(json.RawMessage(payload), dealLocalValues(events, ev))
+	err := scanLocalValues(payload, events, ev)
 	if err == nil {
 		return nil
 	}
