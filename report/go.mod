@@ -10,6 +10,7 @@ require (
 	github.com/action-state-group/capsule-viewer/go v0.35.0
 	github.com/action-state-group/checkpointed-local-log/go v0.5.0
 	github.com/action-state-group/evidencebook v0.26.1-0.20261205085256-f714872240e7
+	github.com/fxamacker/cbor/v2 v2.9.0
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.59.0
 )
@@ -23,7 +24,6 @@ require (
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
-	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
