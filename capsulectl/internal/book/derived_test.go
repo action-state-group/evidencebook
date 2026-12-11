@@ -3,6 +3,7 @@ package book
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -149,6 +150,24 @@ func TestPackServedByDigestThroughTheCommands(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// A pack may declare a member whose name holds "-", and is answered that leaf
+// only, not its siblings (evidencebook#1540).
+func TestPackDeclaringAHyphenatedMemberRevealsOnlyThatLeaf(t *testing.T) {
+	const leaf = "statement.model_attestation.compute_attestation.x-mesh-poc-v1.usage"
+	x := newPackExchange(t, strings.Replace(packFileBody(""), `"committed_at"`, `"`+leaf+`"`, 1))
+	opened, err := openBook(t.Context(), x.b, false)
+	require.NoError(t, err)
+	_, err = opened.book.Append(t.Context(), evidencebook.Entry{RecordType: "inference", EpistemicType: evidencebook.ObservedEvent,
+		Statement: json.RawMessage(`{"model_attestation":{"compute_attestation":{"x-mesh-poc-v1":{"usage":{"total_tokens":7},"undeclared":"SIBLING"}}}}`)})
+	require.NoError(t, errors.Join(err, opened.release()))
+
+	response := x.record()
+	out, err := invoke(t, "", "result", "derived-inputs", "--profile", "a", "--response", response)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, `{"x-mesh-poc-v1":{"usage":{"total_tokens":"7"}}}`)
+	assert.NotContains(t, out, "SIBLING")
+}
+
 func TestPackFilesAreReadExactly(t *testing.T) {
 	cases := map[string]string{
 		"unknown member":      packFileBody(`,"extra":1`),
@@ -161,6 +180,7 @@ func TestPackFilesAreReadExactly(t *testing.T) {
 		"not an object":       `["document"]`,
 		"data after":          packFileBody("") + ` {}`,
 		"a field that is not": strings.Replace(packFileBody(""), `"record_type"`, `"nosuchmember"`, 1),
+		"a leading hyphen":    strings.Replace(packFileBody(""), `"record_type"`, `"statement.-a"`, 1),
 		"an unsafe integer":   strings.Replace(packFileBody(""), "9007199254740991", "9007199254740993", 1),
 	}
 	for name, body := range cases {

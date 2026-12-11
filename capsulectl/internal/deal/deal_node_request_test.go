@@ -1,7 +1,9 @@
 package deal
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -49,9 +51,8 @@ func TestDealNodeRequestRespondAndRecordTheAnswer(t *testing.T) {
 	assert.Contains(t, string(sent), "checkpoints")
 
 	// Under the default share policy an unauthenticated requester is declined a history
-	// segment; "peers" serves checkpoints to any requester the operator authenticated.
-	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
-	answered, err := nodeVerb(t, "respond", "--request", filepath.Join(dir, "request.json"), "--requester", "peer-1", "--policy", policy, "--output", filepath.Join(dir, "reply.json"))
+	// segment; any requester the operator authenticated is answered checkpoints.
+	answered, err := nodeVerb(t, "respond", "--request", filepath.Join(dir, "request.json"), "--requester", "peer-1", "--output", filepath.Join(dir, "reply.json"))
 	require.NoError(t, err)
 	assert.Equal(t, asked["request_digest"], answered["request_digest"])
 	assert.Equal(t, "artifact", answered["outcome"], "%v", answered["reason"])
@@ -79,8 +80,7 @@ func TestDealNodeRecordAnswerRefusesAnotherSigner(t *testing.T) {
 	dir := t.TempDir()
 	asked, err := nodeVerb(t, "request", "--request", writeJSON(t, `{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), "--responder", signer, "--output", filepath.Join(dir, "r.json"))
 	require.NoError(t, err)
-	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
-	_, err = nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--requester", "peer-1", "--policy", policy, "--output", filepath.Join(dir, "a.json"))
+	_, err = nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--requester", "peer-1", "--output", filepath.Join(dir, "a.json"))
 	require.NoError(t, err)
 	other := signer[:63] + "0"
 	if other == signer {
@@ -163,12 +163,11 @@ func TestDealNodeReplyCheck(t *testing.T) {
 	asked, err := nodeVerb(t, "request", "--request", request, "--responder", signer, "--output", filepath.Join(dir, "r.json"))
 	require.NoError(t, err)
 	digest := asked["request_digest"].(string)
-	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
 	// Under the default policy an unauthenticated requester gets a signed refusal.
 	refused, err := nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--output", filepath.Join(dir, "refusal.json"))
 	require.NoError(t, err)
 	require.Equal(t, "refusal", refused["outcome"])
-	_, err = nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--requester", "peer-1", "--policy", policy, "--output", filepath.Join(dir, "artifact.json"))
+	_, err = nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--requester", "peer-1", "--output", filepath.Join(dir, "artifact.json"))
 	require.NoError(t, err)
 
 	got := replyCheck(t, "--reply", filepath.Join(dir, "artifact.json"), "--request-digest", digest, "--signer", signer)
@@ -225,37 +224,72 @@ func flipLast(s string) string {
 	return s[:len(s)-1] + "0"
 }
 
-// Under a policy that serves peers, a record of the node book is answered with its Capsule (digests) and not
-// its payload originals: a sealed prompt does not leave with it.
+// "peers" is read as "counterparties". A requester a record does not name is refused it; the counterparty it names is
+// answered with the record's Capsule, which holds digests only: the prompt does not leave with it.
 func TestDealNodeRespondUnderPeersDoesNotCarryAPrompt(t *testing.T) {
 	dealFixture(t)
 	got, err := sealModelCall(t)
 	require.NoError(t, err)
-	record := got["record"].(map[string]any)["record_id"].(string)
-	dir := t.TempDir()
+	unnamed := got["record"].(map[string]any)["record_id"].(string)
+	const prompt = `{"messages":[{"role":"user","content":"hi"}]}`
+	record := appendPromptNaming(t, "peer-1", prompt)
+	named := record.RecordID
 	p, err := cli.LoadProfile("deal")
 	require.NoError(t, err)
-	_, err = nodeVerb(t, "request", "--request", writeJSON(t, `{"subject":{"record":"`+record+`"},"coverage":{"min_freshness":1}}`), "--responder", p.TrustedKeys[0], "--output", filepath.Join(dir, "r.json"))
-	require.NoError(t, err)
 	policy := writeJSON(t, `{"record_at_completion":"counterparty","history_segments":"peers","adjudications":"deliver_to_subjects"}`)
-	answered, err := nodeVerb(t, "respond", "--request", filepath.Join(dir, "r.json"), "--requester", "peer-1", "--policy", policy, "--output", filepath.Join(dir, "a.json"))
-	require.NoError(t, err)
-	require.Equal(t, "artifact", answered["outcome"], "peers are served a record by its subject")
-	reply, err := os.ReadFile(filepath.Join(dir, "a.json"))
+	dir := t.TempDir()
+	respond := func(name, record, requester string) map[string]any {
+		request := filepath.Join(dir, name+".request.json")
+		_, err := nodeVerb(t, "request", "--request", writeJSON(t, `{"subject":{"record":"`+record+`"},"coverage":{"min_freshness":1}}`), "--responder", p.TrustedKeys[0], "--output", request)
+		require.NoError(t, err)
+		answered, err := nodeVerb(t, "respond", "--request", request, "--requester", requester, "--policy", policy, "--output", filepath.Join(dir, name+".reply.json"))
+		require.NoError(t, err)
+		return answered
+	}
+	assert.Equal(t, "refusal", respond("unnamed", unnamed, "peer-1")["outcome"], "the record seal-model-call writes names no counterparty")
+	assert.Equal(t, "refusal", respond("another", named, "peer-2")["outcome"], "the record names another requester")
+
+	require.Equal(t, "artifact", respond("named", named, "peer-1")["outcome"], "the counterparty is served the record by its subject")
+	reply, err := os.ReadFile(filepath.Join(dir, "named.reply.json"))
 	require.NoError(t, err)
 	var envelope struct {
 		Artifact string `json:"artifact"`
 	}
 	require.NoError(t, json.Unmarshal(reply, &envelope))
-	capsule, err := base64.StdEncoding.DecodeString(envelope.Artifact)
+	capsule, err := base64.RawURLEncoding.DecodeString(envelope.Artifact)
 	require.NoError(t, err)
 	assert.NotContains(t, string(reply), "messages", "the prompt text is not in the reply")
 	assert.NotContains(t, string(capsule), "messages")
-	assert.Contains(t, string(capsule), "agent_input_digest", "the Capsule carries the prompt's digest")
+	// What is served is that record's Capsule (its id is the digest of these bytes), which commits by digest to the
+	// record header, and the header to the prompt.
+	capsuleID := sha256.Sum256(capsule)
+	assert.Equal(t, named, hex.EncodeToString(capsuleID[:]))
+	assert.Contains(t, string(capsule), `"agent_input_digest"`)
+	promptDigest := sha256.Sum256([]byte(prompt))
+	assert.Equal(t, []string{hex.EncodeToString(promptDigest[:])}, record.Header.PayloadCommitments)
+}
+
+// appendPromptNaming appends a record to the node book that keeps prompt as its
+// payload and names its counterparty, which no node verb writes.
+func appendPromptNaming(t *testing.T, counterparty, prompt string) evidencebook.Record {
+	t.Helper()
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	session, err := openDealSession(t.Context(), p)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, session.close()) }()
+	b, err := session.shelf.Open(t.Context(), "goose/node")
+	require.NoError(t, err)
+	record, err := b.Append(t.Context(), evidencebook.Entry{
+		RecordType: "goose_model_call", EpistemicType: evidencebook.ProducerClaim,
+		CounterpartyRef: counterparty, Payloads: [][]byte{[]byte(prompt)},
+	})
+	require.NoError(t, err)
+	return record
 }
 
 // Under the default share policy a requester the operator authenticated is not
-// served a node book's record by its id either: serving a node book takes a policy that says so.
+// served a node book's record by its id either: it names no counterparty.
 func TestDealNodeRespondDoesNotServeARecordUnderTheDefaultPolicy(t *testing.T) {
 	dealFixture(t)
 	appended, err := nodeAppend(t, "--book", "goose/node", "--type", "goose_joined", "--statement", writeJSON(t, `{"node":"n1"}`))
