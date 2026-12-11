@@ -248,7 +248,10 @@ SHAPES = [
           stranger=["history_card/2"], counterparty=["deal_half"]),
     shape("goose example", {"stranger_safe": ["history_card/2"], "share_deal_file": "counterparty"},
           stranger=["history_card/2"], counterparty=["deal_half"]),
-    shape("loop join.sh default SharePolicy", share_policy(), identified=["standard_history/5"],
+    # A node join.sh makes is answered by `capsulectl book respond`, which has no
+    # standard-history source, so it lists none, though the setting defaults to on
+    # (section 7).
+    shape("loop join.sh default SharePolicy", share_policy(), identified=[],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"]),
     shape("SharePolicy set to peers", share_policy(history_segments="peers", standard_history="off"), identified=[],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication"], narrowed=["history_segments"]),
@@ -334,17 +337,27 @@ CHECKS += [
     case("plugin: past the size limit, checkpoints are no longer answered", PAST_CAP, request("checkpoints"),
          "no_such_subject", "MATCH"),
 ]
-for reason in ["policy_declined", "not_authorized"]:
+# policy_declined does not say why under any member shape (evidencebook#1559).
+for reason, under_v1 in [("policy_declined", "NOT_CHECKED"), ("not_authorized", "MISMATCH")]:
     CHECKS += [
         case(f"plugin: {reason} under evidence-interop/0", P, CARD, reason, "NOT_CHECKED"),
-        case(f"plugin: {reason} under evidence-interop/1", P, CARD_V1, reason, "MISMATCH"),
+        case(f"plugin: {reason} under evidence-interop/1", P, CARD_V1, reason, under_v1),
     ]
 CHECKS += [
+    case("plugin: policy_declined of a history card pinned to a checkpoint the responder signed", of_log(P),
+         pinned(CARD_V1), "policy_declined", "MISMATCH", checkpoints=[signed_checkpoint()]),
+    case("plugin: policy_declined, pinned, and the commitment shows no log", P, pinned(CARD_V1),
+         "policy_declined", "NOT_CHECKED", checkpoints=[signed_checkpoint()]),
+    case("plugin: policy_declined of a pinned checkpoint range", of_log(P),
+         pinned(request("checkpoint_range", [0, 1], v1=True)), "policy_declined", "NOT_CHECKED",
+         checkpoints=[signed_checkpoint()]),
     case("plugin: capacity_exceeded under /0", P, CARD, "capacity_exceeded", "NOT_CHECKED"),
     case("plugin: capacity_exceeded under /1", P, CARD_V1, "capacity_exceeded", "NOT_CHECKED"),
     case("plugin: request_unauthenticated blames the request", P, CARD_V1, "request_unauthenticated", "MATCH"),
-    case("plugin: policy_declined of a request over the size limit", P, {**CARD_V1, "nonce": "x" * 16384},
-         "policy_declined", "NOT_CHECKED"),
+    # Pinned and proven, so only the size limit keeps it from a MISMATCH.
+    case("plugin: policy_declined of a request over the size limit", of_log(P),
+         {**pinned(CARD_V1), "nonce": "x" * 16384}, "policy_declined", "NOT_CHECKED",
+         checkpoints=[signed_checkpoint()]),
     case("plugin: a record refused under /1 depends on who asks", P, request("record", H, v1=True), "not_authorized",
          "NOT_CHECKED"),
     *[case(f"plugin: {r} blames the request", P, CARD, r, "MATCH")

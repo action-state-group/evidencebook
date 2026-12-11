@@ -179,7 +179,9 @@ An asker cannot know the responder's count, so a budget never decides the check:
 a `policy_declined` of a request that a finite budget of its tier counts is
 `NOT_CHECKED`.
 
-`policy_declined` does not say why. Under the uniform refusal policy a responder
+`policy_declined` does not say why, whatever the shape of the retained member:
+this reading applies to every member shape, the earlier ones of §8 included.
+Under the uniform refusal policy a responder
 also sends it for coverage it cannot meet and a subject it does not hold, and a
 derivation's definition may require it for a request it does not serve (Service
 History does, for a request without a pin, for a subject other than
@@ -189,7 +191,9 @@ last row above, on a request for `checkpoints`, or for `history_card/1` or
 `history_card/2` over `checkpoints` or `full_history`, which that checkpoint
 always answers. Every other `policy_declined` the tier lists is `NOT_CHECKED`:
 under a freshness floor, for a pin to an earlier log (after a window roll), for
-`checkpoint_range`, for record bodies, and for every other derivation.
+`checkpoint_range`, for record bodies, and for every other derivation. The rows
+above on tiers, budgets and judged rows are the profile's; an earlier member has
+none of them.
 
 The retained commitment a `policy_declined` is checked against is the one the
 asker fetched for this ask. A gap remains between that fetch and the ask: a
@@ -224,7 +228,7 @@ admission pack's to say.
 | `history_segments: peers` | narrowed to `counterparties`; a responder says that the setting was narrowed |
 | `record_at_completion: counterparty` / `off`; `receipt` | sending the record is the holder's act and stays a holder setting; `counterparty` lists `deal_half` when on |
 | `adjudications: deliver_to_subjects` / `off` | `counterparty` lists `adjudication` or not |
-| `standard_history: on` / `off` | `identified` lists `standard_history/5` or not |
+| `standard_history: on` / `off` | `identified` lists `standard_history/5` when it is `on` and the book answers it, and not otherwise |
 | `share_standard_history` | `identified` lists the Service History derivations or not |
 | `share_exchange_corroboration` | `identified` lists `exchange_corroboration/1` or not; `counterparty` gets it either way, and it never releases `record` or `exchange` bodies |
 | `advertise_evidence_requests`, `witness` | not disclosure; stay settings |
@@ -234,10 +238,18 @@ admission pack's to say.
 | `unsigned_asks_per_week` | the stranger budget, per `P7D`, shared; `0` (today's no-limit setting) becomes `asks: null` |
 | `never` | `private` (`items` is `payload_content`, `amounts_beyond_bands` is `amounts`, `counterparties_except_to_themselves` is `counterparty_identities`, `messages` is `free_text`, `rules` is `reasoning`; the other names are added as they are; `forum_exception_holders_own_copy_only` is the holder row of §2.1) |
 
+The table reads what a setting asks for; a member lists only what its book
+answers (§3). A book whose responder has no standard-history source, such as a
+node that loop's `join.sh` makes and `capsulectl book respond` answers for,
+answers no `standard_history` derivation, so its member lists none even though
+its setting is `on`.
+
 A sealed earlier policy keeps its own name and digest; nothing rewrites it.
 
 ## 8. Reading earlier shapes
 
 Until a holder signs a `disclosure-pack/0` member, a reader checks an earlier
 member by the rules it used before, and reads `NOT_CHECKED` above the stranger
-tier.
+tier. One rule changed for every member shape: a `policy_declined` is a
+`MISMATCH` only as §6 reads it as policy, so a request for what `stranger_safe`
+lists that is not pinned that way is `NOT_CHECKED`.

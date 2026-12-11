@@ -22,6 +22,6 @@ tempfile = "3"
 # `inference-history` (added in 0.9.0), which tests/mesh_history.rs runs.
 agent-action-capsule = { version = "0.15.0", default-features = false, features = ["strict", "inference-history"] }
 base64 = "0.22"
-capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "eb3cc558581f242768a1aabc84fe2de5df0ca9f7", features = ["sqlite"] }
+capsule-emit-artifact = { git = "https://github.com/action-state-group/capsule-evidence", rev = "9f5cd6ce9748426d310aab2b22fb92a858a3921f", features = ["sqlite"] }
 checkpointed-local-log = "0.6.0"
 rusqlite = { version = "0.40", features = ["bundled"] }

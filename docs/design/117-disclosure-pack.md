@@ -326,13 +326,15 @@ no longer serves it, can still read `MISMATCH`.
   required purpose is missing, or by the plugin's `MATCH` rules.
 - `NOT_CHECKED` in every other case, including each plugin `NOT_CHECKED` rule.
 
-The vectors carry the plugin's existing cases unchanged and add: a counterparty of one deal asking
+The reading of `policy_declined` holds for every member shape (evidencebook#1559). The vectors
+carry the plugin's existing cases, unchanged but for its `policy_declined` under
+`evidence-interop/1`, now `NOT_CHECKED`, and add: a counterparty of one deal asking
 about another deal; a subject naming records of two counterparties; a record only the asker sealed;
 a subject the responder does not hold; a missing and a present purpose; a `policy_declined` under a
 finite budget (lost, delayed and refused-at-limit asks), under `asks: null`, and of an exempt
 stranger answer; the `policy_declined` cases above (a pin, a freshness floor, an earlier log,
 Service History, record bodies); a counterparty asking `standard_history/1` with `standard_history: off`; a policy changed between two asks (the retained
-body decides); a nonempty `judged`; and a member in one of today's shapes, which keeps the plugin's
+body decides); a nonempty `judged`; and a member in one of today's shapes, which keeps the plugin's other
 rules and reads `NOT_CHECKED` above the stranger tier.
 
 **The finding.** A `MISMATCH` is the finding `policy_mismatch`, naming the policy file digest, the
@@ -342,7 +344,7 @@ as Reference v3 §3A.6 says; this profile only defines when it is raised.
 **Who owns what.** The decision, a pure function of the inputs above, is implemented in
 capsule-evidence's stores (Go `go/store`; Rust `rust/capsule-emit-store`, ported by PR 3) and
 re-exported by the evidencebook Go package and crate, on shared vectors. Python is frozen. The
-plugin's `policy_check` becomes a call into the crate with the same results on its existing tests (the plugin builds on the evidencebook crate, ops
+plugin's `policy_check` becomes a call into the crate with the same results on its existing tests, but for `policy_declined` (above) (the plugin builds on the evidencebook crate, ops
 u462). Gathering the inputs stays with each asker's host: the plugin reads its own ledger, loop
 step 07 its fixtures, capsulectl its book.
 
