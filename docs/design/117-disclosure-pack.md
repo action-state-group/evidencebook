@@ -402,6 +402,6 @@ reader that does not know it loses the stranger `MISMATCH` it has today.
 | 4 | Mesh-LLM/capsules-plugin | reader: `policy_check` calls the crate and reads both member shapes | 3 (upstream review) |
 | 5 | evidence-network/loop | `site/watch.py` and step 07 read both shapes and the finding for every tier | 3 |
 | 6 | capsule-viewer | the History view's `sharing` reads both shapes | 1 |
-| 7 | Mesh-LLM/capsules-plugin; capsule-cli; evidencebook Goose example; loop `join.sh` | writers: the plugin's share policy (item 19, stage 1), `commitment publish`, `python/examples/goose/commitment.py` and `join.sh` sign the member; vectors check an old reader against a new member | 4, 5, 6 |
+| 7 | Mesh-LLM/capsules-plugin; capsule-cli; loop `join.sh` | writers: the plugin's share policy (item 19, stage 1), `commitment publish` and `join.sh` sign the member (the Goose example is Python, which is frozen, and keeps its member); vectors check an old reader against a new member | 4, 5, 6 |
 
 The judged rows' runtime is not on this list: it waits on pack format v1 (evidencebook-skills#56).
