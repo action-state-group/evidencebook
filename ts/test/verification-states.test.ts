@@ -198,16 +198,18 @@ describe("one golden banner per state", () => {
     expect(root.banner.detail).toContain("checkpoint_signature_absent");
   });
 
-  it("failed, records still shown: a record bound to no log position", async () => {
+  it("incomplete, records shown: a record not yet checkpointed", async () => {
     const { bundle } = await sealEvidenceBundle(SOURCE(TEST_KEYS.a), {
       signCheckpoint: true,
       uncheckpointed: ["act"],
     });
     const root = await render(bundle);
-    expectState(root, state("failed"));
-    expect(root.banner.detail).toBe(
-      "1 of 2 records are uncheckpointed (bound to no log position), so per-record membership fails.",
+    expectState(root, state("incomplete"));
+    expect(root.banner.detail).toContain(
+      "1 of 2 records is sealed, not yet checkpointed (bound to no log position).",
     );
+    expect(root.page.checkLists.failed).toEqual([]);
+    expect(root.page.checkLists.notChecked).toContain("membership");
   });
 
   it("refused: a tampered payload", async () => {
@@ -216,7 +218,9 @@ describe("one golden banner per state", () => {
     });
     const root = await render(tamperPayload(bundle));
     expectState(root, state("refused"));
-    expect(root.banner.detail).toBe("");
+    expect(root.banner.detail).toBe(
+      "What failed: the disclosed values (disclosure_mismatch).",
+    );
   });
 
   it("unable to verify: no SHA-256 at all, a state of its own with the core's line", async () => {

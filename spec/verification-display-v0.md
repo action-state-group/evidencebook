@@ -58,9 +58,11 @@ Every term below is used with this meaning throughout this document.
 - **Refusal**: the core's fixed statement, drawn after the banner, that a bundle's records, rows
   and payloads are not shown (section 8, I1).
 - **Verified**: the bundle passed the viewer's verification gate (graph closure, interval
-  coverage, per-record membership proven or unbound, every record's identity, every disclosure
-  a match or withheld). Today this is `bundleVerified` in `ts/src/verification-page.ts`
-  (Go: `bundle.Verified`).
+  coverage unless the bundle is a producer selection, which has no interval to check,
+  per-record membership proven or unbound, every record's identity, every disclosure a match or
+  withheld), and its strict verdict is not `invalid`, with one exception: records not
+  yet checkpointed (section 6.2). Today this is `bundleVerified` in
+  `ts/src/verification-page.ts` (Go: `bundle.Verified`).
 - **Wording pack**: the presentation words a module draws with, identified by the SHA-256 of its
   bytes (`wording_sha256`).
 - **Presentation words**: labels, headings, column names, explanations, notices and button text.
@@ -140,7 +142,8 @@ section 8) or unable to verify, and on any page whose root is not an Evidence Re
 The banner states exactly one verification state at a time, taken from the rendering runtime's
 own result and never from the bundle. Its `data-verify` attribute names the state. Once the
 checks have finished, `data-verdict` names the strict verdict of
-`draft-mih-zhang-agent-disclosure-bundle` they reached. The state follows that verdict, so it
+`draft-mih-zhang-agent-disclosure-bundle` they reached, except for records not yet
+checkpointed (below). The state follows that verdict, so it
 covers the bundle's own checks: records, signatures, graph closure, the checkpoint, interval
 coverage, per-record membership and disclosures. A countersignature is not one of them; its
 line appears in the lists of section 6.1 and never changes the state, so a countersignature
@@ -155,7 +158,7 @@ or that covers only part of the log leaves the strict verdict as it was and chan
 | checking | `checking` | (absent) | no |
 | verified | `verified` | `valid` | yes |
 | incomplete | `incomplete` | `incomplete` or `valid` (unwitnessed, below) | yes |
-| failed | `failed` | `invalid` | yes, unless the page's own checks refuse them (then the refusal of section 8 follows the banner) |
+| failed | `failed` | `invalid` | no (the refusal of section 8 follows the banner); see the known gap below |
 | unable to verify | `unable` | (absent) | no |
 
 - **checking** is drawn as soon as rendering starts and stays until the checks finish. No
@@ -172,8 +175,20 @@ or that covers only part of the log leaves the strict verdict as it was and chan
   words, and is never the verified state, never a green tick and never "Unchanged since it was
   sealed" alone. When the verdict is `incomplete` for another reason, the banner keeps its
   line for that state and its details line names the missing witness in addition.
-- **failed** is drawn whenever one of the bundle's own checks failed, whether or not the
-  records are still shown.
+- **failed** is drawn whenever one of the bundle's own checks (including the producer
+  signatures and the signed checkpoint) failed, or a witness receipt, a parent log's witnessed
+  checkpoint or a category coverage property that gates the strict verdict failed, except for
+  records not yet checkpointed. The details line names each one.
+- **records not yet checkpointed** is the **incomplete** state with `data-verdict`
+  `incomplete`, never failed and never verified. It applies only when all of these hold: the one
+  thing that failed is per-record membership; it failed only for records that claim no log
+  position (the completeness certificate has no membership entry for them); and the checkpoint
+  was authenticated or carries no signature. The records are shown, each such row saying it is
+  sealed and not yet checkpointed, and the per-record membership check is listed as not
+  checked, not as failed, an exception to section 6.1. A record that claims a position its proof does not hold is a failure.
+  Known gap (not normative): a runtime that reaches no strict verdict still draws a record bound to no log
+  position as failed and shows the records, against the table above
+  ([agent-action-capsule#917](https://github.com/action-state-group/agent-action-capsule/issues/917)).
 - **unable to verify** means the runtime could not run the checks at all. It is never drawn
   as failed.
 - "Records shown" is what the checks allow.
