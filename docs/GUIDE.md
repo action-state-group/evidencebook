@@ -194,6 +194,22 @@ On the command line these are `capsulectl book report build --seal` and
 `capsulectl book report check`. Like the doctor, they are in capsulectl-book
 `capsulectl/v0.1.0-rc24` and later.
 
+`capsulectl book report check-wording` checks a wording pack and its digest
+before anything is written, with the viewer's own check, the one `report build
+--wording` runs. It reads only the pack file, needs no profile, and a refused
+pack exits 2 with the reason. An accepted pack's output names the viewer that
+checked it (`checked_by`); a newer viewer may refuse a pack this one accepts. It is not `report check`, which compares a page
+file with the page's seal in a book.
+
+Pass the digest published with the pack, here in `pack.sha256`. A digest
+computed from the file being checked matches whatever the file now holds, so
+compute one only when you publish a pack of your own.
+
+```sh
+capsulectl book report check-wording --wording pack.json \
+  --wording-digest "$(cut -d' ' -f1 pack.sha256)"
+```
+
 ## Path 3: serve a History
 
 `respond`, with `request` and `verify` on the other side.

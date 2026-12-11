@@ -49,11 +49,12 @@ var bookHelpGroup = map[string]string{
 	"result open":           "show",
 	"result derived-inputs": "expert",
 
-	"report":          "expert",
-	"report derive":   "record",
-	"report check":    "verify",
-	"report coverage": "verify",
-	"report build":    "show",
+	"report":               "expert",
+	"report derive":        "record",
+	"report check":         "verify",
+	"report check-wording": "verify",
+	"report coverage":      "verify",
+	"report build":         "show",
 
 	"card":          "expert",
 	"card check":    "verify",

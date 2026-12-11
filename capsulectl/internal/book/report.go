@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	"github.com/action-state-group/capsule-viewer/go/emitter"
 	"github.com/action-state-group/evidencebook/report"
 	"github.com/spf13/cobra"
 )
@@ -63,6 +65,60 @@ func readWording(path, digest string) (*report.Wording, error) {
 		return nil, err
 	}
 	return &report.Wording{Pack: string(raw), SHA256: digest}, nil
+}
+
+type reportCheckWordingResult struct {
+	WordingSHA256 string `json:"wording_sha256"`
+	Entries       int    `json:"entries"`
+	// CheckedBy names the viewer version whose rules the pack passed: a
+	// newer viewer may refuse it.
+	CheckedBy string `json:"checked_by"`
+}
+
+// wordingChecker is the viewer module this binary was built with, as the
+// build records it.
+func wordingChecker() string {
+	const module = "github.com/action-state-group/capsule-viewer/go"
+	version := "unknown"
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path != module {
+				continue
+			}
+			if dep.Replace != nil {
+				dep = dep.Replace
+			}
+			if dep.Version != "" {
+				version = dep.Version
+			}
+		}
+	}
+	return "capsule-viewer/go " + version
+}
+
+// reportCheckWordingCommand is `report check-wording`: the viewer's own check
+// of a wording pack, so a caller can refuse one before it writes anything. It
+// reads the pack file only and selects no profile.
+func reportCheckWordingCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "check-wording", Short: "Check a wording pack against its digest and shape, as `report build --wording` does; writes nothing", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		path, _ := c.Flags().GetString("wording")
+		digest, _ := c.Flags().GetString("wording-digest")
+		if path == "" && digest == "" {
+			return cli.InputError("--wording and --wording-digest are required")
+		}
+		wording, err := readWording(path, digest)
+		if err != nil {
+			return err
+		}
+		entries, err := emitter.CheckWordingPack(emitter.Wording{Pack: wording.Pack, SHA256: wording.SHA256})
+		if err != nil {
+			return cli.Hint(cli.ErrInput, "--wording "+err.Error())
+		}
+		return cli.Output(c, reportCheckWordingResult{WordingSHA256: wording.SHA256, Entries: len(entries), CheckedBy: wordingChecker()})
+	}}
+	cmd.Flags().String("wording", "", "The aac.wording-pack/v0 wording pack file to check; needs --wording-digest")
+	cmd.Flags().String("wording-digest", "", "Lowercase hex SHA-256 of the --wording file's bytes")
+	return cmd
 }
 
 // readContract reads --contract, a compiled Evidence Contract v0, with the
@@ -276,7 +332,7 @@ func reportCommands() *cobra.Command {
 	build.Flags().Bool("dry-run", false, "Write the page marked draft in its report-card/v1 block and mint no permalink")
 	build.Flags().Bool("diagnostic", false, "For a bundle that fails verification or is incomplete, write a page marked as a diagnostic page (title, banner and the viewer's failed-bundle callout) instead of none; the command still fails with the bundle's own error. Refused for a bundle that verifies, and with --seal or --permalink")
 	build.Flags().Bool("seal", false, "Also seal the written page's SHA-256 in the book of --profile, with the bundle digest and the Result root, and checkpoint it; `report check` checks a page against it. A --dry-run page is never sealed")
-	group.AddCommand(build, reportCheckCommand(), reportDeriveCommand(), reportCoverageCommand())
+	group.AddCommand(build, reportCheckCommand(), reportCheckWordingCommand(), reportDeriveCommand(), reportCoverageCommand())
 	return group
 }
 

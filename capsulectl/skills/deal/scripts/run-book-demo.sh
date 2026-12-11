@@ -253,6 +253,18 @@ set -e
 [[ "$wrong_status" -eq 2 && ! -e "$work/report-wrong.html" ]] || {
   echo "FAIL: a bundle rooted at a Close, not a Result, must be refused (exit 2) with nothing written, got $wrong_status" >&2; exit 1; }
 assert_no_record "${sizes[@]}" "book report build"
+printf '%s' '{"wording_pack_version":"aac.wording-pack/v0","id":"skill-demo/v0","locale":"en","entries":{"page.title":"Skill demo"}}' >"$work/wording.json"
+wording_digest=$(shasum -a 256 "$work/wording.json" | cut -d' ' -f1)
+"$bin" book report check-wording --wording "$work/wording.json" --wording-digest "$wording_digest" >"$work/check-wording.json"
+jq -e '.entries==1 and (.checked_by|test("^capsule-viewer/go v[0-9]"))' "$work/check-wording.json" >/dev/null || {
+  echo "FAIL: report check-wording should accept the demo wording pack" >&2; exit 1; }
+set +e
+"$bin" book report check-wording --wording "$work/wording.json" --wording-digest "$(printf '0%.0s' {1..64})" >/dev/null 2>&1
+wording_status=$?
+set -e
+[[ "$wording_status" -eq 2 ]] || {
+  echo "FAIL: report check-wording should refuse a wrong digest (exit 2), got $wording_status" >&2; exit 1; }
+assert_no_record "${sizes[@]}" "book report check-wording"
 echo "  the Result roots a verified bundle; report.html rendered offline; a non-Result root is refused" >&2
 
 echo "== 7/7 a Terms Pack by digest: respond + request + derived-inputs + derive (derive is a primary action; signs) ==" >&2
@@ -306,7 +318,7 @@ book_records=$(wc -l <"$book_records_file" | tr -d ' ')
 echo >&2
 echo "== summary ==" >&2
 echo "book records from consequential book verbs (request x3, respond x2, response x1, close x2, acknowledge, rebut, result build, report derive): $book_records (target: 12)" >&2
-echo "not-consequential book verbs (reconcile, report build): ran, added no record" >&2
+echo "not-consequential book verbs (reconcile, report build, report check-wording): ran, added no record" >&2
 echo "elapsed: ${elapsed}s from a fresh build through the last verb (target: under 3600s)" >&2
 
 if [[ "$book_records" -ne 12 ]]; then
