@@ -133,11 +133,10 @@ func askCorrelation(t *testing.T, bookID, id string) (digests []string, refused 
 	return digests, refused
 }
 
-// carrierTypes are the record types of the headers in a written JSON file
-// that hold id as the whole value of a correlation member, wherever the file
+// carriersIn are the record types of the headers in a written JSON value
+// that hold id as the whole value of a correlation member, wherever it
 // nests them: a file can hold Capsules and records no shelf lists.
-func carrierTypes(t *testing.T, path, id string) (types []string) {
-	t.Helper()
+func carriersIn(written any, id string) (types []string) {
 	var walk func(v any)
 	walk = func(v any) {
 		switch v := v.(type) {
@@ -157,7 +156,7 @@ func carrierTypes(t *testing.T, path, id string) (types []string) {
 			}
 		}
 	}
-	walk(exactBundle(t, string(mustRead(t, path))))
+	walk(written)
 	return types
 }
 
@@ -185,11 +184,11 @@ func TestAV1DealAnswersACorrelationWithExactlyItsRecords(t *testing.T) {
 	buyerCopy := adjudicatorCopy(t, h.buyer, h.dealID)
 	sellerCopy := adjudicatorCopy(t, h.seller, h.dealID)
 	for _, shared := range []string{buyerCopy, sellerCopy} {
-		types := carrierTypes(t, shared, h.dealID)
-		require.NotEmpty(t, types)
-		for _, recordType := range types {
-			assert.Equal(t, dealprofile.StepRecordType, recordType, "a copy's report carries no deal id in its header")
-		}
+		bundle := exactBundle(t, string(mustRead(t, shared)))
+		assert.NotEmpty(t, carriersIn(bundle["disclosures"], h.dealID), "the copy's step headers are read")
+		report := standaloneOf(t, bundle)
+		require.NotEmpty(t, report["record"])
+		assert.Empty(t, carriersIn(report, h.dealID), "the copy's report Capsule")
 	}
 	adj.act(t)
 	ruling := filepath.Join(t.TempDir(), "ruling.json")
@@ -287,8 +286,9 @@ func TestNoRecordAboutAV0DealCarriesItsID(t *testing.T) {
 		// A copy's own report and a composition's root are Capsules the files
 		// carry and no book lists.
 		for _, written := range []string{kept, shared, composed} {
-			assert.Empty(t, carrierTypes(t, written, pair.id), written)
-			require.NotEmpty(t, carrierTypes(t, written, pair.id+"/1"), "the file's step headers are read")
+			bundle := exactBundle(t, string(mustRead(t, written)))
+			assert.Empty(t, carriersIn(bundle, pair.id), written)
+			require.NotEmpty(t, carriersIn(bundle, pair.id+"/1"), "the file's step headers are read")
 		}
 
 		assertNoHeaders(t, dealDisclosureLogID(pair.id))
