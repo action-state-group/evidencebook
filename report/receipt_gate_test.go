@@ -132,6 +132,9 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 	cases := map[string]struct {
 		change func(map[string]interface{})
 		grade  string
+		// record is the index of the record changed: not the first where the
+		// refusal must name it, so every record is shown to be read.
+		record int
 		// refusal is what Build's error says; "" admits the receipt.
 		refusal func(id string) string
 	}{
@@ -139,6 +142,7 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 		"unsigned": {
 			change: func(r map[string]interface{}) { delete(r, "signature"); delete(r, "key_id") },
 			grade:  envelope.Unclaimed,
+			record: 1,
 			refusal: func(id string) string {
 				return `receipts: the receipt bundle of deal "d1" is not carried: record ` + id + ` is not signed by its producer`
 			},
@@ -146,6 +150,7 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 		"no key for the signature": {
 			change: func(r map[string]interface{}) { keys = []cosekey.Key{mldsaSign(t, r)} },
 			grade:  envelope.Unchecked,
+			record: 2,
 			refusal: func(id string) string {
 				return `receipts: the receipt bundle of deal "d1" is not carried: record ` + id + ` has a signature that cannot be checked here, because the key it names is not available`
 			},
@@ -160,16 +165,16 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var id string
 			value := mutated(t, meshPayer, func(b map[string]interface{}) {
-				record := b["records"].([]interface{})[0].(map[string]interface{})
+				record := b["records"].([]interface{})[c.record].(map[string]interface{})
 				id = record["capsule_id"].(string)
 				c.change(record)
 			})
 			strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{})
-			require.Equal(t, c.grade, strict.Records[0].Signature)
+			require.Equal(t, c.grade, strict.Records[c.record].Signature)
 			if c.grade == envelope.Unchecked {
 				// The signature itself is good: only its key is missing.
 				with := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: aacbundle.Options{CandidateKeys: keys}})
-				require.Equal(t, envelope.Authored, with.Records[0].Signature)
+				require.Equal(t, envelope.Authored, with.Records[c.record].Signature)
 			}
 			text, err := json.Marshal(value)
 			require.NoError(t, err)
@@ -179,7 +184,12 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 			page, err := Build(mustRead(t, settlementBundle), view)
 			if c.refusal != nil {
 				require.ErrorIs(t, err, ErrRefused)
-				assert.ErrorContains(t, err, c.refusal(id))
+				if c.grade == envelope.Invalid {
+					// The page gate's refusal goes on to give its own reason.
+					assert.ErrorContains(t, err, c.refusal(id))
+				} else {
+					assert.EqualError(t, err, c.refusal(id))
+				}
 				assert.Nil(t, page)
 				return
 			}
@@ -192,12 +202,17 @@ func TestAReceiptWithARecordNotSignedByItsProducerIsRefused(t *testing.T) {
 	}
 }
 
-// Only the strict "signatures" claim admits: a bundle it does not pass for a
-// reason other than a withheld record keeps the page gate's refusal.
-func TestAFailedSignaturesClaimKeepsThePageGatesRefusal(t *testing.T) {
+// A bundle with no records, or with a signature that does not verify, keeps
+// the page gate's refusal.
+func TestAnythingButAMissingOrUncheckedSignatureKeepsThePageGatesRefusal(t *testing.T) {
 	gate := errors.New("the page gate's reason")
 	assert.Equal(t, gate, producerSigned(map[string]interface{}{}, gate))
 	assert.NoError(t, producerSigned(decoded(t, meshPayer), gate))
+	forged := mutated(t, meshPayer, func(b map[string]interface{}) {
+		r := b["records"].([]interface{})[0].(map[string]interface{})
+		r["signature"] = strings.Repeat("A", len(r["signature"].(string)))
+	})
+	assert.Equal(t, gate, producerSigned(forged, gate))
 }
 
 // The real receipt modules take the receipts they are for: a Mesh payer's

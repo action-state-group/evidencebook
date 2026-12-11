@@ -464,28 +464,29 @@ type unsignedRecordError struct{ record, why string }
 
 func (e unsignedRecordError) Error() string { return "record " + e.record + " " + e.why }
 
-// producerSigned requires the strict "signatures" claim of value to pass: the
-// page verdict reads no producer signature, so it would admit a record with
-// none, or one whose key is not available (evidencebook#1543). A record
-// withheld for either reason is named; any other failure is gate, the page
-// gate's own refusal.
+// producerSigned requires every record of value to carry a producer signature
+// that verifies: the page verdict rejects an invalid one but admits a record
+// with none, or one whose key is not available (evidencebook#1543). Such a
+// record is named; anything else is gate, the page gate's own refusal.
 func producerSigned(value map[string]interface{}, gate error) error {
-	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{})
-	claim := strict.Claim("signatures")
-	if claim != nil && claim.Status == "pass" {
-		return nil
+	records, _ := value["records"].([]interface{})
+	if len(records) == 0 {
+		return gate
 	}
-	if claim != nil && claim.Status == "withheld" {
-		for _, record := range strict.Records {
-			switch record.Signature {
-			case envelope.Unclaimed:
-				return unsignedRecordError{record.CapsuleID, "is not signed by its producer"}
-			case envelope.Unchecked:
-				return unsignedRecordError{record.CapsuleID, "has a signature that cannot be checked here, because the key it names is not available"}
-			}
+	for _, raw := range records {
+		record, _ := raw.(map[string]interface{})
+		id, _ := record["capsule_id"].(string)
+		switch grade, _ := envelope.VerifyRecordSignature(raw); grade {
+		case envelope.Authored:
+		case envelope.Unclaimed:
+			return unsignedRecordError{id, "is not signed by its producer"}
+		case envelope.Unchecked:
+			return unsignedRecordError{id, "has a signature that cannot be checked here, because the key it names is not available"}
+		default:
+			return gate
 		}
 	}
-	return gate
+	return nil
 }
 
 // admittedSelection says whether a page verdict admits a bundle the page
