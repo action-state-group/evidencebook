@@ -89,7 +89,7 @@ func ensureCaseShelf(ctx context.Context, p cli.Profile) error {
 	if err != nil {
 		return err
 	}
-	opened, err := openCaseShelfBook(ctx, caseProfile(p, passLogID(p)), signer, key, noOriginals{profile: p.Name}, true, true)
+	opened, err := openCaseShelfBook(ctx, caseProfile(p, passLogID(p)), signer, nil, key, noOriginals{profile: p.Name}, true, true)
 	if err != nil {
 		return err
 	}

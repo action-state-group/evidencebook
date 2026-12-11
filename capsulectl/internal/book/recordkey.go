@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package book
+
+import (
+	"crypto/mldsa"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/veraison/go-cose"
+
+	"github.com/action-state-group/capsule-cli/cli"
+)
+
+// A store whose records an ML-DSA-65 key signs (evidencebook#1355) holds two
+// files in its directory. record-key.json names the public key and makes the
+// store an ML-DSA one; reading needs nothing else. record-mldsa65.seed is the
+// private key, which writing needs. A store without record-key.json signs its
+// records with the profile's Ed25519 key.
+const (
+	recordKeyFile      = "record-key.json"
+	recordSeedFile     = "record-mldsa65.seed"
+	recordKeyAlgorithm = "ml-dsa-65"
+)
+
+type recordKeyDoc struct {
+	Algorithm string `json:"algorithm"`
+	PublicKey string `json:"public_key"`
+}
+
+// createRecordKey gives the store in dir an ML-DSA-65 record key and returns
+// its public key. Run again, it keeps the key the first run made.
+func createRecordKey(dir string) ([]byte, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	private, err := readRecordSeed(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, err = os.Stat(filepath.Join(dir, recordKeyFile)); err == nil {
+			return nil, missingRecordSeed(dir)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		seed := make([]byte, mldsa.PrivateKeySize)
+		if _, err = rand.Read(seed); err != nil {
+			return nil, err
+		}
+		// A link never replaces a seed another run wrote first.
+		if err = writeNew(filepath.Join(dir, recordSeedFile), []byte(hex.EncodeToString(seed)+"\n")); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		private, err = readRecordSeed(dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	public := private.PublicKey().Bytes()
+	data, err := json.Marshal(recordKeyDoc{Algorithm: recordKeyAlgorithm, PublicKey: hex.EncodeToString(public)})
+	if err != nil {
+		return nil, err
+	}
+	if err = writeNew(filepath.Join(dir, recordKeyFile), append(data, '\n')); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, err
+	}
+	held, err := recordPublicKey(dir)
+	if err != nil {
+		return nil, err
+	}
+	if held.Equal(private.PublicKey()) {
+		return public, nil
+	}
+	return nil, cli.InputError(fmt.Sprintf("%s and %s in %s are not one key", recordKeyFile, recordSeedFile, dir))
+}
+
+// writeNew writes a file of mode 0600 that appears whole or not at all, and
+// returns fs.ErrExist rather than replace one.
+func writeNew(path string, data []byte) error {
+	temp, err := os.CreateTemp(filepath.Dir(path), ".record-key-*")
+	if err != nil {
+		return err
+	}
+	_, err = temp.Write(data)
+	err = errors.Join(err, temp.Sync(), temp.Close())
+	if err == nil {
+		err = os.Link(temp.Name(), path)
+	}
+	return errors.Join(err, os.Remove(temp.Name()))
+}
+
+// recordPublicKey is the ML-DSA record key of the store in dir, or nil for a
+// store that signs its records with the profile's Ed25519 key.
+func recordPublicKey(dir string) (*mldsa.PublicKey, error) {
+	data, err := os.ReadFile(filepath.Join(dir, recordKeyFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		// A seed alone is a creation that did not finish, or a lost
+		// record-key.json: neither may fall back to Ed25519.
+		if _, err = os.Stat(filepath.Join(dir, recordSeedFile)); err == nil {
+			return nil, cli.InputError(fmt.Sprintf("%s holds %s but no %s", dir, recordSeedFile, recordKeyFile))
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var doc recordKeyDoc
+	if err = json.Unmarshal(data, &doc); err != nil || doc.Algorithm != recordKeyAlgorithm {
+		return nil, cli.InputError(fmt.Sprintf("%s does not name an %s record key", filepath.Join(dir, recordKeyFile), recordKeyAlgorithm))
+	}
+	raw, err := hex.DecodeString(doc.PublicKey)
+	if err != nil {
+		return nil, cli.InputError(filepath.Join(dir, recordKeyFile) + ": public_key is not hex")
+	}
+	public, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw)
+	if err != nil {
+		return nil, cli.InputError(filepath.Join(dir, recordKeyFile) + ": public_key is not an ML-DSA-65 key")
+	}
+	return public, nil
+}
+
+func readRecordSeed(dir string) (*mldsa.PrivateKey, error) {
+	path := filepath.Join(dir, recordSeedFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	seed, err := hex.DecodeString(strings.TrimSpace(string(data)))
+	if err != nil || len(seed) != mldsa.PrivateKeySize {
+		return nil, cli.InputError(fmt.Sprintf("%s is not a %d-byte seed in hex", path, mldsa.PrivateKeySize))
+	}
+	return mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+}
+
+func missingRecordSeed(dir string) error {
+	return cli.InputError(fmt.Sprintf("this store signs its records with ML-DSA-65 and %s is missing: restore it from a backup", filepath.Join(dir, recordSeedFile)))
+}
+
+// readOnlyRecordSigner stands in for the private key of a store opened only
+// to read.
+type readOnlyRecordSigner struct{}
+
+func (readOnlyRecordSigner) Algorithm() cose.Algorithm { return emit.AlgorithmMLDSA65 }
+
+func (readOnlyRecordSigner) Sign(io.Reader, []byte) ([]byte, error) {
+	return nil, errors.New("the store was opened to read: it has no record private key")
+}
+
+// recordIdentity is the evidence book's RecordIdentity for the store in dir:
+// nil for an Ed25519 store. readOnly needs no private key. A missing seed is
+// refused, never answered with the Ed25519 key.
+func recordIdentity(dir string, readOnly bool) (*emit.SigningIdentity, error) {
+	public, err := recordPublicKey(dir)
+	if err != nil || public == nil {
+		return nil, err
+	}
+	var identity emit.SigningIdentity
+	if readOnly {
+		identity, err = emit.NewSigningIdentity(readOnlyRecordSigner{}, public.Bytes())
+	} else {
+		private, e := readRecordSeed(dir)
+		if errors.Is(e, fs.ErrNotExist) {
+			return nil, missingRecordSeed(dir)
+		}
+		if e != nil {
+			return nil, e
+		}
+		if !private.PublicKey().Equal(public) {
+			return nil, cli.InputError(fmt.Sprintf("%s and %s in %s are not one key", recordKeyFile, recordSeedFile, dir))
+		}
+		identity, err = emit.NewMLDSA65SigningIdentity(private)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &identity, nil
+}

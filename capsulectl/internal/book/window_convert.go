@@ -240,6 +240,9 @@ func windowedShelfAt(ctx context.Context, p cli.Profile, policy *evidencebook.Wi
 	}
 	cfg := windowedConfig(p, signer, scratchKey, noOriginals{profile: p.Name}, bookNow, policy)
 	cfg.Path = path
+	if cfg.RecordIdentity, err = recordIdentity(p.Connection.Database, true); err != nil {
+		return nil, err
+	}
 	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
 	return shelf, bookError(err)
 }

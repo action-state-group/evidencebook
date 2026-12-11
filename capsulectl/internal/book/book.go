@@ -200,15 +200,19 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	if err != nil {
 		return openedBook{}, err
 	}
+	identity, err := recordIdentity(p.Connection.Database, ephemeral)
+	if err != nil {
+		return openedBook{}, err
+	}
 	if onCaseShelf(p) {
 		// A view of the profile on one of its case shelf's books (--case,
 		// or backfill's pass book): never the profile's own store.
-		return openCaseShelfBook(ctx, p, signer, checkpointKey, artifacts, ephemeral, create)
+		return openCaseShelfBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral, create)
 	}
 	if windowed, err := isWindowedStore(p); err != nil {
 		return openedBook{}, err
 	} else if windowed && !jsonl {
-		return openWindowedBook(ctx, p, signer, checkpointKey, artifacts, ephemeral)
+		return openWindowedBook(ctx, p, signer, identity, checkpointKey, artifacts, ephemeral)
 	}
 	// The log is opened first: it takes an exclusive lock that a second
 	// process cannot, and the record store repairs a torn final line when it
@@ -252,7 +256,7 @@ func openBookKeyedAt(ctx context.Context, p cli.Profile, create bool, artifacts 
 	}
 	book, err := evidencebook.Open(ctx, evidencebook.Config{
 		BookID: p.LogID, Operator: p.Operator,
-		Store: store, Substrate: substrate, Originals: artifacts, Signer: signer,
+		Store: store, Substrate: substrate, Originals: artifacts, Signer: signer, RecordIdentity: identity,
 		Now: clock.now, Reproduction: reproduced,
 	})
 	if err != nil {

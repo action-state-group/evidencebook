@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/report"
 	"github.com/spf13/cobra"
@@ -157,7 +158,7 @@ func caseShelfConfig(p cli.Profile, signer evidencebook.Signer, checkpointKey ed
 // openCaseShelfBook opens the case shelf (creating its file when create is
 // set) and returns the book p.LogID names, which must hold records unless
 // create is set: a read never creates a case book.
-func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.Signer, checkpointKey ed25519.PrivateKey, artifacts cli.ArtifactStore, ephemeral, create bool) (openedBook, error) {
+func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.Signer, identity *emit.SigningIdentity, checkpointKey ed25519.PrivateKey, artifacts cli.ArtifactStore, ephemeral, create bool) (openedBook, error) {
 	var err error
 	if artifacts == nil {
 		if artifacts, err = bookOriginals(ctx, p); err != nil {
@@ -191,7 +192,9 @@ func openCaseShelfBook(ctx context.Context, p cli.Profile, signer evidencebook.S
 	// opens its own before this open takes the shelf's writer lock, so it
 	// may not hold what a process waited for wrote (evidencebook#1516).
 	late := &lockedOriginals{ArtifactStore: artifacts}
-	shelf, err := evidencebook.OpenSQLiteShelf(ctx, caseShelfConfig(p, signer, checkpointKey, late, clock))
+	cfg := caseShelfConfig(p, signer, checkpointKey, late, clock)
+	cfg.RecordIdentity = identity
+	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
 	if err != nil {
 		return openedBook{}, bookError(err)
 	}

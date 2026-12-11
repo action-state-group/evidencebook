@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package book
+
+import (
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/action-state-group/capsule-cli/cli"
+	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/fxamacker/cbor/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/action-state-group/evidencebook"
+)
+
+// mldsaProfile is a book profile whose store has an ML-DSA record key, listed
+// in its trusted_cose_keys.
+func mldsaProfile(t *testing.T) (cli.Profile, []byte) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := bookProfile(t, "effects")
+	public, err := createRecordKey(p.Connection.Database)
+	require.NoError(t, err)
+	mode, err := cbor.CoreDetEncOptions().EncMode()
+	require.NoError(t, err)
+	encoded, err := mode.Marshal(map[int]any{1: 7, 3: -49, -1: public})
+	require.NoError(t, err)
+	p.TrustedCOSEKeys = []string{hex.EncodeToString(encoded)}
+	require.NoError(t, cli.SaveProfile(p, true))
+	return p, public
+}
+
+func appendOne(t *testing.T, p cli.Profile, id string) (evidencebook.Record, error) {
+	t.Helper()
+	opened, err := openBook(t.Context(), p, true)
+	if err != nil {
+		return evidencebook.Record{}, err
+	}
+	defer func() { require.NoError(t, opened.release()) }()
+	record, err := opened.book.Append(t.Context(), evidencebook.Entry{
+		RecordType: "exchange", EpistemicType: evidencebook.ObservedEvent,
+		Correlation: evidencebook.Correlation{ExchangeID: id},
+		Payloads:    [][]byte{[]byte(`{"id":"` + id + `"}`)},
+	})
+	return record, err
+}
+
+func assertSignedBy(t *testing.T, p cli.Profile, capsuleID string, public []byte) {
+	t.Helper()
+	originals, err := openBookOriginals(t.Context(), p, false)
+	require.NoError(t, err)
+	held, err := originals.Get(t.Context(), capsuleID)
+	require.NoError(t, err)
+	verified, err := emit.VerifyEnvelopeWithKeys(capsuleID, held.ProducerEnvelope, public)
+	require.NoError(t, err)
+	assert.Equal(t, public, []byte(verified.PublicKey))
+}
+
+func TestCreateRecordKeyKeepsItsKey(t *testing.T) {
+	dir := t.TempDir()
+	first, err := createRecordKey(dir)
+	require.NoError(t, err)
+	again, err := createRecordKey(dir)
+	require.NoError(t, err)
+	assert.Equal(t, first, again)
+	info, err := os.Stat(filepath.Join(dir, recordSeedFile))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	// A run stopped between the two files finishes with the seed it wrote.
+	require.NoError(t, os.Remove(filepath.Join(dir, recordKeyFile)))
+	_, err = recordIdentity(dir, false)
+	require.ErrorIs(t, err, cli.ErrInput, "a seed alone never reads as an Ed25519 store")
+	again, err = createRecordKey(dir)
+	require.NoError(t, err)
+	assert.Equal(t, first, again)
+
+	// A lost seed is not replaced.
+	require.NoError(t, os.Remove(filepath.Join(dir, recordSeedFile)))
+	_, err = createRecordKey(dir)
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.NoFileExists(t, filepath.Join(dir, recordSeedFile))
+}
+
+func TestRecordIdentityRefusals(t *testing.T) {
+	identity, err := recordIdentity(t.TempDir(), false)
+	require.NoError(t, err)
+	assert.Nil(t, identity, "a store with no record key signs with Ed25519")
+
+	dir, other := t.TempDir(), t.TempDir()
+	_, err = createRecordKey(dir)
+	require.NoError(t, err)
+	_, err = createRecordKey(other)
+	require.NoError(t, err)
+	seed, err := os.ReadFile(filepath.Join(other, recordSeedFile))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, recordSeedFile), seed, 0o600))
+	_, err = recordIdentity(dir, false)
+	require.ErrorIs(t, err, cli.ErrInput, "another key's seed")
+
+	for name, doc := range map[string]string{
+		"not JSON":          `x`,
+		"another algorithm": `{"algorithm":"ed25519","public_key":"00"}`,
+		"a short key":       `{"algorithm":"ml-dsa-65","public_key":"00"}`,
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, recordKeyFile), []byte(doc), 0o600))
+		_, err = recordIdentity(dir, true)
+		assert.ErrorIs(t, err, cli.ErrInput, name)
+	}
+}
+
+func TestBookSignsWithItsMLDSARecordKey(t *testing.T) {
+	p, public := mldsaProfile(t)
+	first, err := appendOne(t, p, "one")
+	require.NoError(t, err)
+	second, err := appendOne(t, p, "two")
+	require.NoError(t, err, "the book reopens")
+	assertSignedBy(t, p, first.RecordID, public)
+	assertSignedBy(t, p, second.RecordID, public)
+
+	// Reading needs no private key; writing does, and never uses Ed25519.
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	opened, err := openBookKeyed(t.Context(), p, false, nil, true)
+	require.NoError(t, err)
+	size := opened.book.Size()
+	require.NoError(t, opened.release())
+	_, err = appendOne(t, p, "three")
+	require.ErrorIs(t, err, cli.ErrInput)
+	assert.Contains(t, cli.SafeError(err), recordSeedFile)
+	opened, err = openBookKeyed(t.Context(), p, false, nil, true)
+	require.NoError(t, err)
+	assert.Equal(t, size, opened.book.Size())
+	require.NoError(t, opened.release())
+}
+
+func TestMLDSAWindowedStoreRolls(t *testing.T) {
+	p, public := mldsaProfile(t)
+	backfillPinClock(t, "2026-09-27T19:05:00Z")
+	_, err := invoke(t, "", "book", "window", "init", "--profile", p.Name, "--period", "day")
+	require.NoError(t, err)
+	_, err = invoke(t, "", "store", "init", "--profile", p.Name)
+	require.NoError(t, err)
+	first, err := appendOne(t, p, "one")
+	require.NoError(t, err)
+	backfillPinClock(t, "2026-09-29T19:05:00Z")
+	second, err := appendOne(t, p, "two")
+	require.NoError(t, err, "the chain rolls under the same key")
+	assertSignedBy(t, p, first.RecordID, public)
+	assertSignedBy(t, p, second.RecordID, public)
+}
+
+func TestEd25519WindowChainRefusesAnMLDSAKey(t *testing.T) {
+	p := windowInitOnly(t, "day")
+	_, err := invoke(t, "", "store", "init", "--profile", p.Name)
+	require.NoError(t, err)
+	_, err = appendOne(t, p, "one")
+	require.NoError(t, err)
+
+	_, err = createRecordKey(p.Connection.Database)
+	require.NoError(t, err)
+	backfillPinClock(t, "2026-09-29T19:05:00Z")
+	_, err = appendOne(t, p, "two")
+	require.Error(t, err)
+
+	// With the key gone the chain continues as before.
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	_, err = appendOne(t, p, "three")
+	require.NoError(t, err)
+}
+
+func TestMLDSABookIsNotConvertedToWindows(t *testing.T) {
+	p, _ := mldsaProfile(t)
+	_, err := appendOne(t, p, "one")
+	require.NoError(t, err)
+	before := bookSize(t, p)
+	_, err = invoke(t, "", "book", "window", "convert", "--profile", p.Name, "--period", "day", "--yes")
+	require.Error(t, err)
+	assert.Equal(t, before, bookSize(t, p), "nothing was written")
+	assert.NoFileExists(t, shelfFile(p))
+}
