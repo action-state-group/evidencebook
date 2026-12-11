@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -145,6 +148,69 @@ func (s *dealSession) v1PaymentRowNotes(ctx context.Context, d *v1Deal, rows []s
 		}
 	}
 	return out, nil
+}
+
+// bookLogIDForm is a deal book's log id as a shelf names it: 32 random hex
+// characters.
+var bookLogIDForm = regexp.MustCompile(`^deal/[0-9a-f]{32}$`)
+
+// scrubLogIDs blanks, in the copy the gate reads, every field that holds one
+// of the report's own book log ids and nothing else (the id, or the id and a
+// record number: deal/<hex>#3). They are random hex, so a short private
+// number the holder keeps (a locker, a PIN) turns up inside one by chance and
+// refused an honest copy (evidencebook#1342). The same text inside any other
+// value is still read.
+func scrubLogIDs(data []byte, r xdealv1.Report) []byte {
+	ids := []string{r.RestsOn.Own.LogID}
+	if c := r.RestsOn.Counterparty; c != nil {
+		ids = append(ids, c.LogID)
+	}
+	holds := func(s string) bool {
+		id, n, numbered := strings.Cut(s, "#")
+		if numbered {
+			if _, err := strconv.ParseUint(n, 10, 64); err != nil {
+				return false
+			}
+		}
+		return bookLogIDForm.MatchString(id) && slices.Contains(ids, id)
+	}
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return data
+	}
+	changed := false
+	var walk func(any) any
+	walk = func(x any) any {
+		switch t := x.(type) {
+		case map[string]any:
+			for k, child := range t {
+				t[k] = walk(child)
+			}
+		case []any:
+			for i, child := range t {
+				t[i] = walk(child)
+			}
+		case string:
+			if holds(t) {
+				changed = true
+				return ""
+			}
+		}
+		return x
+	}
+	v = walk(v)
+	if !changed {
+		return data
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return data
+	}
+	return bytes.TrimRight(out.Bytes(), "\n")
 }
 
 // v1GateScrubbed is the share gate for an x-deal-v1 copy that carries the

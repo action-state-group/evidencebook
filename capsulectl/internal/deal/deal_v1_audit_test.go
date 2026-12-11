@@ -166,6 +166,36 @@ func TestAV1AuditCopy(t *testing.T) {
 	assert.NotNil(t, book["offer"])
 }
 
+// gateReads is what the v1 share gate reads of a copy written as written:
+// the copy with its book log ids and payment references blanked. written is a
+// bundle (--bundle) or the sealed report (--out).
+func gateReads(t *testing.T, written []byte) []byte {
+	t.Helper()
+	type sealed struct {
+		AgentInput xdealv1.Report `json:"agent_input"`
+	}
+	var file struct {
+		sealed
+		Checkpoint struct {
+			LogID string `json:"log_id"`
+		} `json:"checkpoint"`
+		Extensions map[string]json.RawMessage `json:"extensions"`
+	}
+	require.NoError(t, json.Unmarshal(written, &file))
+	report := file.AgentInput
+	if raw, ok := file.Extensions["x-deal-report/v0"]; ok {
+		var carried sealed
+		require.NoError(t, json.Unmarshal(raw, &carried))
+		report = carried.AgentInput
+	}
+	if report.RestsOn.Own.LogID == "" {
+		// A withheld bundle carries no report: its log is its checkpoint's.
+		report.RestsOn.Own.LogID = file.Checkpoint.LogID
+	}
+	require.NotEmpty(t, report.RestsOn.Own.LogID)
+	return scrubPaymentRefs(scrubLogIDs(written, report))
+}
+
 // The audit copy's gate reads the bytes written with payment references
 // blanked by structure, as the counterparty's gate does, and refuses a copy that would carry any of the personal values
 // the holder holds; a refused copy is neither written nor recorded.
@@ -183,7 +213,7 @@ func TestTheAuditGateReadsTheWholeCopy(t *testing.T) {
 	dealRun(t, "report", "--deal", h.dealID, "--share", "audit", "--to", "Outside Auditor", "--bundle", file)
 	written, err := os.ReadFile(file)
 	require.NoError(t, err)
-	assert.Equal(t, scrubPaymentRefs(written), gotBytes, "the gate read the bytes written, payment references blanked")
+	assert.Equal(t, gateReads(t, written), gotBytes, "the gate read the bytes written, the book log ids and payment references blanked")
 	for _, held := range []map[string]string{auditPersonal, auditNoted} {
 		for class, v := range held {
 			leaked := []byte(`{"note":"` + v + `"}`)

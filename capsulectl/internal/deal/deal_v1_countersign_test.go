@@ -90,7 +90,7 @@ func TestAV1WithheldBundlePassesTheShareGate(t *testing.T) {
 	assert.Equal(t, "counterparty", gotAudience)
 	written, err := os.ReadFile(file)
 	require.NoError(t, err)
-	assert.Equal(t, scrubPaymentRefs(written), gotBytes)
+	assert.Equal(t, gateReads(t, written), gotBytes)
 
 	v1ShareGate = func([]byte, []sealedEvent, string, ...string) error {
 		return cli.InputError("the gate refused")
