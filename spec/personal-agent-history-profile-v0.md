@@ -187,11 +187,13 @@ The record format, not the host, decides when a record carries a correlation ide
 
 - **Correlation members.** The correlation members of a record are its header's `subject_ref` [EL],
   always, and any header field that a profile of EL both adds to the header and designates as an
-  equivalent correlation field [ER §3.1.1], such as `correlation.exchange_id`. A header member EL
-  itself defines, other than `subject_ref`, is never one. A record carries a deal reference when the
-  whole value of one of these members is that reference, octet for octet. One member is enough: the
-  reference may sit in a designated field while `subject_ref` holds another value. The reference in
-  a statement, a payload or a link, or inside a longer value, does not count.
+  equivalent correlation field [ER §3.1.1]. This profile adds and designates one: `exchange_id`, a
+  text-valued member of a `correlation` map in the record header, is an equivalent correlation field
+  at the Basic level. A header member EL itself defines, other than `subject_ref`, is never one. A
+  record carries a deal reference when the whole value of one of these members is that reference,
+  octet for octet. One member is enough: the reference may sit in a designated field while
+  `subject_ref` holds another value. The reference in a statement, a payload or a link, or inside a
+  longer value, does not count.
 - The host states one **correlation rule**, which records it seals with a deal's reference in a
   correlation member, and applies it to every deal it answers for. The rule MAY name only a deal's
   steps. Records about the deal, such as a report on it, a Result about it, a record that it was
@@ -624,5 +626,5 @@ not a History property (§6.2).
 | PA-14 | A History over several streams at one witnessed checkpoint tick (§2). Showing that the tick is witnessed and commits to each stream an artifact names needs verification material from the tick to the stream's checkpoint, which IP does not register (IP P-13); until then a verifier checks only that every envelope names the same anchor. A tick path (§8.3) covers only the step from the anchor tick to an earlier tick (PA-16). |
 | PA-15 | The Basic level's coverage kind (§2, §4.1). `completeness` `not_asserted` is read as IP §6.7's `holder_selected`, so `/1` keeps its bytes. A level that declares `stream_interval` or `source_authoritative` carries `coverage_declaration` in its definition instead. The IP vectors use an example definition for both, which is not registered (IP §6.7.6). The Outcome level (`spec/personal-agent-history-outcome-v0.md` §3) is that level. |
 | PA-16 | A commitment through an earlier tick of the same tick log (§2), and the tick path that carries it (§8.3). The tick path check reuses IP §6.2.1's checkpoint and consistency-proof forms and steps. It is not a History property of `/1`; a level that makes it one, together with PA-14's material, is a later revision. |
-| PA-17 | Correlation membership (§3.1), as ER §3.1.1 fixes it: a record is a deal's when the whole value of its `subject_ref`, which is always a correlation member, or of a header field a profile of EL adds and designates as an equivalent, is the deal reference. The host's stated rule decides only which records it seals that way, which may be the deal's steps alone; values `subject_ref` holds for another purpose stay distinct from every deal reference. Membership is never backed by a completeness proof built for another set. |
+| PA-17 | Correlation membership (§3.1), as ER §3.1.1 fixes it: a record is a deal's when the whole value of its `subject_ref`, which is always a correlation member, or of a header field a profile of EL adds and designates as an equivalent (at this level, `correlation.exchange_id`, §3.1), is the deal reference. The host's stated rule decides only which records it seals that way, which may be the deal's steps alone; values `subject_ref` holds for another purpose stay distinct from every deal reference. Membership is never backed by a completeness proof built for another set. |
 | PA-18 | The read members written into the record's header at seal time and answered as sealed (§3, §4.3). A deal holding a record whose header §3 does not let the level answer, or with a step sealed without the deal's reference in a correlation member (§3.1), is not selected. |
