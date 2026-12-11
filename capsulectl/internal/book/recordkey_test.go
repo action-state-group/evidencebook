@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 )
 
 // mldsaProfile is a book profile whose store has an ML-DSA record key, listed
@@ -24,7 +25,7 @@ func mldsaProfile(t *testing.T) (cli.Profile, []byte) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	p, _ := bookProfile(t, "effects")
-	public, err := createRecordKey(p.Connection.Database)
+	public, err := recordkey.Create(p.Connection.Database)
 	require.NoError(t, err)
 	p.TrustedCOSEKeys = []string{coseKeyHex(t, public)}
 	require.NoError(t, cli.SaveProfile(p, true))
@@ -69,53 +70,53 @@ func assertSignedBy(t *testing.T, p cli.Profile, capsuleID string, public []byte
 
 func TestCreateRecordKeyKeepsItsKey(t *testing.T) {
 	dir := t.TempDir()
-	first, err := createRecordKey(dir)
+	first, err := recordkey.Create(dir)
 	require.NoError(t, err)
-	again, err := createRecordKey(dir)
+	again, err := recordkey.Create(dir)
 	require.NoError(t, err)
 	assert.Equal(t, first, again)
 	// The file gives the key in the form a profile's trusted_cose_keys takes.
-	data, err := os.ReadFile(filepath.Join(dir, recordKeyFile))
+	data, err := os.ReadFile(filepath.Join(dir, recordkey.File))
 	require.NoError(t, err)
-	var doc recordKeyDoc
+	var doc recordkey.Doc
 	require.NoError(t, json.Unmarshal(data, &doc))
 	assert.Equal(t, coseKeyHex(t, first), doc.COSEKey)
 	parsed, err := cli.ParseCOSEKeys([]string{doc.COSEKey})
 	require.NoError(t, err)
 	assert.Equal(t, first, []byte(parsed[0].Pub))
-	info, err := os.Stat(filepath.Join(dir, recordSeedFile))
+	info, err := os.Stat(filepath.Join(dir, recordkey.SeedFile))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
 	// A run stopped between the two files finishes with the seed it wrote.
-	require.NoError(t, os.Remove(filepath.Join(dir, recordKeyFile)))
-	_, err = recordIdentity(dir, false)
+	require.NoError(t, os.Remove(filepath.Join(dir, recordkey.File)))
+	_, err = recordkey.Identity(dir, false)
 	require.ErrorIs(t, err, cli.ErrInput, "a seed alone never reads as an Ed25519 store")
-	again, err = createRecordKey(dir)
+	again, err = recordkey.Create(dir)
 	require.NoError(t, err)
 	assert.Equal(t, first, again)
 
 	// A lost seed is not replaced.
-	require.NoError(t, os.Remove(filepath.Join(dir, recordSeedFile)))
-	_, err = createRecordKey(dir)
+	require.NoError(t, os.Remove(filepath.Join(dir, recordkey.SeedFile)))
+	_, err = recordkey.Create(dir)
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.NoFileExists(t, filepath.Join(dir, recordSeedFile))
+	assert.NoFileExists(t, filepath.Join(dir, recordkey.SeedFile))
 }
 
 func TestRecordIdentityRefusals(t *testing.T) {
-	identity, err := recordIdentity(t.TempDir(), false)
+	identity, err := recordkey.Identity(t.TempDir(), false)
 	require.NoError(t, err)
 	assert.Nil(t, identity, "a store with no record key signs with Ed25519")
 
 	dir, other := t.TempDir(), t.TempDir()
-	_, err = createRecordKey(dir)
+	_, err = recordkey.Create(dir)
 	require.NoError(t, err)
-	_, err = createRecordKey(other)
+	_, err = recordkey.Create(other)
 	require.NoError(t, err)
-	seed, err := os.ReadFile(filepath.Join(other, recordSeedFile))
+	seed, err := os.ReadFile(filepath.Join(other, recordkey.SeedFile))
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, recordSeedFile), seed, 0o600))
-	_, err = recordIdentity(dir, false)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, recordkey.SeedFile), seed, 0o600))
+	_, err = recordkey.Identity(dir, false)
 	require.ErrorIs(t, err, cli.ErrInput, "another key's seed")
 
 	for name, doc := range map[string]string{
@@ -123,8 +124,8 @@ func TestRecordIdentityRefusals(t *testing.T) {
 		"another algorithm": `{"algorithm":"ed25519","public_key":"00"}`,
 		"a short key":       `{"algorithm":"ml-dsa-65","public_key":"00"}`,
 	} {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, recordKeyFile), []byte(doc), 0o600))
-		_, err = recordIdentity(dir, true)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, recordkey.File), []byte(doc), 0o600))
+		_, err = recordkey.Identity(dir, true)
 		assert.ErrorIs(t, err, cli.ErrInput, name)
 	}
 }
@@ -139,14 +140,14 @@ func TestBookSignsWithItsMLDSARecordKey(t *testing.T) {
 	assertSignedBy(t, p, second.RecordID, public)
 
 	// Reading needs no private key; writing does, and never uses Ed25519.
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.SeedFile)))
 	opened, err := openBookKeyed(t.Context(), p, false, nil, true)
 	require.NoError(t, err)
 	size := opened.book.Size()
 	require.NoError(t, opened.release())
 	_, err = appendOne(t, p, "three")
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), recordSeedFile)
+	assert.Contains(t, cli.SafeError(err), recordkey.SeedFile)
 	opened, err = openBookKeyed(t.Context(), p, false, nil, true)
 	require.NoError(t, err)
 	assert.Equal(t, size, opened.book.Size())
@@ -176,7 +177,7 @@ func TestEd25519WindowChainRefusesAnMLDSAKey(t *testing.T) {
 	_, err = appendOne(t, p, "one")
 	require.NoError(t, err)
 
-	public, err := createRecordKey(p.Connection.Database)
+	public, err := recordkey.Create(p.Connection.Database)
 	require.NoError(t, err)
 	listed := p
 	listed.TrustedCOSEKeys = []string{coseKeyHex(t, public)}
@@ -187,8 +188,8 @@ func TestEd25519WindowChainRefusesAnMLDSAKey(t *testing.T) {
 	require.Error(t, err)
 
 	// With the key gone the chain continues as before.
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.File)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.SeedFile)))
 	_, err = appendOne(t, p, "three")
 	require.NoError(t, err)
 }
@@ -248,22 +249,22 @@ func TestMLDSAStoreRefusals(t *testing.T) {
 	assert.Contains(t, cli.SafeError(err), "trusted_cose_keys")
 
 	// Both key files lost: the store does not read as an Ed25519 one.
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.File)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.SeedFile)))
 	_, err = appendOne(t, p, "two")
 	require.ErrorIs(t, err, cli.ErrInput)
-	assert.Contains(t, cli.SafeError(err), recordKeyFile)
+	assert.Contains(t, cli.SafeError(err), recordkey.File)
 }
 
 func TestMLDSACaseShelfThatLostItsKeyFiles(t *testing.T) {
 	p, _ := mldsaProfile(t)
 	_, err := appendOne(t, caseProfile(p, passLogID(p)), "one")
 	require.NoError(t, err)
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordKeyFile)))
-	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordSeedFile)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.File)))
+	require.NoError(t, os.Remove(filepath.Join(p.Connection.Database, recordkey.SeedFile)))
 	for _, logID := range []string{passLogID(p), p.LogID + caseSegment + "second"} {
 		_, err = appendOne(t, caseProfile(p, logID), "two")
 		require.ErrorIs(t, err, cli.ErrInput, logID)
-		assert.Contains(t, cli.SafeError(err), recordKeyFile)
+		assert.Contains(t, cli.SafeError(err), recordkey.File)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/capsulectl/internal/recordkey"
 	"github.com/action-state-group/evidencebook/report"
 )
 
@@ -258,7 +259,7 @@ func windowedShelfForReading(ctx context.Context, p cli.Profile) (*evidencebook.
 		return nil, err
 	}
 	cfg := windowedConfig(p, signer, scratchKey, noOriginals{profile: p.Name}, bookNow, policy)
-	if cfg.RecordIdentity, err = recordIdentity(p.Connection.Database, true); err != nil {
+	if cfg.RecordIdentity, err = recordkey.Identity(p.Connection.Database, true); err != nil {
 		return nil, err
 	}
 	shelf, err := evidencebook.OpenSQLiteShelf(ctx, cfg)
