@@ -278,7 +278,7 @@ var ErrRulingConflict = errors.New("xdealv1: the case book already holds a diffe
 // checked (Check, CheckRuling against c.Agreement, the case-book placement)
 // before it is appended at the book's next place. The shelf signs its records
 // with Ed25519: the adjudicator's one key signs its rulings and checkpoints
-// its case books (PROFILE §3), and checkpoints are Ed25519.
+// its case books (PROFILE §4), and checkpoints are Ed25519.
 func SealRuling(ctx context.Context, shelf *evidencebook.Shelf, c Case, body RulingBody, at time.Time) (SealedRuling, error) {
 	book, err := shelf.Open(ctx, c.LogID)
 	if err != nil {
