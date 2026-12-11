@@ -180,7 +180,9 @@ a `policy_declined` of a request that a finite budget may have counted is
 `NOT_CHECKED`. A responder that serves one window of its log at a time knows an
 asker from the records of one window, so the log that answered may not name a
 counterparty that another window's record proves, and may count a signed asker in
-either signed tier whatever its evidence shows. So a signed asker's
+either signed tier whatever its evidence shows. An asker cannot tell whether a
+responder serves one window at a time, so this applies to every responder: a
+signed asker's
 `policy_declined` is also `NOT_CHECKED` where only a counterparty is answered, or
 where the budget of either signed tier (`identified` or `counterparty`) is finite.
 This reading and the two below change only what would otherwise be `MISMATCH`:

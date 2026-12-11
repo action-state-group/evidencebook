@@ -65,7 +65,10 @@ the `independent_of` list your directory states for it, and the page says the
 entry does not list the countersigner as independent unless that list names both
 parties. For a witness, `deal verify --witness-directory` reports the same list,
 and `own_witness` when your directory marks the witness as its own; for such a
-witness the page does not say it is not listed as independent. A History card does not say countersigned. [COUNTERSIGN.md](COUNTERSIGN.md) says what
+witness the page does not say it is not listed as independent. That directory is
+the one given by whoever runs the check: a copy you share carries no witness time
+of your book and no mark of yours, so its reader's page calls a witness their own
+only when their own directory says so. A History card does not say countersigned. [COUNTERSIGN.md](COUNTERSIGN.md) says what
 each rung and finding means.
 
 ## Other implementations
