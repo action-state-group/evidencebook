@@ -45,7 +45,11 @@ Each release has, for linux/amd64, linux/arm64 and darwin/arm64:
   pages read;
 - `deal-view-$V.tar.gz`, the files of the receipt modules `capsulectl-deal`
   offers `capsulectl presentation build` (capsule-viewer's x-deal-v0 receipt
-  modules);
+  modules). The `presentation` commands are not in this release: they are
+  capsule-cli's `capsulectl-presentation` plugin, which you
+  [download from capsule-cli's release and install](https://github.com/action-state-group/capsule-cli#prebuilt-binaries):
+  save it as `capsulectl-presentation`, then
+  `capsulectl plugin install ./capsulectl-presentation`;
 - `deal-skill-$V.tar.gz`, the `skills/deal` tree, which is the one agent
   skill for both plugins' commands that an agent's host reads. The commands below do not need it, and
   [actionstate.ai/install](https://actionstate.ai/install) places it for an agent;
