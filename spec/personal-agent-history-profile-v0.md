@@ -29,7 +29,7 @@ History is counted in (§5).
 | Tag | Document | What this profile takes from it |
 |---|---|---|
 | IP | `spec/interop-profile-v0.md` (`evidence-interop/0`) | the request (§6.1), the envelope and its signing input (§6.2), recipient-specific disclosures as definition-digest derivations (§6.5), the per-property statuses and catalogue (§7), the result mapping (§8), lifecycle statements and issuer rules (§11.2), carriage and discovery (§11.4) |
-| ER | `draft-mih-agent-evidence-request` -00 | the `correlation` and `exchange` subject forms [ER §3.1], derivation by definition digest [ER §3.3], caller invariance [ER §5], derivation-scoped disclosure [ER §8] |
+| ER | `draft-mih-agent-evidence-request` -01 as posted (<https://www.ietf.org/archive/id/draft-mih-agent-evidence-request-01.txt>), the revision IP pins | the `correlation`, `exchange`, `full_history`, `range` and `record` subject forms [ER §3.1], which records cite an exchange half [ER §3.1.1], derivation by definition digest [ER §3.3], caller invariance [ER §5], derivation-scoped disclosure [ER §8] |
 | EL | `draft-mih-agent-evidence-layer` -00 | the record header and its members, the epistemic types |
 | RES | `spec/evidence-result-v0.md` | claim, sufficiency and verdict |
 | HF | `spec/history-frame-v0.md` | the History frame: its rules (§4), its parameters (§3), and this level's counting table and wording pack (§5, §6.1) |
@@ -37,7 +37,8 @@ History is counted in (§5).
 `spec/interop-profile-v0.md`, `spec/interop-profile-v1.md`, `spec/evidence-result-v0.md` and the
 commit below are in `action-state-group/agent-action-capsule`, not in this repository.
 
-Section numbers for ER and EL are those of the rendered `.txt` of the revision IP pins. A
+Section numbers for ER and EL are those of the rendered `.txt` of the revision IP pins: ER -01
+as posted and EL -00. A
 requirement written `[IP §6.5]` is taken from IP; `[PA-n]` marks one this profile adds.
 
 **Interop profile revision.** This profile stays on `evidence-interop/0`: IP is
@@ -286,9 +287,10 @@ chose. The Artifact is exactly UTF-8 of JCS of this one object: octets with any 
 a duplicate member or trailing data are not the §4.3 Artifact, even where the envelope's
 `artifact_digest` matches them.
 
-The artifact is caller-invariant for (subject, anchor, derivation) [ER §5; IP §6.2]. Every member
-is a function of those three and the stream; nothing in it depends on the request's nonce, route
-or carriage.
+The artifact is caller-invariant for (subject, anchor, derivation) [ER §5; IP §6.1, §6.2]: a
+responder ignores the request member `categories` [IP §6.1], so it does not enter that tuple. Every
+member is a function of those three and the stream; nothing in it depends on the request's nonce,
+route or carriage.
 
 ### 4.4 What the holder checks before release
 
@@ -450,9 +452,18 @@ The Basic level declares no `links` in `reads`, so it carries no lifecycle state
 what was recorded at the anchor. A later amendment, correction, dispute or resolution of a deal is
 an IP lifecycle statement [IP §11.2], obtained by its own request, under its own authorization:
 
-- subject `{"exchange": <digest of the record the statement cites>}` [ER §3.1], which names every
-  record that cites it;
+- asked of the responder whose stream holds the statement, which for a dispute or rebuttal is the
+  party that issued it rather than the holder, under a subject that holds the statement, such as
+  `full_history`, `range`, or `record` when the statement's own digest is known [ER §3.1]. ER has
+  no subject that names the records pointing at a target by a lifecycle link: the `exchange`
+  subject names the requester's own half of an exchange and resolves only to records that cite
+  that half [ER §3.1, §3.1.1; IP §11.4.6], which a lifecycle link does not do [IP §11.2.1];
 - with no derivation, or a derivation of its own. It is never added to a Basic level answer.
+
+The requester evaluates the lifecycle statements it obtains, in payloads and in EL `links`
+headers, as IP §11.2 says. Those checks need each statement's target record [IP §11.2.5], which a
+Basic level answer does not carry; the requester obtains it under the lifecycle request's
+authorization.
 
 IP's issuer rules apply unchanged [IP §11.2.4]: a holder may amend or supersede only its own
 records; another party may dispute or contradict, never replace; a resolution is the resolving
