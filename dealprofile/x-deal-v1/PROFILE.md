@@ -421,6 +421,12 @@ no log, with `action_id` `"<deal_id>/sent"`, `action_type` `fyi`, no chain, no `
 no `evidence_record_header`, and the record as its payload, so its `agent_input_digest` is the
 record digest. It travels as `{"record": <the Capsule>, "agent_input": <the record>}`.
 
+The Capsule in a pair carries two members beside its own: `signature`, its Producer Envelope, and
+`key_id`, the signer's raw public key, both in lowercase hex. The key is Ed25519 (32 bytes),
+ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592 bytes). A reader verifies the envelope under `key_id`
+(an ML-DSA envelope names its key only by thumbprint) and refuses a Capsule whose verified key is
+not `key_id`. A book pair and a report pair carry the same two members.
+
 An offer whose terms have exactly one payment row (a recomputed row whose `owed` is exactly
 `{"amount_minor", "currency"}` in a currency with a known `assetScale`) MUST carry, on its sent
 Capsule only, the settlement terms leg as a top-level `settlement` member: `{"version": "0",

@@ -90,6 +90,28 @@ func resignPair(t *testing.T, pair []byte, identity emit.SigningIdentity, keyID 
 	return out
 }
 
+// alterSignature is pair with the last byte of its envelope, which is the
+// last byte of the signature, changed. Its key_id and kid stay right.
+func alterSignature(t *testing.T, pair []byte) []byte {
+	t.Helper()
+	var members map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(pair, &members))
+	var record map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(members["record"], &record))
+	var sigHex string
+	require.NoError(t, json.Unmarshal(record["signature"], &sigHex))
+	envelope, err := hex.DecodeString(sigHex)
+	require.NoError(t, err)
+	envelope[len(envelope)-1] ^= 1
+	record["signature"], err = json.Marshal(hex.EncodeToString(envelope))
+	require.NoError(t, err)
+	members["record"], err = json.Marshal(record)
+	require.NoError(t, err)
+	out, err := json.Marshal(members)
+	require.NoError(t, err)
+	return out
+}
+
 // ed25519Pairs are one valid sent pair, and one valid report with its deal's
 // first record (a book pair), from the committed vectors.
 func ed25519Pairs(t *testing.T) (sent, report, first []byte) {
@@ -141,6 +163,7 @@ func buildMLDSACases(t *testing.T) []mldsaCase {
 		signedFirst := resignPair(t, first, signer, key)
 		cases = append(cases,
 			mldsaCase{Name: alg.name + "-sent", Kind: "sent", Pair: signedSent, Valid: true},
+			mldsaCase{Name: alg.name + "-sent-signature-altered", Kind: "sent", Pair: alterSignature(t, signedSent)},
 			mldsaCase{Name: alg.name + "-sent-key-id-of-another-key", Kind: "sent", Pair: resignPair(t, sent, signer, other.PublicKey())},
 			mldsaCase{Name: alg.name + "-sent-key-id-of-an-ed25519-key", Kind: "sent", Pair: resignPair(t, sent, signer, edKey)},
 			mldsaCase{Name: alg.name + "-book", Kind: "book", Pair: signedFirst, Valid: true},
@@ -149,7 +172,11 @@ func buildMLDSACases(t *testing.T) []mldsaCase {
 			mldsaCase{Name: alg.name + "-report-signed-by-another-key", Kind: "report", Pair: resignPair(t, report, other, other.PublicKey()), First: signedFirst},
 		)
 	}
-	return cases
+	// Under CNSA 2.0 an ML-DSA-87 envelope names its key by a SHA-384
+	// thumbprint.
+	cnsa, err := mldsaIdentity(t, mldsa.MLDSA87(), 7).WithCNSA2()
+	require.NoError(t, err)
+	return append(cases, mldsaCase{Name: "mldsa87-cnsa2-sent", Kind: "sent", Pair: resignPair(t, sent, cnsa, cnsa.PublicKey()), Valid: true})
 }
 
 func TestMLDSAPairVectors(t *testing.T) {
@@ -168,7 +195,7 @@ func TestMLDSAPairVectors(t *testing.T) {
 		Cases []mldsaCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &vectors))
-	require.Len(t, vectors.Cases, 17)
+	require.Len(t, vectors.Cases, 20)
 	for _, c := range vectors.Cases {
 		t.Run(c.Name, func(t *testing.T) {
 			// The file is indented; a pair is read as the compact bytes.

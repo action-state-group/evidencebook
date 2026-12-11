@@ -19,7 +19,7 @@ def _bytes(pair: dict) -> bytes:
 
 
 def test_every_case_is_read():
-    assert len(CASES) == 17
+    assert len(CASES) == 20
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c["name"])

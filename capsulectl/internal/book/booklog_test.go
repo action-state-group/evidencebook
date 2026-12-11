@@ -1426,19 +1426,22 @@ func TestBookOriginalsTrustListedMLDSAKeys(t *testing.T) {
 	_, other := mldsaRecord(t, 8)
 	public, _, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
+	ed := []string{hex.EncodeToString(public)}
 	for name, c := range map[string]struct {
-		keys    []string
-		trusted bool
+		ed, cose []string
+		trusted  bool
 	}{
-		"the signer's key": {[]string{listed}, true},
-		"another key":      {[]string{other}, false},
-		"none listed":      {nil, false},
+		"the signer's key":      {ed, []string{listed}, true},
+		"only the signer's key": {nil, []string{listed}, true},
+		"another key":           {ed, []string{other}, false},
+		"none listed":           {ed, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := cli.Profile{Name: "b", Type: "jsonl", Namespace: "capsule", TrustedKeys: []string{hex.EncodeToString(public)}, TrustedCOSEKeys: c.keys}
+			p := cli.Profile{Name: "b", Type: "jsonl", Namespace: "capsule", TrustedKeys: c.ed, TrustedCOSEKeys: c.cose}
 			p.Connection.Database = t.TempDir()
 			store, err := openBookOriginals(t.Context(), p, true)
 			require.NoError(t, err)
+			require.NoError(t, requireArtifactStore(p))
 			err = store.Put(t.Context(), record)
 			if !c.trusted {
 				assert.Error(t, err)

@@ -824,7 +824,7 @@ fn report_opening_is_buildable_from_outside() {
 #[test]
 fn mldsa_pair_vectors() {
     let cases = vectors("../x-deal-v1-mldsa/vectors.json");
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 20);
     for c in cases {
         let name = c["name"].as_str().unwrap();
         let pair = serde_json::to_vec(&c["pair"]).unwrap();
