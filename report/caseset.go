@@ -351,6 +351,7 @@ func resultEvidence(result []byte) (map[string]int, error) {
 // is a finding; err is for input that cannot be read at all.
 func CheckCaseSet(in CaseSetInput, key string) (CaseSetCoverage, error) {
 	out := CaseSetCoverage{Cases: []CaseLine{}, Findings: []string{}, Limit: CaseSetLimit}
+	key = checkpointKeyID(key)
 	if key == "" {
 		return out, errors.New("the holder's checkpoint key is required, obtained independently of the bundle")
 	}
@@ -506,6 +507,7 @@ func checkCaseBundleRecord(entry CaseSetEntry, record CaseBundleRecord, key stri
 // subject_root (kind case, membership log, subject id the case); its payloads are all carried (selected) or all
 // withheld (none). It returns the case's line and every finding.
 func CheckCaseBundle(st CaseBundleStatement, payload []byte, key string) (CaseLine, []string) {
+	key = checkpointKeyID(key)
 	line := CaseLine{Case: st.Case, LogID: st.LogID, Entries: st.Entries, Payloads: st.Payloads}
 	fail := func(format string, args ...any) (CaseLine, []string) {
 		return line, []string{fmt.Sprintf("case %s: ", st.Case) + fmt.Sprintf(format, args...)}
@@ -803,6 +805,11 @@ func ResultBackfillOnly(result []byte) bool {
 	return records > 0
 }
 
+// checkpointKeyID is a given holder key in the form an anchor's key id is
+// written, lower-case hex: capsulectl trusts a key in any letter case
+// (evidencebook#1278).
+func checkpointKeyID(key string) string { return strings.ToLower(key) }
+
 // VerifyCaseSet checks a report bundle over a case set from the bundle
 // alone: it verifies the bundle in full, finds its one Result, and runs
 // CheckCaseSet over the case_set and case_bundle records it carries, under
@@ -810,6 +817,7 @@ func ResultBackfillOnly(result []byte) bool {
 // bundle that does not verify, holds no single Result, or is not a report
 // over a case set; every gap in one is a finding.
 func VerifyCaseSet(bundle []byte, opts CaseSetOptions) (CaseSetCoverage, error) {
+	opts.CheckpointKey = checkpointKeyID(opts.CheckpointKey)
 	if opts.CheckpointKey == "" {
 		return CaseSetCoverage{}, errors.New("the holder's checkpoint key is required, obtained independently of the bundle")
 	}

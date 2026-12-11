@@ -585,6 +585,22 @@ func TestACaseSetUnderAnotherKeyIsNotTheHolders(t *testing.T) {
 	requireKeyMismatch(t, err, hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)), holderKeyID())
 }
 
+// A holder key typed in upper case, as capsulectl accepts it, names the same
+// key (evidencebook#1278). Another key is still refused.
+func TestAHolderKeyInAnyLetterCaseIsTheHolders(t *testing.T) {
+	f := newCaseFixture(t)
+	s := f.sealSet(threeCases, CasePayloadsSelected, CaseSetSelection{Kind: CaseSetSelectionAll}, nil, nil)
+	bundle := f.resultBundle(caseResult(t, s.set, s.citedAll(), true), s.links())
+	got, err := VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: strings.ToUpper(holderKeyID())})
+	require.NoError(t, err)
+	assert.Empty(t, got.Findings)
+	assert.Len(t, got.Cases, len(threeCases))
+
+	other := strings.ToUpper(hex.EncodeToString(caseKey(9).Public().(ed25519.PublicKey)))
+	_, err = VerifyCaseSet(bundle, CaseSetOptions{CheckpointKey: other})
+	require.Error(t, err)
+}
+
 // An unsigned checkpoint is refused as unsigned, under the holder's own
 // key too, never as a key mismatch that sends the caller for another key.
 func TestACaseSetUnderAnUnsignedCheckpointIsRefusedAsUnsigned(t *testing.T) {
