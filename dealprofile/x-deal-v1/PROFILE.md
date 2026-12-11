@@ -419,14 +419,23 @@ An offer, a decline and a cancellation leave the shelf whole. Each is sealed twi
 book record whose payload commitment is the record digest, and as a standalone Capsule appended to
 no log, with `action_id` `"<deal_id>/sent"`, `action_type` `fyi`, no chain, no `references`,
 no `evidence_record_header`, and the record as its payload, so its `agent_input_digest` is the
-record digest. It travels as `{"record": <the Capsule>, "agent_input": <the record>}`.
+record digest. It travels as `{"record": <the Capsule>, "agent_input": <the record>}`, with
+`public_key` for an ML-DSA signer (below).
 
 The Capsule in a pair carries two members beside its own: `signature`, its Producer Envelope, and
-`key_id`, the signer's raw public key, both in lowercase hex. The key is Ed25519 (32 bytes),
-ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592 bytes). A reader verifies the envelope under `key_id`
-(an ML-DSA envelope names its key only by thumbprint, which must be `key_id`'s) and refuses a
-Capsule whose verified key is not `key_id`. A book pair and a report pair carry the same two
-members.
+`key_id`, both in lowercase hex. A signer is Ed25519, ML-DSA-65 or ML-DSA-87.
+
+- **Ed25519.** `key_id` is the raw public key (32 bytes), and the pair has no `public_key`.
+- **ML-DSA.** `key_id` is what AAC defines for it, the key's RFC 9679 COSE Key Thumbprint:
+  SHA-256, or for ML-DSA-87 SHA-256 or SHA-384. The pair carries one more member beside `record`,
+  `public_key`: the raw public key (1952 or 2592 bytes) in lowercase hex. A reader refuses the
+  pair unless `key_id` is that key's thumbprint and the envelope verifies under it.
+
+A reader refuses a `public_key` that is not an ML-DSA key, and, without one, an envelope that is
+not Ed25519 under `key_id`. The signer it reports, and the key a deal record names a party by, is
+the raw public key. A `public_key` the pair itself carries shows that the bytes are unaltered, not
+who signed: who a party is still comes from the key the deal's records name, such as the key an
+offer is sent to. A book pair and a report pair carry the same members.
 
 An offer whose terms have exactly one payment row (a recomputed row whose `owed` is exactly
 `{"amount_minor", "currency"}` in a currency with a known `assetScale`) MUST carry, on its sent
@@ -657,13 +666,13 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
 - **The bundle extension.** A bundle that carries a v1 report carries the extension `x-deal-v1`:
   `{"sealed_report": "<the report Capsule's id>", "book": {"agreement": <pair>, "relied_on":
   {"<record id>": <pair>, ...}, "offer": <sent pair>}}`, each pair but the offer a book pair
-  `{record, header, payload}`. `agreement`
+  `{record, header, payload}` (and, for an ML-DSA signer, `public_key`; section 7). `agreement`
   is the holder's deal book record at seq 1; `relied_on` holds every record the holder's rows rely
   on at `as_of`, whatever the copy's `rows_state`, so the owner's (`keep`), counterparty's, audit and
   adjudicator's copies carry the same records, and `{}` when no row relies on one. A bundle for
   anyone else carries no report and no extension. `offer`, on a keep or counterparty copy, on an audit
   copy only when it names no `ask`, and not carried on an adjudicator's copy (unruled), is the offer the agreement cites as its sent pair `{record,
-  agent_input}` (section 7), as the holder holds it: it gives a receipt the item, quantity and
+  agent_input}`, with `public_key` for an ML-DSA signer (section 7), as the holder holds it: it gives a receipt the item, quantity and
   price (Steven's u561; evidencebook#1065). `opening`, on a holder's stand-alone keep copy of a
   buyer whose agreement cites an intent that names the seller, and on no other copy, is
   `{"intent": <the intent record>, "seller": {"name": {"nonce", "text"}, "domain": {"nonce",

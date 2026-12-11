@@ -67,7 +67,7 @@ def verify_report(report: bytes, first: bytes) -> ReportRead:
     the holder's deal book. Raises :class:`StageError` where Go refuses."""
     report = bytes(report)
     p = _pair_members(report, STAGE_REPORT, ("record", "agent_input"), _PAIR)
-    capsule, capsule_id, key_id = _verify_capsule(STAGE_REPORT, p["record"])
+    capsule, capsule_id, key_id = _verify_capsule(STAGE_REPORT, p["record"], p["public_key"])
     c = json.loads(capsule)
     action_id, action_type = c.get("action_id"), c.get("action_type")
     if action_id != REPORT_ACTION_ID or action_type != "fyi":

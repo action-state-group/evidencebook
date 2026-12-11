@@ -124,7 +124,8 @@ pub fn verify_sent(pair: &[u8], offer: Option<&OfferContext>) -> Result<Sent, Er
     }
     let record = p["record"].as_object().cloned().unwrap_or_default();
     let agent_input = p["agent_input"].clone();
-    let (capsule, _, capsule_id, key_id) = verify_capsule(STAGE_SENT, &record)?;
+    let (capsule, _, capsule_id, key_id) =
+        verify_capsule(STAGE_SENT, &record, p.get("public_key"))?;
     let record = capsule.as_object().cloned().unwrap_or_default();
     let header = record.contains_key("evidence_record_header");
     let chained = record.get("chain").is_some_and(|c| !c.is_null());
@@ -202,12 +203,14 @@ pub fn verify_sent(pair: &[u8], offer: Option<&OfferContext>) -> Result<Sent, Er
 }
 
 /// Checks a signed Capsule's members (Go `verifyCapsule`): the Capsule
-/// verifies, and its `signature` verifies under its `key_id`. It returns the
-/// Capsule without `signature` and `key_id`, its JCS bytes, its id and the
-/// key, refusing at `stage`.
+/// verifies, and its `signature` verifies under its `key_id` and
+/// `public_key`, its pair's member. It returns the Capsule without
+/// `signature` and `key_id`, its JCS bytes, its id and the signer's key,
+/// refusing at `stage`.
 pub(crate) fn verify_capsule(
     stage: &'static str,
     members: &Map<String, Value>,
+    public_key: Option<&Value>,
 ) -> Result<(Value, Vec<u8>, String, String), Error> {
     let bad = |m: &str| stage_err(stage, m.to_string());
     let text = |k: &str| members.get(k).and_then(Value::as_str).unwrap_or("");
@@ -236,17 +239,11 @@ pub(crate) fn verify_capsule(
     let Ok(envelope) = hex::decode(&sig_hex) else {
         return Err(bad("the signature is not hex"));
     };
-    let verified = verify_under_key_id(&capsule_id, &envelope, &key_id);
-    if !verified.ok {
-        return Err(bad("the signature does not verify"));
-    }
-    if hex::encode(&verified.public_key) != key_id {
-        return Err(bad("the Capsule is signed by another key than its key_id"));
-    }
+    let signer = verify_signature(stage, &capsule_id, &envelope, &key_id, public_key)?;
     // What the profile reads of it, by exact names (Go readCapsule).
     super::exact::exact_object(&capsule, &super::exact::CAPSULE, true, "the Capsule")
         .map_err(|e| stage_err(stage, e))?;
-    Ok((capsule, capsule_bytes, capsule_id, key_id))
+    Ok((capsule, capsule_bytes, capsule_id, signer))
 }
 
 /// A row's owed as a settlement amount: amount_minor as the value, the
@@ -343,21 +340,43 @@ fn check_terms_member(member: Option<&Value>, r: &Record) -> Result<(), Error> {
     Ok(())
 }
 
-/// Verifies the Producer Envelope of a Capsule that states its signer's
-/// public key in `key_id` (Go `verifyUnderKeyID`). An ML-DSA envelope names
-/// its key only by thumbprint, so a `key_id` of an ML-DSA key's size resolves
-/// it; the caller still compares the verified key with `key_id`.
-fn verify_under_key_id(
+/// Verifies the Producer Envelope of a pair's Capsule and returns the
+/// signer's public key in lowercase hex (Go `verifySignature`).
+/// `public_key` is the pair's member, `None` when it has none: then
+/// `key_id` is the signer's Ed25519 public key. Otherwise it is an ML-DSA
+/// key, `key_id` its RFC 9679 thumbprint (SHA-256, or SHA-384 for
+/// ML-DSA-87), and the envelope verifies under it.
+fn verify_signature(
+    stage: &'static str,
     capsule_id: &str,
     envelope: &[u8],
     key_id: &str,
-) -> agent_action_capsule::envelope::VerificationResult {
-    use agent_action_capsule::cosekey::{Key, ALG_MLDSA65, ALG_MLDSA87, KTY_AKP};
-    let public = hex::decode(key_id).unwrap_or_default();
+    public_key: Option<&Value>,
+) -> Result<String, Error> {
+    use agent_action_capsule::cosekey::{
+        thumbprint, Key, ThumbprintHash, ALG_MLDSA65, ALG_MLDSA87, KTY_AKP,
+    };
+    let bad = |m: &str| stage_err(stage, m.to_string());
+    let Some(public_key) = public_key else {
+        // With no candidate key only an Ed25519 envelope verifies.
+        let verified = agent_action_capsule::envelope::verify(capsule_id, envelope);
+        if !verified.ok {
+            return Err(bad("the signature does not verify"));
+        }
+        if hex::encode(&verified.public_key) != key_id {
+            return Err(bad("the Capsule is signed by another key than its key_id"));
+        }
+        return Ok(key_id.to_string());
+    };
+    let lower_hex = |s: &str| hex::decode(s).ok().filter(|b| hex::encode(b) == s);
+    let not_a_key =
+        || bad("public_key is not an ML-DSA-65 or ML-DSA-87 public key in lowercase hex");
+    let text = public_key.as_str().ok_or_else(not_a_key)?;
+    let public = lower_hex(text).ok_or_else(not_a_key)?;
     let alg = match public.len() {
         ML_DSA_65_PUBLIC_KEY_LEN => ALG_MLDSA65,
         ML_DSA_87_PUBLIC_KEY_LEN => ALG_MLDSA87,
-        _ => return agent_action_capsule::envelope::verify(capsule_id, envelope),
+        _ => return Err(not_a_key()),
     };
     let key = Key {
         kty: KTY_AKP,
@@ -365,7 +384,29 @@ fn verify_under_key_id(
         crv: 0,
         public,
     };
-    agent_action_capsule::envelope::verify_with_keys(capsule_id, envelope, &[key])
+    let named = lower_hex(key_id).is_some_and(|kid| {
+        ThumbprintHash::for_kid_length(kid.len())
+            .filter(|_| kid.len() == 32 || alg == ALG_MLDSA87)
+            .and_then(|hash| thumbprint(&key, hash))
+            .is_some_and(|t| t == kid)
+    });
+    if !named {
+        return Err(bad("key_id is not the thumbprint of public_key"));
+    }
+    let verified = agent_action_capsule::envelope::verify_with_keys(
+        capsule_id,
+        envelope,
+        std::slice::from_ref(&key),
+    );
+    if !verified.ok {
+        return Err(bad("the signature does not verify"));
+    }
+    if verified.public_key != key.public {
+        return Err(bad(
+            "the Capsule is signed by another key than its public_key",
+        ));
+    }
+    Ok(text.to_string())
 }
 
 /// The sizes of an ML-DSA public key (FIPS 204, table 2).

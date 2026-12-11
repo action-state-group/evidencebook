@@ -59,7 +59,8 @@ pub fn verify_report(report: &[u8], first: &[u8]) -> Result<ReportRead, Error> {
         return Err(bad("not a report pair {record, agent_input}".into()));
     }
     let record = p["record"].as_object().cloned().unwrap_or_default();
-    let (capsule, _, capsule_id, key_id) = verify_capsule(STAGE_REPORT, &record)?;
+    let (capsule, _, capsule_id, key_id) =
+        verify_capsule(STAGE_REPORT, &record, p.get("public_key"))?;
     let action_id = capsule
         .get("action_id")
         .and_then(Value::as_str)

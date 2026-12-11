@@ -544,7 +544,7 @@ func chained(t *testing.T, name string, pair []byte, parent string) []byte {
 		Extensions: []emit.Extension{{Name: SettlementMember, Value: p.Record[SettlementMember]}}},
 		Payload: p.Header, Identity: id})
 	require.NoError(t, err)
-	signed, err := signedCapsule(sealed.Payload, sealed.Envelope)
+	signed, _, err := signedCapsule(sealed.Payload, sealed.Envelope)
 	require.NoError(t, err)
 	out, err := json.Marshal(map[string]json.RawMessage{"record": signed, "header": p.Header, "payload": p.Payload})
 	require.NoError(t, err)

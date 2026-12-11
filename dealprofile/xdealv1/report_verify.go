@@ -56,6 +56,7 @@ func VerifyReport(report, first []byte) (ReportRead, error) {
 	var p struct {
 		Record     map[string]json.RawMessage `json:"record"`
 		AgentInput json.RawMessage            `json:"agent_input"`
+		PublicKey  json.RawMessage            `json:"public_key"`
 	}
 	if err := strictUnmarshal(report, &p); err != nil || p.Record == nil || p.AgentInput == nil {
 		return bad("not a report pair {record, agent_input}: %v", err)
@@ -63,7 +64,7 @@ func VerifyReport(report, first []byte) (ReportRead, error) {
 	if err := exactObject(report, reflect.TypeOf(p), false, "the pair"); err != nil {
 		return bad("not a report pair {record, agent_input}: %v", err)
 	}
-	capsule, id, keyID, err := verifyCapsule(StageReport, p.Record)
+	capsule, id, keyID, err := verifyCapsule(StageReport, p.Record, p.PublicKey)
 	if err != nil {
 		return ReportRead{}, err
 	}

@@ -15,6 +15,7 @@ import (
 	"sync"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
 	emit "github.com/action-state-group/capsule-emit/go"
 	evidencebook "github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -37,44 +38,53 @@ const StageBook = "book"
 // sealed it (evidencebook.Book.Sealed), and payload the x-deal-v1 record's
 // JCS bytes, its one payload.
 func BookPair(sealed evidencebook.StoredRecord, payload []byte, signerKey ...[]byte) ([]byte, error) {
-	signed, err := signedCapsule(sealed.Capsule, sealed.Envelope, signerKey...)
+	signed, publicKey, err := signedCapsule(sealed.Capsule, sealed.Envelope, signerKey...)
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]json.RawMessage{"record": signed, "header": sealed.Header, "payload": payload})
+	return marshalPair(map[string]json.RawMessage{"record": signed, "header": sealed.Header, "payload": payload}, publicKey)
 }
 
 // signedCapsule is the Capsule's members with signature (the envelope,
-// lowercase hex) and key_id (the signer's public key, lowercase hex) added.
-func signedCapsule(capsule, envelope []byte, signerKey ...[]byte) ([]byte, error) {
+// lowercase hex) and key_id added, and, for an ML-DSA signer, the public_key
+// member of its pair (nil for Ed25519). See Pair.
+func signedCapsule(capsule, envelope []byte, signerKey ...[]byte) (signed []byte, publicKey json.RawMessage, err error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(capsule, &members); err != nil {
-		return nil, fmt.Errorf("xdealv1: the Capsule is not a JSON object: %w", err)
+		return nil, nil, fmt.Errorf("xdealv1: the Capsule is not a JSON object: %w", err)
 	}
 	var id struct {
 		CapsuleID string `json:"capsule_id"`
 	}
 	if err := json.Unmarshal(capsule, &id); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	verified, err := emit.VerifyEnvelopeWithKeys(id.CapsuleID, envelope, signerKey...)
 	if err != nil {
-		return nil, fmt.Errorf("xdealv1: the envelope: %w", err)
+		return nil, nil, fmt.Errorf("xdealv1: the envelope: %w", err)
+	}
+	keyID := verified.PublicKey
+	if verified.Alg != upstreamenvelope.COSEAlgorithmEdDSA {
+		// The envelope's kid is the thumbprint the signer chose.
+		keyID = upstreamenvelope.ProtectedKID(envelope)
+		publicKey, _ = json.Marshal(hex.EncodeToString(verified.PublicKey))
 	}
 	sig, _ := json.Marshal(hex.EncodeToString(envelope))
-	key, _ := json.Marshal(hex.EncodeToString(verified.PublicKey))
+	key, _ := json.Marshal(hex.EncodeToString(keyID))
 	members["signature"], members["key_id"] = sig, key
-	return json.Marshal(members)
+	signed, err = json.Marshal(members)
+	return signed, publicKey, err
 }
 
 // verifyCapsule checks a signed Capsule's members: the Capsule verifies, and
-// its signature verifies under its key_id. It returns the Capsule's JCS bytes
-// without signature and key_id, its id and the key.
-func verifyCapsule(stage string, members map[string]json.RawMessage) (capsule []byte, id, keyID string, err error) {
+// its signature verifies (verifySignature) under its key_id and publicKey,
+// its pair's public_key member. It returns the Capsule's JCS bytes without
+// signature and key_id, its id and the signer's public key.
+func verifyCapsule(stage string, members map[string]json.RawMessage, publicKey json.RawMessage) (capsule []byte, id, signer string, err error) {
 	bad := func(format string, args ...any) ([]byte, string, string, error) {
 		return nil, "", "", stageErr(stage, format, args...)
 	}
-	var sigHex string
+	var sigHex, keyID string
 	if err := errors.Join(json.Unmarshal(members["signature"], &sigHex), json.Unmarshal(members["key_id"], &keyID)); err != nil || sigHex == "" || keyID == "" {
 		return bad("the Capsule carries no signature and key_id")
 	}
@@ -103,14 +113,11 @@ func verifyCapsule(stage string, members map[string]json.RawMessage) (capsule []
 	if err != nil {
 		return bad("the signature is not hex")
 	}
-	verified, err := verifyUnderKeyID(*result.CapsuleID, envelope, keyID)
+	signer, err = verifySignature(*result.CapsuleID, envelope, keyID, publicKey)
 	if err != nil {
-		return bad("the signature does not verify: %v", err)
+		return bad("%v", err)
 	}
-	if hex.EncodeToString(verified.PublicKey) != keyID {
-		return bad("the Capsule is signed by another key than its key_id")
-	}
-	return capsule, *result.CapsuleID, keyID, nil
+	return capsule, *result.CapsuleID, signer, nil
 }
 
 // BookRead is what a verified book pair shows.
@@ -139,9 +146,10 @@ func VerifyBook(pair []byte) (BookRead, error) {
 		return BookRead{}, err
 	}
 	var p struct {
-		Record  map[string]json.RawMessage `json:"record"`
-		Header  json.RawMessage            `json:"header"`
-		Payload json.RawMessage            `json:"payload"`
+		Record    map[string]json.RawMessage `json:"record"`
+		Header    json.RawMessage            `json:"header"`
+		Payload   json.RawMessage            `json:"payload"`
+		PublicKey json.RawMessage            `json:"public_key"`
 	}
 	if err := strictUnmarshal(pair, &p); err != nil || p.Record == nil || p.Header == nil || p.Payload == nil {
 		return bad("not a book pair {record, header, payload}: %v", err)
@@ -152,7 +160,7 @@ func VerifyBook(pair []byte) (BookRead, error) {
 	if _, inline := p.Record[evidencebook.RecordHeaderMember]; inline {
 		return bad("the Capsule carries its header inline; a book record commits it")
 	}
-	capsule, id, keyID, err := verifyCapsule(StageBook, p.Record)
+	capsule, id, keyID, err := verifyCapsule(StageBook, p.Record, p.PublicKey)
 	if err != nil {
 		return BookRead{}, err
 	}

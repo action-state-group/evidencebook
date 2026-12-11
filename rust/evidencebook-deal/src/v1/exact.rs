@@ -148,12 +148,16 @@ pub(crate) const HEADER: Spec = Spec::Obj(&[
 ]);
 
 /// A pair's own members, closed.
-pub(crate) const SENT_PAIR: Spec =
-    Spec::Obj(&[("record", Spec::Leaf), ("agent_input", Spec::Leaf)]);
+pub(crate) const SENT_PAIR: Spec = Spec::Obj(&[
+    ("record", Spec::Leaf),
+    ("agent_input", Spec::Leaf),
+    ("public_key", Spec::Leaf),
+]);
 pub(crate) const BOOK_PAIR: Spec = Spec::Obj(&[
     ("record", Spec::Leaf),
     ("header", Spec::Leaf),
     ("payload", Spec::Leaf),
+    ("public_key", Spec::Leaf),
 ]);
 
 #[cfg(test)]

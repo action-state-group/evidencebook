@@ -4,14 +4,18 @@ package xdealv1
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
 	emit "github.com/action-state-group/capsule-emit/go"
 	"github.com/action-state-group/evidencebook"
 	"github.com/stretchr/testify/assert"
@@ -48,43 +52,74 @@ func mldsaIdentity(t *testing.T, params mldsa.Parameters, seed byte) emit.Signin
 	return identity
 }
 
-// resign signs the Capsule of a signed record again under identity and states
-// keyID as its signer's key. The Capsule does not change.
-func resign(t *testing.T, record map[string]json.RawMessage, identity emit.SigningIdentity, keyID []byte) map[string]json.RawMessage {
+// resignPair is pair with its record's Capsule signed again under identity,
+// in the form Pair writes: for ML-DSA, key_id is the envelope's thumbprint and
+// the pair carries publicKey as public_key; for Ed25519, key_id is publicKey.
+func resignPair(t *testing.T, pair []byte, identity emit.SigningIdentity, publicKey []byte) []byte {
 	t.Helper()
-	rest := map[string]json.RawMessage{}
-	for name, value := range record {
-		if name != "signature" && name != "key_id" {
-			rest[name] = value
-		}
-	}
-	raw, err := json.Marshal(rest)
+	var members map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(pair, &members))
+	var record map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(members["record"], &record))
+	delete(record, "signature")
+	delete(record, "key_id")
+	raw, err := json.Marshal(record)
 	require.NoError(t, err)
 	doc, err := decodeJSON(raw)
 	require.NoError(t, err)
 	capsule, err := canonical.JCS(doc)
 	require.NoError(t, err)
 	var id string
-	require.NoError(t, json.Unmarshal(rest["capsule_id"], &id))
+	require.NoError(t, json.Unmarshal(record["capsule_id"], &id))
 	envelope, err := emit.Sign(emit.BuiltPayload{CapsuleID: id, JSON: capsule}, identity)
 	require.NoError(t, err)
-	rest["signature"], err = json.Marshal(hex.EncodeToString(envelope))
+	record["signature"] = jsonString(t, hex.EncodeToString(envelope))
+	keyID := publicKey
+	delete(members, publicKeyMember)
+	if len(publicKey) != ed25519.PublicKeySize {
+		keyID = upstreamenvelope.ProtectedKID(envelope)
+		members[publicKeyMember] = jsonString(t, hex.EncodeToString(publicKey))
+	}
+	record["key_id"] = jsonString(t, hex.EncodeToString(keyID))
+	members["record"], err = json.Marshal(record)
 	require.NoError(t, err)
-	rest["key_id"], err = json.Marshal(hex.EncodeToString(keyID))
+	out, err := json.Marshal(members)
 	require.NoError(t, err)
-	return rest
+	return out
 }
 
-// resignPair is pair with its record signed again.
-func resignPair(t *testing.T, pair []byte, identity emit.SigningIdentity, keyID []byte) []byte {
+func jsonString(t *testing.T, s string) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(s)
+	require.NoError(t, err)
+	return raw
+}
+
+// withPublicKey is pair with its public_key member set to value, or dropped
+// when value is nil.
+func withPublicKey(t *testing.T, pair []byte, value json.RawMessage) []byte {
 	t.Helper()
 	var members map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(pair, &members))
-	var record map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(members["record"], &record))
-	raw, err := json.Marshal(resign(t, record, identity, keyID))
+	delete(members, publicKeyMember)
+	if value != nil {
+		members[publicKeyMember] = value
+	}
+	out, err := json.Marshal(members)
 	require.NoError(t, err)
-	members["record"] = raw
+	return out
+}
+
+// withKeyID is pair with its record's key_id set to keyID.
+func withKeyID(t *testing.T, pair []byte, keyID []byte) []byte {
+	t.Helper()
+	var members, record map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(pair, &members))
+	require.NoError(t, json.Unmarshal(members["record"], &record))
+	record["key_id"] = jsonString(t, hex.EncodeToString(keyID))
+	var err error
+	members["record"], err = json.Marshal(record)
+	require.NoError(t, err)
 	out, err := json.Marshal(members)
 	require.NoError(t, err)
 	return out
@@ -154,29 +189,53 @@ func buildMLDSACases(t *testing.T) []mldsaCase {
 	edKey := []byte(testKey(1).Public().(ed25519.PublicKey))
 	for _, alg := range []struct {
 		name   string
+		id     int64
 		params mldsa.Parameters
-	}{{"mldsa65", mldsa.MLDSA65()}, {"mldsa87", mldsa.MLDSA87()}} {
+	}{{"mldsa65", cosekey.AlgMLDSA65, mldsa.MLDSA65()}, {"mldsa87", cosekey.AlgMLDSA87, mldsa.MLDSA87()}} {
 		signer := mldsaIdentity(t, alg.params, 7)
 		other := mldsaIdentity(t, alg.params, 8)
 		key := signer.PublicKey()
+		thumbprint := func(public []byte, hash crypto.Hash) []byte {
+			return cosekey.Thumbprint(cosekey.Key{Kty: cosekey.KtyAKP, Alg: alg.id, Pub: public}, hash)
+		}
 		signedSent := resignPair(t, sent, signer, key)
 		signedFirst := resignPair(t, first, signer, key)
+		otherKey := jsonString(t, hex.EncodeToString(other.PublicKey()))
 		cases = append(cases,
 			mldsaCase{Name: alg.name + "-sent", Kind: "sent", Pair: signedSent, Valid: true},
 			mldsaCase{Name: alg.name + "-sent-signature-altered", Kind: "sent", Pair: alterSignature(t, signedSent)},
-			mldsaCase{Name: alg.name + "-sent-key-id-of-another-key", Kind: "sent", Pair: resignPair(t, sent, signer, other.PublicKey())},
-			mldsaCase{Name: alg.name + "-sent-key-id-of-an-ed25519-key", Kind: "sent", Pair: resignPair(t, sent, signer, edKey)},
+			mldsaCase{Name: alg.name + "-sent-public-key-missing", Kind: "sent", Pair: withPublicKey(t, signedSent, nil)},
+			mldsaCase{Name: alg.name + "-sent-public-key-null", Kind: "sent", Pair: withPublicKey(t, signedSent, json.RawMessage("null"))},
+			mldsaCase{Name: alg.name + "-sent-public-key-uppercase", Kind: "sent", Pair: withPublicKey(t, signedSent, jsonString(t, strings.ToUpper(hex.EncodeToString(key))))},
+			mldsaCase{Name: alg.name + "-sent-public-key-of-another-key", Kind: "sent", Pair: withPublicKey(t, signedSent, otherKey)},
+			mldsaCase{Name: alg.name + "-sent-key-id-of-another-key", Kind: "sent", Pair: withKeyID(t, signedSent, thumbprint(other.PublicKey(), crypto.SHA256))},
+			mldsaCase{Name: alg.name + "-sent-key-id-is-the-public-key", Kind: "sent", Pair: withKeyID(t, signedSent, key)},
+			mldsaCase{Name: alg.name + "-sent-key-id-of-an-ed25519-key", Kind: "sent", Pair: withKeyID(t, signedSent, edKey)},
+			// The signature is another key's; key_id and public_key are the signer's.
+			mldsaCase{Name: alg.name + "-sent-signed-by-another-key", Kind: "sent",
+				Pair: withKeyID(t, withPublicKey(t, resignPair(t, sent, other, other.PublicKey()), jsonString(t, hex.EncodeToString(key))), thumbprint(key, crypto.SHA256))},
 			mldsaCase{Name: alg.name + "-book", Kind: "book", Pair: signedFirst, Valid: true},
-			mldsaCase{Name: alg.name + "-book-key-id-of-another-key", Kind: "book", Pair: resignPair(t, first, signer, other.PublicKey())},
+			mldsaCase{Name: alg.name + "-book-public-key-missing", Kind: "book", Pair: withPublicKey(t, signedFirst, nil)},
+			mldsaCase{Name: alg.name + "-book-public-key-of-another-key", Kind: "book", Pair: withPublicKey(t, signedFirst, otherKey)},
 			mldsaCase{Name: alg.name + "-report", Kind: "report", Pair: resignPair(t, report, signer, key), First: signedFirst, Valid: true},
+			mldsaCase{Name: alg.name + "-report-public-key-missing", Kind: "report", Pair: withPublicKey(t, resignPair(t, report, signer, key), nil), First: signedFirst},
 			mldsaCase{Name: alg.name + "-report-signed-by-another-key", Kind: "report", Pair: resignPair(t, report, other, other.PublicKey()), First: signedFirst},
 		)
 	}
+	signer65 := mldsaIdentity(t, mldsa.MLDSA65(), 7)
+	sent65 := resignPair(t, sent, signer65, signer65.PublicKey())
 	// Under CNSA 2.0 an ML-DSA-87 envelope names its key by a SHA-384
-	// thumbprint.
+	// thumbprint. ML-DSA-65 has no such form.
 	cnsa, err := mldsaIdentity(t, mldsa.MLDSA87(), 7).WithCNSA2()
 	require.NoError(t, err)
-	return append(cases, mldsaCase{Name: "mldsa87-cnsa2-sent", Kind: "sent", Pair: resignPair(t, sent, cnsa, cnsa.PublicKey()), Valid: true})
+	sha384 := cosekey.Thumbprint(cosekey.Key{Kty: cosekey.KtyAKP, Alg: cosekey.AlgMLDSA65, Pub: signer65.PublicKey()}, crypto.SHA384)
+	return append(cases,
+		mldsaCase{Name: "mldsa87-cnsa2-sent", Kind: "sent", Pair: resignPair(t, sent, cnsa, cnsa.PublicKey()), Valid: true},
+		mldsaCase{Name: "mldsa65-sent-sha384-key-id", Kind: "sent", Pair: withKeyID(t, sent65, sha384)},
+		mldsaCase{Name: "ed25519-sent-with-its-key-as-public-key", Kind: "sent", Pair: withPublicKey(t, sent, jsonString(t, hex.EncodeToString(edKey)))},
+		mldsaCase{Name: "ed25519-sent-with-an-mldsa-public-key", Kind: "sent", Pair: withPublicKey(t, sent, jsonString(t, hex.EncodeToString(signer65.PublicKey())))},
+		mldsaCase{Name: "ed25519-sent-with-public-key-null", Kind: "sent", Pair: withPublicKey(t, sent, json.RawMessage("null"))},
+	)
 }
 
 func TestMLDSAPairVectors(t *testing.T) {
@@ -195,7 +254,7 @@ func TestMLDSAPairVectors(t *testing.T) {
 		Cases []mldsaCase `json:"cases"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &vectors))
-	require.Len(t, vectors.Cases, 20)
+	require.Len(t, vectors.Cases, 40)
 	for _, c := range vectors.Cases {
 		t.Run(c.Name, func(t *testing.T) {
 			// The file is indented; a pair is read as the compact bytes.
@@ -218,6 +277,47 @@ func TestMLDSAPairVectors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// agent-action-capsule's own record check, which knows nothing of pairs,
+// grades the record of every valid pair authored, given the key public_key
+// carries: key_id means what AAC says it means.
+func TestAACGradesEveryValidPairAuthored(t *testing.T) {
+	raw, err := os.ReadFile(mldsaVectors)
+	require.NoError(t, err)
+	var vectors struct {
+		Cases []mldsaCase `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &vectors))
+	checked := 0
+	for _, c := range vectors.Cases {
+		if !c.Valid {
+			continue
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			var p struct {
+				Record    json.RawMessage `json:"record"`
+				PublicKey string          `json:"public_key"`
+			}
+			require.NoError(t, json.Unmarshal(c.Pair, &p))
+			record, err := decodeJSON(compact(t, p.Record))
+			require.NoError(t, err)
+			var keys []cosekey.Key
+			if p.PublicKey != "" {
+				public, err := hex.DecodeString(p.PublicKey)
+				require.NoError(t, err)
+				alg := cosekey.AlgMLDSA65
+				if len(public) == mldsa.MLDSA87PublicKeySize {
+					alg = cosekey.AlgMLDSA87
+				}
+				keys = []cosekey.Key{{Kty: cosekey.KtyAKP, Alg: alg, Pub: public}}
+			}
+			verdict, messages := upstreamenvelope.VerifyRecordSignatureWithKeys(record, keys)
+			assert.Equal(t, upstreamenvelope.Authored, verdict, messages)
+		})
+		checked++
+	}
+	assert.Equal(t, 10, checked)
 }
 
 func compact(t *testing.T, raw []byte) []byte {
