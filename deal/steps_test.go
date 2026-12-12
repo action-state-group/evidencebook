@@ -411,6 +411,26 @@ func TestSealJournalChecksAPickByPlaceAgainstTheLatestList(t *testing.T) {
 	assert.Contains(t, inputReason(t, err), "cannot be checked")
 }
 
+// A record withheld before the latest readable options step cannot hide a
+// newer list: the pick is checked against that step.
+func TestAnOlderWithheldRecordDoesNotBlockAPickByPlace(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	journal, err := seller.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	before, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+	_, err = journal.SetRetention(ctx, before[0].RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(2))
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.NoError(t, err, "the withheld record is older than the list the pick names")
+}
+
 // A pick is told apart from other intents by its place.
 func TestPickByPlace(t *testing.T) {
 	assert.True(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}))

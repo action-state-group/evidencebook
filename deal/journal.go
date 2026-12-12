@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/action-state-group/evidencebook"
+	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 )
 
@@ -22,11 +23,11 @@ func (s *Store) DealJournal(ctx context.Context, dealID string) ([]xdealv1.Recor
 	return out, err
 }
 
-// dealJournalGap is DealJournal and whether the journal has a record whose
-// payload is withheld or deleted. A withheld payload cannot be read, so its deal
-// is unknown: any such record counts, and a check that reads "the latest" of
-// something (a pick by place reads the latest options step) may then read an
-// earlier one.
+// dealJournalGap is DealJournal and whether a record it cannot read (its
+// payload is withheld or deleted) stands after the deal's latest options step
+// that it can read, or the deal has none it can read while the journal has such
+// a record. A withheld payload gives no deal, so any such record counts: it may
+// be a newer list than the one a pick by place would be checked against.
 func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Record, bool, error) {
 	bound := map[string]bool{}
 	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT record_digest FROM deal_v1_events WHERE deal_id=? AND kind != 'open'`, dealID)
@@ -43,58 +44,58 @@ func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Re
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, false, err
 	}
-	all, gone, err := s.journalV1Gap(ctx)
+	all, lastGone, err := s.journalV1Gap(ctx)
 	if err != nil {
 		return nil, false, err
 	}
 	var out []xdealv1.Record
+	latestOptions := -1
 	for _, jr := range all {
+		if m, ok := jr.rec.Body.(*dealprofile.AgentMoveBody); ok && m.Move == "options" && (jr.rec.Block.DealID == dealID || bound[jr.digest]) {
+			latestOptions = jr.pos
+		}
 		if jr.rec.Block.DealID == dealID || bound[jr.digest] {
 			out = append(out, jr.rec)
 		}
 	}
-	return out, gone, nil
+	return out, lastGone > latestOptions, nil
 }
 
 // journalRecordV1 is one x-deal-v1 record of the journal and its digest.
 type journalRecordV1 struct {
 	digest string
 	rec    xdealv1.Record
+	pos    int // its place in the journal, counting records that cannot be read
 }
 
-// journalV1 reads the journal's x-deal-v1 records in order. A payload that
-// is withheld or deleted, or that is no x-deal-v1 record, is skipped.
-func (s *Store) journalV1(ctx context.Context) ([]journalRecordV1, error) {
-	out, _, err := s.journalV1Gap(ctx)
-	return out, err
-}
-
-// journalV1Gap is journalV1 and whether a payload was skipped because it is
-// withheld or deleted.
-func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, bool, error) {
+// journalV1Gap reads the journal's x-deal-v1 records in order, each with its
+// place in the journal, and the place of the last record whose payload is
+// withheld or deleted (-1 for none). A payload that is no x-deal-v1 record is
+// skipped.
+func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, int, error) {
 	j, records, err := s.journalRecords(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, -1, err
 	}
-	withheld := false
+	lastGone := -1
 	var out []journalRecordV1
-	for _, r := range records {
+	for i, r := range records {
 		for _, c := range r.Header.PayloadCommitments {
 			payload, err := j.ResolvePayload(ctx, r.RecordID, c)
 			var gone *evidencebook.UnavailableError
 			if errors.As(err, &gone) {
-				withheld = true
+				lastGone = i
 				continue
 			}
 			if err != nil {
-				return nil, false, err
+				return nil, -1, err
 			}
 			rec, err := xdealv1.Decode(payload)
 			if err != nil {
 				continue
 			}
-			out = append(out, journalRecordV1{digest: c, rec: rec})
+			out = append(out, journalRecordV1{digest: c, rec: rec, pos: i})
 		}
 	}
-	return out, withheld, nil
+	return out, lastGone, nil
 }
