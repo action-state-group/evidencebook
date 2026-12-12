@@ -192,10 +192,10 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 	for _, o := range s.options {
 		switch {
 		case who != nil && o.Who != nil && sameWho(*who, *o.Who):
-			if item == "" || strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(o.Item)) {
+			if item == "" || sameItemName(item, o.Item) {
 				return o, true
 			}
-		case who == nil && item != "" && strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(o.Item)):
+		case who == nil && item != "" && sameItemName(item, o.Item):
 			return o, true
 		}
 	}
@@ -221,7 +221,29 @@ func (s dealState) shortlistPlace(item string, who *dealWho) int64 {
 // user's own committed words, said as only the item's name: it cannot be
 // stated in the clear beside the commitment to them.
 func askedItemIsTheUsersWords(i dealIntent) bool {
-	return i.Asked.Item != "" && strings.EqualFold(strings.TrimSpace(i.Asked.Item), strings.TrimSpace(i.Verbatim))
+	return i.Asked.Item != "" && sameItemName(i.Asked.Item, i.Verbatim)
+}
+
+// sameItemName compares two item names as the record scan does, with full
+// Unicode case folding.
+func sameItemName(a, b string) bool {
+	return itemFold.String(strings.TrimSpace(a)) == itemFold.String(strings.TrimSpace(b))
+}
+
+// markNamedItem sets how an intent that is only an item's name is recorded,
+// as the tool alone does (the fields are never read from input): the place of
+// the option last shown that the name matches, whatever the intent's move, or
+// a commitment to the name where no shown option names it. s is the state
+// before the intent, nil for a deal's opening.
+func markNamedItem(i *dealIntent, s *dealState) {
+	i.AskedOption, i.AskedItemCommitted = 0, false
+	if !askedItemIsTheUsersWords(*i) {
+		return
+	}
+	if s != nil {
+		i.AskedOption = s.shortlistPlace(i.Asked.Item, i.Who)
+	}
+	i.AskedItemCommitted = i.AskedOption == 0
 }
 
 // dealIntentMove is what an intent note is and does, derived from the
@@ -745,7 +767,7 @@ func intentTexts(t map[string]string, i dealIntent) {
 	if i.Why != "" {
 		t["why"] = i.Why
 	}
-	if askedItemIsTheUsersWords(i) && i.AskedOption == 0 {
+	if i.AskedItemCommitted {
 		t["asked_item"] = i.Asked.Item
 	}
 }

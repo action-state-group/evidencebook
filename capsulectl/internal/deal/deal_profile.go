@@ -232,6 +232,14 @@ var itemFold = cases.Fold()
 // agentItemName reports whether the committed text called name is an item
 // name of an agent move.
 func agentItemName(e dealEvent, name string) bool {
+	// The user's own words that are only the item's name: it is the selection's
+	// name, which a later record states in the clear (evidencebook#1067).
+	if e.Intent != nil && e.Intent.AskedItemCommitted || e.Intent != nil && e.Intent.AskedOption > 0 {
+		return name == "verbatim" || name == "asked_item"
+	}
+	if e.Open != nil && (e.Open.Intent.AskedItemCommitted || e.Open.Intent.AskedOption > 0) {
+		return name == "verbatim" || name == "asked_item"
+	}
 	if e.AgentMove == nil {
 		return false
 	}
@@ -614,10 +622,10 @@ func intentBody(i dealIntent, commit func(string) (string, error)) (map[string]i
 		m["party_role"] = i.PartyRole
 	}
 	asked := termsBody(i.Asked)
-	if askedItemIsTheUsersWords(i) {
+	if i.AskedOption > 0 || i.AskedItemCommitted {
 		// The item's name is the user's own committed words: the record
 		// carries the shown option's place, or a commitment to the name where
-		// no list was shown, never the words in the clear.
+		// no shown option names it, never the words in the clear.
 		delete(asked, "item")
 		if i.AskedOption > 0 {
 			m["asked_option"] = i.AskedOption
@@ -1615,6 +1623,7 @@ func normalizeTerms(t *dealTerms) error {
 }
 
 func normalizeOpen(o *dealOpen) error {
+	markNamedItem(&o.Intent, nil)
 	o.Channel = channelToken(o.Channel)
 	if o.Channel == "" {
 		o.Channel = "other"

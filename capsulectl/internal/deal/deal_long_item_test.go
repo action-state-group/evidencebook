@@ -167,3 +167,160 @@ func TestAnOpeningInOnlyTheItemsNameIsRecorded(t *testing.T) {
 	assert.NotContains(t, intent, "asked_option", "no list was shown before the opening")
 	assert.Nil(t, intent["asked"], "no item text in the clear")
 }
+
+// A sale's log opens with no deal state to read: nothing is exempt, and its
+// records still seal.
+func TestASaleStillSealsItsRecords(t *testing.T) {
+	dealFixture(t)
+	out := dealRun(t, "sale", "new", "--input", repFile("sale.json"))
+	assert.NotEmpty(t, out["task_authority_digest"], "the record after the sale's root")
+}
+
+// An option listed in capitals and then chosen as normally written is the
+// same name: the scan reads it in any letter case.
+func TestAPayCheckTakesTheChosenNameListedInCapitals(t *testing.T) {
+	for listed, chosen := range map[string]string{
+		strings.ToUpper(longChosen):       longChosen,
+		"STRASSE FOX VINYL STICKER SHEET": "Straße Fox vinyl sticker sheet",
+	} {
+		t.Run(chosen, func(t *testing.T) { takesListedName(t, listed, chosen) })
+	}
+}
+
+func takesListedName(t *testing.T, listed, chosen string) {
+	t.Helper()
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"any fox sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	note(t, id, "options", `{"options":[{"item":"`+listed+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}]}`)
+	note(t, id, "chose", `{"item":"`+chosen+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}`)
+	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(chosen)))
+}
+
+// The exemption is one name in one place: nothing else gets looser.
+func TestALongItemNameIsStillRefusedEverywhereElse(t *testing.T) {
+	t.Run("an option that was not chosen", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), longPayInput(longOther))
+	})
+	t.Run("the chosen name in another field", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"note":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
+	})
+	t.Run("an option that was not chosen, in a cancel check", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), `{"action":"cancel","terms":{"item":"`+longOther+`"},"recourse":{"rail":"card","refundable":true}}`)
+	})
+	t.Run("an option that was not chosen, in a changed detail", func(t *testing.T) {
+		dealFixture(t)
+		noteRefused(t, longItemDeal(t, longChosen), "change", `{"source":"counterparty_message","terms":{"item":"`+longOther+`"}}`, "refusing to seal")
+	})
+	t.Run("a longer text that contains the chosen name", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), longPayInput(longChosen+" gift edition"))
+	})
+	t.Run("the same words in another deal, where they were not chosen", func(t *testing.T) {
+		dealFixture(t)
+		dealRun(t, "check", "--deal", longItemDeal(t, longChosen), "--input", writeJSON(t, longPayInput(longChosen)))
+		// The second deal offers the same name but chooses the other one.
+		other := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+			"intent":{"verbatim":"any sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
+			"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+		shop := `"who":{"name":"Stickershop","domain":"stickershop.example"}`
+		note(t, other, "options", `{"options":[{"item":"`+longOther+`","price_minor":80,`+shop+`},{"item":"`+longChosen+`","price_minor":80,`+shop+`}]}`)
+		note(t, other, "chose", `{"item":"`+longOther+`","price_minor":80,`+shop+`}`)
+		payRefused(t, other, longPayInput(longChosen))
+	})
+	t.Run("a condition the caller names item", func(t *testing.T) {
+		dealFixture(t)
+		payRefused(t, longItemDeal(t, longChosen), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"item":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
+	})
+	t.Run("a name that holds the shop's domain", func(t *testing.T) {
+		dealFixture(t)
+		name := "Sleepy Fox from stickershop.example"
+		payRefused(t, longItemDeal(t, name), longPayInput(name))
+	})
+	t.Run("a name that holds a phone number", func(t *testing.T) {
+		dealFixture(t)
+		name := "Sleepy Fox sticker call +1 415 555 0134"
+		payRefused(t, longItemDeal(t, name), longPayInput(name))
+	})
+}
+
+// A pick made in only the item's name carries on to the pay check that names
+// it: the name is the selection's, which a later record states in the clear
+// (evidencebook#1067), and the scan keeps it out of every other place.
+func TestAPayCheckTakesTheNameTheUserPickedInOnlyThatName(t *testing.T) {
+	for name, listed := range map[string]bool{"a listed option": true, "no list shown": false} {
+		t.Run(name, func(t *testing.T) {
+			dealFixture(t)
+			id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+				"intent":{"verbatim":"show me fox stickers under $2","max_total_minor":200,"allowed":[]},
+				"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+			shop := `{"name":"Stickershop","domain":"stickershop.example"}`
+			if listed {
+				note(t, id, "options", `{"options":[{"item":"`+longOther+`","price_minor":90,"who":`+shop+`},{"item":"`+longChosen+`","price_minor":80,"who":`+shop+`}]}`)
+			}
+			note(t, id, "intent", `{"verbatim":"`+longChosen+`","asked":{"item":"`+longChosen+`"},"who":`+shop+`,"allowed":["pay"]}`)
+			got := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(longChosen)))
+			assert.NotEmpty(t, got["check_id"])
+			if listed {
+				// The other listed option was not the pick: its name stays out.
+				payRefused(t, id, longPayInput(longOther))
+			}
+		})
+	}
+}
+
+// An item's name that is the user's words is recorded by a place in the
+// options last shown whatever the intent's move, folded as the scan folds it;
+// the fields are the tool's, never the input's; a step sealed without them
+// keeps the shape it was sealed in.
+func TestMarkNamedItem(t *testing.T) {
+	shop := dealWho{Name: "Stickershop", Domain: "stickershop.example"}
+	other := dealWho{Name: "Other Shop", Domain: "other.example"}
+	state := dealState{options: []dealOptionShown{
+		{Item: "Straße Fox vinyl sticker sheet", Who: &other},
+		{Item: longChosen, Who: &shop},
+	}}
+	t.Run("a place, whatever the move", func(t *testing.T) {
+		i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}, Who: &shop}
+		markNamedItem(&i, &state)
+		assert.EqualValues(t, 2, i.AskedOption)
+		assert.False(t, i.AskedItemCommitted)
+	})
+	t.Run("another merchant's option, the name folded", func(t *testing.T) {
+		i := dealIntent{Verbatim: "STRASSE FOX VINYL STICKER SHEET", Asked: dealTerms{Item: "Straße Fox vinyl sticker sheet"}, Who: &other}
+		markNamedItem(&i, &state)
+		assert.EqualValues(t, 1, i.AskedOption)
+	})
+	t.Run("a name no option shows: a commitment", func(t *testing.T) {
+		i := dealIntent{Verbatim: "Mystery vinyl sticker pack", Asked: dealTerms{Item: "Mystery vinyl sticker pack"}}
+		markNamedItem(&i, &state)
+		assert.EqualValues(t, 0, i.AskedOption)
+		assert.True(t, i.AskedItemCommitted)
+	})
+	t.Run("the opening has no list", func(t *testing.T) {
+		i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}}
+		markNamedItem(&i, nil)
+		assert.True(t, i.AskedItemCommitted)
+	})
+	t.Run("input cannot set the fields", func(t *testing.T) {
+		i := dealIntent{Verbatim: "buy a sticker", Asked: dealTerms{Item: longChosen}, AskedOption: 5, AskedItemCommitted: true}
+		markNamedItem(&i, &state)
+		assert.EqualValues(t, 0, i.AskedOption)
+		assert.False(t, i.AskedItemCommitted)
+		i.AskedOption = -1
+		markNamedItem(&i, nil)
+		assert.EqualValues(t, 0, i.AskedOption)
+	})
+	t.Run("a step sealed before keeps its shape", func(t *testing.T) {
+		i := dealIntent{Verbatim: "Desk lamp", Asked: dealTerms{Item: "Desk lamp"}}
+		body, err := intentBody(i, func(string) (string, error) { return strings.Repeat("a", 64), nil })
+		require.NoError(t, err)
+		assert.Equal(t, map[string]interface{}{"item": "Desk lamp"}, body["asked"])
+		assert.NotContains(t, body, "asked_item_commitment")
+		assert.NotContains(t, dealTexts(dealEvent{Intent: &i}), "asked_item")
+	})
+}
