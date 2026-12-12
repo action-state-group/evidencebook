@@ -361,3 +361,47 @@ func TestStandingIntentOnUnevaluatedRulesEscalates(t *testing.T) {
 		})
 	}
 }
+
+// optionsStep and pickStep seal a shown list and a pick of its second option
+// by place (evidencebook#1573).
+func optionsStep(n int) JournalStep {
+	return JournalStep{Kind: xdealv1.TypeAgentMove, Build: func(StepFacts) (StepParts, error) {
+		items := make([]any, n)
+		for i := range items {
+			items[i] = map[string]any{"item_commitment": nonceOf("item " + string(rune('a'+i)))}
+		}
+		return StepParts{Record: &JournalRecord{RecordType: xdealv1.TypeAgentMove,
+			Body: map[string]any{"move": "options", "options": items, "found": int64(n)}}}, nil
+	}}
+}
+
+func pickStep(place int64) JournalStep {
+	return JournalStep{Kind: xdealv1.TypeIntent, Build: func(StepFacts) (StepParts, error) {
+		return StepParts{Record: &JournalRecord{RecordType: xdealv1.TypeIntent,
+			Body: map[string]any{"verbatim_commitment": nonceOf("pick"), "move": "picked", "asked_option": place}}}, nil
+	}}
+}
+
+// A new pick by place is checked against the latest options step; where the
+// deal's journal lacks a record of its own steps, the pick reports that it
+// cannot be checked instead of reading an older list.
+func TestSealJournalChecksAPickByPlaceAgainstTheLatestList(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(2))
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(3))
+	assert.Contains(t, inputReason(t, err), "names no option of the latest options step")
+}
+
+// A deal whose sealed record is not in the held journal has a gap, which a pick
+// by place cannot be checked across (SealJournal refuses it, TestSealJournalChecksAPickByPlaceAgainstTheLatestList).
+func TestJournalLacksARecordTheDealSealed(t *testing.T) {
+	assert.False(t, journalLacks([]string{"a", "b"}, map[string]bool{"a": true, "b": true, "c": true}))
+	assert.True(t, journalLacks([]string{"a", "b"}, map[string]bool{"a": true}), "a withheld or deleted payload")
+	assert.False(t, journalLacks(nil, nil))
+	rec := xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}
+	assert.True(t, pickByPlace(rec))
+	assert.False(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{}}))
+}

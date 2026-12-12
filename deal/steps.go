@@ -176,6 +176,7 @@ func (s *Store) SealJournal(ctx context.Context, dealID string, steps ...Journal
 		n, prev = existing[len(existing)-1].N, existing[len(existing)-1].Digest
 	}
 	var journal []xdealv1.Record
+	var gap bool
 	var prepared []preparedStep
 	for _, js := range steps {
 		n++
@@ -199,13 +200,16 @@ func (s *Store) SealJournal(ctx context.Context, dealID string, steps ...Journal
 				return nil, err
 			}
 			if journal == nil {
-				if journal, err = s.DealJournal(ctx, dealID); err != nil {
+				if journal, gap, err = s.dealJournalGap(ctx, dealID); err != nil {
 					return nil, err
 				}
 			}
 			journal = append(journal, rec)
 			if err := xdealv1.CheckJournal(journal); err != nil {
 				return nil, inputError("the " + rec.Block.RecordType + " record would leave the deal's journal one x-deal-v1's authorization refuses: " + err.Error())
+			}
+			if gap && pickByPlace(rec) {
+				return nil, inputError("the " + rec.Block.RecordType + " record names an option by its place, which cannot be checked: a record of this deal's journal is withheld, deleted or was never appended, so the latest options step may not be the one it names")
 			}
 			if err := xdealv1.CheckNewPick(journal); err != nil {
 				return nil, inputError("the " + rec.Block.RecordType + " record names an option the latest options step does not show: " + err.Error())
@@ -399,4 +403,16 @@ func (s *Store) appendJournal(ctx context.Context, payload []byte) error {
 		err = appendJournalAfterHook()
 	}
 	return err
+}
+
+// pickByPlace reports that rec is an intent that states the item as a shown
+// option's place.
+func pickByPlace(rec xdealv1.Record) bool {
+	switch b := rec.Body.(type) {
+	case *xdealv1.IntentBody:
+		return b != nil && b.AskedOption != 0
+	case xdealv1.IntentBody:
+		return b.AskedOption != 0
+	}
+	return false
 }
