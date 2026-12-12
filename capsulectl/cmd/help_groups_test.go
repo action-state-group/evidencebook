@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 
@@ -36,11 +35,11 @@ var (
 func helpSections(t *testing.T, help string) []helpSection {
 	t.Helper()
 	var sections []helpSection
-	listing := false // inside a command heading, not Usage, Aliases or Examples
+	listing := false // inside a command heading, not Usage, Aliases, Examples or the added flags
 	for _, line := range strings.Split(help, "\n") {
 		if m := helpHeading.FindStringSubmatch(line); m != nil {
 			switch m[1] {
-			case "Usage", "Aliases", "Examples":
+			case "Usage", "Aliases", "Examples", "Added to core commands":
 				listing = false
 				continue
 			case "Flags", "Global Flags":
@@ -89,35 +88,6 @@ func runHelp(t *testing.T, bin string, args ...string) string {
 	return string(out)
 }
 
-// The core's commands each launcher's tree holds beside the plugin's own,
-// under the core's groups (capsule-cli cli/help_groups.go).
-var (
-	coreRecord = []string{"emit", "publish", "record", "seal"}
-	coreVerify = []string{"settlement", "verify"}
-	coreShow   = []string{"disclose", "get", "permalink"}
-	coreExpert = []string{"bundle", "calibration", "cll", "commitment", "completion", "contract", "countersign", "discover", "doctor", "help", "judge", "key", "mailbox", "map", "plugin", "profile", "store"}
-)
-
-// with returns the sorted union of lists, less the names in without.
-func with(lists [][]string, without ...string) []string {
-	drop := map[string]bool{}
-	for _, w := range without {
-		drop[w] = true
-	}
-	seen := map[string]bool{}
-	var out []string
-	for _, list := range lists {
-		for _, name := range list {
-			if !drop[name] && !seen[name] {
-				seen[name] = true
-				out = append(out, name)
-			}
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
 // checkHelp asserts the exact headings, in order, and the exact commands
 // under each: every visible subcommand is listed exactly once, and a new
 // command fails here until it is placed (capsule-cli#712).
@@ -139,16 +109,25 @@ func checkHelp(t *testing.T, bin string, args []string, want []helpSection) {
 	assert.NotContains(t, help, "Additional Commands", "%s --help", name)
 }
 
+// checkOwnCommandsOnly asserts that a plugin's root help says it lists its
+// own commands and that the core's still run there (capsule-cli#722).
+func checkOwnCommandsOnly(t *testing.T, bin, plugin string) {
+	t.Helper()
+	help := runHelp(t, bin)
+	assert.Contains(t, help, "The capsulectl "+plugin+" plugin. The commands listed here are the plugin's own.")
+	assert.Contains(t, help, "Core commands run here too; `capsulectl --help` lists them.")
+}
+
 func TestBookHelpGroups(t *testing.T) {
 	bin := buildLauncher(t, t.TempDir(), "capsulectl-book")
+	checkOwnCommandsOnly(t, bin, "book")
 	checkHelp(t, bin, nil, []helpSection{
-		{"Record", with([][]string{coreRecord, {"acknowledge", "close", "rebut"}})},
+		{"Record", []string{"acknowledge", "close", "rebut", "record"}},
 		{"Ask", []string{"request", "respond"}},
-		{"Verify", with([][]string{coreVerify, {"reconcile"}})},
-		{"Show", with([][]string{coreShow, {"holder-page"}}, "get")},
-		// book's own `result` (three verbs below it) replaces the core's,
-		// and the deprecated aliases `get`, `head`, `list` are Expert.
-		{"Expert", with([][]string{coreExpert, {"backfill", "bundle-diff", "card", "case", "get", "head", "list", "migrate", "policy", "remote", "report", "result", "window"}})},
+		{"Verify", []string{"reconcile"}},
+		{"Show", []string{"holder-page"}},
+		// book's deprecated aliases `get`, `head` and `list` are Expert.
+		{"Expert", []string{"backfill", "bundle-diff", "card", "case", "doctor", "get", "head", "help", "list", "migrate", "policy", "remote", "report", "result", "window"}},
 	})
 	checkHelp(t, bin, []string{"result"}, []helpSection{
 		{"Record", []string{"build"}},
@@ -185,16 +164,14 @@ func TestBookHelpGroups(t *testing.T) {
 
 func TestDealHelpGroups(t *testing.T) {
 	bin := buildLauncher(t, t.TempDir(), "capsulectl-deal")
+	checkOwnCommandsOnly(t, bin, "deal")
 	checkHelp(t, bin, nil, []helpSection{
 		{"Check", []string{"admit", "check"}},
-		// `result` is the core's.
-		{"Record", with([][]string{coreRecord, {"result", "agree", "close", "dispute", "note", "offer", "perform", "receive", "rules-result", "ruling", "settle", "statement", "terms-leg", "terms-result", "verifier-statement"}})},
+		{"Record", []string{"agree", "close", "dispute", "note", "offer", "perform", "receive", "rules-result", "ruling", "settle", "statement", "terms-leg", "terms-result", "verifier-statement"}},
 		{"Ask", []string{"decline", "held", "request", "respond"}},
-		// deal's `countersign` replaces the core's (Expert); `verify` is the
-		// core's, extended in place.
-		{"Verify", with([][]string{coreVerify, {"countersign", "verify-email", "verify-object", "verify-statement"}})},
-		{"Show", with([][]string{coreShow, {"compose", "deadlines", "disclosures", "export", "history", "list", "report"}})},
-		{"Expert", with([][]string{coreExpert, {"audit-host", "canary", "checkpoint", "host", "init", "node", "rules-verdict", "set-version", "standard-history", "tick", "window"}}, "countersign")},
+		{"Verify", []string{"countersign", "settlement", "verify-email", "verify-object", "verify-statement"}},
+		{"Show", []string{"compose", "deadlines", "disclosures", "export", "history", "list", "report"}},
+		{"Expert", []string{"audit-host", "canary", "checkpoint", "help", "host", "init", "node", "rules-verdict", "set-version", "standard-history", "tick", "window"}},
 	})
 	checkHelp(t, bin, []string{"checkpoint"}, []helpSection{
 		{"Verify", []string{"proof"}},
