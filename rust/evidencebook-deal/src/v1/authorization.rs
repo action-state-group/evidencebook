@@ -317,8 +317,10 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
                 // as a commitment declares its move, and a place is one the
                 // latest options step shows (x-deal-v0, section 6 rule 13).
                 if let Some(b) = intent_of(r) {
+                    // The opening intent states no move; a later one does.
                     if (b.asked_option.is_some() || b.asked_item_commitment.is_some())
                         && b.r#move.as_deref().is_none_or(str::is_empty)
+                        && first_intent.is_some()
                     {
                         return Err(bad("an intent stating the item by option place or commitment carries its move".to_string()));
                     }

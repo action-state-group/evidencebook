@@ -372,7 +372,8 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 			// a commitment declares its move, and a place is one the latest
 			// options step shows (x-deal-v0, section 6 rule 13).
 			if b := intentV0(r.Body); b != nil {
-				if (b.AskedOption != 0 || b.AskedItemCommitment != "") && b.Move == "" {
+				// The opening intent states no move; a later one does.
+				if (b.AskedOption != 0 || b.AskedItemCommitment != "") && b.Move == "" && firstIntent >= 0 {
 					return nil, bad("an intent stating the item by option place or commitment carries its move")
 				}
 				if b.AskedOption != 0 && (b.AskedOption < 1 || b.AskedOption > options) {

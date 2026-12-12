@@ -38,6 +38,13 @@ func TestAnIntentStatingTheItemByPlaceOrCommitmentIsHeldToTheChain(t *testing.T)
 		err := Check(docs[4], nil)
 		require.Error(t, err)
 	})
+	t.Run("a commitment with the item delegated", func(t *testing.T) {
+		docs := mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", "asked_item_commitment"}, Op: "set", Value: hex})
+		body := docs[4].(map[string]any)["body"].(map[string]any)
+		body["delegated"] = []any{"item"}
+		body["delegated_commitment"] = hex
+		require.Error(t, Check(docs[4], nil))
+	})
 	t.Run("a commitment beside the item in the clear", func(t *testing.T) {
 		docs := mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", "asked_item_commitment"}, Op: "set", Value: hex})
 		docs[4].(map[string]any)["body"].(map[string]any)["asked"] = map[string]any{"item": "a sticker"}

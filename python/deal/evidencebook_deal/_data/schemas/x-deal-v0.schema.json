@@ -322,6 +322,7 @@
       "dependentRequired": { "delegated": ["delegated_commitment"], "delegated_commitment": ["delegated"] },
       "allOf": [
         { "not": { "required": ["asked_option", "asked_item_commitment"] } },
+        { "if": { "anyOf": [ { "required": ["asked_option"] }, { "required": ["asked_item_commitment"] } ] }, "then": { "not": { "required": ["delegated"] } } },
         { "if": { "anyOf": [ { "required": ["asked_option"] }, { "required": ["asked_item_commitment"] } ] }, "then": { "not": { "required": ["asked"], "properties": { "asked": { "required": ["item"] } } } } }
       ],
       "if": { "required": ["why_commitment"] },

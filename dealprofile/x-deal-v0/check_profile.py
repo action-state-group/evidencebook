@@ -1404,7 +1404,7 @@ def check_chain(records):
             # options step shows.
             if ("asked_option" in body or "asked_item_commitment" in body) and "move" not in body:
                 fail(i, "an intent stating the item by option place or commitment carries its move")
-            if "asked_option" in body and not 1 <= body["asked_option"] <= options_shown:
+            if "asked_option" in body and not (isinstance(body["asked_option"], int) and 1 <= body["asked_option"] <= options_shown):
                 fail(i, "asked_option names no option of the latest options step")
             # An intent narrows the limits in force; asking for more is a
             # proposal that applies only once the user confirms it.
@@ -1420,7 +1420,7 @@ def check_chain(records):
                 delegated = [d for d in delegated if d != "item"]
         elif t == "agent_move":
             if body["move"] == "options":
-                options_shown = len(body["options"])
+                options_shown = len(body.get("options") or [])
             # The agent chooses an item only where the user's words handed
             # it the choice.
             if body["move"] == "chose" and "item" not in delegated:

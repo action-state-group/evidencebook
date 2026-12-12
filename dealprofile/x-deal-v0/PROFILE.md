@@ -866,7 +866,8 @@ A verifier holding one deal's records in `seq` order checks:
     An intent's `move` is derived by the producer from the intent in force and the latest
     `options`, never stated by the agent, first match winning: `switched` (another merchant once
     a leg exists, another merchant after a `couldnt` or off the shortlist after a
-    `recommended`, or another item than a non-empty `asked.item`), `picked` (an item or merchant
+    `recommended`, or another item than a non-empty `asked.item`, or than one an earlier intent stated by
+    `asked_option` or `asked_item_commitment`), `picked` (an item or merchant
     of the latest `options`), `raised` (only more than the limits in force), `narrowed` (any
     other change). An intent that changes nothing and proposes nothing is refused. `proposed`
     marks an intent that asks for more, whatever its move; it applies only on `confirm_limits`.
