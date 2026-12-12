@@ -1992,5 +1992,13 @@ func withItemNameNotice(share map[string]any, namesItem bool, audience string) m
 // name, in any letter case, as the share scan reads text.
 func itemInCopy(copyBytes []byte, events []sealedEvent) bool {
 	item := dealShareItemText(events)
-	return item != "" && strings.Contains(foldText(string(copyBytes)), foldText(item))
+	if item == "" {
+		return false
+	}
+	if strings.Contains(foldText(string(copyBytes)), foldText(item)) {
+		return true
+	}
+	// A name with a quote or a backslash is written escaped in a JSON copy.
+	escaped, err := json.Marshal(item)
+	return err == nil && len(escaped) > 2 && strings.Contains(string(copyBytes), string(escaped[1:len(escaped)-1]))
 }

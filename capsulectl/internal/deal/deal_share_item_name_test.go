@@ -90,3 +90,19 @@ func TestAV1ShareToSomeoneElseWarnsThatTheItemNameGoesIntoIt(t *testing.T) {
 	keep := dealRun(t, "report", "--deal", h.dealID, "--bundle", filepath.Join(t.TempDir(), "keep.json"))
 	assert.NotContains(t, keep, "share")
 }
+
+// A name with a quote in it is written escaped in a disclosed bundle, and the
+// notice still finds it.
+func TestTheNoticeFindsAnItemNameWrittenEscapedInTheCopy(t *testing.T) {
+	copyBytes := []byte(`{"report":{"item":"mug engraved for \"Sarah Jones\""}}`)
+	events := itemEvents(t, `mug engraved for "Sarah Jones"`)
+	assert.True(t, itemInCopy(copyBytes, events))
+	assert.False(t, itemInCopy([]byte(`{"report":{}}`), events))
+}
+
+// itemEvents are the events of a deal that states the item.
+func itemEvents(t *testing.T, item string) []sealedEvent {
+	t.Helper()
+	open := &dealOpen{Type: "purchase", Terms: dealTerms{Item: item, Currency: "USD"}, Intent: dealIntent{Verbatim: "Buy a mug"}}
+	return []sealedEvent{{Event: dealEvent{Kind: "open", Open: open}}}
+}
