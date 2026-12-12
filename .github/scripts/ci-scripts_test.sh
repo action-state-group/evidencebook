@@ -423,7 +423,7 @@ git -C "$pp/repo" reset -q --hard "$pp_base" && git -C "$pp/repo" update-ref ref
 # A TERM to the script stops the running step and what it started.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"
-(cd "$pp/repo" && PATH="$pp:$PATH" RAN="$pp/ran" exec bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
+(cd "$pp/repo" && exec env -u ASG_CHECK_BASE PATH="$pp:$PATH" RAN="$pp/ran" bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
 script=$!
 for ((i = 0; i < 300; i++)); do [[ -s "$pp/vet.pid" ]] && break; sleep 0.1; done
 start=$SECONDS st=0
