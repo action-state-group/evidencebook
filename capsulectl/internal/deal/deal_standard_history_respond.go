@@ -111,12 +111,10 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 	}
 	var tick evidencebook.CadenceTick
 	found := false
-	// A /5 card is as of the newest checkpoint only, so no older one is read.
-	oldest := uint64(1)
-	if req.Derivation == standardhistory.Derivation5 {
-		oldest = last.N
-	}
-	for n := last.N; n >= oldest && !found; n-- {
+	// A /5 card is as of the newest finished checkpoint only, so no older one
+	// is read once that one is.
+	newestOnly := req.Derivation == standardhistory.Derivation5
+	for n, done := last.N, false; n >= 1 && !found && !done; n-- {
 		t, err := cadence.Get(ctx, n)
 		if err != nil {
 			if errors.Is(err, evidencebook.ErrNotFound) {
@@ -127,6 +125,7 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		if t.CheckpointSize == 0 {
 			continue
 		}
+		done = newestOnly
 		view := evidencerequest.AnchorView{Digest: evidencerequest.Digest(t.Checkpoint), Entries: mmrLeafCount(t.CheckpointSize), IssuedAt: t.At}
 		switch {
 		case req.Coverage.ExpectedPin != "":
@@ -150,14 +149,8 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		// in the older layout and a stale declaration are each a coverage the
 		// holder cannot satisfy, not a fault.
 		h, err = s.standardHistoryV1(ctx, tick.N, standardhistory.Derivation5)
-		if errors.Is(err, errAnchorNotNewest) || errors.Is(err, errNotMigratedForCard) {
-			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
-		}
-		if errors.Is(err, xdealv1.ErrAgreedAfterWitnessed) {
-			// SH §11.2: a deal whose agreed_at is later than its first
-			// witnessed time cannot fill its entry, so the holder cannot
-			// answer: no_such_subject, never a left-out deal.
-			return refuse(evidencebook.ReasonNoSuchSubject)
+		if reason, ok := v1CardRefusal(err); ok {
+			return refuse(reason)
 		}
 	} else {
 		h, err = s.standardHistory(ctx, tick.N)
@@ -190,4 +183,20 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 	}
 	answered["outcome"], answered["anchor"], answered["artifact_digest"] = evidencebook.OutcomeArtifact, envelope.Anchor.Digest, envelope.ArtifactDigest
 	return reply.Octets, answered, nil
+}
+
+// v1CardRefusal is the signed refusal a /5 card that cannot be built is
+// answered with, when the holder's data is the reason and not a fault. A
+// deal whose agreed_at is later than its first witnessed time cannot fill its
+// entry (SH §11.2), so the holder cannot answer: no_such_subject, never a
+// deal left out. An anchor that is not the newest, or a store in the older
+// layout, is a coverage the holder cannot satisfy.
+func v1CardRefusal(err error) (string, bool) {
+	switch {
+	case errors.Is(err, xdealv1.ErrAgreedAfterWitnessed):
+		return evidencebook.ReasonNoSuchSubject, true
+	case errors.Is(err, errAnchorNotNewest), errors.Is(err, errNotMigratedForCard):
+		return evidencebook.ReasonCoverageUnsatisfiable, true
+	}
+	return "", false
 }

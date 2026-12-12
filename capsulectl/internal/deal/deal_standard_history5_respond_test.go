@@ -1,6 +1,8 @@
 package deal
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -110,4 +112,26 @@ func TestRespondStandardHistory5ServesOnlyTheNewestAnchor(t *testing.T) {
 	*now = now.Add(time.Hour)
 	dealRun(t, "standard-history", "policy", "--months", "6")
 	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request5(t, fullHistory, ""))), "a declaration changed after the last checkpoint")
+}
+
+// The data-caused ways a /5 card cannot be built are signed refusals with the
+// tokens the spec names: a deal agreed after it was witnessed is no_such_subject
+// (SH §11.2), an anchor that is not the newest or a store in the older layout
+// is coverage_unsatisfiable, and any other error is a fault, not a refusal.
+func TestV1CardRefusalTokens(t *testing.T) {
+	late := agreedNoLaterThanWitnessed(t.Context(), func(context.Context, string, uint64, []string) (time.Time, bool, error) {
+		return time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC), true, nil
+	}, "book", "2026-12-05T12:00:00Z", []string{"ab"})
+	require.Error(t, late)
+	reason, ok := v1CardRefusal(late)
+	assert.True(t, ok)
+	assert.Equal(t, evidencebook.ReasonNoSuchSubject, reason)
+
+	for _, err := range []error{errAnchorNotNewest, errNotMigratedForCard, shRefusal("x", errNotMigratedForCard)} {
+		reason, ok = v1CardRefusal(err)
+		assert.True(t, ok, err)
+		assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, reason)
+	}
+	_, ok = v1CardRefusal(errors.New("disk"))
+	assert.False(t, ok)
 }
