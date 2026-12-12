@@ -357,6 +357,12 @@ func (c *dealChain) step(typed bool) {
 				c.fail("the user's choice is not one of the verdict's options")
 			}
 		}
+		// A label the host showed is for a button the verdict offered.
+		for id := range mp(body["shown_options"]) {
+			if !contains(v["options"], id) {
+				c.fail("shown_options names %s, which is not one of the verdict's options", id)
+			}
+		}
 		// The card the answer was given on is committed under the verdict's own card nonce,
 		// so equal commitments mean the card shown is the card checked.
 		if has(body, "card_commitment") {

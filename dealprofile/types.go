@@ -395,6 +395,7 @@ type ApprovalBody struct {
 	Proceed        bool                `json:"proceed"`
 	Approver       string              `json:"approver"`
 	SaidCommitment string              `json:"said_commitment,omitzero"`
+	ShownOptions   map[string]string   `json:"shown_options,omitzero"`
 	CardCommitment string              `json:"card_commitment,omitzero"`
 	Limits         *ApprovalBodyLimits `json:"limits,omitzero"`
 }

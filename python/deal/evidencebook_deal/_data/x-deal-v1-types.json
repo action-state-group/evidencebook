@@ -1385,6 +1385,13 @@
     "omitzero": true
    },
    {
+    "name": "shown_options",
+    "type": {
+     "map": "string"
+    },
+    "omitzero": true
+   },
+   {
     "name": "card_commitment",
     "type": "string",
     "omitzero": true
