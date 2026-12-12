@@ -1,5 +1,0 @@
-### Added: a committed `deal settle --sent` whose check record was not sealed recovers the record (#1365)
-
-- The send now commits what authorized it, the frozen `check-action-record/v0` request that names the check answer the gate used, in the same transaction as the send. Every seal of the record, the first and each recovery, publishes that stored request, so one send has one record linking its own answer, and an attempt whose send another attempt committed seals nothing.
-- Running the same `deal settle --sent` again after the exit 4 seals the record, or `deal settle --deal ID --check CHECK_ID --finish-check-record` does (it reports `already_sealed` when the record is there). Neither asks the plugin again, sends again or spends an approval again, and a record a person's approval released keeps both answers. `--check-record-request FILE` takes a request file and refuses the recovery when its record differs from what the send was committed with.
-- The exit 4 message no longer prints the request; it names these two ways. `deal_v1_sends` gains a `binding` column, added when an existing store is opened; a send made before it has none and has nothing to recover.

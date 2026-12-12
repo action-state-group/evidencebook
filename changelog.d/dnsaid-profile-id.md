@@ -1,2 +1,0 @@
-<!-- changelog: capsulectl/CHANGELOG-deal.md -->
-- The deal skill now tells the agent to set `who.profile_id` to a seller's full DNS-AID name when it knows it, in lowercase with no trailing dot, in the opening and in every check, so DNS-AID sellers under one registrable domain that share no email, phone or relay address are different counterparties (evidencebook#1382). Skill text only; no behavior change in `capsulectl-deal`.

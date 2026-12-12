@@ -1,1 +1,0 @@
-- `report build --charts` writes `usermeta.capsule.values` as an empty list, not `null`, when a keyed chart selects no rows, so the viewer's check accepts the chart (#1226).

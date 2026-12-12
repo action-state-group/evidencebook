@@ -2,6 +2,96 @@
 
 ## Unreleased
 
+- Depends on `agent-action-capsule` 0.15.0 (was 0.13.0); the unpublished interop crate moves from 0.12.0 to 0.15.0 too. No source change was needed (evidencebook#1149).
+
+### Changed: `MAX_BUNDLE_BYTES` is 64 MiB (#1224)
+
+- The most a bundle may hold is 64 MiB, as Go's `MaxBundleBytes`; a reply stays at 8 MiB. `MAX_BUNDLE_VALUES` (5,000,000) is checked before decoding, as Go's `MaxBundleValues`.
+
+- The shelf prunes the cadence store as Go does (#1356, #1359): the checkpoint statement copy a tree tick keeps in each live log's leaf is removed from the ticks older than the one `cadence_witnessed` names for that checkpoint, in the transaction that records the receipt (the tree root, the stored checkpoints and the receipts do not change; the named tick, newer ticks and a checkpoint no receipt has verified keep theirs; a removal that fails never fails the write, and a receipt after a long run of ticks walks back at most 256 older ticks at once, the backlog pass finishing the rest), and a file written by a build that does not prune is drained 64 ticks per tick, stamp, receipt and `import_legacy`. Stamps are never pruned, and a log that left the live set and came back with the same checkpoint before any receipt named it can keep the copies from before its absence, as in Go (they take space only; no proof reads them). The shelf reads and keeps the `shelf_prune` marker Go writes, and `Shelf::pruning_in_effect` reports whether the shelf is pruned, as Go's `PruningInEffect` does. A shelf Go pruned and Rust continues stays pruned.
+
+- Register a Standard History card on a SCITT transparency service, opt-in and with no default service ([#618](https://github.com/action-state-group/evidencebook/issues/618), agent-action-capsule `spec/standard-history-v0.md` §13; the Go side is #616): module `card_registration` with `build_card_statement` (byte for byte with Go), `register_card` (the host's `CardStatementRegistrar` posts the statement; a signer that is not the envelope's responder is refused before anything is posted), `attach_card_receipt` (keeps a Receipt only when it passes alone under the relying party's transparency policy, at most 16) and `check_card_registered` (AAC's `witness::check_card_registered`). Registration shows that the card existed by a time and nothing else: `anchor_inclusion` stays `NOT_CHECKED`, nothing shows the holder registered no other card, and the check is never a card property or a level. The crate reaches no service itself.
+
+- The unpublished `evidencebook-deal` crate now depends on `agent-action-capsule` 0.16.0 (was 0.15.0) with the feature `inference-history`, and carries the moved History vector tests (agent-action-capsule#853). The `evidencebook` crate is unchanged.
+
+A date inside a check's text ("2 nights from 2026-12-10") is no longer refused as a raw phone number: a phone-shaped run that is only ISO dates set apart by white space passes the personal-data scan, and a real number beside a date, or a date glued to digits or phone punctuation, is still refused (evidencebook#791).
+
+- `deal::v1` reads x-deal-v1 audit copies (evidencebook#1058): `verify_report` refuses an
+  `audit` report that carries a witness, a referee or a witnessed time, and
+  `verify_report_bundle` accepts audit copies and refuses one carrying an offer that names an
+  `ask`; `build_report` makes one.
+
+### Added: `evidencebook_deal::v1` reads a payer settle record's `counterparty_class` (#1349)
+
+- The vendored x-deal-v1 schema carries an optional top-level `counterparty_class` on a payer settle record, `v1::Record::counterparty_class` holds one of the three values, and `build_status` fills `counterparty_kind` from the one record that states it (null when none does or two or more records (by record digest) do, whatever classes they state).
+
+- A derivation's field-path member name may hold `-` after its first character, so a pack can declare a member such as `x-acme-poc-v1` instead of its whole parent object. The store pin moves to capsule-evidence `eb3cc558`. A holder on an earlier version refuses a definition with such a path, and the Plan IR's dataset-plan paths do not allow `-` (evidencebook#1540).
+- The same pin brings two earlier store changes. Record-header links admit the nine link types of draft-mih-agent-evidence-layer-01: `amends`, `disputes` and `resolves` join the six. This breaks compatibility: a released reader that knows six types refuses a header carrying any of the three, `LinkType` is now `#[non_exhaustive]` (a downstream `match` needs a wildcard arm), and `LinkType::ALL` holds nine.
+- `policy_check` checks a signed refusal against the disclosure policy retained when the request was made, and `DisclosurePack::parse` reads the `disclosure-pack/0` member (evidencebook#1138).
+
+evidencebook-deal: the personal-data scan no longer refuses a record for digits inside a prefixed digest: `sha256-` or `sha256:` and 64 lowercase hex digits, as in `local-gguf/sha256-<hex>`, are not read as a raw phone number. A phone number beside such a digest is still refused (evidencebook#1515).
+
+- The x-deal-v0 and x-deal-v1 profiles left this crate for the new workspace crate `evidencebook-deal` (lib `evidencebook_deal`, feature `shelf` for the holder) (evidencebook#1282). The feature `deal`, its dependencies (boon, hmac, icu, idna, regex) and the vendored x-deal schemas and public suffix tables are gone, so the package ships no deal source or schema. Callers change `evidencebook::deal` to `evidencebook_deal` and depend on `evidencebook-deal` (with `features = ["shelf"]` where they used `deal` and `shelf`). `record::CORRELATION_NAMES`, `row_status::parse_time` and `row_status::parse_time_from` are public, for that crate.
+
+### Changed: `deal::v1::start` reads an offerer that counts no acceptor agreement as awaiting (#878)
+
+- An offerer that holds no acceptor agreement it counts now reads as awaiting before agree_by and not started after, as an acceptor does, instead of an error (Steven's ruling u217: the acceptor forked at its first record and the offerer names neither branch). One holding an acceptor agreement on another offer or rows is still refused. The shared vectors `offerer-holds-none` in `testdata/deal-v1/start/vectors.json` cover it.
+
+### Added: `book.opening` in the x-deal-v1 bundle extension (#1174)
+
+- `deal::v1::ReportBook::opening` (`ReportOpening`, `OpeningTexts`, `Opened`): a keep copy's opening intent record and the seller's name (and domain) openings, as Go's `ReportBook.Opening`. `verify_report_bundle` checks it as Go does (the copy is a keep copy, the agreement is the buyer's and cites the intent's digest, the seller is the agreement's counterparty, each opening hashes to its commitment) and refuses it on any other copy. Held to Go by the `report-bundle` vectors.
+
+### Changed: `policy_check` needs the asker's checkpoint evidence (#1560)
+
+Breaking: `RetainedPolicy` gains `log_id` and `PolicyEvidence` gains `checkpoints` (`PolicyCheckpointProof`), so a struct literal of either must name them. A `policy_declined` of an answer the member lists reads `policy_mismatch` only with that evidence, and `NOT_CHECKED` without it.
+
+### Added: an x-deal-v1 copy carries the offer it rests on (evidencebook#1065)
+
+- `ReportBook` has `offer`, the offer's sent pair. `DealStatus::report_with_book` adds it to a keep or counterparty copy when the status's offer pair gives one, and `verify_report_bundle` checks it as Go's `VerifyReportBundle` does.
+
+- Port the x-deal-v1 case book rules to the Rust holder, as Go has them (#774). New `deal::v1::case_log_id` and `CASE_LOG_PREFIX` (the deal's one case log per offer and adjudicator). The receive profile's `admit` takes a ruling only on that log, an adjudicator that holds a deal's case book admits both parties' deal-book records, and `proof_sender` binds a case book's stamp proof to the adjudicator key the agreement names (a forked first ruling refuses it) and gives the party as the sender of that party's agreement proof. New `deal::v1::held_ruling` finds a held ruling by its record digest and reports one not held as unavailable (`None`). The shared holder transcripts (`testdata/deal-v1/holder/transcripts.json`) are now replayed in Rust, byte for byte with Go's recorded pairs, proofs and answers, except the two scenarios that seal book records with Capsule members, which the Rust book does not carry.
+
+- New `ask::request_sent_with_commitment`: `request_sent` that also keeps a JSON object the requester held from the responder when it asked as the optional `commitment` member of the `evidence_request` statement, as Go `Book.RequestSentWithCommitment` does. The book never reads or checks it. It is the requester's own copy, and the responder does not sign it in this record, so no card, count or check may read it as "the responder committed to X"; only a later step that verifies the object under the responder's key can give it that weight. A record without the member reads as before (capsules-plugin#368, row B3).
+
+### Changed
+
+- `deal::v1::check_authorizations`: an act under a standing intent whose verdict carries no rules block needs the person's signature (`ActAuthorization::rules_not_recorded`), as Go's `xdealv1.CheckActs` does (Sherlock2's ruling ops bb59237c; evidencebook#983).
+
+- The store now comes from capsule-evidence's `capsule-emit-store`, which the
+  crate re-exports under the same paths; `row_status` stays here. It is pinned
+  by commit, so the crate cannot be published until a `capsule-emit-artifact`
+  with record classes, and then the store, are on crates.io. A caller that hands
+  a shelf its originals store must take `capsule-emit-artifact` from the same
+  commit
+  ([capsule-evidence#537](https://github.com/action-state-group/capsule-evidence/issues/537)).
+
+### Added: the subject convention v0, as Go writes and reads it (#1012)
+
+Breaking: `DerivationError` gains the variant `SubjectBundle`, and `index::IndexRoot` now derives `Default`.
+
+
+- Module `subject`: the `subject_root` and `subject_close` statements, read as Go's strict decoder reads them (`encoding/json/v2`, #1072: exact member names, a repeated name refused, strict RFC 3339 times, padded base64 byte strings), the membership rule (a `field:<pointer>` or `log` membership, the holder's bookkeeping never a member), a book's admission check (`Subjects::check`: a second root for one id, a log root not at seq 1, a record citing a root without its id, a record in two subjects, a close that is not the count the book holds, a member after the close), the `subject_id` index's key, and `subjects_of_record` over a verified bundle's headers.
+- The shelf's book: `ShelfBook::seal_subject_root`, `ShelfBook::close_subject` and `ShelfBook::subjects`; every append is admitted by the convention; the default authenticated indexes gain Go's `subject_id` index, whose root a checkpoint commits only once it holds a leaf, so a book with no subject commits what it did before; a correlation subject names a record by the whole value of its `subject_ref` or of the first of `ShelfConfig::correlation_members`, never through a cited root (#1513). Before this, a Rust book holding a `subject_root` committed other index roots than Go's and admitted records Go refuses. A window's or a book's own open and close is no longer indexed, as in Go.
+- Module `bundle`: `verify_bundle`, Go's `VerifyBundle` over agent-action-capsule's Evidence Bundle verifier (its limits, keys that differ only by case refused with Go's Unicode folding, the anchor, the disclosed headers read strictly, the disclosed payloads), with `VerifiedBundle` and `PeerRecord`.
+- `index::verify_key_range` and `index::verify_leaf`, Go's `VerifyKeyRange` and `VerifyLeaf` over its sorted Merkle index, with `KeyRangeProof` and `LeafProof`.
+- Module `subject_bundle`: `verify_subject_bundle`, Go's `VerifySubjectBundle` for both forms of `subject_bundle/0` (the full form at `holder_commitment` or `log_prefix`, and the projection), checked against `testdata/subject` and, on mutated bundles, against Go (`test/interop/subject/diff.py`). Building a subject bundle stays Go's (#1071); `Derivations::register` refuses a `subject_bundle/0` definition, so no request is answered with one.
+
+### Changed
+
+- `deal::v1::check_authorizations`: an act under a standing intent whose verdict's rules did not allow the act on their own needs the person's signature (`ActAuthorization::rules_not_evaluable`, read by the new `deal::v1::rules_unevaluated`), as Go's `xdealv1.CheckActs` does (evidencebook#982).
+
+### Added: a settle record's `rail` (#1185)
+
+- `deal::v1::SettleBody` has an optional `rail`, a token (`simulated`, or the id of the real rail the payment ran on), and the vendored x-deal-v1 schema holds it to that. A record without it is unchanged.
+
+### Added: a verdict's `received_history` on x-deal-v1 (evidencebook#666)
+
+- `deal::v1::VerdictBody` reads and writes the optional `received_history` member (`ReceivedHistoryDigests`: `history_sha256`, `input_sha256`, `alone_deny`), beside v0's closed body, as Go does. The vendored x-deal-v1 schema carries it. A reader from an earlier release refuses a verdict that carries it. This is a scoped exception to the port freeze, for this member only.
+
+### Added: an x-deal-v1 buyer's intent names the seller by commitment (evidencebook#1031)
+
+- `deal::v1::IntentBody` (v0's body plus an optional `seller`, `deal::v1::Seller`) reads and writes an x-deal-v1 intent, as Go does, and the vendored x-deal-v1 schema carries the member. A reader from an earlier release refuses an intent that carries it. A scoped exception to the port freeze, for this member only.
+
 ## 0.0.26 (2026-11-23)
 
 Every pull request merged since 0.0.25 that changed the crate:

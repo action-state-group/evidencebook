@@ -1,4 +1,0 @@
-<!-- changelog: capsulectl/CHANGELOG-deal.md -->
-### Added: `deal offer cancel --unsent` keeps a never-sent draft out of the counterparty memory (evidencebook#1331)
-
-- `deal offer cancel --unsent` is the caller's own statement that the offer's file never left this device (capsulectl does not check it). That cancelled offer then no longer counts as an earlier dealing with its counterparty, so a later pay check on the same party keeps "first time dealing with this seller", and a profile whose only history is such a draft is new. It is the same cancellation on the wire, not a third state of the offer, and nothing prints or shares the declaration. Without the flag an offer counts as before, as does every offer cancelled before this change: the fix is forward-only, with no backfill (evidencebook#1331).

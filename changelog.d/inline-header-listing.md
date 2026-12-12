@@ -1,3 +1,0 @@
-### Changed: a bundle that suppresses the header lists the caller-sealed records whose header travels inline (#1334)
-
-- A caller-sealed record (`AppendCapsule`) carries its header inside its Capsule, so `Suppress: [HeaderMember]` never withheld it. The bundle's disclosure statement now lists every carried record in that case as `inline_headers` (new optional member; also `Bundle.InlineHeaders`), so a bundle that looks withheld is not read as content-free. `BundleRequest.RefuseInlineHeaders` opts into a strict mode that refuses such a bundle, naming the records, before any disclosure record is appended. Private statement content belongs behind `field_commitments`. Nothing changes for a request that does not suppress the header or carries no caller-sealed record.
