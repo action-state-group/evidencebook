@@ -404,17 +404,13 @@ func (s *Store) stepAppended(ctx context.Context, dealID string, n int64) error 
 
 // heldSteps reports, by place, which steps of a deal have their own record in
 // the journal. A digest may stand in the journal more than once, so each step
-// that seals a record takes the next place of its digest in step order, as
-// DealJournalView matches them: of k identical steps and j journal records
-// of that digest, the first min(k, j) steps are held and the rest are not.
+// takes the next place of its digest in step order, as DealJournalView
+// matches them: of k identical steps and j journal records of that digest,
+// the first min(k, j) steps are held and the rest are not.
 func (s *Store) heldSteps(ctx context.Context, dealID string) (map[int64]bool, error) {
-	steps, pending, types, err := s.storedSteps(ctx, dealID)
+	steps, _, _, err := s.storedSteps(ctx, dealID)
 	if err != nil {
 		return nil, err
-	}
-	sealed := map[int64]bool{} // the steps that seal a record of their own
-	for _, p := range pending {
-		sealed[p.step.N] = true
 	}
 	_, records, err := s.journalRecords(ctx)
 	if err != nil {
@@ -428,14 +424,9 @@ func (s *Store) heldSteps(ctx context.Context, dealID string) (map[int64]bool, e
 	}
 	held := map[int64]bool{}
 	for _, st := range steps {
-		if left[st.Digest] == 0 {
-			continue
-		}
-		held[st.N] = true
-		// A step that seals no record of its own (a local step that names a
-		// record sealed elsewhere) points at an entry without using it up.
-		if sealed[st.N] || types[st.N] != "" {
+		if left[st.Digest] > 0 {
 			left[st.Digest]--
+			held[st.N] = true
 		}
 	}
 	return held, nil

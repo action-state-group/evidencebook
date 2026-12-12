@@ -638,34 +638,3 @@ func TestAnIdenticalStepOfTheSameBatchKeepsItsPayload(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, journal, 2, "the second appended once")
 }
-
-// A local step that names a record already in the journal uses up no entry:
-// a batch holding it and a new step that seals the same record is kept, not
-// withdrawn, when its append fails after the record reached the journal.
-func TestALocalStepNamingARecordTakesNoEntryOfItsOwn(t *testing.T) {
-	ctx := t.Context()
-	_, seller, dealID := agreedFull(t)
-	first, err := seller.store.SealJournal(ctx, dealID, changeStep())
-	require.NoError(t, err)
-	named := first[0].Digest
-	ref := JournalStep{Kind: "act", Build: func(StepFacts) (StepParts, error) {
-		return StepParts{Local: json.RawMessage(`{"ref":true}`), Digest: named}, nil
-	}}
-	stop := errors.New("the append failed after the record was stored")
-	appendJournalAfterHook = func() error { return stop }
-	t.Cleanup(func() { appendJournalAfterHook = nil })
-	_, err = seller.store.SealJournal(ctx, dealID, ref, changeStep())
-	require.ErrorIs(t, err, stop)
-	appendJournalAfterHook = nil
-	stored, err := seller.store.StoredSteps(ctx, dealID)
-	require.NoError(t, err)
-	assert.Len(t, stored, 3, "kept: the new step's record reached the journal")
-	v, err := seller.store.DealJournalView(ctx, dealID)
-	require.NoError(t, err)
-	assert.Empty(t, v.Gaps)
-	_, err = seller.store.Steps(ctx, dealID)
-	require.NoError(t, err)
-	journal, err := seller.store.DealJournal(ctx, dealID)
-	require.NoError(t, err)
-	assert.Len(t, journal, 2, "the new record once")
-}
