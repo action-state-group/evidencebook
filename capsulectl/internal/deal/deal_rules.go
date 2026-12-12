@@ -136,9 +136,19 @@ type dealIntent struct {
 	// PartyRole is which side of the deal the user is on: buyer or seller.
 	// Absent means buyer, as for every deal sealed before it was recorded;
 	// it is never written in for one. Set when the deal opens and fixed.
-	PartyRole     string    `json:"party_role,omitempty"`
-	Asked         dealTerms `json:"asked,omitempty"`
-	MaxTotalMinor *int64    `json:"max_total_minor,omitempty"`
+	PartyRole string    `json:"party_role,omitempty"`
+	Asked     dealTerms `json:"asked,omitempty"`
+	// AskedOption is the place (from 1) in the latest shown options of the
+	// option the user picked by saying only its name. Set by the tool, never
+	// by input: the record then carries the place, not the name that is also
+	// the user's committed words (evidencebook#1573).
+	AskedOption int64 `json:"asked_option,omitempty"`
+	// AskedItemCommitted is, where no shown option names the item, that the
+	// record carries a commitment to the name instead of asked.item. Set by
+	// the tool when the step is sealed and stored with it, so a step sealed
+	// before this existed rebuilds as it was sealed; never by input.
+	AskedItemCommitted bool   `json:"asked_item_committed,omitempty"`
+	MaxTotalMinor      *int64 `json:"max_total_minor,omitempty"`
 	// MinTotalMinor is the lowest total the user will take (a seller's
 	// floor). It stays on this device: records seal only bounds_commitment,
 	// a salted commitment to the commercial-bounds/v0 document holding it

@@ -285,3 +285,34 @@ func TestAV1CheckCompanionStaysLocal(t *testing.T) {
 		assert.Equal(t, 1, companions)
 	})
 }
+
+// On a v1 deal, a deal opened with only an item's name as the user's words
+// seals a commitment to the name in its journal intent, not the name; a later
+// pick of a listed option by its name seals the option's place
+// (evidencebook#1573).
+func TestAV1OpeningAndPickInOnlyTheItemsName(t *testing.T) {
+	h := receivedOffer(t)
+	h.buyer.act(t)
+	name := "Kettle Shop brass desk lamp"
+	opening := `{"verbatim":"` + name + `","asked":{"item":"` + name + `"},"max_total_minor":5000}`
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, opening), "--opening", writeJSON(t, v1Opening))
+	shop := `{"name":"Kettle Shop","domain":"kettle.example"}`
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "options", "--input", writeJSON(t, `{"options":[{"item":"Other desk lamp with a long name","price_minor":4000,"who":`+shop+`},{"item":"`+name+`","price_minor":4500,"who":`+shop+`}]}`))
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, `{"verbatim":"Other desk lamp with a long name","asked":{"item":"Other desk lamp with a long name"}}`))
+	withSession(t, func(s *dealSession) {
+		journal, err := s.v1DealJournal(t.Context(), h.dealID)
+		require.NoError(t, err)
+		var intents []*xdealv1.IntentBody
+		for _, r := range journal {
+			if b, ok := r.Body.(*xdealv1.IntentBody); ok {
+				intents = append(intents, b)
+			}
+		}
+		require.Len(t, intents, 2)
+		assert.Regexp(t, `^[0-9a-f]{64}$`, intents[0].AskedItemCommitment)
+		assert.Nil(t, intents[0].Asked, "no name in the clear")
+		assert.EqualValues(t, 1, intents[1].AskedOption, "the other listed option, by its place")
+		assert.Empty(t, intents[1].AskedItemCommitment)
+		assert.Nil(t, intents[1].Asked)
+	})
+}

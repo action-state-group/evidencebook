@@ -202,6 +202,72 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 	return dealOptionShown{}, false
 }
 
+// pickedOption is the option of the latest shortlist that a note picks: the
+// place the tool recorded when it sealed the step (the name was the user's
+// words), else the option its item or merchant names, as steps sealed before
+// that existed are read.
+func (s dealState) pickedOption(note dealIntent) (dealOptionShown, bool) {
+	if note.AskedItemCommitted {
+		return dealOptionShown{}, false // the tool found no shown option of that name
+	}
+	if note.AskedOption > 0 && note.AskedOption <= int64(len(s.options)) {
+		return s.options[note.AskedOption-1], true
+	}
+	return s.shortlisted(note.Asked.Item, note.Who)
+}
+
+// shortlistPlace is the place (from 1) in the latest shortlist of the option
+// that the item names, as the record scan reads names (full Unicode folding),
+// or 0 when none. The option of the merchant who names is preferred; an option
+// listed with no merchant matches too when it is the only one of that name.
+// It decides only how a new step is recorded (markNamedItem): the move of a
+// stored step is derived with shortlisted, as it was sealed.
+func (s dealState) shortlistPlace(item string, who *dealWho) int64 {
+	var byName []int
+	for i, o := range s.options {
+		if !sameItemName(item, o.Item) {
+			continue
+		}
+		if who != nil && o.Who != nil && sameWho(*who, *o.Who) {
+			return int64(i + 1)
+		}
+		byName = append(byName, i)
+	}
+	if len(byName) == 1 && (who == nil || s.options[byName[0]].Who == nil) {
+		return int64(byName[0] + 1)
+	}
+	return 0
+}
+
+// askedItemIsTheUsersWords reports that the item an intent asks for is the
+// user's own committed words, said as only the item's name: it cannot be
+// stated in the clear beside the commitment to them.
+func askedItemIsTheUsersWords(i dealIntent) bool {
+	return i.Asked.Item != "" && sameItemName(i.Asked.Item, i.Verbatim)
+}
+
+// sameItemName compares two item names as the record scan does, with full
+// Unicode case folding.
+func sameItemName(a, b string) bool {
+	return itemFold.String(strings.TrimSpace(a)) == itemFold.String(strings.TrimSpace(b))
+}
+
+// markNamedItem sets how an intent that is only an item's name is recorded,
+// as the tool alone does (the fields are never read from input): the place of
+// the option last shown that the name matches, whatever the intent's move, or
+// a commitment to the name where no shown option names it. s is the state
+// before the intent, nil for a deal's opening.
+func markNamedItem(i *dealIntent, s *dealState) {
+	i.AskedOption, i.AskedItemCommitted = 0, false
+	if !askedItemIsTheUsersWords(*i) {
+		return
+	}
+	if s != nil {
+		i.AskedOption = s.shortlistPlace(i.Asked.Item, i.Who)
+	}
+	i.AskedItemCommitted = i.AskedOption == 0
+}
+
 // dealIntentMove is what an intent note is and does, derived from the
 // state before it: its label, whether it starts a leg, and whether it
 // proposes more than the limits in force (applied only on the user's
@@ -245,7 +311,7 @@ func intentMove(s dealState, note dealIntent) (dealIntentMove, error) {
 	if !m.LegStart && !m.Proposed && sameEffectiveIntent(s.intent, next) {
 		return m, cli.InputError("this intent note changes nothing the user asked: the user's words that change nothing (an answer, a choice of route) go in a message (deal note --kind message, from user)")
 	}
-	_, onList := s.shortlisted(note.Asked.Item, note.Who)
+	_, onList := s.pickedOption(note)
 	switch {
 	case note.Who != nil && s.leg:
 		m.Move = moveSwitched
@@ -337,7 +403,7 @@ func (s *dealState) adoptPick(item string, price *int64) {
 // foldIntentJourney folds a journey-era intent note into the state.
 func (s *dealState) foldIntentJourney(note dealIntent) {
 	m, err := intentMove(*s, note)
-	opt, onList := s.shortlisted(note.Asked.Item, note.Who)
+	opt, onList := s.pickedOption(note)
 	item, price := note.Asked.Item, note.Asked.PriceMinor
 	if onList && m.Move == movePicked {
 		// The user picked an option: its item and price are what they
@@ -722,6 +788,9 @@ func intentTexts(t map[string]string, i dealIntent) {
 	}
 	if i.Why != "" {
 		t["why"] = i.Why
+	}
+	if i.AskedItemCommitted {
+		t["asked_item"] = i.Asked.Item
 	}
 }
 

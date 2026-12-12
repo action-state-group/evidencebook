@@ -210,11 +210,15 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			}
 		}
 		for name, text := range dealTexts(e) {
-			if item != "" && itemFold.String(text) == itemFold.String(item) && agentItemName(e, name) {
+			if item != "" && sameItemName(text, item) && agentItemName(e, name) {
 				continue
 			}
 			if len(text) >= 24 {
 				out = append(out, text)
+				// Spaces round a name do not hide it where it is copied.
+				if trimmed := strings.TrimSpace(text); trimmed != text && len(trimmed) >= 24 {
+					out = append(out, trimmed)
+				}
 			}
 		}
 	}
@@ -232,6 +236,14 @@ var itemFold = cases.Fold()
 // agentItemName reports whether the committed text called name is an item
 // name of an agent move.
 func agentItemName(e dealEvent, name string) bool {
+	// The user's own words that are only the item's name: it is the selection's
+	// name, which a later record states in the clear (evidencebook#1067).
+	if e.Intent != nil && e.Intent.AskedItemCommitted || e.Intent != nil && e.Intent.AskedOption > 0 {
+		return name == "verbatim" || name == "asked_item"
+	}
+	if e.Open != nil && (e.Open.Intent.AskedItemCommitted || e.Open.Intent.AskedOption > 0) {
+		return name == "verbatim" || name == "asked_item"
+	}
 	if e.AgentMove == nil {
 		return false
 	}
@@ -271,7 +283,7 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	found := false
 	for _, slot := range itemSlots {
 		m, _ := body[slot].(map[string]interface{})
-		if item, ok := m["item"].(string); ok && itemFold.String(item) == itemFold.String(selected) {
+		if item, ok := m["item"].(string); ok && sameItemName(item, selected) {
 			delete(m, "item")
 			found = true
 		}
@@ -613,7 +625,19 @@ func intentBody(i dealIntent, commit func(string) (string, error)) (map[string]i
 	if i.PartyRole != "" {
 		m["party_role"] = i.PartyRole
 	}
-	if asked := termsBody(i.Asked); len(asked) > 0 {
+	asked := termsBody(i.Asked)
+	if i.AskedOption > 0 || i.AskedItemCommitted {
+		// The item's name is the user's own committed words: the record
+		// carries the shown option's place, or a commitment to the name where
+		// no shown option names it, never the words in the clear.
+		delete(asked, "item")
+		if i.AskedOption > 0 {
+			m["asked_option"] = i.AskedOption
+		} else if m["asked_item_commitment"], err = commit("asked_item"); err != nil {
+			return nil, err
+		}
+	}
+	if len(asked) > 0 {
 		m["asked"] = asked
 	}
 	if i.MaxTotalMinor != nil {
@@ -1603,6 +1627,7 @@ func normalizeTerms(t *dealTerms) error {
 }
 
 func normalizeOpen(o *dealOpen) error {
+	markNamedItem(&o.Intent, nil)
 	o.Channel = channelToken(o.Channel)
 	if o.Channel == "" {
 		o.Channel = "other"
