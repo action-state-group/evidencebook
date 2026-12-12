@@ -11,3 +11,7 @@
 - `deal report --bundle` help no longer says an adjudicator sees all of a deal's records: the adjudicator's copy carries your deal-book records and the records your report relies on but no offer, and the signed offer is sent beside it (#1591).
 - `deal offer --out` on a file that already exists with other contents refuses in plain words naming the file, instead of "operation failed"; the offer is already sealed, so asking again with a new name writes the same offer (#1592).
 - The deal skill says `share.item_name_notice` is spoken verbatim even though the result says `voice: silent`, and marks `deal disclose --share` as x-deal-v0 only, pointing x-deal-v1 deals to `deal report --share ... --bundle` (#1592).
+
+### Added: the deal journal says which of a deal's own steps it lacks (#1582)
+
+- `deal`: `Store.DealJournalView` reports which of a deal's own steps the held journal lacks (pending, withheld or deleted, out of order, or of unknown owner), and `Store.Authorize` answers "could not check" (`xdealv1.CouldNotCheckError`) when a missing step could change an authorization, or a pick by place has a record the view lacks between its latest readable options step and itself (#1582). It lands in the root module (PR #1593); capsulectl picks it up with the pin bump after the next root release.
