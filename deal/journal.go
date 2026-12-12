@@ -5,6 +5,7 @@ package deal
 import (
 	"context"
 	"errors"
+	"math"
 	"sort"
 
 	"github.com/action-state-group/evidencebook"
@@ -84,54 +85,68 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		gap xdealv1.Gap
 	}
 	var gaps []placed
-	for _, g := range unread {
-		st, mine := own[g.digest]
-		switch {
-		case mine:
-			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, N: st.N, Digest: g.digest}})
-		case g.withheld && !other[g.digest]:
-			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnknownOwner, Digest: g.digest}})
-		}
+	// The records and the payloads the scan could not read, by digest in
+	// journal order. A digest may stand in the journal more than once (two
+	// identical records sealed in one second), so each step of the deal takes
+	// the next place of its digest, whether that record was readable or not.
+	type entry struct {
+		pos      int
+		readable bool
+		withheld bool
 	}
-	// Order: the records of the deal's steps stand in the journal in the
-	// steps' order. A digest may stand in the journal more than once (two
-	// identical records sealed in one second), so each step takes the next
-	// place of its digest.
-	places2 := map[string][]int{}
-	held := map[string]bool{} // every payload commitment of the scan
+	byDigest := map[string][]entry{}
 	for _, jr := range all {
-		places2[jr.digest] = append(places2[jr.digest], jr.pos)
-		held[jr.digest] = true
+		byDigest[jr.digest] = append(byDigest[jr.digest], entry{pos: jr.pos, readable: true})
 	}
 	for _, g := range unread {
-		held[g.digest] = true
+		byDigest[g.digest] = append(byDigest[g.digest], entry{pos: g.pos, withheld: g.withheld})
 	}
+	for _, es := range byDigest {
+		sort.Slice(es, func(i, j int) bool { return es[i].pos < es[j].pos })
+	}
+	stored := map[int64]bool{} // the steps whose record is stored but not yet appended
+	for _, p := range pending {
+		stored[p.step.N] = true
+	}
+	// The records of the deal's steps stand in the journal in the steps'
+	// order.
 	last := -1
 	for _, st := range steps {
-		ps := places2[st.Digest]
-		if len(ps) == 0 {
+		es := byDigest[st.Digest]
+		if len(es) == 0 {
+			if stored[st.N] {
+				// The journal's next record: the scan above holds none for it.
+				gaps = append(gaps, placed{math.MaxInt, xdealv1.Gap{State: xdealv1.GapMissing, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+			}
 			continue
 		}
-		pos := ps[0]
-		places2[st.Digest] = ps[1:]
-		if pos < last {
-			gaps = append(gaps, placed{pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+		e := es[0]
+		byDigest[st.Digest] = es[1:]
+		switch {
+		case !e.readable:
+			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+		case e.pos < last:
+			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, N: st.N, Digest: st.Digest}})
 			continue
 		}
-		last = pos
+		last = max(last, e.pos)
+	}
+	// What no step took: a withheld record that no deal's step names may be
+	// this deal's.
+	for d, es := range byDigest {
+		if _, mine := own[d]; mine || other[d] {
+			continue
+		}
+		for _, e := range es {
+			if !e.readable && e.withheld {
+				gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapUnknownOwner, Digest: d}})
+			}
+		}
 	}
 	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].pos < gaps[j].pos })
 	for _, g := range gaps {
 		g.gap.After = after(g.pos)
 		v.Gaps = append(v.Gaps, g.gap)
-	}
-	// A step whose record is stored but not yet appended is the journal's
-	// next record. The scan above decides whether the journal holds it, so
-	// the records and the gaps come from one read.
-	for _, p := range pending {
-		if !held[p.step.Digest] {
-			v.Gaps = append(v.Gaps, xdealv1.Gap{State: xdealv1.GapMissing, After: len(v.Records), Kind: p.step.Kind, N: p.step.N, Digest: p.step.Digest})
-		}
 	}
 	return v, nil
 }

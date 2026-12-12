@@ -189,6 +189,49 @@ func TestJournalViewSharedDigests(t *testing.T) {
 	assert.Equal(t, xdealv1.GapUnreadable, v.Gaps[0].State, "the deal's own step wins over another deal's")
 }
 
+// Of two records with one digest, the withheld one is the step it stands for.
+func TestJournalViewPlacesAWithheldDuplicate(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	steps, err := seller.store.SealJournal(ctx, dealID, changeStep(), optionsStep(2), changeStep())
+	require.NoError(t, err)
+	require.Equal(t, steps[0].Digest, steps[2].Digest)
+	journal, err := seller.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	records, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	// Withhold the last of the three records (the second copy).
+	_, err = journal.SetRetention(ctx, records[len(records)-1].RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, v.Gaps, 1)
+	assert.Equal(t, int64(3), v.Gaps[0].N, "the third step, not the first")
+	assert.Equal(t, 2, v.Gaps[0].After)
+}
+
+// A withheld claim changes no authorization.
+func TestAuthorizeIgnoresAnUnreadableClaim(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	card := nonceOf("claim card")
+	checked, err := seller.store.Check(ctx, dealID, CheckIn{Check: xdealv1.CheckBody{CheckBody: dealprofile.CheckBody{Action: "commit"}}, Verdict: passVerdict(card)})
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, approvalStep(checked.Verdict, card, nonceOf("said")))
+	require.NoError(t, err)
+	seller.tick()
+	steps, err := seller.store.SealJournal(ctx, dealID, JournalStep{Kind: xdealv1.TypeClaim, Build: func(StepFacts) (StepParts, error) {
+		return StepParts{Record: &JournalRecord{RecordType: xdealv1.TypeClaim, Body: map[string]any{"text": "shipped", "source": "seller"}}}, nil
+	}})
+	require.NoError(t, err)
+	seller.tick()
+	withholdDigest(t, seller, steps[0].Digest)
+	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
+	var cnc *xdealv1.CouldNotCheckError
+	assert.False(t, errors.As(err, &cnc), "%v", err)
+}
+
 // A step kind the caller names its own way ("change" for a detail_change) is
 // taken to change an authorization.
 func TestAuthorizeCouldNotCheckAnUnreadableChange(t *testing.T) {

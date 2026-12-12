@@ -49,10 +49,11 @@ func (e *CouldNotCheckError) Error() string { return "could not check: " + e.Rea
 
 // inertKinds are the step kinds whose record can never change what an act
 // is authorized by: a step that opens the deal, a counterparty profile, a
-// disclosure. A step's kind is its caller's own name for it (capsulectl-deal
+// disclosure, a claim (the authorization walk reads none, and ChangesDetails
+// does not list it). A step's kind is its caller's own name for it (capsulectl-deal
 // names a detail_change "change"), so any other kind is taken to change an
 // authorization.
-var inertKinds = map[string]bool{"open": true, "counterparty_profile": true, "disclosure": true}
+var inertKinds = map[string]bool{"open": true, "counterparty_profile": true, "disclosure": true, "claim": true}
 
 // CheckActsGaps is CheckActs over a journal view that may lack records. When
 // gaps leave an authorization undecidable it returns a *CouldNotCheckError
