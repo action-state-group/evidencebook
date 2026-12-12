@@ -447,6 +447,9 @@ type standardHistoryCard struct {
 	// Derivation is the card's token: standard_history/3, /4 or /5 for a card counted
 	// from v1 deal books, empty for /1.
 	Derivation string
+	// Handover is the whole-shelf handover the /3, /4 or /5 card was counted
+	// from (a verifier's counts_recompute input, SH §11.7).
+	Handover evidencebook.Handover
 }
 
 // errNoTick is a card with no checkpoint to be as of.

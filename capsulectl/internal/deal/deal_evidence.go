@@ -20,6 +20,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/capsule-cli/cli"
 	emit "github.com/action-state-group/capsule-emit/go"
@@ -659,7 +660,7 @@ func dealRespond(c *cobra.Command, p cli.Profile, raw []byte, requester, path st
 	if json.Unmarshal(raw, &members) == nil && isAdjudicatorCopyRequest(members) {
 		return s.respondAdjudicatorCopy(c, p, raw, requester, path, signer)
 	}
-	if json.Unmarshal(members["derivation"], &derivation) == nil && derivation == evidencebook.DerivationStandardHistory {
+	if json.Unmarshal(members["derivation"], &derivation) == nil && (derivation == evidencebook.DerivationStandardHistory || derivation == standardhistory.Derivation5) {
 		check := evidencerequest.ParseRequest(evidencerequest.Message{Octets: raw, MediaType: evidencerequest.MediaTypeJSON})
 		check.Request.Derivation = derivation
 		return s.respondStandardHistory(c, check, raw, requester, path, signer)
@@ -908,14 +909,22 @@ func (s *dealSession) writeAnswerBytes(c *cobra.Command, dealID string, answered
 		return err
 	}
 	reason, _ := answered["reason"].(string)
+	note, _ := answered["note"].(string)
 	// The requester is named by the caller and checked against nothing, so
 	// it is identified, never a counterparty.
 	result := cli.EvidenceRespondResult{RecordID: id, RequestDigest: answered["request_digest"].(string), Outcome: answered["outcome"].(string), Reason: reason, Relationship: evidencebook.RelationshipIdentified, Output: path}
 	if err = cli.AtomicFile(path, encoded, false); err != nil {
 		result.Output, result.Response = "", encoded
-		return errors.Join(err, cli.Output(c, result))
+		return errors.Join(err, cli.Output(c, respondOutput{result, note}))
 	}
-	return cli.Output(c, result)
+	return cli.Output(c, respondOutput{result, note})
+}
+
+// respondOutput is the respond result with the note a refusal carries: what
+// to do next, which the signed reply has no member for.
+type respondOutput struct {
+	cli.EvidenceRespondResult
+	Note string `json:"note,omitempty"`
 }
 
 // -- composing -------------------------------------------------------------

@@ -32,6 +32,10 @@ import (
 
 // errNotMigratedForCard is a /3 card asked of a store still in the old
 // layout, which has no shelf log of book facts to count.
+// errAnchorNotNewest is a /3, /4 or /5 card asked as of a checkpoint other
+// than the newest one, or one a newer tick superseded while it was built.
+var errAnchorNotNewest = errors.New("a standard_history/3, /4 or /5 card is as of the newest checkpoint only")
+
 var errNotMigratedForCard = errors.New("a standard_history/3, /4 or /5 card needs a deal store in the new layout")
 
 // standardHistory3 derives the /3 card as of tick n, or the newest finished
@@ -80,7 +84,17 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	if newest, err := cadence.StandardHistoryAnchor(ctx, 0); err != nil {
 		return standardHistoryCard{}, err
 	} else if newest.Tick.N != anchor.Tick.N {
-		return standardHistoryCard{}, cli.InputError("a standard_history/3, /4 or /5 card is as of the newest checkpoint only")
+		return standardHistoryCard{}, fmt.Errorf("%w: %w", cli.InputError("a standard_history/3, /4 or /5 card is as of the newest checkpoint only"), errAnchorNotNewest)
+	}
+	// A /5 card the holder has answered with is the card of its anchor: the
+	// export and every reply carry the one kept, with the deal entries formed
+	// from the handover it was counted from (evidencebook#1600).
+	if derivation == standardhistory.Derivation5 {
+		if kept, ok, err := s.storedV1Card(ctx, anchor.Tick); err != nil {
+			return standardHistoryCard{}, err
+		} else if ok {
+			return kept, nil
+		}
 	}
 	handover, err := cadence.Handover(ctx, anchor.Tick.N)
 	if err != nil {
@@ -137,7 +151,7 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 			return standardHistoryCard{}, fmt.Errorf("%w: standard history: the card fails %s against its own inputs", evidencebook.ErrInvalid, property)
 		}
 	}
-	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation}, nil
+	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation, Handover: handover}, nil
 }
 
 // canonicalCard is a derived card in its JCS octets.

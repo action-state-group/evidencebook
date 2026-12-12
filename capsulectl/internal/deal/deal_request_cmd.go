@@ -4,6 +4,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/spf13/cobra"
+	"strings"
 )
 
 // requestCommand is `capsulectl deal request` on a deal profile: ask the
@@ -39,7 +40,27 @@ func respondCommand() *cobra.Command {
 		}
 		return dealRespond(c, p, in.Request, in.Requester, in.Output)
 	})
+	if cmd.Short == "" {
+		cmd.Short = "Answer a request: the History card, the counterparty copy of a deal, or an adjudicator's copy (--request FILE --requester ID --output FILE)"
+	}
+	// The help opens with the summary line, not blank lines.
+	if strings.TrimSpace(cmd.Long) == "" {
+		cmd.Long = cmd.Short
+	}
 	cmd.Long += `
+
+A request for the History card names derivation standard_history/5 (your
+x-deal-v1 deals, over the full_history subject; standard_history/1 counts
+x-deal-v0 deals) and is answered with the card as a signed reply, as of your
+newest checkpoint: a request pinned to an older one is refused with
+coverage_unsatisfiable. Your declaration (deal standard-history declare)
+decides who is answered. With a witness configured, the answer waits until every
+configured witness has registered that checkpoint and the earlier ones: the refusal then says to ask again
+after the next deal tick (the note in the output). The first answer at the
+newest checkpoint is kept; while that checkpoint is the newest and your
+declaration and policy are unchanged, every later request for it is answered
+with the same card; after you change either, requests are refused with
+coverage_unsatisfiable until the next deal tick.
 
 An x-deal-v1 deal's adjudicator asks for the deal with derivation
 deal_adjudicator_copy/1 (subject: the deal id as correlation). Its answer is

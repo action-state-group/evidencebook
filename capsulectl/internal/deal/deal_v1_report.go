@@ -244,6 +244,18 @@ func runV1Report(c *cobra.Command) (err error) {
 		return err
 	}
 	result["countersign"] = countersign
+	// What the person chose on a check, in the labels the host showed, is
+	// said in the holder's own copy only: no shared copy (counterparty,
+	// adjudicator or audit) carries it (Sherlock2, evidencebook#1590).
+	if share == dealprofile.AudienceKeep {
+		events, err := s.v1StoredEventsReadable(ctx, dealID)
+		if err != nil {
+			return err
+		}
+		if chose := v1YouChose(events); len(chose) > 0 {
+			result["you_chose"] = chose
+		}
+	}
 	// The payment rows' notes sit beside the report, keyed by row id, so the
 	// printed report stays the payload that is sealed (evidencebook#771).
 	var ids []string
@@ -363,6 +375,64 @@ func runV1Report(c *cobra.Command) (err error) {
 		}
 	}
 	return cli.Output(c, result)
+}
+
+// v1StoredEventsReadable is v1StoredEvents without its refusal of a step
+// written without this command line's local form: such a step has no
+// approval to say, and the report rests on the signed book, not on it.
+func (s *dealSession) v1StoredEventsReadable(ctx context.Context, dealID string) ([]sealedEvent, error) {
+	st, err := s.dealStore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := st.StoredSteps(ctx, dealID)
+	if err != nil {
+		return nil, libErr(err)
+	}
+	readable := steps[:0:0]
+	for _, step := range steps {
+		if string(step.Local) != "null" {
+			readable = append(readable, step)
+		}
+	}
+	return v1EventsOf(dealID, readable)
+}
+
+// v1YouChose is the line for each answer the person gave on a check, "you
+// chose <label>", in the label the host showed for the option (the approval's
+// shown_options), else the check's own label for that option: the x-deal-v1 report's
+// counterpart of the x-deal-v0 report's line (buildDealReport). An answer a
+// standing intent or the agent's own card gave, and one that was not applied,
+// is not the person's choice and has no line.
+func v1YouChose(events []sealedEvent) []string {
+	var lines []string
+	for _, se := range events {
+		a := se.Event.Approval
+		if se.Event.Kind != "approval" || a == nil || a.Reason != "" || a.Approver == "standing_intent" || a.Approver == "agent_card" {
+			continue
+		}
+		label := a.ShownOptions[a.Choice]
+		for _, c := range events {
+			if label != "" {
+				break
+			}
+			if c.CapsuleID != a.Check || c.Event.Check == nil {
+				continue
+			}
+			for _, o := range c.Event.Check.Options {
+				if o.ID == a.Choice {
+					label = o.Label
+				}
+			}
+		}
+		if label == "" {
+			// No label the person saw can be named (an answer to something
+			// that is not a check's card): the line would show an internal id.
+			continue
+		}
+		lines = append(lines, "you chose "+label)
+	}
+	return lines
 }
 
 // personSignatureNote is the report's fixed interim line beside settled
