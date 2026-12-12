@@ -1715,6 +1715,7 @@ func dealNoteCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				markNamedItem(ev.Intent, &state) // before the move: a recorded place is the pick
 				move, err := intentMove(state, *ev.Intent)
 				if err != nil {
 					return err
@@ -1723,7 +1724,6 @@ func dealNoteCommand() *cobra.Command {
 					return cli.InputError("why is kept only on a switch or a raise, in the user's own words: this note is " + move.Move)
 				}
 				journeyMove = &move
-				markNamedItem(ev.Intent, &state)
 				for _, a := range ev.Intent.Allowed {
 					if !slices.Contains(dealPointsOfNoReturn[open.Type], a) {
 						return cli.InputError("intent.allowed names an action that is not a point of no return for this deal type: " + a)

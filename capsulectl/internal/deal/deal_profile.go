@@ -215,6 +215,10 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			}
 			if len(text) >= 24 {
 				out = append(out, text)
+				// Spaces round a name do not hide it where it is copied.
+				if trimmed := strings.TrimSpace(text); trimmed != text && len(trimmed) >= 24 {
+					out = append(out, trimmed)
+				}
 			}
 		}
 	}

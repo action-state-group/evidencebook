@@ -202,6 +202,17 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 	return dealOptionShown{}, false
 }
 
+// pickedOption is the option of the latest shortlist that a note picks: the
+// place the tool recorded when it sealed the step (the name was the user's
+// words), else the option its item or merchant names, as steps sealed before
+// that existed are read.
+func (s dealState) pickedOption(note dealIntent) (dealOptionShown, bool) {
+	if note.AskedOption > 0 && note.AskedOption <= int64(len(s.options)) {
+		return s.options[note.AskedOption-1], true
+	}
+	return s.shortlisted(note.Asked.Item, note.Who)
+}
+
 // shortlistPlace is the place (from 1) in the latest shortlist of the option
 // that the item names, as the record scan reads names (full Unicode folding),
 // or 0 when none. The option of the merchant who names is preferred; an option
@@ -297,7 +308,7 @@ func intentMove(s dealState, note dealIntent) (dealIntentMove, error) {
 	if !m.LegStart && !m.Proposed && sameEffectiveIntent(s.intent, next) {
 		return m, cli.InputError("this intent note changes nothing the user asked: the user's words that change nothing (an answer, a choice of route) go in a message (deal note --kind message, from user)")
 	}
-	_, onList := s.shortlisted(note.Asked.Item, note.Who)
+	_, onList := s.pickedOption(note)
 	switch {
 	case note.Who != nil && s.leg:
 		m.Move = moveSwitched
@@ -389,7 +400,7 @@ func (s *dealState) adoptPick(item string, price *int64) {
 // foldIntentJourney folds a journey-era intent note into the state.
 func (s *dealState) foldIntentJourney(note dealIntent) {
 	m, err := intentMove(*s, note)
-	opt, onList := s.shortlisted(note.Asked.Item, note.Who)
+	opt, onList := s.pickedOption(note)
 	item, price := note.Asked.Item, note.Asked.PriceMinor
 	if onList && m.Move == movePicked {
 		// The user picked an option: its item and price are what they
