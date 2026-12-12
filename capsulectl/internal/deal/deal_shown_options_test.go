@@ -198,3 +198,38 @@ func TestShownOptionsTellARealReplacementCharacterFromALoneSurrogate(t *testing.
 		assert.Equal(t, tc.ok, err == nil, tc.in)
 	}
 }
+
+// A shown label equal to another text the deal keeps private (here an earlier
+// message of the user's) is refused: the identifier checks still scan labels,
+// the exemption is only the approval's own said (evidencebook#1569).
+func TestAShownLabelEqualToAnotherLocalValueIsRefused(t *testing.T) {
+	check := defenderShareCheck(t)
+	const earlier = "my daughter Mira Okonkwo's school"
+	dealRun(t, "note", "--deal", check["deal_id"].(string), "--kind", "message", "--input", writeJSON(t, `{"from":"user","text":"`+earlier+`"}`))
+	_, err := approvalSaying(t, check, "proceed", "yes", `{"proceed":"`+earlier+`"}`)
+	require.Error(t, err, "the label is a private text of the deal")
+	assert.Empty(t, recordBodies(t, check["deal_id"].(string), "approval"), "nothing sealed")
+}
+
+// --shown-options never reaches a standing-intent approval: a check that
+// passed needs no answer, so the note is refused with a named error.
+func TestShownOptionsOnAPassedCheckAreRefused(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"buy the Wichard shackle","allowed":["pay"],"max_total_minor":5000},
+		"who":{"name":"Defender Marine","domain":"defender.com"},
+		"terms":{"item":"Wichard shackle","price_minor":4437,"currency":"USD"},
+		"recourse":{"rail":"card","refundable":true}}`))["deal_id"].(string)
+	checker := stubChecker(t, "rules", checkerPrints("allow", passFinding))
+	pinChecker(t, map[string]any{"command": []string{checker}})
+	passed := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":4437,"authorized_max_minor":5000,
+		"terms":{"item":"Wichard shackle","price_minor":4437},"recourse":{"rail":"card","refundable":true}}`))
+	require.Equal(t, "pass", passed["verdict"], "the fixture's check passes")
+	_, err := approvalWith(t, passed, "proceed", `{"proceed":"Buy anyway"}`)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this check passed")
+	bodies := recordBodies(t, id, "approval")
+	require.Len(t, bodies, 1, "only the standing-intent approval the check itself sealed")
+	assert.Equal(t, "standing_intent", bodies[0]["approver"])
+	assert.NotContains(t, bodies[0], "shown_options")
+}
