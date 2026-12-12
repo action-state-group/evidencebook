@@ -407,6 +407,9 @@ func (s *Store) stepAppended(ctx context.Context, dealID string, n int64) error 
 // takes the next place of its digest in step order, as DealJournalView
 // matches them: of k identical steps and j journal records of that digest,
 // the first min(k, j) steps are held and the rest are not.
+// Every step takes a place, typed or not: a step sealed before the
+// record_type column has no type, and a local step's Digest names a deal-book
+// record, never a journal one.
 func (s *Store) heldSteps(ctx context.Context, dealID string) (map[int64]bool, error) {
 	steps, _, _, err := s.storedSteps(ctx, dealID)
 	if err != nil {
