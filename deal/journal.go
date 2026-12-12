@@ -124,7 +124,11 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 			continue
 		}
 		e := es[0]
-		byDigest[st.Digest] = es[1:]
+		if stored[st.N] || types[st.N] != "" {
+			byDigest[st.Digest] = es[1:]
+		}
+		// else the step seals no record of its own (a local step naming a
+		// record sealed elsewhere): it points at the entry, not uses it up.
 		switch {
 		case !e.readable:
 			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, RecordType: types[st.N], N: st.N, Digest: st.Digest}})
