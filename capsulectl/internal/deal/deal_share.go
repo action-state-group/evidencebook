@@ -1963,3 +1963,42 @@ func scrubTold(items []interface{}, p dealPrivate) []interface{} {
 	}
 	return items
 }
+
+// The item name goes into a copy for someone else, and the share check finds
+// numbers, codes and emails in it, not a personal name ("mug engraved for
+// Sarah Jones", evidencebook#1571). The person is told on the share's own
+// confirmation, and the assurance text says the limit.
+const (
+	dealItemNameWarning = "The item name goes into the copy; check it names no one."
+	dealItemNameLimit   = "The share check does not find a personal name inside an item name."
+)
+
+// withItemNameNotice adds the warning, and the limit, to the confirmation of a
+// copy for the counterparty, an adjudicator or an audit reader when the copy
+// itself names an item (a copy that withholds it says nothing of it); a keep
+// copy is the person's own and gets none. namesItem is what the copy carries,
+// not what the deal states (an x-deal-v0 adjudicator copy withholds the
+// report's item and still names it in a line of what the agent did): itemInCopy
+// for an x-deal-v0 copy, v1CopyNamesItem for an x-deal-v1 one.
+func withItemNameNotice(share map[string]any, namesItem bool, audience string) map[string]any {
+	if share == nil || audience == "" || audience == dealprofile.AudienceKeep || !namesItem {
+		return share
+	}
+	share["item_name_notice"] = dealItemNameWarning + " " + dealItemNameLimit
+	return share
+}
+
+// itemInCopy is whether the bytes of an x-deal-v0 copy hold the deal's item
+// name, in any letter case, as the share scan reads text.
+func itemInCopy(copyBytes []byte, events []sealedEvent) bool {
+	item := dealShareItemText(events)
+	if item == "" {
+		return false
+	}
+	if strings.Contains(foldText(string(copyBytes)), foldText(item)) {
+		return true
+	}
+	// A name with a quote or a backslash is written escaped in a JSON copy.
+	escaped, err := json.Marshal(item)
+	return err == nil && len(escaped) > 2 && strings.Contains(string(copyBytes), string(escaped[1:len(escaped)-1]))
+}

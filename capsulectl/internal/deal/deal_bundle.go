@@ -113,6 +113,7 @@ func dealBundleRun(c *cobra.Command, use string) error {
 		if err != nil {
 			return err
 		}
+		withItemNameNotice(share, itemInCopy(encoded, events), audience)
 		if err = cli.AtomicFile(out, encoded, false); err != nil {
 			return err
 		}

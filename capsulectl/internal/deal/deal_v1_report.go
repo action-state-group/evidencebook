@@ -343,7 +343,7 @@ func runV1Report(c *cobra.Command) (err error) {
 				if err != nil {
 					return err
 				}
-				result["share"] = rec
+				result["share"] = withItemNameNotice(rec, v1CopyNamesItem(file), share)
 				return nil
 			}
 		}
@@ -753,4 +753,42 @@ func v1OwnIDs(dealID string, book xdealv1.ReportBook) []string {
 		}
 	}
 	return ids
+}
+
+// v1CopyNamesItem is whether the bytes of an x-deal-v1 copy name an item: a
+// record it carries whole (the offer) states terms with an item. A copy for
+// someone else shows exactly what it holds, so the warning follows the copy,
+// not the deal's local state (a signed deal may have no local opening). A page
+// carries the same records inside, found as text.
+func v1CopyNamesItem(file []byte) bool {
+	var doc any
+	if json.Unmarshal(file, &doc) == nil {
+		return jsonTermsItem(doc)
+	}
+	return v1ItemInText.Match(file)
+}
+
+var v1ItemInText = regexp.MustCompile(`"terms"\s*:\s*\{[^{}]*"item"\s*:\s*"[^"]+"`)
+
+func jsonTermsItem(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		if terms, ok := x["terms"].(map[string]any); ok {
+			if item, _ := terms["item"].(string); strings.TrimSpace(item) != "" {
+				return true
+			}
+		}
+		for _, c := range x {
+			if jsonTermsItem(c) {
+				return true
+			}
+		}
+	case []any:
+		for _, c := range x {
+			if jsonTermsItem(c) {
+				return true
+			}
+		}
+	}
+	return false
 }

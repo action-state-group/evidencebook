@@ -235,7 +235,10 @@ capsulectl. Follow them; never make up your own narration of a step.
   dispute) ends with telling the user, in one sentence, to send that file to
   the other side. Never send it yourself unless the user asked you to. When
   the other side keeps no signed records, there is no one to send it to:
-  say nothing about sending.
+  say nothing about sending. When the result of a copy for
+  someone else carries `share.item_name_notice`, say that line to the user verbatim in the same
+  sentence or the next, before they send the file: it is one line, not a
+  question, and the copy is already written.
 - **A report goes out only when asked.** The checkpoint cadence,
   checkpoints and other bookkeeping stay silent. On an x-deal-v1 deal the
   report is `deal report --deal ID`, read at your last checkpoint

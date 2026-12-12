@@ -2972,6 +2972,9 @@ func dealReportCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if withItemNameNotice(share, itemInCopy([]byte(page), events), audience)["item_name_notice"] != nil {
+					assurance["text"] = assurance["text"].(string) + " " + dealItemNameLimit
+				}
 				if err = cli.AtomicFile(htmlPath, []byte(page), false); err != nil {
 					return err
 				}
