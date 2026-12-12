@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -2144,6 +2145,9 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	if a.Choice != "confirm_limits" {
 		return cli.InputError("an intent note is answered only with --choice confirm_limits")
 	}
+	if said := wordsAlreadySaid(events[:i+1], a.Said); said {
+		return cli.InputError("--said repeats words the user already said before this pause: the answer to a pause is what they say after being shown it. Show the pause, ask, and seal their new words")
+	}
 	state, err := foldDeal(events)
 	if err != nil {
 		return err
@@ -2164,6 +2168,59 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	a.Limits = &dealLimits{Previous: cur, New: proposed}
 	a.Proceed = a.Reason == ""
 	return nil
+}
+
+// sentenceMarks are the marks wordsAlreadySaid trims from the end of words:
+// sentence-ending punctuation, ASCII and full-width.
+const sentenceMarks = ".,;:!?" + "。，；：！？…、"
+
+// quotePairs are the quotation marks that may wrap the whole of the words.
+var quotePairs = [][2]rune{{'"', '"'}, {'\'', '\''}, {'“', '”'}, {'‘', '’'}, {'「', '」'}, {'『', '』'}, {'«', '»'}}
+
+// wordsAlreadySaid reports whether said equals any words of the user that
+// asked for something, sealed in events (the proposal's own included, since
+// those words are what caused the pause): the errand's opening words and
+// delegation, and each intent note's words, delegation and reason. Case,
+// spacing, one pair of quotation marks wrapping the whole and sentence marks
+// at the end are ignored (a sign, a decimal point or a percent changes what
+// was said). An earlier answer is never a repeat: a person says "yes" at every
+// pause. Words that caused a pause cannot be the answer to it
+// (evidencebook#1572).
+func wordsAlreadySaid(events []sealedEvent, said string) bool {
+	norm := func(s string) string {
+		s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+		if r := []rune(s); len(r) >= 2 {
+			for _, q := range quotePairs {
+				if r[0] == q[0] && r[len(r)-1] == q[1] {
+					s = strings.TrimSpace(string(r[1 : len(r)-1]))
+					break
+				}
+			}
+		}
+		return strings.ToLower(strings.TrimRightFunc(s, func(r rune) bool { return strings.ContainsRune(sentenceMarks, r) || unicode.IsSpace(r) }))
+	}
+	want := norm(said)
+	if want == "" {
+		return false
+	}
+	// Only words that asked for something count: an earlier answer ("yes")
+	// is what a person gives to every pause and never makes one a repeat.
+	for _, se := range events {
+		e := se.Event
+		var words []string
+		switch {
+		case e.Open != nil:
+			words = append(words, e.Open.Intent.Verbatim, e.Open.Intent.DelegatedSaid)
+		case e.Intent != nil:
+			words = append(words, e.Intent.Verbatim, e.Intent.DelegatedSaid, e.Intent.Why)
+		}
+		for _, w := range words {
+			if norm(w) == want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func dealCheckCommand() *cobra.Command {

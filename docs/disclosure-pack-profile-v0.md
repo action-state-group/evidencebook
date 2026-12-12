@@ -183,8 +183,28 @@ counterparty that another window's record proves, and may count a signed asker i
 either signed tier whatever its evidence shows. An asker cannot tell whether a
 responder serves one window at a time, so this applies to every responder: a
 signed asker's
-`policy_declined` is also `NOT_CHECKED` where only a counterparty is answered, or
-where the budget of either signed tier (`identified` or `counterparty`) is finite.
+`policy_declined` is also `NOT_CHECKED` where the budget of either signed tier
+(`identified` or `counterparty`) is finite, and where only a counterparty is
+answered, with one exception: where every other premise of this section holds, it
+is `MISMATCH` when the asker shows a record
+signed by the responder that names it, included in the log that answered under a
+responder-signed checkpoint the asker held, and states that its carriage
+authenticated the request as the asker, and no budget of either signed tier could
+explain the refusal. The inclusion is checked against the log of the retained
+commitment, since a refusal carries no log id and a request without a pin has none.
+Every `MISMATCH` that depends on a signed tier (`policy_declined`, `not_authorized`
+or `no_such_subject`) rests on the asker's own statement that its carriage
+authenticated the request, which no third party can check; a result shown to
+anyone else says so.
+
+A request the asker signed but sent without transport authentication is answered
+as a stranger's, so an honest refusal of what only a signed tier is answered
+(`policy_declined`, `not_authorized`, `no_such_subject`) is `NOT_CHECKED` unless
+the asker states that its carriage authenticated the request as it; `not_authorized`
+of an answer only a counterparty gets also needs a record naming the asker in the
+log that answered, as `policy_declined` does. `derivation_unsupported` and refusals
+of what a stranger is answered keep their verdicts.
+
 This reading and the two below change only what would otherwise be `MISMATCH`:
 a refusal that the rest of this section reads `MATCH` or `NOT_CHECKED` stays so.
 
