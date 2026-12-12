@@ -170,3 +170,31 @@ func TestATappedLabelIsExemptOnlyInItsOwnApproval(t *testing.T) {
 	require.NoError(t, err)
 	payRefused(t, check["deal_id"].(string), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"widget","place":"`+label+`","price_minor":80},"recourse":{"rail":"card","refundable":true}}`)
 }
+
+// A key written the wrong way round (a label where the id goes) is never echoed.
+func TestAShownOptionsKeyIsNeverEchoed(t *testing.T) {
+	check := defenderShareCheck(t)
+	out, err := invoke(t, "", "--profile", "deal", "deal", "note", "--deal", check["deal_id"].(string), "--kind", "approval",
+		"--check", check["check_id"].(string), "--choice", "proceed", "--said", "yes", "--shown-options", `{"call me at +1 415 555 0134":"proceed"}`)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error()+out, "555")
+}
+
+// The replacement character is a legal label; a surrogate pair is one character;
+// a half of a pair is refused.
+func TestShownOptionsTellARealReplacementCharacterFromALoneSurrogate(t *testing.T) {
+	for _, tc := range []struct {
+		in string
+		ok bool
+	}{
+		{`{"proceed":"Buy ` + "\xef\xbf\xbd" + `"}`, true},
+		{`{"proceed":"Buy \ufffd"}`, true},
+		{`{"proceed":"Buy \ud83d\ude00"}`, true},
+		{`{"proceed":"Buy \ud83d"}`, false},
+		{`{"proceed":"Buy \ude00"}`, false},
+		{`{"proceed":"Buy \ud83d\ud83d\ude00"}`, false},
+	} {
+		_, err := parseShownOptions(tc.in)
+		assert.Equal(t, tc.ok, err == nil, tc.in)
+	}
+}

@@ -3213,10 +3213,8 @@ func parseShownOptions(raw string) (map[string]string, error) {
 	if !utf8.ValidString(raw) {
 		return nil, bad
 	}
-	for _, label := range out {
-		if strings.ContainsRune(label, utf8.RuneError) { // a lone surrogate decodes to this
-			return nil, bad
-		}
+	if loneSurrogateEscape(raw) { // Go's decoder would seal U+FFFD in its place
+		return nil, bad
 	}
 	return out, nil
 }
@@ -3263,4 +3261,24 @@ func offeredOptionIDs(offered []dealOption) []string {
 		ids[i] = o.ID
 	}
 	return ids
+}
+
+var surrogateEscape = regexp.MustCompile(`\\u[dD][89a-fA-F][0-9a-fA-F]{2}`)
+
+// loneSurrogateEscape reports a JSON \uD800-\uDFFF escape that is not half of a
+// high-then-low pair; a real U+FFFD in the text is not one.
+func loneSurrogateEscape(raw string) bool {
+	locs := surrogateEscape.FindAllStringIndex(raw, -1)
+	high := func(esc string) bool { c := strings.ToLower(esc[2:4]); return c >= "d8" && c <= "db" }
+	for i := 0; i < len(locs); i++ {
+		esc := raw[locs[i][0]:locs[i][1]]
+		if !high(esc) {
+			return true // a low half with no high half before it
+		}
+		if i+1 >= len(locs) || locs[i+1][0] != locs[i][1] || high(raw[locs[i+1][0]:locs[i+1][1]]) {
+			return true // a high half with no low half after it
+		}
+		i++ // the pair
+	}
+	return false
 }
