@@ -1,0 +1,13 @@
+### Added: `deal respond` answers `standard_history/5` on x-deal-v1 deals (#1589)
+
+- A signed request for `standard_history/5` over `full_history` now gets the holder's `/5` card as evidence-interop's signed reply, the card `deal standard-history card` derives at the same anchor, so a seller that publishes `/5` can answer. The holder's declaration and answering policy still decide who is answered. A `/5` card is as of the newest checkpoint: a request pinned to an older one, a store in the older layout, no checkpoint yet, or a declaration changed since the last checkpoint is refused with a signed `coverage_unsatisfiable`. `standard_history/3` and `/4` requests are held as before.
+
+### Added: the x-deal-v1 report says what you chose (#1590)
+
+- `deal report` on an x-deal-v1 deal adds `you_chose` to your own copy: one "you chose <label>" line for each answer you gave on a check, in the labels the host showed with the approval (`--shown-options`), else the check's own option label. No counterparty, adjudicator or audit copy carries it.
+
+### Fixed: help and messages (#1591, #1592)
+
+- `deal report --bundle` help no longer says an adjudicator sees all of a deal's records: the adjudicator's copy carries your deal-book records and the records your report relies on but no offer, and the signed offer is sent beside it (#1591).
+- `deal offer --out` on a file that already exists with other contents refuses in plain words naming the file, instead of "operation failed"; the offer is already sealed, so asking again with a new name writes the same offer (#1592).
+- The deal skill says `share.item_name_notice` is spoken verbatim even though the result says `voice: silent`, and marks `deal disclose --share` as x-deal-v0 only, pointing x-deal-v1 deals to `deal report --share ... --bundle` (#1592).

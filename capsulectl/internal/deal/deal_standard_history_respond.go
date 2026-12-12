@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -13,7 +14,8 @@ import (
 )
 
 // respondStandardHistory answers a standard_history/1 request (SH §3) over
-// the full_history subject. The answer is evidence-interop's own signed
+// x-deal-v0 deals, or a standard_history/5 one (SH §14) over x-deal-v1 deals,
+// over the full_history subject. The answer is evidence-interop's own signed
 // Envelope, the one `capsulectl book respond` writes (IP §6.2), whose artifact
 // is the card's JCS octets, or its signed Refusal: not the deal-local envelope
 // a deal copy travels in (Sherlock2 confirmed the choice on
@@ -134,7 +136,20 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 	if !found {
 		return refuse(evidencebook.ReasonCoverageUnsatisfiable)
 	}
-	h, err := s.standardHistory(ctx, tick.N)
+	var h standardHistoryCard
+	if req.Derivation == standardhistory.Derivation5 {
+		// SH §14 over x-deal-v1 deals. The card is as of the newest
+		// checkpoint only (standardHistoryV1 says so): a pin on an older one,
+		// a tick that supersedes the anchor while the card is built, a store
+		// in the older layout and a stale declaration are each a coverage the
+		// holder cannot satisfy, not a fault.
+		h, err = s.standardHistoryV1(ctx, tick.N, standardhistory.Derivation5)
+		if errors.Is(err, errAnchorNotNewest) || errors.Is(err, errNotMigratedForCard) {
+			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
+		}
+	} else {
+		h, err = s.standardHistory(ctx, tick.N)
+	}
 	if errors.Is(err, dealprofile.ErrUnpriced) || errors.Is(err, errNoTick) || errors.Is(err, errStaleAnchor) || errors.Is(err, errLegacyDeal) {
 		return refuse(evidencebook.ReasonCoverageUnsatisfiable)
 	}

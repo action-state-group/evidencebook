@@ -1,0 +1,54 @@
+package deal
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The x-deal-v1 report says what the person chose, in the labels the host
+// showed (evidencebook#1590), as the x-deal-v0 report does: in the holder's
+// own copy only, and an answer given without the host's labels falls back to
+// the check's own option label.
+func TestTheV1ReportSaysWhatThePersonChose(t *testing.T) {
+	pay := `{"action":"pay","amount_minor":6000,"authorized_max_minor":6000,"terms":{"item":"lamp","price_minor":6000,"currency":"USD"},"payment_ref":"` + strings.Repeat("ab", 32) + `"}`
+	dealID := noLayerAgreed(t)
+	check, card := pausedV1Check(t, dealID, pay)
+	out, err := invoke(t, "", "--profile", "deal", "deal", "note", "--deal", dealID, "--kind", "approval", "--check", check,
+		"--choice", "proceed", "--said", "yes", "--shown-card", card, "--shown-options", `{"hold":"Don't buy","proceed":"Buy anyway"}`)
+	require.NoError(t, err, out)
+	require.Equal(t, "ticked", dealRun(t, "tick", "--now")["state"])
+
+	keep := dealRun(t, "report", "--deal", dealID)
+	assert.Equal(t, []any{"you chose Buy anyway"}, keep["you_chose"])
+
+	shared := dealRun(t, "report", "--deal", dealID, "--share", "counterparty", "--to", "the other side", "--bundle", filepath.Join(t.TempDir(), "shared.json"))
+	assert.NotContains(t, shared, "you_chose", "no shared copy says what you chose")
+}
+
+// With no labels from the host, the line says the check's own option label.
+func TestTheV1ReportYouChoseFallsBackToTheChecksLabel(t *testing.T) {
+	pay := `{"action":"pay","amount_minor":6000,"authorized_max_minor":6000,"terms":{"item":"lamp","price_minor":6000,"currency":"USD"},"payment_ref":"` + strings.Repeat("ab", 32) + `"}`
+	dealID := noLayerAgreed(t)
+	check, card := pausedV1Check(t, dealID, pay)
+	_, err := answer(t, dealID, check, "yes", card)
+	require.NoError(t, err)
+	require.Equal(t, "ticked", dealRun(t, "tick", "--now")["state"])
+	got := dealRun(t, "report", "--deal", dealID)["you_chose"].([]any)
+	require.Len(t, got, 1)
+	assert.True(t, strings.HasPrefix(got[0].(string), "you chose "), "%v", got)
+	assert.NotEqual(t, "you chose ", got[0])
+}
+
+// The --bundle help says what an adjudicator's copy carries (evidencebook#1591,
+// Sherlock2's ruling): the offer is not in it, and is sent beside it.
+func TestTheBundleHelpSaysTheAdjudicatorCopyCarriesNoOffer(t *testing.T) {
+	help, err := invoke(t, "", "--profile", "deal", "deal", "report", "--help")
+	require.NoError(t, err)
+	flat := strings.Join(strings.Fields(help), " ")
+	assert.Contains(t, flat, "an adjudicator's copy carries no offer record, so send the signed offer beside it")
+	assert.NotContains(t, flat, "an adjudicator sees all of it")
+}

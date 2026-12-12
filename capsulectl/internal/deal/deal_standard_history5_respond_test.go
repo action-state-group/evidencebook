@@ -1,0 +1,113 @@
+package deal
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
+	"github.com/action-state-group/evidencebook"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// request5 is a standard_history/5 request over subject, with a freshness of
+// a log size of 1, or a pin when pin is not empty.
+func request5(t *testing.T, subject evidencerequest.Subject, pin string) string {
+	t.Helper()
+	size := uint64(1)
+	cov := evidencerequest.Coverage{MinFreshness: &evidencerequest.Freshness{Size: &size}}
+	if pin != "" {
+		cov = evidencerequest.Coverage{ExpectedPin: pin}
+	}
+	octets, err := evidencerequest.EncodeRequest(evidencerequest.Request{
+		Subject: subject, Derivation: standardhistory.Derivation5, Profile: evidencerequest.ProfileID, Coverage: cov,
+	}, evidencerequest.MediaTypeJSON)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "request5.json")
+	require.NoError(t, os.WriteFile(path, octets, 0o600))
+	return path
+}
+
+// A holder of x-deal-v1 deals answers a standard_history/5 request with its
+// own card as of the newest checkpoint: the signed envelope's artifact is the
+// bytes `deal standard-history card` derives at that anchor, and it counts
+// the same deals.
+func TestRespondAnswersStandardHistory5OverV1Deals(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	clockAt(t, time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC))
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	clockAt(t, time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+
+	reply := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, reply.Envelope, "an envelope, not a refusal")
+	require.NoError(t, reply.Envelope.Verify())
+	assert.Equal(t, standardhistory.Derivation5, reply.Envelope.Derivation)
+
+	withSession(t, func(s *dealSession) {
+		want, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation5)
+		require.NoError(t, err)
+		assert.Equal(t, want.Card, reply.Envelope.Artifact, "the same card the holder derives itself at that anchor")
+		assert.Equal(t, want.AsOf.Anchor, reply.Envelope.Anchor.Digest)
+		require.Len(t, want.Deals, 1)
+	})
+}
+
+// Who is answered is the holder's declaration, as for /1: an undeclared holder
+// does not serve the derivation, one that does not answer declines, a subject
+// form /5 is not registered for is no such subject, and no tick is no anchor.
+func TestRespondStandardHistory5RefusalsAreTheRightTokens(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	now := clockAt(t, time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC))
+	request := request5(t, fullHistory, "")
+	wrong := request5(t, evidencerequest.Subject{Kind: evidencerequest.SubjectCheckpoints}, "")
+
+	assert.Equal(t, evidencebook.ReasonDerivationUnsupported, refusedWith(t, respondCard(t, request)), "undeclared")
+
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node", "--no-answer")
+	assert.Equal(t, evidencebook.ReasonPolicyDeclined, refusedWith(t, respondCard(t, request)), "a node that opted out")
+	assert.Equal(t, evidencebook.ReasonPolicyDeclined, refusedWith(t, respondCard(t, wrong)), "a holder that declines does not say which subjects it serves")
+
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node", "--answer")
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request)), "no finished tick yet")
+
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	require.NotNil(t, respondCard(t, request).Envelope)
+	assert.Equal(t, evidencebook.ReasonNoSuchSubject, refusedWith(t, respondCard(t, wrong)))
+}
+
+// A /5 card is as of the newest checkpoint only: a pin on an older checkpoint,
+// or on none, is a coverage the holder cannot satisfy (a signed refusal, not a
+// failed command), and so is a declaration changed after the last checkpoint.
+func TestRespondStandardHistory5ServesOnlyTheNewestAnchor(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	now := clockAt(t, time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC))
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	first := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, first.Envelope)
+	older := first.Envelope.Anchor.Digest
+
+	pinned := respondCard(t, request5(t, fullHistory, older))
+	require.NotNil(t, pinned.Envelope, "a pin on the newest anchor is answered")
+
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	newest := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, newest.Envelope)
+	require.NotEqual(t, older, newest.Envelope.Anchor.Digest)
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request5(t, fullHistory, older))), "an older anchor")
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request5(t, fullHistory, otherDigest(older)))), "no anchor")
+
+	*now = now.Add(time.Hour)
+	dealRun(t, "standard-history", "policy", "--months", "6")
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request5(t, fullHistory, ""))), "a declaration changed after the last checkpoint")
+}
