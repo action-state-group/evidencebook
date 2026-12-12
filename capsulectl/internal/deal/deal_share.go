@@ -1974,12 +1974,23 @@ const (
 )
 
 // withItemNameNotice adds the warning, and the limit, to the confirmation of a
-// copy for the counterparty, an adjudicator or an audit reader when the deal
-// states an item; a keep copy is the person's own and gets none.
-func withItemNameNotice(share map[string]any, events []sealedEvent, audience string) map[string]any {
-	if share == nil || audience == "" || audience == dealprofile.AudienceKeep || dealShareItemText(events) == "" {
+// copy for the counterparty, an adjudicator or an audit reader when the copy
+// itself names an item (a copy that withholds it says nothing of it); a keep
+// copy is the person's own and gets none. namesItem is what the copy carries,
+// not what the deal states (an x-deal-v0 adjudicator copy withholds the
+// report's item and still names it in a line of what the agent did): itemInCopy
+// for an x-deal-v0 copy, v1CopyNamesItem for an x-deal-v1 one.
+func withItemNameNotice(share map[string]any, namesItem bool, audience string) map[string]any {
+	if share == nil || audience == "" || audience == dealprofile.AudienceKeep || !namesItem {
 		return share
 	}
 	share["item_name_notice"] = dealItemNameWarning + " " + dealItemNameLimit
 	return share
+}
+
+// itemInCopy is whether the bytes of an x-deal-v0 copy hold the deal's item
+// name, in any letter case, as the share scan reads text.
+func itemInCopy(copyBytes []byte, events []sealedEvent) bool {
+	item := dealShareItemText(events)
+	return item != "" && strings.Contains(foldText(string(copyBytes)), foldText(item))
 }
