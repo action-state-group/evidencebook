@@ -10,8 +10,8 @@ name: capsulectl
 # testdata/card-registration-v0, testdata/live16-ask), which is why those paths
 # are in the filters.
 #
-# A pull request runs the plain tests and the race detector only over the
-# packages it changes (.github/scripts/race-packages.sh). internal/deal's race
+# A pull request runs the race detector only over the packages it changes
+# (.github/scripts/race-packages.sh) and the plain tests over the rest. internal/deal's race
 # pass runs in eight jobs of its own, only when the pull request touches that
 # package, what shards it, or the module's go.mod or go.sum (a pin bump changes
 # what it builds against, evidencebook#1614); scripts/pre-push.sh runs its plain pass alone
@@ -132,7 +132,8 @@ jobs:
   plan:
     # Whether this run concerns capsulectl, and which test jobs run: on a pull
     # request one race job over race-packages.sh's packages (none when it lists
-    # none), eight race shards of internal/deal when it is touched, and three
+    # none), eight race shards of internal/deal when it, what shards it or the module's
+    # go.mod or go.sum changes, and three
     # plain shards over the other packages and internal/deal; otherwise ten race
     # shards and three plain shards over every package.
     name: capsulectl plan
