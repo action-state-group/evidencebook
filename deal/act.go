@@ -260,14 +260,16 @@ func (e *NotAuthorizedError) Unwrap() []error {
 // are the holder's acts before it, in book order; settlement is the act's
 // settlement member, which rule 5 holds to the checked amount (nil for
 // none). A record a stopped run stored in the deal's step list and did not
-// append is appended first. A refusal is a [NotAuthorizedError].
+// append is appended first. A refusal is a [NotAuthorizedError]; when the
+// journal lacks a record the authorization may rest on, it wraps a
+// [xdealv1.CouldNotCheckError] (DealJournalView).
 func (s *Store) Authorize(ctx context.Context, dealID string, earlier []xdealv1.Record, act xdealv1.Record, settlement json.RawMessage) (*xdealv1.ActAuthorization, error) {
 	// A record a stopped run stored and did not append (a details change,
 	// say) is appended first, so the authorization reads it.
 	if _, err := s.Steps(ctx, dealID); err != nil {
 		return nil, err
 	}
-	journal, err := s.DealJournal(ctx, dealID)
+	view, err := s.DealJournalView(ctx, dealID)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +278,7 @@ func (s *Store) Authorize(ctx context.Context, dealID string, earlier []xdealv1.
 		ins = append(ins, xdealv1.ActIn{Record: r})
 	}
 	ins = append(ins, xdealv1.ActIn{Record: act, Settlement: settlement})
-	auths, err := xdealv1.CheckActs(journal, ins)
+	auths, err := xdealv1.CheckActsGaps(view.Records, view.Gaps, ins)
 	if err != nil {
 		return nil, &NotAuthorizedError{Err: err}
 	}
