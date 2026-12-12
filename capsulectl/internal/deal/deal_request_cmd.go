@@ -4,6 +4,7 @@ import (
 	"github.com/action-state-group/capsule-cli/cli"
 	"github.com/action-state-group/evidencebook"
 	"github.com/spf13/cobra"
+	"strings"
 )
 
 // requestCommand is `capsulectl deal request` on a deal profile: ask the
@@ -41,6 +42,10 @@ func respondCommand() *cobra.Command {
 	})
 	if cmd.Short == "" {
 		cmd.Short = "Answer a request: the History card, the counterparty copy of a deal, or an adjudicator's copy (--request FILE --requester ID --output FILE)"
+	}
+	// The help opens with the summary line, not blank lines.
+	if strings.TrimSpace(cmd.Long) == "" {
+		cmd.Long = cmd.Short
 	}
 	cmd.Long += `
 

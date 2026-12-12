@@ -58,6 +58,7 @@ func TestRespondHelpNamesTheHistoryCardConditions(t *testing.T) {
 	help, err := invoke(t, "", "--profile", "deal", "deal", "respond", "--help")
 	require.NoError(t, err)
 	flat := strings.Join(strings.Fields(help), " ")
+	assert.True(t, strings.HasPrefix(help, "Answer a"), "the help opens with its summary line, not blank lines")
 	assert.Contains(t, flat, "standard_history/5")
 	assert.Contains(t, flat, "waits until every configured witness has registered that checkpoint and the earlier ones")
 	assert.Contains(t, flat, "every later request for it is answered with the same card; after you change either, requests are refused with coverage_unsatisfiable until the next deal tick.")
