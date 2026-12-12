@@ -104,6 +104,10 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 	for _, es := range byDigest {
 		sort.Slice(es, func(i, j int) bool { return es[i].pos < es[j].pos })
 	}
+	types, err := s.stepRecordTypes(ctx, dealID)
+	if err != nil {
+		return JournalView{}, err
+	}
 	stored := map[int64]bool{} // the steps whose record is stored but not yet appended
 	for _, p := range pending {
 		stored[p.step.N] = true
@@ -116,7 +120,7 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		if len(es) == 0 {
 			if stored[st.N] {
 				// The journal's next record: the scan above holds none for it.
-				gaps = append(gaps, placed{math.MaxInt, xdealv1.Gap{State: xdealv1.GapMissing, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+				gaps = append(gaps, placed{math.MaxInt, xdealv1.Gap{State: xdealv1.GapMissing, Kind: st.Kind, RecordType: types[st.N], N: st.N, Digest: st.Digest}})
 			}
 			continue
 		}
@@ -124,9 +128,9 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		byDigest[st.Digest] = es[1:]
 		switch {
 		case !e.readable:
-			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, RecordType: types[st.N], N: st.N, Digest: st.Digest}})
 		case e.pos < last:
-			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+			gaps = append(gaps, placed{e.pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, RecordType: types[st.N], N: st.N, Digest: st.Digest}})
 			continue
 		}
 		last = max(last, e.pos)
@@ -149,6 +153,25 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		v.Gaps = append(v.Gaps, g.gap)
 	}
 	return v, nil
+}
+
+// stepRecordTypes is the type of the journal record each of a deal's steps
+// sealed, by step place ("" for none known).
+func (s *Store) stepRecordTypes(ctx context.Context, dealID string) (map[int64]string, error) {
+	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT n, record_type FROM deal_v1_events WHERE deal_id=?`, dealID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var n int64
+		var t string
+		if err := rows.Scan(&n, &t); err != nil {
+			return nil, errors.Join(err, rows.Close())
+		}
+		out[n] = t
+	}
+	return out, errors.Join(rows.Err(), rows.Close())
 }
 
 // dealJournalGap is DealJournal and whether a record it lacks stands after

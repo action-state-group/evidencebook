@@ -332,8 +332,12 @@ func (s *Store) storeSteps(ctx context.Context, dealID string, steps []preparedS
 		return err
 	}
 	for _, p := range steps {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, ?, ?, ?, ?)`,
-			dealID, p.step.N, p.step.Kind, string(p.local), p.step.Digest, p.payload); err != nil {
+		recordType := ""
+		if p.record != nil {
+			recordType = p.record.Block.RecordType
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload, record_type) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			dealID, p.step.N, p.step.Kind, string(p.local), p.step.Digest, p.payload, recordType); err != nil {
 			return errors.Join(err, tx.Rollback())
 		}
 	}

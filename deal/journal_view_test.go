@@ -77,12 +77,12 @@ func TestJournalViewCountsAPendingAppend(t *testing.T) {
 	_, err := seller.store.SealJournal(ctx, dealID, changeStep())
 	require.NoError(t, err)
 	missing := strings.Repeat("c", 64)
-	_, err = seller.db.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, 2, ?, 'null', ?, ?)`,
-		dealID, xdealv1.TypeApproval, missing, []byte("{}"))
+	_, err = seller.db.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload, record_type) VALUES (?, 2, ?, 'null', ?, ?, ?)`,
+		dealID, xdealv1.TypeApproval, missing, []byte("{}"), xdealv1.TypeApproval)
 	require.NoError(t, err)
 	v, err := seller.store.DealJournalView(ctx, dealID)
 	require.NoError(t, err)
-	assert.Equal(t, []xdealv1.Gap{{State: xdealv1.GapMissing, After: 1, Kind: xdealv1.TypeApproval, N: 2, Digest: missing}}, v.Gaps)
+	assert.Equal(t, []xdealv1.Gap{{State: xdealv1.GapMissing, After: 1, Kind: xdealv1.TypeApproval, RecordType: xdealv1.TypeApproval, N: 2, Digest: missing}}, v.Gaps)
 	var n int
 	require.NoError(t, seller.db.QueryRowContext(ctx, `SELECT count(*) FROM deal_v1_events WHERE deal_id=? AND payload IS NOT NULL`, dealID).Scan(&n))
 	assert.Equal(t, 1, n, "the read wrote nothing")
@@ -109,7 +109,7 @@ func TestJournalViewKnowsAClearedStepBySteps(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, v.Records, 1)
 	assert.Equal(t, []xdealv1.Gap{
-		{State: xdealv1.GapUnreadable, After: 1, Kind: xdealv1.TypeAgentMove, N: 2, Digest: steps[1].Digest},
+		{State: xdealv1.GapUnreadable, After: 1, Kind: xdealv1.TypeAgentMove, RecordType: xdealv1.TypeAgentMove, N: 2, Digest: steps[1].Digest},
 		{State: xdealv1.GapUnknownOwner, After: 1, Digest: steps[2].Digest},
 	}, v.Gaps)
 	journal, err := seller.store.DealJournal(ctx, dealID)
@@ -228,12 +228,12 @@ func TestAuthorizeIgnoresAnUnreadableClaim(t *testing.T) {
 	seller.tick()
 	withholdDigest(t, seller, steps[0].Digest)
 	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
-	var cnc *xdealv1.CouldNotCheckError
-	assert.False(t, errors.As(err, &cnc), "%v", err)
+	require.NoError(t, err, "a withheld claim leaves the authorization decidable")
 }
 
-// A step kind the caller names its own way ("change" for a detail_change) is
-// taken to change an authorization.
+// A step is judged by the type of the record it sealed, not by the name its
+// caller gave it (here a detail_change named "claim"), and a step sealed
+// before the type was kept is taken to change an authorization.
 func TestAuthorizeCouldNotCheckAnUnreadableChange(t *testing.T) {
 	ctx := t.Context()
 	_, seller, dealID := agreedFull(t)
@@ -245,12 +245,17 @@ func TestAuthorizeCouldNotCheckAnUnreadableChange(t *testing.T) {
 	require.NoError(t, err)
 	seller.tick()
 	change := changeStep()
-	change.Kind = "change"
+	change.Kind = "claim" // the caller's name for it says nothing of the record sealed
 	steps, err := seller.store.SealJournal(ctx, dealID, change)
 	require.NoError(t, err)
 	seller.tick()
 	withholdDigest(t, seller, steps[0].Digest)
 	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
 	var cnc *xdealv1.CouldNotCheckError
+	assert.True(t, errors.As(err, &cnc), "%v", err)
+	// A row from before the record type was kept is taken to change one too.
+	_, err = seller.db.ExecContext(ctx, `UPDATE deal_v1_events SET record_type='', kind='claim' WHERE deal_id=? AND n=?`, dealID, steps[0].N)
+	require.NoError(t, err)
+	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
 	assert.True(t, errors.As(err, &cnc), "%v", err)
 }

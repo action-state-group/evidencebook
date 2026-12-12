@@ -67,10 +67,12 @@ func TestCheckActsGapsCouldNotCheck(t *testing.T) {
 		gap  Gap
 		bad  bool
 	}{
-		{"a missing mutating step", Gap{State: GapMissing, Kind: TypeApproval, N: 4, After: 3}, true},
-		{"an unreadable options list", Gap{State: GapUnreadable, Kind: TypeAgentMove, N: 2, After: 1}, true},
-		{"a step out of order", Gap{State: GapMisordered, Kind: TypeIntent, N: 3, After: 1}, true},
-		{"an unreadable disclosure changes no authorization", Gap{State: GapUnreadable, Kind: "disclosure", N: 2, After: 1}, false},
+		{"a missing mutating step", Gap{State: GapMissing, RecordType: TypeApproval, N: 4, After: 3}, true},
+		{"an unreadable options list", Gap{State: GapUnreadable, RecordType: TypeAgentMove, N: 2, After: 1}, true},
+		{"a step out of order", Gap{State: GapMisordered, RecordType: TypeIntent, N: 3, After: 1}, true},
+		{"an unreadable disclosure changes no authorization", Gap{State: GapUnreadable, RecordType: "disclosure", N: 2, After: 1}, false},
+		{"an unreadable claim changes none", Gap{State: GapUnreadable, Kind: "change", RecordType: TypeClaim, N: 2, After: 1}, false},
+		{"a record type not known is taken to", Gap{State: GapUnreadable, Kind: "claim", N: 2, After: 1}, true},
 		{"an unknown owner outside a pick", Gap{State: GapUnknownOwner, After: 0}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

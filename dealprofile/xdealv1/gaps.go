@@ -30,14 +30,17 @@ const (
 
 // Gap is a record the deal's journal view lacks, placed among the records it
 // returned: After is how many of them stand before it (len(journal) for one
-// that is not yet in the journal). Kind, N and Digest are the step's own
+// that is not yet in the journal). Kind, RecordType, N and Digest are the step's own
 // (empty and 0 when the owner is unknown, except Digest, the record's).
 type Gap struct {
-	State  GapState
-	After  int
-	Kind   string
-	N      int64
-	Digest string
+	State GapState
+	After int
+	Kind  string
+	// RecordType is the type of the record the step sealed ("" when not
+	// known: a step sealed before the store kept it).
+	RecordType string
+	N          int64
+	Digest     string
 }
 
 // CouldNotCheckError is an authorization that cannot be decided because the
@@ -47,13 +50,11 @@ type CouldNotCheckError struct{ Reason string }
 
 func (e *CouldNotCheckError) Error() string { return "could not check: " + e.Reason }
 
-// inertKinds are the step kinds whose record can never change what an act
-// is authorized by: a step that opens the deal, a counterparty profile, a
-// disclosure, a claim (the authorization walk reads none, and ChangesDetails
-// does not list it). A step's kind is its caller's own name for it (capsulectl-deal
-// names a detail_change "change"), so any other kind is taken to change an
-// authorization.
-var inertKinds = map[string]bool{"open": true, "counterparty_profile": true, "disclosure": true, "claim": true}
+// inertTypes are the record types that can never change what an act is
+// authorized by: a disclosure and a claim (the authorization walk reads
+// neither, and ChangesDetails does not list them). A step whose record type
+// is not known, or is another, is taken to change an authorization.
+var inertTypes = map[string]bool{"disclosure": true, TypeClaim: true}
 
 // CheckActsGaps is CheckActs over a journal view that may lack records. When
 // gaps leave an authorization undecidable it returns a *CouldNotCheckError
@@ -73,8 +74,12 @@ func CheckActsGaps(journal []Record, gaps []Gap, ins []ActIn) ([]ActAuthorizatio
 
 func undecidable(journal []Record, gaps []Gap) error {
 	for _, g := range gaps {
-		if g.State != GapUnknownOwner && !inertKinds[g.Kind] {
-			return &CouldNotCheckError{Reason: fmt.Sprintf("step %d of the deal (a %s record, %s) is %s in the journal", g.N, g.Kind, g.State, g.State.where())}
+		if g.State != GapUnknownOwner && !inertTypes[g.RecordType] {
+			what := g.RecordType
+			if what == "" {
+				what = "a step of kind " + g.Kind
+			}
+			return &CouldNotCheckError{Reason: fmt.Sprintf("step %d of the deal (%s) is %s in the journal", g.N, what, g.State.where())}
 		}
 	}
 	if i, err := UnverifiedPick(journal, gaps); err != nil {
