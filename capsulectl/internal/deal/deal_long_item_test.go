@@ -152,3 +152,18 @@ func TestAPickInOnlyTheItemsNameIsRecorded(t *testing.T) {
 		assert.NotContains(t, last[len(last)-1], "asked_option")
 	})
 }
+
+// The opening words of a deal that are only an item's name: the baseline
+// carries a commitment to the name, never the name (evidencebook#1573).
+func TestAnOpeningInOnlyTheItemsNameIsRecorded(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"`+longChosen+`","asked":{"item":"`+longChosen+`"},"max_total_minor":200,"allowed":[]},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	bodies := recordBodies(t, id, "baseline")
+	require.Len(t, bodies, 1)
+	intent := bodies[0]["intent"].(map[string]any)
+	assert.Regexp(t, `^[0-9a-f]{64}$`, intent["asked_item_commitment"])
+	assert.NotContains(t, intent, "asked_option", "no list was shown before the opening")
+	assert.Nil(t, intent["asked"], "no item text in the clear")
+}
