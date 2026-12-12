@@ -31,8 +31,7 @@ func shDatabaseName(p cli.Profile) string {
 // database owns.
 func errSHOwner(dir, owner string) error {
 	return cli.InputError("The History card settings in " + dir + " belong to another deal database, " + filepath.Join(dir, owner) +
-		". One directory holds one deal store's settings, so give this profile's database its own directory. " +
-		"If " + filepath.Join(dir, owner) + " no longer exists, remove " + filepath.Join(dir, shOwnerFile) + " and run the command again.")
+		". One directory holds one deal store's settings, so give this profile's database its own directory.")
 }
 
 // checkSHOwner refuses p when its settings directory is owned by another

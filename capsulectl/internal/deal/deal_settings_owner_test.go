@@ -65,7 +65,7 @@ func TestASecondDatabaseInASettingsDirectoryIsRefused(t *testing.T) {
 		assert.ErrorIs(t, err, cli.ErrInput, name)
 		assert.Contains(t, err.Error(), dir, name)
 		assert.Contains(t, err.Error(), filepath.Join(dir, "deal.db"), name)
-		assert.Contains(t, err.Error(), filepath.Join(dir, shOwnerFile), name)
+		assert.NotContains(t, err.Error(), "remove", name)
 	}
 	p, err := cli.LoadProfile("other")
 	require.NoError(t, err)
