@@ -1838,6 +1838,17 @@ impl Chain {
                     "the user's choice is not one of the verdict's options"
                 );
             }
+            // A label the host showed is for a button the verdict offered.
+            if let Some(shown) = g(body, "shown_options").as_object() {
+                for id in shown.keys() {
+                    if !contains(g(&v, "options"), &Value::String(id.clone())) {
+                        bail!(
+                            self,
+                            "shown_options names {id}, which is not one of the verdict's options"
+                        );
+                    }
+                }
+            }
             // The card the answer was given on is committed under the verdict's own card nonce,
             // so equal commitments mean the card shown is the card checked.
             if has(body, "card_commitment") {

@@ -10536,6 +10536,36 @@
       "error": "seq position 15: a sale cut names each opened thread at most once, and only opened threads"
     },
     {
+      "name": "mutation/positive/15/body.shown_options/set={\"hold\": \"Don't buy\"}",
+      "chain": "positive",
+      "index": 14,
+      "path": [
+        "body",
+        "shown_options"
+      ],
+      "op": "set",
+      "value": {
+        "hold": "Don't buy"
+      },
+      "stage": "",
+      "error": ""
+    },
+    {
+      "name": "mutation/positive/9/body.shown_options/set={\"proceed\": \"Go\"}",
+      "chain": "positive",
+      "index": 8,
+      "path": [
+        "body",
+        "shown_options"
+      ],
+      "op": "set",
+      "value": {
+        "proceed": "Go"
+      },
+      "stage": "chain",
+      "error": "seq position 9: shown_options names proceed, which is not one of the verdict's options"
+    },
+    {
       "name": "mutation/positive/5/body.asked_item_commitment/set=\"aa00000000000000000000000000000000000000000000000000000000000001\"",
       "chain": "positive",
       "index": 4,

@@ -1559,6 +1559,10 @@ def check_chain(records):
                     fail(i, "standing-intent approval for an action the intent does not allow")
             elif v["result"] in ("pause", "deny") and body["choice"] not in v["options"]:
                 fail(i, "the user's choice is not one of the verdict's options")
+            # A label the host showed is for a button the verdict offered.
+            for shown_id in body.get("shown_options") or {}:
+                if shown_id not in v["options"]:
+                    fail(i, f"shown_options names {shown_id}, which is not one of the verdict's options")
             # The card the answer was given on is committed under the verdict's own card nonce,
             # so equal commitments mean the card shown is the card checked.
             if "card_commitment" in body:
@@ -3748,6 +3752,14 @@ def _mutation_vectors(verdict):
     # its move, and a place is one the latest options step shows (evidencebook#1573): added
     # members, which the walk above (members already there) never reaches.
     chain = [load(p)["record"] for p in sorted((FIX / "positive").glob("*.json"))]
+    # A label the host showed is for a button the verdict offered (evidencebook#1569): the
+    # hold approval's verdict (a pause) offers hold, verify_contact and proceed; the standing
+    # approval's verdict (a pass) offers none.
+    for k, value in ((14, {"hold": "Don't buy"}), (8, {"proceed": "Go"})):
+        stage, err = verdict(_relink(chain, k, apply_mutation(chain[k], ["body", "shown_options"], "set", value)))
+        out.append({"name": f"mutation/positive/{k + 1}/body.shown_options/set={json.dumps(value)}",
+                    "chain": "positive", "index": k, "path": ["body", "shown_options"], "op": "set", "value": value,
+                    "stage": stage, "error": err})
     for member, value in (("asked_item_commitment", "aa" + "0" * 61 + "1"), ("asked_option", 1)):
         stage, err = verdict(_relink(chain, 4, apply_mutation(chain[4], ["body", member], "set", value)))
         out.append({"name": f"mutation/positive/5/body.{member}/set={json.dumps(value)}",
