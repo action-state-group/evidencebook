@@ -1963,3 +1963,23 @@ func scrubTold(items []interface{}, p dealPrivate) []interface{} {
 	}
 	return items
 }
+
+// The item name goes into a copy for someone else, and the share check finds
+// numbers, codes and emails in it, not a personal name ("mug engraved for
+// Sarah Jones", evidencebook#1571). The person is told on the share's own
+// confirmation, and the assurance text says the limit.
+const (
+	dealItemNameWarning = "The item name goes into the copy; check it names no one."
+	dealItemNameLimit   = "The share check does not find a personal name inside an item name."
+)
+
+// withItemNameNotice adds the warning, and the limit, to the confirmation of a
+// copy for the counterparty, an adjudicator or an audit reader when the deal
+// states an item; a keep copy is the person's own and gets none.
+func withItemNameNotice(share map[string]any, events []sealedEvent, audience string) map[string]any {
+	if share == nil || audience == "" || audience == dealprofile.AudienceKeep || dealShareItemText(events) == "" {
+		return share
+	}
+	share["item_name_notice"] = dealItemNameWarning + " " + dealItemNameLimit
+	return share
+}

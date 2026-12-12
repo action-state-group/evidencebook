@@ -343,7 +343,7 @@ func runV1Report(c *cobra.Command) (err error) {
 				if err != nil {
 					return err
 				}
-				result["share"] = rec
+				result["share"] = withItemNameNotice(rec, events, share)
 				return nil
 			}
 		}
