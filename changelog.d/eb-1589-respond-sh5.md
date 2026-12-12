@@ -16,3 +16,4 @@
 ### Added: the deal journal says which of a deal's own steps it lacks (#1582)
 
 - `deal`: `Store.DealJournalView` reports which of a deal's own steps the held journal lacks, and `Store.Authorize` answers "could not check" (`xdealv1.CouldNotCheckError`) when a missing step could change an authorization, or a pick by place has a record the view lacks between its latest readable options step and itself (#1582). It lands in the root module (PR #1593); capsulectl picks it up with the pin bump after the next root release.
+- `deal`: two identical steps of one deal no longer lose the second's pending append; `Steps`, `DealJournalView` and authorization now see it (#1597). It lands in the root module (PR #1601).
