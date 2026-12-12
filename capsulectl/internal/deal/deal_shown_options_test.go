@@ -62,7 +62,7 @@ func TestAnApprovalWithNoShownOptionsSealsNone(t *testing.T) {
 
 func TestShownOptionsAreHeldToWhatTheCheckOffered(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want string }{
-		"a label for an option the check did not offer":  {`{"verify_contact":"Check first"}`, "not one of the options the check offered"},
+		"a label for an option the check did not offer":  {`{"verify_contact":"Check first"}`, "keys are the option ids"},
 		"the same label on two options":                  {`{"hold":"OK","proceed":"ok"}`, "the same label"},
 		"an empty label":                                 {`{"hold":"  "}`, "empty or longer than 80"},
 		"a label of 81 characters":                       {`{"hold":"` + strings.Repeat("é", 81) + `"}`, "empty or longer than 80"},
@@ -71,6 +71,9 @@ func TestShownOptionsAreHeldToWhatTheCheckOffered(t *testing.T) {
 		"an empty object":                                {`{}`, "JSON object of option id"},
 		"null":                                           {`null`, "JSON object of option id"},
 		"one label overriding to the other's card label": {`{"proceed":"Hold"}`, "the same label"},
+		"something after the object":                     {`{"proceed":"Buy anyway"}]`, "JSON object of option id"},
+		"a lone surrogate":                               {`{"proceed":"Buy \ud800"}`, "JSON object of option id"},
+		"the mapping written the wrong way round":        {`{"Buy anyway":"proceed"}`, "keys are the option ids"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			check := defenderShareCheck(t)
@@ -133,4 +136,37 @@ func TestAnAgentCardAnswerNamesTheShownLabelInTheReport(t *testing.T) {
 	raw, err := json.Marshal(dealRun(t, "report", "--deal", check["deal_id"].(string)))
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "the card was answered Share anyway")
+}
+
+// --shown-options is refused on confirm_limits whatever its value, an empty
+// one included, and nothing is sealed.
+func TestShownOptionsAreRefusedOnConfirmLimitsEvenWhenEmpty(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"buy a fawn sticker, up to a dollar","max_total_minor":100,"allowed":["pay"]},
+		"who":{"name":"eBay","domain":"ebay.com"},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	asked := note(t, id, "intent", `{"verbatim":"also cancel if needed","allowed":["pay","cancel"]}`)
+	out, err := invoke(t, "", "--profile", "deal", "deal", "note", "--deal", id, "--kind", "approval", "--check", asked["capsule_id"].(string),
+		"--choice", "confirm_limits", "--said", "yes", "--shown-options=")
+	require.Error(t, err, out)
+	assert.Contains(t, err.Error()+out, "not with confirm_limits")
+	assert.Empty(t, recordBodies(t, id, "approval"))
+}
+
+// A card whose own wording gives two options one label can still be answered
+// by id alone: the check is made only when the host passes labels.
+func TestACardWithTheSameLabelTwiceIsStillAnsweredByIdAlone(t *testing.T) {
+	assert.NoError(t, judgeShownOptions([]dealOption{{ID: "hold", Label: "OK"}, {ID: "proceed", Label: "OK"}}, nil))
+	assert.Error(t, judgeShownOptions([]dealOption{{ID: "hold", Label: "OK"}, {ID: "proceed", Label: "OK"}}, map[string]string{"hold": "OK", "proceed": "ok"}), "the host passes the same label twice")
+	assert.NoError(t, judgeShownOptions([]dealOption{{ID: "hold", Label: "OK"}, {ID: "proceed", Label: "OK"}}, map[string]string{"hold": "No"}), "the host fixes one of the two")
+}
+
+// A tapped label equal to the person's words is exempt only in its own
+// record: the same text in another field is still refused.
+func TestATappedLabelIsExemptOnlyInItsOwnApproval(t *testing.T) {
+	check := defenderShareCheck(t)
+	const label = "Yes, share my details now"
+	_, err := approvalSaying(t, check, "proceed", label, `{"proceed":"`+label+`"}`)
+	require.NoError(t, err)
+	payRefused(t, check["deal_id"].(string), `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"widget","place":"`+label+`","price_minor":80},"recourse":{"rail":"card","refundable":true}}`)
 }

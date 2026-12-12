@@ -213,9 +213,11 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			if item != "" && sameItemName(text, item) && agentItemName(e, name) {
 				continue
 			}
-			// A tapped button's label is the person's words, and the record states
-			// that label in the clear in shown_options: it is not a leak there.
-			if e.Approval != nil && name == "said" && e.Approval.ShownOptions[e.Approval.Choice] != "" && sameItemName(text, e.Approval.ShownOptions[e.Approval.Choice]) {
+			// A tapped button's label is the person's words, and this approval's record
+			// states that label in the clear in shown_options: only this step's own
+			// words, only where they equal the sealed label; every other copy of them
+			// stays a local value.
+			if e.Approval != nil && e.Approval == ev.Approval && name == "said" && e.Approval.ShownOptions[e.Approval.Choice] != "" && sameItemName(text, e.Approval.ShownOptions[e.Approval.Choice]) {
 				continue
 			}
 			if len(text) >= 24 {

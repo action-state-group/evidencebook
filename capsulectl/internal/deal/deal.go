@@ -3204,8 +3204,19 @@ func parseShownOptions(raw string) (map[string]string, error) {
 		}
 		out[id] = label
 	}
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') || dec.More() || len(out) == 0 {
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') || len(out) == 0 {
 		return nil, bad
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, bad // something after the object
+	}
+	if !utf8.ValidString(raw) {
+		return nil, bad
+	}
+	for _, label := range out {
+		if strings.ContainsRune(label, utf8.RuneError) { // a lone surrogate decodes to this
+			return nil, bad
+		}
 	}
 	return out, nil
 }
@@ -3219,11 +3230,14 @@ func parseShownOptions(raw string) (map[string]string, error) {
 func judgeShownOptions(offered []dealOption, shown map[string]string) error {
 	for _, id := range slices.Sorted(maps.Keys(shown)) {
 		if !slices.ContainsFunc(offered, func(o dealOption) bool { return o.ID == id }) {
-			return cli.InputError("--shown-options names " + id + ", which is not one of the options the check offered")
+			return cli.InputError("--shown-options keys are the option ids the check offered (" + strings.Join(offeredOptionIDs(offered), ", ") + ")")
 		}
 		if strings.TrimSpace(shown[id]) == "" || utf8.RuneCountInString(shown[id]) > 80 {
 			return cli.InputError("--shown-options gives " + id + " a label that is empty or longer than 80 characters")
 		}
+	}
+	if len(shown) == 0 {
+		return nil // an answer by id alone: the card's own labels, as the check sealed them
 	}
 	seen := map[string]string{}
 	for _, o := range offered {
@@ -3241,4 +3255,12 @@ func judgeShownOptions(offered []dealOption, shown map[string]string) error {
 		seen[key] = o.ID
 	}
 	return nil
+}
+
+func offeredOptionIDs(offered []dealOption) []string {
+	ids := make([]string, len(offered))
+	for i, o := range offered {
+		ids[i] = o.ID
+	}
+	return ids
 }
