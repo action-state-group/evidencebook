@@ -377,6 +377,40 @@ func TestApprovalMigration(t *testing.T) {
 	f.pay(c)
 	run("identifier-changed-after-check", "a detail_change between the check and the act needs a new check", f, false)
 
+	// An intent that states the item by a commitment or a shown option's place
+	// is a new pick: the check before it no longer covers the act (x-deal-v0
+	// section 6 rules 5 and 13), whether or not it states its move.
+	f = newFlow()
+	c = f.check("pay")
+	f.approve(f.verdict(c, "pass"), "user", true)
+	f.seal(TypeIntent, false, &IntentBody{IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("pick verbatim"), AskedItemCommitment: hx('a')}})
+	f.pay(c)
+	run("item-stated-by-commitment-after-check", "the opening intent states the item by a commitment after the check: a new check is needed", f, false)
+
+	f = newFlow()
+	f.intent("pay")
+	c = f.check("pay")
+	f.approve(f.verdict(c, "pass"), "user", true)
+	f.seal(TypeIntent, false, &IntentBody{IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("pick verbatim"), Move: "picked", AskedOption: 2}})
+	f.pay(c)
+	run("item-stated-by-place-after-check", "a later intent states the item by a shown option's place after the check: a new check is needed", f, false)
+
+	f = newFlow()
+	f.intent("pay")
+	f.seal(TypeIntent, false, &IntentBody{IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("pick verbatim"), AskedOption: 2}})
+	c = f.check("pay")
+	f.approve(f.verdict(c, "pass"), "user", true)
+	f.pay(c)
+	run("item-stated-by-place-without-its-move", "a later intent that states the item by place carries its move", f, false)
+
+	f = newFlow()
+	f.intent("pay")
+	f.seal(TypeIntent, false, &IntentBody{IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("pick verbatim"), Move: "picked", AskedOption: 2}})
+	c = f.check("pay")
+	f.approve(f.verdict(c, "pass"), "user", true)
+	f.pay(c)
+	run("item-stated-by-place-before-check", "a pick by place before the check leaves the check covering the act", f, true)
+
 	f = newFlow()
 	c = f.check("pay")
 	v = f.verdict(c, "pass")

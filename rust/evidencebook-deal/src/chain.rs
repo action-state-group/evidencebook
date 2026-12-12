@@ -771,8 +771,7 @@ impl Chain {
             && (has(kb, "counterparty") || has(kbody, "counterparty_facts"));
         let leg = tk == TYPE_INTENT && has(kb, "counterparty");
         let pick = (tk == TYPE_INTENT
-            && has(kbody, "move")
-            && (has(g(kbody, "asked"), "item")
+            && ((has(kbody, "move") && has(g(kbody, "asked"), "item"))
                 || has(kbody, "asked_option")
                 || has(kbody, "asked_item_commitment")))
             || (tk == TYPE_AGENT_MOVE && string_is(g(kbody, "move"), "chose"));

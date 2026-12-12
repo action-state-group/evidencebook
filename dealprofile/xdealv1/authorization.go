@@ -319,7 +319,6 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 	confirmed := map[int]bool{}
 	var confirmations []int
 	firstIntent := -1
-	var options int64 // the places of the latest options step shown
 	var last time.Time
 	nonces := map[string]int{}
 	for i, r := range journal {
@@ -363,20 +362,18 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 			return js[0], nil
 		}
 		switch r.Block.RecordType {
-		case TypeAgentMove:
-			if b, _ := bodyOf[dealprofile.AgentMoveBody](r.Body); b != nil && b.Move == "options" {
-				options = int64(len(b.Options))
-			}
 		case TypeIntent:
-			// An intent that states the item as a shown option's place or as
-			// a commitment declares its move, and a place is one the latest
-			// options step shows (x-deal-v0, section 6 rule 13).
+			// A later intent that states the item as a shown option's place or
+			// as a commitment declares its move (x-deal-v0, section 6 rule 13).
 			if b := intentV0(r.Body); b != nil {
 				// The opening intent states no move; a later one does.
 				if (b.AskedOption != 0 || b.AskedItemCommitment != "") && b.Move == "" && firstIntent >= 0 {
 					return nil, bad("an intent stating the item by option place or commitment carries its move")
 				}
-				if b.AskedOption != 0 && (b.AskedOption < 1 || b.AskedOption > options) {
+				// The journal holds only the records whose payloads are held, so
+				// the options step a place names may be one it lacks: the
+				// upper bound is the chain stage's, over a whole chain.
+				if b.AskedOption != 0 && b.AskedOption < 1 {
 					return nil, bad("asked_option names no option of the latest options step")
 				}
 			}
@@ -512,7 +509,7 @@ func ChangesDetails(r Record) bool {
 		return r.Block.Counterparty != nil || (b != nil && b.CounterpartyFacts != nil)
 	case TypeIntent:
 		b := intentV0(r.Body)
-		return r.Block.Counterparty != nil || (b != nil && b.Move != "" && b.NamesItem())
+		return r.Block.Counterparty != nil || (b != nil && ((b.Move != "" && b.NamesItem()) || b.AskedOption != 0 || b.AskedItemCommitment != ""))
 	case TypeAgentMove:
 		b, _ := bodyOf[dealprofile.AgentMoveBody](r.Body)
 		return b != nil && b.Move == "chose"

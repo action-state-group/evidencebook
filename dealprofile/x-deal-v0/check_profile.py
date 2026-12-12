@@ -1164,7 +1164,7 @@ def check_chain(records):
             t_k = kb["record_type"]
             identity = t_k in ("message", "evidence") and ("counterparty" in kb or "counterparty_facts" in kbody)
             leg = t_k == "intent" and "counterparty" in kb
-            pick = (t_k == "intent" and "move" in kbody and ("item" in kbody.get("asked", {}) or "asked_option" in kbody or "asked_item_commitment" in kbody)) or \
+            pick = (t_k == "intent" and ("move" in kbody and "item" in kbody.get("asked", {}) or "asked_option" in kbody or "asked_item_commitment" in kbody)) or \
                 (t_k == "agent_move" and kbody.get("move") == "chose")
             return t_k == "detail_change" or identity or leg or pick
 
@@ -1404,7 +1404,7 @@ def check_chain(records):
             # options step shows.
             if ("asked_option" in body or "asked_item_commitment" in body) and "move" not in body:
                 fail(i, "an intent stating the item by option place or commitment carries its move")
-            if "asked_option" in body and not (isinstance(body["asked_option"], int) and 1 <= body["asked_option"] <= options_shown):
+            if "asked_option" in body and not (type(body["asked_option"]) is int and 1 <= body["asked_option"] <= options_shown):
                 fail(i, "asked_option names no option of the latest options step")
             # An intent narrows the limits in force; asking for more is a
             # proposal that applies only once the user confirms it.
@@ -1420,7 +1420,7 @@ def check_chain(records):
                 delegated = [d for d in delegated if d != "item"]
         elif t == "agent_move":
             if body["move"] == "options":
-                options_shown = len(body.get("options") or [])
+                options_shown = len(body["options"]) if isinstance(body.get("options"), list) else 0
             # The agent chooses an item only where the user's words handed
             # it the choice.
             if body["move"] == "chose" and "item" not in delegated:

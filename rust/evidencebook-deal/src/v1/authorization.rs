@@ -257,8 +257,6 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
     let mut confirmed: BTreeMap<usize, bool> = BTreeMap::new();
     let mut confirmations: Vec<usize> = Vec::new();
     let mut first_intent: Option<usize> = None;
-    // The places of the latest options step shown.
-    let mut options: i64 = 0;
     // Go's zero Time: at never decreases from it, so a year-0 time is refused.
     let mut last: Option<(i64, u32)> = Some((super::gotime::ZERO, 0));
     let mut nonces: BTreeMap<String, usize> = BTreeMap::new();
@@ -305,13 +303,6 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
             Ok(js[0])
         };
         match r.block.record_type.as_str() {
-            TYPE_AGENT_MOVE => {
-                if let Body::AgentMove(b) = &r.body {
-                    if b.r#move == "options" {
-                        options = b.options.as_ref().map_or(0, |o| o.len() as i64);
-                    }
-                }
-            }
             TYPE_INTENT => {
                 // An intent that states the item as a shown option's place or
                 // as a commitment declares its move, and a place is one the
@@ -325,7 +316,7 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
                         return Err(bad("an intent stating the item by option place or commitment carries its move".to_string()));
                     }
                     if let Some(place) = b.asked_option {
-                        if place < 1 || place > options {
+                        if place < 1 {
                             return Err(bad(
                                 "asked_option names no option of the latest options step"
                                     .to_string(),
@@ -436,6 +427,8 @@ fn changes_details(r: &Record) -> bool {
             let b = &b.v0;
             r.block.counterparty.is_some()
                 || (b.r#move.as_deref().is_some_and(|m| !m.is_empty()) && b.names_item())
+                || b.asked_option.is_some()
+                || b.asked_item_commitment.is_some()
         }
         Body::AgentMove(b) => b.r#move == "chose",
         _ => false,
