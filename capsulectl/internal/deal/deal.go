@@ -2144,6 +2144,9 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	if a.Choice != "confirm_limits" {
 		return cli.InputError("an intent note is answered only with --choice confirm_limits")
 	}
+	if said := wordsAlreadySaid(events[:i+1], a.Said); said {
+		return cli.InputError("--said repeats words the user already said before this pause: the answer to a pause is what they say after being shown it. Show the pause, ask, and seal their new words")
+	}
 	state, err := foldDeal(events)
 	if err != nil {
 		return err
@@ -2164,6 +2167,42 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	a.Limits = &dealLimits{Previous: cur, New: proposed}
 	a.Proceed = a.Reason == ""
 	return nil
+}
+
+// wordsAlreadySaid reports whether said, normalized (case, spacing and edge
+// punctuation ignored), equals any words of the user sealed in events: the
+// errand's opening words, an intent note's words (the proposal's own
+// included, since those words are what caused the pause), an earlier answer
+// and a user message. Words that caused a pause cannot be the answer to it
+// (evidencebook#1572).
+func wordsAlreadySaid(events []sealedEvent, said string) bool {
+	norm := func(s string) string {
+		return strings.ToLower(strings.Trim(strings.Join(strings.Fields(s), " "), ".,;:!?\"' "))
+	}
+	want := norm(said)
+	if want == "" {
+		return false
+	}
+	for _, se := range events {
+		e := se.Event
+		var words []string
+		switch {
+		case e.Open != nil:
+			words = append(words, e.Open.Intent.Verbatim)
+		case e.Intent != nil:
+			words = append(words, e.Intent.Verbatim)
+		case e.Approval != nil:
+			words = append(words, e.Approval.Said)
+		case e.Message != nil && e.Message.From == "user":
+			words = append(words, e.Message.Text)
+		}
+		for _, w := range words {
+			if norm(w) == want {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func dealCheckCommand() *cobra.Command {
