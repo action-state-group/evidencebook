@@ -308,7 +308,7 @@
         "party_role": { "description": "Which side of the deal the user is on. Absent means buyer (every deal sealed before it was recorded); set when the deal opens and the same on every later intent.", "enum": ["buyer", "seller"] },
         "asked": { "$ref": "#/$defs/terms" },
         "asked_option": { "description": "The user picked a shown option by saying only its name: the place (from 1) of that option in the latest options step. The name is the user's committed words, so the record carries the place, not asked.item. Carried instead of asked.item.", "type": "integer", "minimum": 1, "maximum": 20 },
-        "asked_item_commitment": { "description": "The salted commitment (commit_alg) to the item's name, where the user said only that name and no shown option names it. Carried instead of asked.item.", "$ref": "#/$defs/hex64" },
+        "asked_item_commitment": { "description": "The salted commitment (commit_alg) to the item's name, where the user said only that name and no shown option names it, or several share it and nothing tells them apart. Carried instead of asked.item.", "$ref": "#/$defs/hex64" },
         "max_total_minor": { "$ref": "#/$defs/safe_uint" },
         "bounds_commitment": { "description": "The salted commitment (commit_alg) to the commercial-bounds/v0 document holding the lowest total the user will take (min_total_minor). The floor itself is never in a record; the user's own copy carries its opening.", "$ref": "#/$defs/hex64" },
         "allowed": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/point_of_no_return" } },
