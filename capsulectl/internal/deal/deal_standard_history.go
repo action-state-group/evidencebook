@@ -97,7 +97,7 @@ type shCut struct {
 // recordSHCut keeps the cut time of the tick just made (the newest only: a
 // card as of an older tick falls back to that tick's coarsened time).
 func recordSHCut(p cli.Profile, n uint64, at time.Time) error {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, true)
 	if err != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func recordSHCut(p cli.Profile, n uint64, at time.Time) error {
 // tick's own (minute-coarsened) time, which can only make a
 // change look later than the cut, never earlier.
 func cutOf(p cli.Profile, n uint64, coarse time.Time) time.Time {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, false)
 	if err != nil {
 		return coarse
 	}
@@ -164,7 +164,7 @@ func shDir(p cli.Profile) (string, error) {
 // readSHSettings reads the declaration; ok is false before the first
 // `declare`.
 func readSHSettings(p cli.Profile) (s shSettings, ok bool, err error) {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, false)
 	if err != nil {
 		return s, false, err
 	}
@@ -188,6 +188,11 @@ func readSHSettings(p cli.Profile) (s shSettings, ok bool, err error) {
 // it read before another one's change (evidencebook#1602). The caller must
 // not hold a session: the lock is not reentrant.
 func lockSHSettings(c *cobra.Command, p cli.Profile) (func() error, error) {
+	// A database that does not own the settings directory is refused before
+	// its lock file is made (evidencebook#1608).
+	if err := checkSHOwner(p); err != nil {
+		return nil, err
+	}
 	dbPath, err := filepath.Abs(p.Connection.Database)
 	if err != nil {
 		return nil, err
@@ -200,7 +205,7 @@ func lockSHSettings(c *cobra.Command, p cli.Profile) (func() error, error) {
 var shBetweenPolicyWrites func()
 
 func writeSHSettings(p cli.Profile, s shSettings) error {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, true)
 	if err != nil {
 		return err
 	}
@@ -215,7 +220,7 @@ func writeSHSettings(p cli.Profile, s shSettings) error {
 // card's policy digest is the SHA-256 of these octets (SH §5.1), so a
 // holder who never set one has the default octets, not a missing policy.
 func readSHPolicy(p cli.Profile) (standardhistory.Policy, error) {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, false)
 	if err != nil {
 		return standardhistory.Policy{}, err
 	}
@@ -256,7 +261,7 @@ func shPolicyOctets(months int, all bool) ([]byte, error) {
 
 // currentSHPolicyOctets are the octets in force: the file's, or the default's.
 func currentSHPolicyOctets(p cli.Profile) ([]byte, error) {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, false)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +273,7 @@ func currentSHPolicyOctets(p cli.Profile) ([]byte, error) {
 }
 
 func writeSHPolicy(p cli.Profile, months int, all bool) error {
-	dir, err := shDir(p)
+	dir, err := shOwnerDir(p, true)
 	if err != nil {
 		return err
 	}

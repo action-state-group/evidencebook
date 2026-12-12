@@ -205,6 +205,9 @@ func openDealSession(ctx context.Context, p cli.Profile) (_ *dealSession, err er
 	if _, err = os.Stat(dbPath); err != nil {
 		return nil, cli.InputError("deal store does not exist; run `deal init`")
 	}
+	if err = checkSHOwner(p); err != nil {
+		return nil, err
+	}
 	s := &dealSession{p: p, key: key, keys: keys}
 	// A profile that pins a check plugin: its adapter's rules checker is what the
 	// rest of the session reads (check_plugin.go).
@@ -1227,6 +1230,13 @@ func dealInitCommand() *cobra.Command {
 			} else if !errors.Is(err, os.ErrNotExist) {
 				return err
 			}
+		}
+		// The directory's History card settings may already belong to another
+		// database (evidencebook#1608): refuse before anything is written.
+		var target cli.Profile
+		target.Connection.Database = filepath.Join(dir, "deal.db")
+		if err = checkSHOwner(target); err != nil {
+			return err
 		}
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return err
