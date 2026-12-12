@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Changed: capsulectl requires evidencebook v0.27.0 and capsule-cli v0.1.13
+
+- `capsulectl-deal` takes the root module's journal gap view (#1582): an act is refused with "the act is not authorized: could not check: ..." when a step of the deal's own that can change its authorization is missing, withheld or out of order, and a pick by place is refused when a record the journal lacks stands between the pick and the last options list the journal holds before it (or the journal's start, when it holds none), so the list it names may be a newer one. It also keeps two identical steps of one deal apart (#1597).
+- The plugins build against capsule-cli v0.1.13, the core released with them. Coming from capsulectl v0.1.11, the core also changes what verification accepts (v0.1.12): for example, a `ledger` profile that pins any key now holds disclosure lines to its pins. Read the [v0.1.12](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.12) and [v0.1.13](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.13) notes; v0.1.13 fixes a data race when two command trees are built at once.
+- `capsulectl book --help` and `capsulectl deal --help` now list only that plugin's own commands (capsule-cli#722). Core commands still run there, and `capsulectl --help` lists them.
+
+### Fixed: `deal standard-history policy`, `declare` and `rules-verdict policy` write under the deal store's lock
+
+- The three commands that change the History card's settings now take the lock `tick`, `respond` and `card` hold, so a tick or a card build can no longer land between the policy's change time and its window, and one command can no longer write back settings it read before another's change (#1602). A command waiting on the lock gives up when its context ends.
+- `capsulectl --help` and `capsulectl plugin ls` no longer list `reconcile` under `deal`: the old name of `deal audit-host` stays hidden, as `deal --help` already shows it (#1606).
+
 ## v0.27.0 (2026-12-12)
 
 Every pull request merged since v0.26.0:
