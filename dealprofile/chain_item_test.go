@@ -2,6 +2,7 @@ package dealprofile
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -72,4 +73,38 @@ func TestIntentBodyCarriesTheItemsPlaceAndCommitment(t *testing.T) {
 		})
 	}
 	assert.False(t, (&IntentBody{VerbatimCommitment: hex}).NamesItem())
+}
+
+// An approval's shown_options are the host's labels by option id; the typed
+// body reads and writes them back (evidencebook#1569).
+func TestApprovalBodyCarriesTheLabelsTheHostShowed(t *testing.T) {
+	const hex = "aa00000000000000000000000000000000000000000000000000000000000001"
+	in := `{"choice":"proceed","proceed":true,"approver":"user","said_commitment":"` + hex + `","shown_options":{"hold":"Don't buy","proceed":"Buy anyway"}}`
+	var b ApprovalBody
+	dec := json.NewDecoder(strings.NewReader(in))
+	dec.DisallowUnknownFields()
+	require.NoError(t, dec.Decode(&b))
+	assert.Equal(t, map[string]string{"hold": "Don't buy", "proceed": "Buy anyway"}, b.ShownOptions)
+	out, err := json.Marshal(b)
+	require.NoError(t, err)
+	assert.JSONEq(t, in, string(out))
+}
+
+// The schema takes shown_options on an answer to a check's card, by option id
+// only, and never on confirm_limits.
+func TestShownOptionsAreTheSchemasToTake(t *testing.T) {
+	approval := func(t *testing.T, fixture string, shown any) error {
+		t.Helper()
+		var f struct {
+			Record map[string]any `json:"record"`
+		}
+		readJSON(t, filepath.Join("x-deal-v0", "fixtures", "positive", fixture), &f)
+		f.Record["body"].(map[string]any)["shown_options"] = shown
+		return Check(f.Record, nil)
+	}
+	assert.NoError(t, approval(t, "15-approval-hold.json", map[string]any{"hold": "Don't buy", "proceed": "Buy anyway"}))
+	assert.Error(t, approval(t, "15-approval-hold.json", map[string]any{"buy": "Buy anyway"}), "an id the card has no option for")
+	assert.Error(t, approval(t, "15-approval-hold.json", map[string]any{}), "no label")
+	assert.Error(t, approval(t, "15-approval-hold.json", map[string]any{"hold": ""}), "an empty label")
+	assert.Error(t, approval(t, "06-approval-confirm-limits.json", map[string]any{"proceed": "Yes"}), "not on confirm_limits")
 }

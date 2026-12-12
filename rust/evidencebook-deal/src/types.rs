@@ -653,6 +653,8 @@ pub struct ApprovalBody {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_commitment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_options: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_commitment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<ApprovalBodyLimits>,
