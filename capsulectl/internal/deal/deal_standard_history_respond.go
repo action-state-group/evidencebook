@@ -3,7 +3,6 @@ package deal
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -149,6 +148,13 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		// a tick that supersedes the anchor while the card is built, a store
 		// in the older layout and a stale declaration are each a coverage the
 		// holder cannot satisfy, not a fault.
+		// A store in the older layout has no card to wait for, and no
+		// handover to read: it is a coverage the holder cannot satisfy.
+		if _, err = s.requireMigrated(ctx); errors.Is(err, errNotMigratedSentinel) {
+			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
+		} else if err != nil {
+			return nil, nil, err
+		}
 		var settled bool
 		settled, err = s.receiptsSettled(ctx, cadence, tick.N)
 		if err != nil {
@@ -262,13 +268,11 @@ func handoverReceiptsHeld(h evidencebook.Handover, urls []string) bool {
 	return true
 }
 
-// configuredWitnessEndpoints are the witnesses the profile asks to register
-// its checkpoints: its own endpoint and a joined host's.
+// configuredWitnessEndpoints are the witnesses a profile's checkpoints are
+// queued for, as the receipts name them (trimEndpoint): a member's checkpoints
+// are stamped through its host alone (deal_shelf.go, evidencebook#1085), so a
+// joined profile's is the host's endpoint; any other profile's is its own.
 func configuredWitnessEndpoints(p cli.Profile) ([]string, error) {
-	var urls []string
-	if p.Checkpoint.Endpoint != "" {
-		urls = append(urls, p.Checkpoint.Endpoint)
-	}
 	dir, err := joinedHost(p)
 	if err != nil {
 		return nil, err
@@ -278,9 +282,13 @@ func configuredWitnessEndpoints(p cli.Profile) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if hs.Endpoint != "" && !slices.Contains(urls, hs.Endpoint) {
-			urls = append(urls, hs.Endpoint)
+		if hs.Endpoint == "" {
+			return nil, nil
 		}
+		return []string{trimEndpoint(hs.Endpoint)}, nil
 	}
-	return urls, nil
+	if p.Checkpoint.Endpoint == "" {
+		return nil, nil
+	}
+	return []string{trimEndpoint(p.Checkpoint.Endpoint)}, nil
 }

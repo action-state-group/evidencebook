@@ -221,3 +221,17 @@ func TestHandoverReceiptsHeld(t *testing.T) {
 	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{Receipts: r("https://a")}, both), "the anchor lacks one witness")
 	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{}, both), "no receipt at all")
 }
+
+// The witness a receipt names is the profile's endpoint without a trailing
+// slash, so the check compares it that way; a profile joined to a host waits
+// on the host's witness alone, as its checkpoints are stamped through it only.
+func TestConfiguredWitnessEndpointsAreTheOnesReceiptsName(t *testing.T) {
+	p := cli.Profile{}
+	got, err := configuredWitnessEndpoints(p)
+	require.NoError(t, err)
+	assert.Empty(t, got, "no witness configured: no receipt can arrive")
+	p.Checkpoint.Endpoint = "https://witness.example/"
+	got, err = configuredWitnessEndpoints(p)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"https://witness.example"}, got)
+}
