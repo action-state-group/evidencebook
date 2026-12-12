@@ -423,7 +423,7 @@ git -C "$pp/repo" reset -q --hard "$pp_base" && git -C "$pp/repo" update-ref ref
 # A TERM to the script stops the running step and what it started.
 pp_commit capsulectl/internal/book/book.go 'package book\n\n// changed\n'
 printf '#!/bin/sh\n[ "$1" != vet ] || { echo $$ > "%s/vet.pid"; exec sleep 60; }\nexec "%s" "$@"\n' "$pp" "$(command -v go)" > "$pp/go"
-(cd "$pp/repo" && PATH="$pp:$PATH" RAN="$pp/ran" exec bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
+(cd "$pp/repo" && exec env -u ASG_CHECK_BASE PATH="$pp:$PATH" RAN="$pp/ran" bash scripts/pre-push.sh) > "$pp/out" 2>&1 &
 script=$!
 for ((i = 0; i < 300; i++)); do [[ -s "$pp/vet.pid" ]] && break; sleep 0.1; done
 start=$SECONDS st=0
@@ -696,6 +696,13 @@ for f in .github/workflows/capsulectl.yml .github/scripts/go-test-queue.sh .gith
   # A comment, not a command: the step runs the scripts it changes.
   APPEND='# x' deal_shards "plan: $f alone races it" 8 "$f"
 done
+# A dependency pin bump alone (evidencebook#1614): go.mod and go.sum race it too,
+# each edited so the file still parses; a nested testdata go.mod does not; the
+# root go.mod is not a capsulectl input, so the path gate skips the run.
+APPEND='// x' deal_shards "plan: capsulectl/go.mod alone races it" 8 capsulectl/go.mod
+APPEND=' ' deal_shards "plan: capsulectl/go.sum alone races it" 8 capsulectl/go.sum
+deal_shards "plan: a nested go.mod does not" 0 capsulectl/internal/book/testdata/go.mod
+APPEND='// x' listing "plan: the root go.mod is not a capsulectl input" capsulectl plan 0 run=false go.mod
 # A selector that fails fails the plan, never drops the shards. The fake fails
 # only the call that selects what the change touches.
 (cd "$lp/repo" && git checkout -q -B t base &&

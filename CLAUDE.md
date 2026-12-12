@@ -148,7 +148,7 @@ their changes do not reach (the `CI scripts` job runs on every pull request), an
 `leak-lint` and `fragments` are the checks to require. On a pull request the race detector runs only over the packages
 the change reaches (`.github/scripts/race-packages.sh`);
 `capsulectl/internal/deal` is raced, in eight shards, only when the change touches
-it or what shards it (evidencebook#1404); the Goose loop runs only when its own
+it, what shards it, or the module's `go.mod` or `go.sum` (evidencebook#1404, #1614); the Goose loop runs only when its own
 files change. Push to main and the nightly (ci.yml and capsulectl.yml) run
 everything, and a red run there opens or comments on one `ci-red` issue per
 workflow (`.github/scripts/report-failure.sh`), which the coordinator's
