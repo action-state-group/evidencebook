@@ -308,9 +308,7 @@ func TestMarkNamedItem(t *testing.T) {
 		assert.EqualValues(t, 1, i.AskedOption)
 		two := dealState{options: []dealOptionShown{{Item: longChosen}, {Item: longChosen, Who: &other}}}
 		j := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}, Who: &shop}
-		markNamedItem(&j, &two)
-		assert.EqualValues(t, 0, j.AskedOption, "two of that name, neither the merchant named: a commitment")
-		assert.True(t, j.AskedItemCommitted)
+		require.Error(t, markNamedItem(&j, &two), "two of that name, neither the merchant named: ask which")
 	})
 	t.Run("the opening has no list", func(t *testing.T) {
 		i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}}
@@ -376,13 +374,15 @@ func TestAPickedNameWithSpacesRoundItIsRefusedInAnotherField(t *testing.T) {
 	payRefused(t, id, `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"note":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
 }
 
-// A name two options share, with no merchant to tell them apart, is committed
-// and picks neither: the selection takes no price from the first.
-func TestANameTwoOptionsShareIsNoPick(t *testing.T) {
+// A name two options share, with no merchant to tell them apart, is the
+// user's to settle: the intent is refused and says to ask which one, so the
+// record never holds a pick it cannot place.
+func TestANameTwoOptionsShareIsRefusedUntilTheUserSaysWhich(t *testing.T) {
 	st := dealState{options: []dealOptionShown{{Item: longChosen, PriceMinor: ptrInt64(80)}, {Item: longChosen, PriceMinor: ptrInt64(90)}}}
 	i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}}
-	markNamedItem(&i, &st)
-	assert.True(t, i.AskedItemCommitted)
-	_, ok := st.pickedOption(i)
-	assert.False(t, ok)
+	err := markNamedItem(&i, &st)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ask the user which one")
+	assert.False(t, i.AskedItemCommitted)
+	assert.EqualValues(t, 0, i.AskedOption)
 }

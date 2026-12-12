@@ -1627,7 +1627,7 @@ func normalizeTerms(t *dealTerms) error {
 }
 
 func normalizeOpen(o *dealOpen) error {
-	markNamedItem(&o.Intent, nil)
+	_ = markNamedItem(&o.Intent, nil) // an opening has no list, so no refusal
 	o.Channel = channelToken(o.Channel)
 	if o.Channel == "" {
 		o.Channel = "other"
