@@ -231,31 +231,37 @@ func v1CardRefusal(err error) (string, bool) {
 // first, so once it has registered the anchor it has registered every
 // checkpoint sent to it before.
 func (s *dealSession) receiptsSettled(ctx context.Context, c *evidencebook.Cadence, n uint64) (bool, error) {
-	urls, err := configuredWitnessEndpoints(s.p)
-	if err != nil || len(urls) == 0 {
+	sets, err := configuredWitnessSets(s.p)
+	if err != nil || len(sets) == 0 {
 		return true, err
 	}
 	h, err := c.Handover(ctx, n)
 	if err != nil {
 		return false, err
 	}
-	return handoverReceiptsHeld(h, urls), nil
+	return handoverReceiptsHeld(h, sets), nil
 }
 
 // handoverReceiptsHeld is whether the handover's anchor and each earlier
-// checkpoint it carries have a receipt from every witness url.
-func handoverReceiptsHeld(h evidencebook.Handover, urls []string) bool {
+// checkpoint it carries have a receipt from every witness of one of the sets
+// (a checkpoint registered before the profile joined a host holds its own
+// witness's receipt, which a host never adds).
+func handoverReceiptsHeld(h evidencebook.Handover, sets [][]string) bool {
 	held := func(receipts []evidencebook.WitnessReceipt) bool {
 		have := map[string]bool{}
 		for _, r := range receipts {
 			have[r.TSURL] = true
 		}
-		for _, u := range urls {
-			if !have[u] {
-				return false
+		for _, set := range sets {
+			all := true
+			for _, u := range set {
+				all = all && have[u]
+			}
+			if all {
+				return true
 			}
 		}
-		return true
+		return false
 	}
 	if !held(h.Receipts) {
 		return false
@@ -268,27 +274,37 @@ func handoverReceiptsHeld(h evidencebook.Handover, urls []string) bool {
 	return true
 }
 
-// configuredWitnessEndpoints are the witnesses a profile's checkpoints are
-// queued for, as the receipts name them (trimEndpoint): a member's checkpoints
+// configuredWitnessSets are the witness sets whose receipts settle a
+// checkpoint, as the receipts name them (trimEndpoint). A member's checkpoints
 // are stamped through its host alone (deal_shelf.go, evidencebook#1085), so a
-// joined profile's is the host's endpoint; any other profile's is its own.
-func configuredWitnessEndpoints(p cli.Profile) ([]string, error) {
+// joined profile's current set is the host's endpoint, and its own endpoint's
+// set stays acceptable for checkpoints registered before it joined; any other
+// profile's set is its own endpoint. No set means no witness is configured.
+func configuredWitnessSets(p cli.Profile) ([][]string, error) {
+	var own []string
+	if p.Checkpoint.Endpoint != "" {
+		own = []string{trimEndpoint(p.Checkpoint.Endpoint)}
+	}
 	dir, err := joinedHost(p)
 	if err != nil {
 		return nil, err
 	}
-	if dir != "" {
-		hs, _, err := readHost(dir)
-		if err != nil {
-			return nil, err
-		}
-		if hs.Endpoint == "" {
+	if dir == "" {
+		if own == nil {
 			return nil, nil
 		}
-		return []string{trimEndpoint(hs.Endpoint)}, nil
+		return [][]string{own}, nil
 	}
-	if p.Checkpoint.Endpoint == "" {
-		return nil, nil
+	hs, _, err := readHost(dir)
+	if err != nil {
+		return nil, err
 	}
-	return []string{trimEndpoint(p.Checkpoint.Endpoint)}, nil
+	var sets [][]string
+	if hs.Endpoint != "" {
+		sets = append(sets, []string{trimEndpoint(hs.Endpoint)})
+	}
+	if own != nil {
+		sets = append(sets, own)
+	}
+	return sets, nil
 }

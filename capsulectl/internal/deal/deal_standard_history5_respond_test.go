@@ -204,7 +204,9 @@ func TestRespondStandardHistory5WaitsForTheWitnessReceipts(t *testing.T) {
 }
 
 // The handover's anchor and each earlier checkpoint it carries must have a
-// receipt from every configured witness; one missing anywhere is not settled.
+// receipt from every witness of one acceptable set; one missing anywhere is
+// not settled, and a checkpoint a joined profile's own witness registered
+// before it joined a host is settled by that witness alone.
 func TestHandoverReceiptsHeld(t *testing.T) {
 	r := func(urls ...string) []evidencebook.WitnessReceipt {
 		var out []evidencebook.WitnessReceipt
@@ -213,25 +215,31 @@ func TestHandoverReceiptsHeld(t *testing.T) {
 		}
 		return out
 	}
-	both := []string{"https://a", "https://b"}
+	both := [][]string{{"https://a", "https://b"}}
 	h := evidencebook.Handover{Receipts: r("https://a", "https://b"), Witnessed: []evidencebook.HandoverCheckpoint{{Receipts: r("https://b", "https://a")}}}
 	assert.True(t, handoverReceiptsHeld(h, both))
 	h.Witnessed = append(h.Witnessed, evidencebook.HandoverCheckpoint{Receipts: r("https://a")})
 	assert.False(t, handoverReceiptsHeld(h, both), "an earlier checkpoint lacks one witness")
 	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{Receipts: r("https://a")}, both), "the anchor lacks one witness")
 	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{}, both), "no receipt at all")
+
+	joined := [][]string{{"https://host"}, {"https://own"}}
+	old := evidencebook.Handover{Receipts: r("https://host"), Witnessed: []evidencebook.HandoverCheckpoint{{Receipts: r("https://own")}}}
+	assert.True(t, handoverReceiptsHeld(old, joined), "the host's witness for the anchor, the profile's own for the checkpoints before the join")
+	old.Witnessed = append(old.Witnessed, evidencebook.HandoverCheckpoint{Receipts: r("https://other")})
+	assert.False(t, handoverReceiptsHeld(old, joined), "a checkpoint held by neither")
 }
 
 // The witness a receipt names is the profile's endpoint without a trailing
 // slash, so the check compares it that way; a profile joined to a host waits
 // on the host's witness alone, as its checkpoints are stamped through it only.
-func TestConfiguredWitnessEndpointsAreTheOnesReceiptsName(t *testing.T) {
+func TestConfiguredWitnessSetsAreTheOnesReceiptsName(t *testing.T) {
 	p := cli.Profile{}
-	got, err := configuredWitnessEndpoints(p)
+	got, err := configuredWitnessSets(p)
 	require.NoError(t, err)
 	assert.Empty(t, got, "no witness configured: no receipt can arrive")
 	p.Checkpoint.Endpoint = "https://witness.example/"
-	got, err = configuredWitnessEndpoints(p)
+	got, err = configuredWitnessSets(p)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"https://witness.example"}, got)
+	assert.Equal(t, [][]string{{"https://witness.example"}}, got)
 }
