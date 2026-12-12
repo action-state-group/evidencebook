@@ -113,6 +113,15 @@ func dealReportIsOneLocalVerifyingPage(t *testing.T, inLog bool) {
 	assert.Contains(t, html, string(pageruntime.IIFE))
 	assert.NotContains(t, html, "Checked only by capsulectl verify", "the deal view lists no checks of its own: the core's lists stand (capsule-cli#341)")
 
+	// An x-deal-v0 page carries the report as verify printed it: no check names
+	// a checker (only the x-deal-v1 own page does, evidencebook#1617).
+	for name, c := range pageVerifyReport(t, raw) {
+		if m, ok := c.(map[string]any); ok {
+			assert.NotContains(t, m, "by", name)
+			assert.NotContains(t, m, "at", name)
+		}
+	}
+
 	// Pull the embedded bundle back out and run the authoritative verifier.
 	b := embeddedBundle(t, html)
 	v := aacbundle.VerifyBundle(b)
