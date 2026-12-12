@@ -183,7 +183,7 @@ func (s *dealSession) writeSent(ctx context.Context, c *cobra.Command, path stri
 			return err
 		}
 		if rerr != nil {
-			return cli.InputError("--out " + path + " already exists and cannot be read to compare it with this offer; ask again with a new file name")
+			return cli.InputError("--out " + path + " already exists and cannot be read to compare it with what is to be written; ask again with a new file name")
 		}
 		if !bytes.Equal(prev, data) {
 			// A different file is there: say so by name. The record is already

@@ -3,6 +3,7 @@ package deal
 import (
 	"context"
 	"errors"
+	"github.com/action-state-group/capsule-cli/cli"
 	"os"
 	"path/filepath"
 	"testing"
@@ -134,4 +135,30 @@ func TestV1CardRefusalTokens(t *testing.T) {
 	}
 	_, ok = v1CardRefusal(errors.New("disk"))
 	assert.False(t, ok)
+}
+
+// An unfinished tick (one cut with no checkpoint, as a failed stamp leaves)
+// after the newest finished one does not make the newest finished anchor an
+// older one: the pin still gets its card.
+func TestRespondStandardHistory5SkipsAnUnfinishedLastTick(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	now := clockAt(t, time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC))
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	first := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, first.Envelope)
+
+	withSession(t, func(s *dealSession) {
+		var last int64
+		var leaves string
+		require.NoError(t, s.db.QueryRowContext(t.Context(), `SELECT tick, leaves FROM cadence_ticks ORDER BY tick DESC LIMIT 1`).Scan(&last, &leaves))
+		_, err := s.db.ExecContext(t.Context(), `INSERT INTO cadence_ticks (tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves) VALUES (?, ?, ?, 0, 0, x'', ?)`,
+			last+1, cli.Clock().UTC().Format(time.RFC3339), cli.Clock().UTC().Add(time.Hour).Format(time.RFC3339), leaves)
+		require.NoError(t, err)
+	})
+	pinned := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
+	require.NotNil(t, pinned.Envelope, "the newest finished checkpoint is still the anchor")
+	assert.Equal(t, first.Envelope.Anchor.Digest, pinned.Envelope.Anchor.Digest)
 }
