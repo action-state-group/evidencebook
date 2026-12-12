@@ -3,6 +3,7 @@
 package xdealv1
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -40,4 +41,27 @@ func TestChangesDetailsMatchesTheFiveKinds(t *testing.T) {
 	} {
 		assert.Equal(t, c.want, ChangesDetails(c.r), name)
 	}
+}
+
+// A new pick by place is checked against the latest options step when it is
+// sealed; a journal that lacks the list is replayed without that check.
+func TestCheckNewPickReadsTheLatestOptionsStep(t *testing.T) {
+	flow := func(shown int, place int64) []Record {
+		f := &authFlow{t: t}
+		f.intent("pay")
+		items := make([]dealprofile.AgentMoveBodyOptionsItem, shown)
+		for i := range items {
+			items[i] = dealprofile.AgentMoveBodyOptionsItem{ItemCommitment: label(fmt.Sprint("option ", i))}
+		}
+		found := int64(shown)
+		if shown > 0 {
+			f.seal(TypeAgentMove, true, &dealprofile.AgentMoveBody{Move: "options", Options: items, Found: &found})
+		}
+		f.seal(TypeIntent, false, &IntentBody{IntentBody: dealprofile.IntentBody{VerbatimCommitment: label("pick"), Move: "picked", AskedOption: place}})
+		return f.journal
+	}
+	assert.NoError(t, CheckNewPick(flow(2, 2)), "a place the list shows")
+	assert.Error(t, CheckNewPick(flow(2, 3)), "a place beyond the list")
+	assert.Error(t, CheckNewPick(flow(0, 1)), "no list held")
+	assert.NoError(t, CheckNewPick(nil))
 }

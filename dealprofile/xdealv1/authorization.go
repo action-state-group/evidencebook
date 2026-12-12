@@ -371,9 +371,10 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 					return nil, bad("an intent stating the item by option place or commitment carries its move")
 				}
 				// The journal holds only the records whose payloads are held, so
-				// the options step a place names may be one it lacks: the
-				// upper bound is the chain stage's, over a whole chain.
-				if b.AskedOption != 0 && b.AskedOption < 1 {
+				// the options step a place names may be one it lacks: only the
+				// fixed range of a list is checked here (CheckNewPick checks a
+				// new pick against the list; the chain stage, a whole chain).
+				if b.AskedOption != 0 && (b.AskedOption < 1 || b.AskedOption > maxOptionsShown) {
 					return nil, bad("asked_option names no option of the latest options step")
 				}
 			}
@@ -856,6 +857,42 @@ func intentV0(b Body) *dealprofile.IntentBody {
 	}
 	if v0, ok := bodyOf[dealprofile.IntentBody](b); ok {
 		return v0
+	}
+	return nil
+}
+
+// maxOptionsShown bounds one shortlist (x-deal-v0 body_intent.asked_option).
+const maxOptionsShown = 20
+
+// CheckNewPick checks the last record of journal, when it is an intent that
+// states the item as a shown option's place, against the latest options step
+// of the journal before it. A journal holds only the records whose payloads
+// are held, so CheckJournal leaves a place's upper bound alone; sealing a new
+// pick has the list in hand and refuses a place it does not show, or a place
+// with no list held.
+func CheckNewPick(journal []Record) error {
+	if len(journal) == 0 {
+		return nil
+	}
+	last := journal[len(journal)-1]
+	if last.Block.RecordType != TypeIntent {
+		return nil
+	}
+	b := intentV0(last.Body)
+	if b == nil || b.AskedOption == 0 {
+		return nil
+	}
+	shown := int64(0)
+	for _, r := range journal[:len(journal)-1] {
+		if r.Block.RecordType != TypeAgentMove {
+			continue
+		}
+		if m, _ := bodyOf[dealprofile.AgentMoveBody](r.Body); m != nil && m.Move == "options" {
+			shown = int64(len(m.Options))
+		}
+	}
+	if b.AskedOption > shown {
+		return stageErr(StageAuthorization, "asked_option names no option of the latest options step")
 	}
 	return nil
 }

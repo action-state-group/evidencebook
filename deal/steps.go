@@ -207,6 +207,9 @@ func (s *Store) SealJournal(ctx context.Context, dealID string, steps ...Journal
 			if err := xdealv1.CheckJournal(journal); err != nil {
 				return nil, inputError("the " + rec.Block.RecordType + " record would leave the deal's journal one x-deal-v1's authorization refuses: " + err.Error())
 			}
+			if err := xdealv1.CheckNewPick(journal); err != nil {
+				return nil, inputError("the " + rec.Block.RecordType + " record names an option the latest options step does not show: " + err.Error())
+			}
 			p.payload, p.step.Digest, p.record = payload, digest, &rec
 		case parts.Digest != "":
 			p.step.Digest = parts.Digest

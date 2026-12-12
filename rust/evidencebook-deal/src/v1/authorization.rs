@@ -316,7 +316,7 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
                         return Err(bad("an intent stating the item by option place or commitment carries its move".to_string()));
                     }
                     if let Some(place) = b.asked_option {
-                        if place < 1 {
+                        if !(1..=20).contains(&place) {
                             return Err(bad(
                                 "asked_option names no option of the latest options step"
                                     .to_string(),

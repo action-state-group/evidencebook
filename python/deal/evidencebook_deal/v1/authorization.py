@@ -289,7 +289,7 @@ def _walk(journal: list[Record]) -> _Walk:
             # The opening intent states no move; a later one does.
             if (b["asked_option"] != 0 or b["asked_item_commitment"] != "") and b["move"] == "" and first_intent >= 0:
                 raise bad("an intent stating the item by option place or commitment carries its move")
-            if b["asked_option"] != 0 and b["asked_option"] < 1:
+            if b["asked_option"] != 0 and not 1 <= b["asked_option"] <= 20:
                 raise bad("asked_option names no option of the latest options step")
             lim.narrow(b)
             if first_intent < 0:
