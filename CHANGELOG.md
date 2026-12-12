@@ -451,12 +451,14 @@ Every pull request merged since v0.26.0:
 - [#1596](https://github.com/action-state-group/evidencebook/pull/1596): feat(capsulectl): deal respond answers standard_history/5; the v1 report says what you chose
 - [#1601](https://github.com/action-state-group/evidencebook/pull/1601): fix(deal): clear a step's pending payload by its place, not its record digest (#1597)
 
-A minor version.
+A minor version: x-deal-v0 approvals and intents gain members that a checker before this version refuses
+(#1569, #1573), and #1563, #1566 and #1570 change existing behavior (see their sections). Update verifiers
+before producers.
 
-### API
+### API: the journal view (#1582)
 
-- `deal.Store.DealJournalView`, `deal.JournalView` and `xdealv1.CouldNotCheckError` are new in this
-  version. Their shapes are part of the module's public API from this tag.
+- `deal.Store.DealJournalView`, `deal.JournalView` and `xdealv1.CouldNotCheckError` are new and exported
+  in this version; no change to their shapes is planned.
 
 ### Changed
 
