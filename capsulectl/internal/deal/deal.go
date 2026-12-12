@@ -2171,9 +2171,10 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 
 // wordsAlreadySaid reports whether said, normalized (case, spacing and edge
 // punctuation ignored), equals any words of the user sealed in events: the
-// errand's opening words, an intent note's words (the proposal's own
-// included, since those words are what caused the pause), an earlier answer
-// and a user message. Words that caused a pause cannot be the answer to it
+// errand's opening words and the answer to its authority line, an intent
+// note's words, delegation and reason (the proposal's own included, since
+// those words are what caused the pause), an earlier answer and a user
+// message. Words that caused a pause cannot be the answer to it
 // (evidencebook#1572).
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
@@ -2188,11 +2189,13 @@ func wordsAlreadySaid(events []sealedEvent, said string) bool {
 		var words []string
 		switch {
 		case e.Open != nil:
-			words = append(words, e.Open.Intent.Verbatim)
+			words = append(words, e.Open.Intent.Verbatim, e.Open.Intent.DelegatedSaid, e.Open.Intent.Confirmed)
 		case e.Intent != nil:
-			words = append(words, e.Intent.Verbatim)
+			words = append(words, e.Intent.Verbatim, e.Intent.DelegatedSaid, e.Intent.Why)
 		case e.Approval != nil:
 			words = append(words, e.Approval.Said)
+		case e.Platform != nil:
+			words = append(words, e.Platform.UserText)
 		case e.Message != nil && e.Message.From == "user":
 			words = append(words, e.Message.Text)
 		}

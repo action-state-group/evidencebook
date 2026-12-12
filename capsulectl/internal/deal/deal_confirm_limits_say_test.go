@@ -51,7 +51,38 @@ func TestTheWordsThatCausedAPauseAreNotItsAnswer(t *testing.T) {
 	id := open()
 	asked := note(t, id, "intent", `{"verbatim":"Actually, cancel the order.","allowed":["pay","cancel"]}`)
 	check := asked["capsule_id"].(string)
-	require.Error(t, answer(id, check, "actually, cancel the order"), "the proposal's own words, in any case and without the stop")
-	require.Error(t, answer(id, check, "buy a fawn sticker, up to a dollar"), "the opening words")
+	const repeated = "already said before this pause"
+	require.ErrorContains(t, answer(id, check, "actually, cancel the order"), repeated, "the proposal's own words, in any case and without the stop")
+	require.ErrorContains(t, answer(id, check, "buy a fawn sticker, up to a dollar"), repeated, "the opening words")
 	assert.NoError(t, answer(id, check, "yes"), "a refusal sealed nothing, and new words confirm")
+}
+
+// The words that delegated a choice are words the user already said too.
+func TestTheWordsThatDelegatedAChoiceAreNotAPausesAnswer(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"any fox sticker, you choose","max_total_minor":200,"allowed":["pay"],"delegated":["item"],"delegated_said":"you choose"},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	asked := note(t, id, "intent", `{"verbatim":"also cancel if needed","allowed":["pay","cancel"]}`)
+	err := dealRunErr(t, "note", "--deal", id, "--kind", "approval", "--check", asked["capsule_id"].(string), "--choice", "confirm_limits", "--said", "You choose")
+	require.ErrorContains(t, err, "already said before this pause")
+}
+
+// Every kind of the user's words sealed so far counts as already said.
+func TestWordsAlreadySaidReadsEveryKindOfTheUsersWords(t *testing.T) {
+	ev := func(e dealEvent) []sealedEvent { return []sealedEvent{{Event: e}} }
+	for name, tc := range map[string][]sealedEvent{
+		"the opening words":         ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "Buy the fox sticker."}}}),
+		"the authority line answer": ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Confirmed: "Buy the fox sticker"}}}),
+		"an intent note's reason":   ev(dealEvent{Intent: &dealIntent{Why: "buy the fox sticker"}}),
+		"a platform's reply":        ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker"}}),
+		"an earlier answer":         ev(dealEvent{Approval: &dealApproval{Said: "buy the fox sticker!"}}),
+		"a user message":            ev(dealEvent{Message: &dealMessage{From: "user", Text: "BUY the fox   sticker"}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.True(t, wordsAlreadySaid(tc, "buy the fox sticker"), name)
+			assert.False(t, wordsAlreadySaid(tc, "something else"))
+			assert.False(t, wordsAlreadySaid(tc, ""))
+		})
+	}
 }

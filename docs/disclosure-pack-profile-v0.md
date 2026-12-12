@@ -189,9 +189,12 @@ answered, with one exception: it is `MISMATCH` when the asker shows a record
 signed by the responder that names it, included in the log that answered under a
 responder-signed checkpoint the asker held, and states that its carriage
 authenticated the request as the asker, and no budget of either signed tier could
-explain the refusal. A `MISMATCH` under this exception rests on the asker's own
-statement that its carriage authenticated the request, which no third party can
-check; a result shown to anyone else says so.
+explain the refusal. The inclusion is checked against the log of the retained
+commitment, since a refusal carries no log id and a request without a pin has none.
+Every `MISMATCH` that depends on a signed tier (`policy_declined`, `not_authorized`
+or `no_such_subject`) rests on the asker's own statement that its carriage
+authenticated the request, which no third party can check; a result shown to
+anyone else says so.
 
 A request the asker signed but sent without transport authentication is answered
 as a stranger's, so an honest refusal of what only a signed tier is answered
