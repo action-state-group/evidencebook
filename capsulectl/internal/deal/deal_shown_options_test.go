@@ -11,8 +11,13 @@ import (
 
 func approvalWith(t *testing.T, check map[string]any, choice, shownOptions string) (map[string]any, error) {
 	t.Helper()
+	return approvalSaying(t, check, choice, "yes", shownOptions)
+}
+
+func approvalSaying(t *testing.T, check map[string]any, choice, said, shownOptions string) (map[string]any, error) {
+	t.Helper()
 	args := []string{"--profile", "deal", "deal", "note", "--deal", check["deal_id"].(string), "--kind", "approval",
-		"--check", check["check_id"].(string), "--choice", choice, "--said", "yes"}
+		"--check", check["check_id"].(string), "--choice", choice, "--said", said}
 	if shownOptions != "" {
 		args = append(args, "--shown-options", shownOptions)
 	}
@@ -57,11 +62,15 @@ func TestAnApprovalWithNoShownOptionsSealsNone(t *testing.T) {
 
 func TestShownOptionsAreHeldToWhatTheCheckOffered(t *testing.T) {
 	for name, tc := range map[string]struct{ in, want string }{
-		"a label for an option the check did not offer": {`{"verify_contact":"Check first"}`, "not one of the options the check offered"},
-		"the same label on two options":                 {`{"hold":"OK","proceed":"ok"}`, "the same label"},
-		"an empty label":                                {`{"hold":"  "}`, "empty or longer than 80"},
-		"a label of 81 characters":                      {`{"hold":"` + strings.Repeat("é", 81) + `"}`, "empty or longer than 80"},
-		"not an object":                                 {`["Buy anyway"]`, "JSON object of option id"},
+		"a label for an option the check did not offer":  {`{"verify_contact":"Check first"}`, "not one of the options the check offered"},
+		"the same label on two options":                  {`{"hold":"OK","proceed":"ok"}`, "the same label"},
+		"an empty label":                                 {`{"hold":"  "}`, "empty or longer than 80"},
+		"a label of 81 characters":                       {`{"hold":"` + strings.Repeat("é", 81) + `"}`, "empty or longer than 80"},
+		"not an object":                                  {`["Buy anyway"]`, "JSON object of option id"},
+		"an id written twice":                            {`{"proceed":"Don't buy","proceed":"Buy anyway"}`, "no id twice"},
+		"an empty object":                                {`{}`, "JSON object of option id"},
+		"null":                                           {`null`, "JSON object of option id"},
+		"one label overriding to the other's card label": {`{"proceed":"Hold"}`, "the same label"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			check := defenderShareCheck(t)
@@ -87,4 +96,41 @@ func TestTheReceiptNamesTheChoiceInTheHostsWords(t *testing.T) {
 	raw, err := json.Marshal(report)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "you chose Share anyway")
+}
+
+// The words of a tap are the label tapped: a label of 24 characters or more,
+// the person's words and the record's shown label at once, is not read as a
+// leak of the person's own words.
+func TestATappedLongLabelSealsAsTheWordsAndTheShownLabel(t *testing.T) {
+	check := defenderShareCheck(t)
+	const label = "Yes, share my details now"
+	_, err := approvalSaying(t, check, "proceed", label, `{"proceed":"`+label+`"}`)
+	require.NoError(t, err)
+	assert.Equal(t, label, recordBodies(t, check["deal_id"].(string), "approval")[0]["shown_options"].(map[string]any)["proceed"])
+}
+
+// An error names the options, never the label text, which has not been through
+// the identifier scan.
+func TestAShownOptionsErrorDoesNotEchoTheLabel(t *testing.T) {
+	check := defenderShareCheck(t)
+	_, err := approvalWith(t, check, "proceed", `{"hold":"call me at +1 415 555 0134","proceed":"CALL ME AT +1 415 555 0134"}`)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "555")
+}
+
+// What is sealed is what was given: a label with a leading space keeps it.
+func TestAShownLabelIsSealedAsGiven(t *testing.T) {
+	check := defenderShareCheck(t)
+	_, err := approvalWith(t, check, "proceed", `{"proceed":" Share anyway"}`)
+	require.NoError(t, err)
+	assert.Equal(t, " Share anyway", recordBodies(t, check["deal_id"].(string), "approval")[0]["shown_options"].(map[string]any)["proceed"])
+}
+
+func TestAnAgentCardAnswerNamesTheShownLabelInTheReport(t *testing.T) {
+	check := defenderShareCheck(t)
+	_, err := approvalSaying(t, check, "proceed", "", `{"proceed":"Share anyway"}`)
+	require.NoError(t, err)
+	raw, err := json.Marshal(dealRun(t, "report", "--deal", check["deal_id"].(string)))
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "the card was answered Share anyway")
 }

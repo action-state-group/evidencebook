@@ -1542,13 +1542,16 @@ func dealNoteCommand() *cobra.Command {
 				}
 				ev.Approval.ShownCard = strings.TrimSuffix(string(shown), "\n")
 			}
-			if raw, _ := c.Flags().GetString("shown-options"); raw != "" {
+			if c.Flags().Changed("shown-options") {
 				if choice == "confirm_limits" {
 					return cli.InputError("--shown-options goes with an answer to a check's card, not with confirm_limits")
 				}
-				if err := json.Unmarshal([]byte(raw), &ev.Approval.ShownOptions); err != nil {
-					return cli.InputError("--shown-options is a JSON object of option id to the label the host showed, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}")
+				raw, _ := c.Flags().GetString("shown-options")
+				shown, err := parseShownOptions(raw)
+				if err != nil {
+					return err
 				}
+				ev.Approval.ShownOptions = shown
 			}
 		case kind == "platform_approval":
 			p := &dealPlatformApproval{}
@@ -3176,26 +3179,66 @@ func dealWindowPeriod(policy *evidencebook.WindowPolicy) string {
 	return string(policy.Period)
 }
 
+// parseShownOptions reads --shown-options: a JSON object of option id to the
+// label the host showed, in which no id is written twice (a decoder into a map
+// would keep the last silently).
+func parseShownOptions(raw string) (map[string]string, error) {
+	bad := cli.InputError("--shown-options is a JSON object of option id to the label the host showed, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}, with no id twice")
+	dec := json.NewDecoder(strings.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, bad
+	}
+	out := map[string]string{}
+	for dec.More() {
+		key, err := dec.Token()
+		id, ok := key.(string)
+		if err != nil || !ok {
+			return nil, bad
+		}
+		var label string
+		if err := dec.Decode(&label); err != nil {
+			return nil, bad
+		}
+		if _, dup := out[id]; dup {
+			return nil, bad
+		}
+		out[id] = label
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') || dec.More() || len(out) == 0 {
+		return nil, bad
+	}
+	return out, nil
+}
+
 // judgeShownOptions holds the labels a host says it showed to what the check
-// offered: each is for an option of the check, no label is empty or longer than
-// the record allows, and no two options carry one label (the record could not
-// tell which one the person meant). evidencebook#1569.
+// offered: each is for an option of the check, none is empty or longer than the
+// record allows, and no two options end up with one label, counting the
+// card's own label for an option the host names none for (the record could not
+// tell which one the person meant). A label is not echoed in an error: it has
+// not been through the identifier scan yet. evidencebook#1569.
 func judgeShownOptions(offered []dealOption, shown map[string]string) error {
-	seen := map[string]string{}
 	for _, id := range slices.Sorted(maps.Keys(shown)) {
 		if !slices.ContainsFunc(offered, func(o dealOption) bool { return o.ID == id }) {
 			return cli.InputError("--shown-options names " + id + ", which is not one of the options the check offered")
 		}
-		label := strings.TrimSpace(shown[id])
-		if label == "" || utf8.RuneCountInString(label) > 80 {
+		if strings.TrimSpace(shown[id]) == "" || utf8.RuneCountInString(shown[id]) > 80 {
 			return cli.InputError("--shown-options gives " + id + " a label that is empty or longer than 80 characters")
 		}
-		key := itemFold.String(label)
-		if other, dup := seen[key]; dup {
-			return cli.InputError("--shown-options gives " + other + " and " + id + " the same label \"" + label + "\": the record could not tell which one the person meant")
+	}
+	seen := map[string]string{}
+	for _, o := range offered {
+		label := o.Label
+		if l, ok := shown[o.ID]; ok {
+			label = l
 		}
-		seen[key] = id
-		shown[id] = label
+		key := itemFold.String(strings.TrimSpace(label))
+		if key == "" {
+			continue
+		}
+		if other, dup := seen[key]; dup {
+			return cli.InputError("--shown-options leaves " + other + " and " + o.ID + " with the same label: the record could not tell which one the person meant")
+		}
+		seen[key] = o.ID
 	}
 	return nil
 }

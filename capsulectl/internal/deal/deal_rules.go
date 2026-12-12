@@ -2721,7 +2721,11 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				if e.Approval.Approver == "standing_intent" {
 					r.Did[i].Text += "; went ahead on what you already allowed"
 				} else if e.Approval.Approver == "agent_card" {
-					r.Did[i].Text += "; the card was answered " + e.Approval.Choice
+					answered := e.Approval.ShownOptions[e.Approval.Choice]
+					if answered == "" {
+						answered = e.Approval.Choice
+					}
+					r.Did[i].Text += "; the card was answered " + answered
 				} else {
 					label := e.Approval.ShownOptions[e.Approval.Choice]
 					if label == "" {

@@ -213,6 +213,11 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			if item != "" && sameItemName(text, item) && agentItemName(e, name) {
 				continue
 			}
+			// A tapped button's label is the person's words, and the record states
+			// that label in the clear in shown_options: it is not a leak there.
+			if e.Approval != nil && name == "said" && e.Approval.ShownOptions[e.Approval.Choice] != "" && sameItemName(text, e.Approval.ShownOptions[e.Approval.Choice]) {
+				continue
+			}
 			if len(text) >= 24 {
 				out = append(out, text)
 				// Spaces round a name do not hide it where it is copied.
