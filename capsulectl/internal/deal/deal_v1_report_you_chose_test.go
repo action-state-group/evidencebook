@@ -52,6 +52,17 @@ func TestTheBundleHelpSaysTheAdjudicatorCopyCarriesNoOffer(t *testing.T) {
 	assert.NotContains(t, flat, "an adjudicator sees all of it")
 }
 
+// The respond help names the /5 card and says what waits and what is refused
+// (Sherlock2's wording of the two conditions).
+func TestRespondHelpNamesTheHistoryCardConditions(t *testing.T) {
+	help, err := invoke(t, "", "--profile", "deal", "deal", "respond", "--help")
+	require.NoError(t, err)
+	flat := strings.Join(strings.Fields(help), " ")
+	assert.Contains(t, flat, "standard_history/5")
+	assert.Contains(t, flat, "waits until every configured witness has registered that checkpoint and the earlier ones")
+	assert.Contains(t, flat, "every later request for it is answered with the same card; after you change either, requests are refused with coverage_unsatisfiable until the next deal tick.")
+}
+
 // Only the person's own, applied answer to a check has a line, and never an
 // internal option id: a standing intent's answer, an agent card's, one not
 // applied, and one with no label to name have none.

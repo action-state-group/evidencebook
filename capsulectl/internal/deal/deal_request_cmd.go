@@ -49,12 +49,13 @@ x-deal-v1 deals, over the full_history subject; standard_history/1 counts
 x-deal-v0 deals) and is answered with the card as a signed reply, as of your
 newest checkpoint: a request pinned to an older one is refused with
 coverage_unsatisfiable. Your declaration (deal standard-history declare)
-decides who is answered. With a witness configured, the answer waits until the
-witness has registered that checkpoint: the refusal then says to ask again
+decides who is answered. With a witness configured, the answer waits until every
+configured witness has registered that checkpoint and the earlier ones: the refusal then says to ask again
 after the next deal tick (the note in the output). The first answer at the
 newest checkpoint is kept; while that checkpoint is the newest and your
 declaration and policy are unchanged, every later request for it is answered
-with the same card.
+with the same card; after you change either, requests are refused with
+coverage_unsatisfiable until the next deal tick.
 
 An x-deal-v1 deal's adjudicator asks for the deal with derivation
 deal_adjudicator_copy/1 (subject: the deal id as correlation). Its answer is
