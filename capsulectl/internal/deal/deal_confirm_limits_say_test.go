@@ -68,23 +68,29 @@ func TestTheWordsThatDelegatedAChoiceAreNotAPausesAnswer(t *testing.T) {
 	require.ErrorContains(t, err, "already said before this pause")
 }
 
-// Every kind of the user's words sealed so far counts as already said.
-func TestWordsAlreadySaidReadsEveryKindOfTheUsersWords(t *testing.T) {
+// Words that asked for something count as already said; answers never do.
+func TestWordsAlreadySaidReadsWhatTheUserAskedFor(t *testing.T) {
 	ev := func(e dealEvent) []sealedEvent { return []sealedEvent{{Event: e}} }
 	for name, tc := range map[string][]sealedEvent{
-		"the opening words":                   ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "Buy the fox sticker."}}}),
-		"the authority line answer":           ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Confirmed: "Buy the fox sticker"}}}),
-		"an intent note's reason":             ev(dealEvent{Intent: &dealIntent{Why: "buy the fox sticker"}}),
-		"a platform's reply":                  ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker"}}),
-		"an earlier answer":                   ev(dealEvent{Approval: &dealApproval{Said: "buy the fox sticker!"}}),
-		"a platform's reply, full-width stop": ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker。"}}),
-		"a user message":                      ev(dealEvent{Message: &dealMessage{From: "user", Text: "BUY the fox   sticker"}}),
+		"the opening words":          ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "Buy the fox sticker."}}}),
+		"the opening delegation":     ev(dealEvent{Open: &dealOpen{Intent: dealIntent{DelegatedSaid: "buy the fox sticker"}}}),
+		"an intent note's words":     ev(dealEvent{Intent: &dealIntent{Verbatim: "BUY the fox   sticker"}}),
+		"an intent note's reason":    ev(dealEvent{Intent: &dealIntent{Why: "buy the fox sticker"}}),
+		"an intent note's delegated": ev(dealEvent{Intent: &dealIntent{DelegatedSaid: "“Buy the fox sticker。”"}}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.True(t, wordsAlreadySaid(tc, "buy the fox sticker"), name)
 			assert.False(t, wordsAlreadySaid(tc, "something else"))
 			assert.False(t, wordsAlreadySaid(tc, ""))
 		})
+	}
+	for name, e := range map[string]dealEvent{
+		"the authority line answer": {Open: &dealOpen{Intent: dealIntent{Confirmed: "yes"}}},
+		"an earlier answer":         {Approval: &dealApproval{Said: "Yes."}},
+		"a platform's reply":        {Platform: &dealPlatformApproval{UserText: "yes"}},
+		"a user message":            {Message: &dealMessage{From: "user", Text: "yes"}},
+	} {
+		assert.False(t, wordsAlreadySaid(ev(e), "yes"), name+" is an answer, not a request")
 	}
 }
 
@@ -116,15 +122,14 @@ func TestWordsAlreadySaidKeepsPointsAndUnits(t *testing.T) {
 	assert.True(t, wordsAlreadySaid(quoted, "pay 5."))
 }
 
-// A one-word answer is the normal answer to a pause: an earlier "yes" does not
-// make a fresh "yes" a repeat, but one-word words of a request still do.
-func TestAFreshYesAnswersAPauseAfterAnEarlierYes(t *testing.T) {
-	earlier := []sealedEvent{
-		{Event: dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "buy a sticker", Confirmed: "yes"}}}},
-		{Event: dealEvent{Approval: &dealApproval{Said: "Yes."}}},
-		{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "yes"}}},
-		{Event: dealEvent{Message: &dealMessage{From: "user", Text: "yes"}}},
-	}
-	assert.False(t, wordsAlreadySaid(earlier, "yes"))
-	assert.True(t, wordsAlreadySaid(append(earlier, sealedEvent{Event: dealEvent{Intent: &dealIntent{Verbatim: "Cancel"}}}), "cancel"), "a one-word request that caused the pause")
+// Two pauses in one errand are both answered "yes".
+func TestTwoPausesAreBothAnsweredYes(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"buy a fawn sticker, up to a dollar","max_total_minor":100,"allowed":["pay"]},
+		"who":{"name":"eBay","domain":"ebay.com"},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	first := note(t, id, "intent", `{"verbatim":"also cancel if needed","allowed":["pay","cancel"]}`)
+	dealRun(t, "note", "--deal", id, "--kind", "approval", "--check", first["capsule_id"].(string), "--choice", "confirm_limits", "--said", "yes")
+	second := note(t, id, "intent", `{"verbatim":"and up to $5","max_total_minor":500}`)
+	assert.NoError(t, dealRunErr(t, "note", "--deal", id, "--kind", "approval", "--check", second["capsule_id"].(string), "--choice", "confirm_limits", "--said", "yes"))
 }
