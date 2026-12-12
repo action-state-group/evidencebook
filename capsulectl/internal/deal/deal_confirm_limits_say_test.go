@@ -72,12 +72,13 @@ func TestTheWordsThatDelegatedAChoiceAreNotAPausesAnswer(t *testing.T) {
 func TestWordsAlreadySaidReadsEveryKindOfTheUsersWords(t *testing.T) {
 	ev := func(e dealEvent) []sealedEvent { return []sealedEvent{{Event: e}} }
 	for name, tc := range map[string][]sealedEvent{
-		"the opening words":         ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "Buy the fox sticker."}}}),
-		"the authority line answer": ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Confirmed: "Buy the fox sticker"}}}),
-		"an intent note's reason":   ev(dealEvent{Intent: &dealIntent{Why: "buy the fox sticker"}}),
-		"a platform's reply":        ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker"}}),
-		"an earlier answer":         ev(dealEvent{Approval: &dealApproval{Said: "buy the fox sticker!"}}),
-		"a user message":            ev(dealEvent{Message: &dealMessage{From: "user", Text: "BUY the fox   sticker"}}),
+		"the opening words":                   ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "Buy the fox sticker."}}}),
+		"the authority line answer":           ev(dealEvent{Open: &dealOpen{Intent: dealIntent{Confirmed: "Buy the fox sticker"}}}),
+		"an intent note's reason":             ev(dealEvent{Intent: &dealIntent{Why: "buy the fox sticker"}}),
+		"a platform's reply":                  ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker"}}),
+		"an earlier answer":                   ev(dealEvent{Approval: &dealApproval{Said: "buy the fox sticker!"}}),
+		"a platform's reply, full-width stop": ev(dealEvent{Platform: &dealPlatformApproval{UserText: "Buy the fox sticker。"}}),
+		"a user message":                      ev(dealEvent{Message: &dealMessage{From: "user", Text: "BUY the fox   sticker"}}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.True(t, wordsAlreadySaid(tc, "buy the fox sticker"), name)

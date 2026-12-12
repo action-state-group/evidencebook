@@ -185,7 +185,8 @@ responder serves one window at a time, so this applies to every responder: a
 signed asker's
 `policy_declined` is also `NOT_CHECKED` where the budget of either signed tier
 (`identified` or `counterparty`) is finite, and where only a counterparty is
-answered, with one exception: it is `MISMATCH` when the asker shows a record
+answered, with one exception: where every other premise of this section holds, it
+is `MISMATCH` when the asker shows a record
 signed by the responder that names it, included in the log that answered under a
 responder-signed checkpoint the asker held, and states that its carriage
 authenticated the request as the asker, and no budget of either signed tier could

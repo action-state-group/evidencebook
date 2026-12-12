@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -2178,7 +2179,9 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 // (evidencebook#1572).
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
-		return strings.ToLower(strings.Trim(strings.Join(strings.Fields(s), " "), ".,;:!?\"' "))
+		return strings.ToLower(strings.TrimFunc(strings.Join(strings.Fields(s), " "), func(r rune) bool {
+			return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
+		}))
 	}
 	want := norm(said)
 	if want == "" {
