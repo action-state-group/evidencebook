@@ -256,33 +256,16 @@ func sameItemName(a, b string) bool {
 // as the tool alone does (the fields are never read from input): the place of
 // the option last shown that the name matches, whatever the intent's move, or
 // a commitment to the name where no shown option names it. s is the state
-// before the intent, nil for a deal's opening. Two shown options of that name
-// that nothing tells apart (no merchant of the intent matches either) are the
-// user's to settle: the intent is refused, and the agent asks which one.
-func markNamedItem(i *dealIntent, s *dealState) error {
+// before the intent, nil for a deal's opening.
+func markNamedItem(i *dealIntent, s *dealState) {
 	i.AskedOption, i.AskedItemCommitted = 0, false
 	if !askedItemIsTheUsersWords(*i) {
-		return nil
+		return
 	}
 	if s != nil {
 		i.AskedOption = s.shortlistPlace(i.Asked.Item, i.Who)
-		if i.AskedOption == 0 && s.shortlistNamed(i.Asked.Item) > 1 {
-			return cli.InputError("two of the options last shown are named \"" + i.Asked.Item + "\" and the intent does not say which: ask the user which one (by its merchant or price), then seal the intent with that merchant in who")
-		}
 	}
 	i.AskedItemCommitted = i.AskedOption == 0
-	return nil
-}
-
-// shortlistNamed counts the options of the latest shortlist that the item names.
-func (s dealState) shortlistNamed(item string) int {
-	n := 0
-	for _, o := range s.options {
-		if sameItemName(item, o.Item) {
-			n++
-		}
-	}
-	return n
 }
 
 // dealIntentMove is what an intent note is and does, derived from the

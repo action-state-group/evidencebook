@@ -1715,9 +1715,7 @@ func dealNoteCommand() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := markNamedItem(ev.Intent, &state); err != nil { // before the move: a recorded place is the pick
-					return err
-				}
+				markNamedItem(ev.Intent, &state) // before the move: a recorded place is the pick
 				move, err := intentMove(state, *ev.Intent)
 				if err != nil {
 					return err
