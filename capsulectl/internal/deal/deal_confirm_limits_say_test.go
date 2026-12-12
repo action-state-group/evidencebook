@@ -87,3 +87,11 @@ func TestWordsAlreadySaidReadsEveryKindOfTheUsersWords(t *testing.T) {
 		})
 	}
 }
+
+// Marks that carry meaning (a currency, an emoji) are part of the words.
+func TestWordsAlreadySaidKeepsSymbolsThatMean(t *testing.T) {
+	said := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "$50"}}}, {Event: dealEvent{Platform: &dealPlatformApproval{UserText: "👍"}}}}
+	assert.True(t, wordsAlreadySaid(said, "$50"))
+	assert.False(t, wordsAlreadySaid(said, "€50"), "another currency is other words")
+	assert.True(t, wordsAlreadySaid(said, "👍"), "a lone emoji is words")
+}

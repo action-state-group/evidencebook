@@ -2180,7 +2180,7 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
 		return strings.ToLower(strings.TrimFunc(strings.Join(strings.Fields(s), " "), func(r rune) bool {
-			return unicode.IsSpace(r) || unicode.IsPunct(r) || unicode.IsSymbol(r)
+			return unicode.IsSpace(r) || unicode.IsPunct(r)
 		}))
 	}
 	want := norm(said)
