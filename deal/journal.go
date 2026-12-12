@@ -114,8 +114,11 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 	for _, st := range steps {
 		es := byDigest[st.Digest]
 		if len(es) == 0 {
-			if stored[st.N] {
-				// The journal's next record: the scan above holds none for it.
+			if stored[st.N] || types[st.N] != "" {
+				// The journal's next record: the scan above holds none for it. A
+				// step with a record type had a record to seal, so a payload an
+				// earlier run cleared by digest does not hide it. (A step sealed before
+				// the record_type column has none, so it stays unknowable.)
 				gaps = append(gaps, placed{math.MaxInt, xdealv1.Gap{State: xdealv1.GapMissing, Kind: st.Kind, RecordType: types[st.N], N: st.N, Digest: st.Digest}})
 			}
 			continue

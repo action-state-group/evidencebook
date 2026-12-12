@@ -432,8 +432,8 @@ func (s *Store) storeSend(ctx context.Context, dealID string, producer any, v Se
 		}
 	}
 	if err := s.appendJournal(ctx, payload); err != nil {
-		held, herr := s.journalHolds(ctx, digest)
-		if herr != nil || held {
+		held, herr := s.heldSteps(ctx, dealID)
+		if herr != nil || held[n] {
 			return "", errors.Join(err, herr)
 		}
 		dtx, derr := s.cfg.DB.BeginTx(ctx, nil)
@@ -448,7 +448,7 @@ func (s *Store) storeSend(ctx context.Context, dealID string, producer any, v Se
 		}
 		return "", errors.Join(err, dtx.Commit())
 	}
-	return digest, s.stepAppended(ctx, dealID, digest)
+	return digest, s.stepAppended(ctx, dealID, n)
 }
 
 // payerRefundTaken refuses a new refund send of a leg that is already being
