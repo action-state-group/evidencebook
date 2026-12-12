@@ -95,3 +95,14 @@ func TestWordsAlreadySaidKeepsSymbolsThatMean(t *testing.T) {
 	assert.False(t, wordsAlreadySaid(said, "€50"), "another currency is other words")
 	assert.True(t, wordsAlreadySaid(said, "👍"), "a lone emoji is words")
 }
+
+// Only sentence marks and quotes are ignored: a sign or a percent is other words.
+func TestWordsAlreadySaidIgnoresOnlySentenceMarks(t *testing.T) {
+	said := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "“Pay 5.”"}}}}
+	assert.True(t, wordsAlreadySaid(said, "pay 5"))
+	assert.False(t, wordsAlreadySaid(said, "pay -5"))
+	assert.False(t, wordsAlreadySaid(said, "pay 5%"))
+	other := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "5"}}}}
+	assert.False(t, wordsAlreadySaid(other, "-5"))
+	assert.False(t, wordsAlreadySaid(other, "5%"))
+}

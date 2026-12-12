@@ -2170,6 +2170,10 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	return nil
 }
 
+// sentenceMarks are the marks wordsAlreadySaid trims from both ends of words:
+// sentence-ending punctuation, ASCII and full-width, and quotation marks.
+const sentenceMarks = ".,;:!?\"'`" + "。，；：！？…、" + "“”‘’「」『』«»"
+
 // wordsAlreadySaid reports whether said, normalized (case, spacing and edge
 // punctuation ignored), equals any words of the user sealed in events: the
 // errand's opening words and the answer to its authority line, an intent
@@ -2179,8 +2183,10 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 // (evidencebook#1572).
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
+		// Only the marks that end a sentence or wrap the words are ignored; a
+		// sign, a currency or a percent changes what was said.
 		return strings.ToLower(strings.TrimFunc(strings.Join(strings.Fields(s), " "), func(r rune) bool {
-			return unicode.IsSpace(r) || unicode.IsPunct(r)
+			return unicode.IsSpace(r) || strings.ContainsRune(sentenceMarks, r)
 		}))
 	}
 	want := norm(said)
