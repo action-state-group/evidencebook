@@ -99,6 +99,15 @@ func TestAV1ReportPageStampsOnlyYourOwnCopy(t *testing.T) {
 		dealRun(t, "report", "--deal", h.dealID, "--share", share[0], "--to", share[1], "--bundle", copyPath)
 		bundle, err := os.ReadFile(copyPath)
 		require.NoError(t, err)
+		// The report a reader gets from verify for that copy names no checker.
+		plain, err := selfVerifyReport(t.Context(), bundle, nil, "", nil)
+		require.NoError(t, err, share[0])
+		var plainReport map[string]any
+		require.NoError(t, json.Unmarshal(plain, &plainReport))
+		for _, name := range pageChecks {
+			assert.NotContains(t, checkOf(t, plainReport, name), "by", share[0]+" "+name)
+			assert.NotContains(t, checkOf(t, plainReport, name), "at", share[0]+" "+name)
+		}
 		shared, err := v1ReportPage(t.Context(), bundle, "capsulectl deal verify --bundle copy.json", nil, "", nil, false, false)
 		require.NoError(t, err, share[0])
 		report := pageVerifyReport(t, shared)

@@ -16,8 +16,8 @@ const ownCheckProgram = "capsulectl"
 
 // stampedChecks are the record checks of a verify report that capsulectl's
 // own run can name itself as the checker of, in the viewer's order. The
-// witnesses entry is left out: the book's witness is not a check this program
-// ran over the holder's book.
+// witnesses entry is left out: the witness is a separate proof, not one of the
+// record checks the viewer's rows name, so this stamp does not cover it.
 var stampedChecks = []string{"producer_signatures", "interval_coverage", "graph_closure", "per_record_membership", "checkpoint"}
 
 // stampOwnChecks adds `by` and `at` to each of the report's stampedChecks that
