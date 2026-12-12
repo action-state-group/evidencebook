@@ -5,6 +5,7 @@ package deal
 import (
 	"context"
 	"errors"
+	"sort"
 
 	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
@@ -16,66 +17,153 @@ import (
 // none: an intent, a disclosure, a confirm_limits approval (PROFILE §3). It
 // is the subset x-deal-v1's authorization reads for the deal's acts
 // (Authorize), and the one a card over the same steps reads, so the two
-// never read different records. A withheld or deleted payload is skipped;
-// any other read error is returned.
+// never read different records. A withheld or deleted payload is skipped,
+// and the journal then is not the whole one: a reader that must know takes
+// DealJournalView instead. Any other read error is returned.
 func (s *Store) DealJournal(ctx context.Context, dealID string) ([]xdealv1.Record, error) {
-	out, _, err := s.dealJournalGap(ctx, dealID)
-	return out, err
+	v, err := s.DealJournalView(ctx, dealID)
+	return v.Records, err
 }
 
-// dealJournalGap is DealJournal and whether a record it cannot read (its
-// payload is withheld or deleted) stands after the deal's latest options step
-// that it can read, or the deal has none it can read while the journal has such
-// a record. A withheld payload gives no deal, so any such record counts: it may
-// be a newer list than the one a pick by place would be checked against.
-func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Record, bool, error) {
+// JournalView is a deal's journal records (DealJournal) and the records it
+// lacks.
+type JournalView struct {
+	Records []xdealv1.Record
+	// Gaps are the records the view lacks, each placed among Records
+	// (xdealv1.Gap.After), in journal order: a step of the deal's own that
+	// the journal does not hold yet, one whose payload is withheld or
+	// deleted (known as the deal's by its local digest, whatever its
+	// pending payload was cleared of), one out of its step order, and a
+	// withheld record no deal's step names. A record of another deal's step
+	// is no gap. A step that is local only, and so names no journal
+	// record, is none either.
+	Gaps []xdealv1.Gap
+}
+
+// DealJournalView is DealJournal and the records of the deal's journal it
+// lacks, so a reader of "the latest" of something can say it could not
+// check instead of reading an older one (xdealv1.CheckActsGaps). It writes
+// nothing: a step whose append is pending is reported as missing, not
+// appended (Steps appends it).
+func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView, error) {
+	steps, pending, err := s.storedSteps(ctx, dealID)
+	if err != nil {
+		return JournalView{}, err
+	}
+	own := map[string]Step{}
 	bound := map[string]bool{}
-	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT record_digest FROM deal_v1_events WHERE deal_id=? AND kind != 'open'`, dealID)
-	if err != nil {
-		return nil, false, err
-	}
-	for rows.Next() {
-		var d string
-		if err := rows.Scan(&d); err != nil {
-			return nil, false, errors.Join(err, rows.Close())
+	for _, st := range steps {
+		if _, dup := own[st.Digest]; !dup {
+			own[st.Digest] = st
 		}
-		bound[d] = true
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, false, err
-	}
-	all, gaps, err := s.journalV1Gap(ctx)
-	if err != nil {
-		return nil, false, err
+		if st.Kind != "open" {
+			bound[st.Digest] = true
+		}
 	}
 	other, err := s.stepsOfOtherDeals(ctx, dealID)
 	if err != nil {
-		return nil, false, err
+		return JournalView{}, err
 	}
-	lastGone := -1
-	for _, g := range gaps {
-		if !other[g.digest] && g.pos > lastGone {
-			lastGone = g.pos
-		}
+	all, unread, err := s.journalV1Gap(ctx)
+	if err != nil {
+		return JournalView{}, err
 	}
-	var out []xdealv1.Record
-	latestOptions := -1
+	var v JournalView
+	var places []int // each returned record's place in the journal
 	for _, jr := range all {
-		if m, ok := jr.rec.Body.(*dealprofile.AgentMoveBody); ok && m.Move == "options" && (jr.rec.Block.DealID == dealID || bound[jr.digest]) {
-			latestOptions = jr.pos
-		}
 		if jr.rec.Block.DealID == dealID || bound[jr.digest] {
-			out = append(out, jr.rec)
+			v.Records = append(v.Records, jr.rec)
+			places = append(places, jr.pos)
 		}
 	}
-	return out, lastGone > latestOptions, nil
+	// after is how many returned records stand before journal place pos.
+	after := func(pos int) int { return sort.SearchInts(places, pos) }
+	type placed struct {
+		pos int
+		gap xdealv1.Gap
+	}
+	var gaps []placed
+	for _, g := range unread {
+		st, mine := own[g.digest]
+		switch {
+		case other[g.digest]:
+			// Another deal's step sealed it too: not known to be this deal's.
+		case mine:
+			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, N: st.N, Digest: g.digest}})
+		case g.withheld:
+			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnknownOwner, Digest: g.digest}})
+		}
+	}
+	// Order: the records of the deal's steps stand in the journal in the
+	// steps' order.
+	last := -1
+	for _, st := range steps {
+		pos := -1
+		for _, jr := range all {
+			if jr.digest == st.Digest {
+				pos = jr.pos
+				break
+			}
+		}
+		if pos < 0 {
+			continue
+		}
+		if pos < last {
+			gaps = append(gaps, placed{pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, N: st.N, Digest: st.Digest}})
+			continue
+		}
+		last = pos
+	}
+	sort.SliceStable(gaps, func(i, j int) bool { return gaps[i].pos < gaps[j].pos })
+	for _, g := range gaps {
+		g.gap.After = after(g.pos)
+		v.Gaps = append(v.Gaps, g.gap)
+	}
+	// A step whose record is stored but not yet appended is the journal's
+	// next record.
+	for _, p := range pending {
+		held, err := s.journalHolds(ctx, p.step.Digest)
+		if err != nil {
+			return JournalView{}, err
+		}
+		if !held {
+			v.Gaps = append(v.Gaps, xdealv1.Gap{State: xdealv1.GapMissing, After: len(v.Records), Kind: p.step.Kind, N: p.step.N, Digest: p.step.Digest})
+		}
+	}
+	return v, nil
 }
 
-// journalGapAt is a journal record whose payload is withheld or deleted: its
-// place in the journal and its payload commitment (its record digest).
+// dealJournalGap is DealJournal and whether a record it lacks stands after
+// the deal's latest options step that it can read, or the deal has none it
+// can read while the view lacks a record. A withheld payload gives no deal,
+// so any such record counts: it may be a newer list than the one a pick by
+// place would be checked against.
+func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Record, bool, error) {
+	v, err := s.DealJournalView(ctx, dealID)
+	if err != nil {
+		return nil, false, err
+	}
+	latestOptions := -1
+	for i, r := range v.Records {
+		if m, ok := r.Body.(*dealprofile.AgentMoveBody); ok && m.Move == "options" {
+			latestOptions = i
+		}
+	}
+	for _, g := range v.Gaps {
+		if g.State != xdealv1.GapMisordered && g.After > latestOptions {
+			return v.Records, true, nil
+		}
+	}
+	return v.Records, false, nil
+}
+
+// journalGapAt is a journal record whose payload cannot be read: its place
+// in the journal and its payload commitment (its record digest), and whether
+// it is withheld or deleted (else it is no x-deal-v1 record).
 type journalGapAt struct {
-	pos    int
-	digest string
+	pos      int
+	digest   string
+	withheld bool
 }
 
 // journalRecordV1 is one x-deal-v1 record of the journal and its digest.
@@ -86,9 +174,8 @@ type journalRecordV1 struct {
 }
 
 // journalV1Gap reads the journal's x-deal-v1 records in order, each with its
-// place in the journal, and the place of the last record whose payload is
-// withheld or deleted (-1 for none). A payload that is no x-deal-v1 record is
-// skipped.
+// place in the journal, and the payloads it cannot read: withheld or deleted
+// ones and ones that are no x-deal-v1 record.
 func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, []journalGapAt, error) {
 	j, records, err := s.journalRecords(ctx)
 	if err != nil {
@@ -101,7 +188,7 @@ func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, []journalG
 			payload, err := j.ResolvePayload(ctx, r.RecordID, c)
 			var gone *evidencebook.UnavailableError
 			if errors.As(err, &gone) {
-				gaps = append(gaps, journalGapAt{pos: i, digest: c})
+				gaps = append(gaps, journalGapAt{pos: i, digest: c, withheld: true})
 				continue
 			}
 			if err != nil {
@@ -109,6 +196,7 @@ func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, []journalG
 			}
 			rec, err := xdealv1.Decode(payload)
 			if err != nil {
+				gaps = append(gaps, journalGapAt{pos: i, digest: c})
 				continue
 			}
 			out = append(out, journalRecordV1{digest: c, rec: rec, pos: i})
