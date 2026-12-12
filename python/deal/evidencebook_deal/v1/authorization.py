@@ -221,7 +221,7 @@ class _Walk:
             return r.block["counterparty"] is not None or b["counterparty_facts"] is not None
         if t == TYPE_INTENT:
             asked = b["asked"]
-            return r.block["counterparty"] is not None or (b["move"] != "" and asked is not None and asked["item"] != "")
+            return r.block["counterparty"] is not None or ((b["move"] != "" and asked is not None and asked["item"] != "") or b["asked_option"] != 0 or b["asked_item_commitment"] != "")
         if t == TYPE_AGENT_MOVE:
             return b["move"] == "chose"
         return False
@@ -283,6 +283,14 @@ def _walk(journal: list[Record]) -> _Walk:
 
         t, b = r.record_type, r.body
         if t == TYPE_INTENT:
+            # An intent that states the item as a shown option's place or as a
+            # commitment declares its move, and a place is one the latest
+            # options step shows.
+            # The opening intent states no move; a later one does.
+            if (b["asked_option"] != 0 or b["asked_item_commitment"] != "") and b["move"] == "" and first_intent >= 0:
+                raise bad("an intent stating the item by option place or commitment carries its move")
+            if b["asked_option"] != 0 and not 1 <= b["asked_option"] <= 20:
+                raise bad("asked_option names no option of the latest options step")
             lim.narrow(b)
             if first_intent < 0:
                 first_intent = i
@@ -374,7 +382,7 @@ class _Limits:
             self.allowed = [a for a in b["allowed"] if not self.set or a in (self.allowed or ())]
             self.set = True
         asked = b["asked"]
-        if (asked is not None and asked["item"] != "") or b["move"] == "picked":
+        if (asked is not None and asked["item"] != "") or b["asked_option"] != 0 or b["asked_item_commitment"] != "" or b["move"] == "picked":
             self.delegated = [d for d in (self.delegated or ()) if d != "item"]
 
     def allows(self, action: str) -> bool:

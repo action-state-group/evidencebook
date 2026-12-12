@@ -676,6 +676,8 @@ struct Chain {
     allowed: Value,
     max_total: Value,
     delegated: Vec<Value>,
+    /// How many options the latest options step showed.
+    options: i64,
     bounds: Value,
     bounds_known: bool,
     ordered: Value,
@@ -768,7 +770,10 @@ impl Chain {
         let identity = (tk == TYPE_MESSAGE || tk == TYPE_EVIDENCE)
             && (has(kb, "counterparty") || has(kbody, "counterparty_facts"));
         let leg = tk == TYPE_INTENT && has(kb, "counterparty");
-        let pick = (tk == TYPE_INTENT && has(kbody, "move") && has(g(kbody, "asked"), "item"))
+        let pick = (tk == TYPE_INTENT
+            && ((has(kbody, "move") && has(g(kbody, "asked"), "item"))
+                || has(kbody, "asked_option")
+                || has(kbody, "asked_item_commitment")))
             || (tk == TYPE_AGENT_MOVE && string_is(g(kbody, "move"), "chose"));
         tk == TYPE_DETAIL_CHANGE || identity || leg || pick
     }
@@ -1108,6 +1113,7 @@ fn check_deal_chain(raw: &[Value], digests: Vec<String>) -> R<()> {
         allowed: Value::Null,
         max_total: Value::Null,
         delegated: Vec::new(),
+        options: 0,
         bounds: Value::Null,
         bounds_known: true,
         ordered: Value::Null,
@@ -1580,6 +1586,25 @@ impl Chain {
                     );
                 }
             }
+            // An intent that states the item as a shown option's place or as a
+            // commitment declares its move, and the place is one the latest
+            // options step shows.
+            if (!g(body, "asked_option").is_null() || !g(body, "asked_item_commitment").is_null())
+                && g(body, "move").is_null()
+            {
+                bail!(
+                    self,
+                    "an intent stating the item by option place or commitment carries its move"
+                );
+            }
+            if let Some(place) = g(body, "asked_option").as_i64() {
+                if place < 1 || place > self.options {
+                    bail!(
+                        self,
+                        "asked_option names no option of the latest options step"
+                    );
+                }
+            }
             // An intent narrows the limits in force; asking for more is a
             // proposal that applies only once the user confirms it.
             let mt = g(body, "max_total_minor");
@@ -1602,12 +1627,19 @@ impl Chain {
             }
             // Naming the item, or picking an option, takes the item back
             // from the agent's delegation.
-            if !g(g(body, "asked"), "item").is_null() || string_is(g(body, "move"), "picked") {
+            if !g(g(body, "asked"), "item").is_null()
+                || !g(body, "asked_option").is_null()
+                || !g(body, "asked_item_commitment").is_null()
+                || string_is(g(body, "move"), "picked")
+            {
                 self.delegated.retain(|d| !string_is(d, "item"));
             }
         } else if t == TYPE_AGENT_MOVE {
             // The agent chooses an item only where the user's words handed
             // it the choice.
+            if string_is(g(body, "move"), "options") {
+                self.options = list(g(body, "options")).len() as i64;
+            }
             if string_is(g(body, "move"), "chose")
                 && !self.delegated.iter().any(|d| string_is(d, "item"))
             {

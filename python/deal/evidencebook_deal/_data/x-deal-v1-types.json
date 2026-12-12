@@ -565,6 +565,16 @@
     "omitzero": true
    },
    {
+    "name": "asked_option",
+    "type": "int64",
+    "omitzero": true
+   },
+   {
+    "name": "asked_item_commitment",
+    "type": "string",
+    "omitzero": true
+   },
+   {
     "name": "max_total_minor",
     "type": {
      "ptr": "int64"
@@ -1847,6 +1857,16 @@
       "struct": "dealprofile.Terms"
      }
     },
+    "omitzero": true
+   },
+   {
+    "name": "asked_option",
+    "type": "int64",
+    "omitzero": true
+   },
+   {
+    "name": "asked_item_commitment",
+    "type": "string",
     "omitzero": true
    },
    {

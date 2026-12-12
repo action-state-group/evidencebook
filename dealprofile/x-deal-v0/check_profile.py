@@ -999,6 +999,7 @@ def check_chain(records):
     # What the user's own words hand the agent to choose: a later intent
     # never widens it; a confirmation adds to it (capsule-cli#340).
     delegated = records[0]["body"]["intent"].get("delegated") or []
+    options_shown = 0
     # The side of the deal the user is on: set when it opens (absent = buyer), never changed.
     party_role = records[0]["body"]["intent"].get("party_role", "buyer")
     if party_role == "seller" and not typed_chain:
@@ -1163,7 +1164,7 @@ def check_chain(records):
             t_k = kb["record_type"]
             identity = t_k in ("message", "evidence") and ("counterparty" in kb or "counterparty_facts" in kbody)
             leg = t_k == "intent" and "counterparty" in kb
-            pick = (t_k == "intent" and "move" in kbody and "item" in kbody.get("asked", {})) or \
+            pick = (t_k == "intent" and ("move" in kbody and "item" in kbody.get("asked", {}) or "asked_option" in kbody or "asked_item_commitment" in kbody)) or \
                 (t_k == "agent_move" and kbody.get("move") == "chose")
             return t_k == "detail_change" or identity or leg or pick
 
@@ -1398,6 +1399,13 @@ def check_chain(records):
         elif t == "intent":
             if body.get("party_role", party_role) != party_role:
                 fail(i, f"an intent cannot change the deal's party_role ({party_role}, set when it opened)")
+            # An intent that states the item as a shown option's place or as a
+            # commitment declares its move, and the place is one the latest
+            # options step shows.
+            if ("asked_option" in body or "asked_item_commitment" in body) and "move" not in body:
+                fail(i, "an intent stating the item by option place or commitment carries its move")
+            if "asked_option" in body and not (type(body["asked_option"]) is int and 1 <= body["asked_option"] <= options_shown):
+                fail(i, "asked_option names no option of the latest options step")
             # An intent narrows the limits in force; asking for more is a
             # proposal that applies only once the user confirms it.
             if body.get("max_total_minor") is not None and (max_total is None or body["max_total_minor"] < max_total):
@@ -1408,9 +1416,11 @@ def check_chain(records):
                 allowed = [a for a in body["allowed"] if allowed is None or a in allowed]
             # Naming the item, or picking an option, takes the item back
             # from the agent's delegation.
-            if body.get("asked", {}).get("item") is not None or body.get("move") == "picked":
+            if body.get("asked", {}).get("item") is not None or "asked_option" in body or "asked_item_commitment" in body or body.get("move") == "picked":
                 delegated = [d for d in delegated if d != "item"]
         elif t == "agent_move":
+            if body["move"] == "options":
+                options_shown = len(body["options"]) if isinstance(body.get("options"), list) else 0
             # The agent chooses an item only where the user's words handed
             # it the choice.
             if body["move"] == "chose" and "item" not in delegated:
@@ -3734,6 +3744,15 @@ def _mutation_vectors(verdict):
                                         + ("" if op == "delete" else "=" + json.dumps(value)),
                                 "chain": chain_dir, "index": k, "path": list(path), "op": op, "value": value,
                                 "stage": stage, "error": err})
+    # An intent that states the item as a shown option's place or as a commitment declares
+    # its move, and a place is one the latest options step shows (evidencebook#1573): added
+    # members, which the walk above (members already there) never reaches.
+    chain = [load(p)["record"] for p in sorted((FIX / "positive").glob("*.json"))]
+    for member, value in (("asked_item_commitment", "aa" + "0" * 61 + "1"), ("asked_option", 1)):
+        stage, err = verdict(_relink(chain, 4, apply_mutation(chain[4], ["body", member], "set", value)))
+        out.append({"name": f"mutation/positive/5/body.{member}/set={json.dumps(value)}",
+                    "chain": "positive", "index": 4, "path": ["body", member], "op": "set", "value": value,
+                    "stage": stage, "error": err})
     return out
 
 

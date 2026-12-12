@@ -2901,6 +2901,530 @@
       "error": "[authorization] act 1: journal record 4 (detail_change) changed the details after its check: a new check is needed"
     },
     {
+      "name": "item-stated-by-commitment-after-check",
+      "why": "the opening intent states the item by a commitment after the check: a new check is needed",
+      "journal": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "check",
+            "at": "2026-11-01T10:01:00Z"
+          },
+          "body": {
+            "action": "pay",
+            "payment_ref": "invoice-17",
+            "nonce": "3bf024fb69bc562647afd67620d9ff96377523ae89cf7feba6c70f7a9e798b1e"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "verdict",
+            "at": "2026-11-01T10:02:00Z",
+            "refs": [
+              {
+                "rel": "checks",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "22ca35932f44c270aada160d4e63aa7103fcb47cd9b8d3d739fbdbde00005051"
+              }
+            ]
+          },
+          "body": {
+            "result": "pass",
+            "rules": {
+              "status": "not_configured"
+            },
+            "differences": [],
+            "options": [],
+            "card_commitment": "22ca35932f44c270aada160d4e63aa7122ca35932f44c270aada160d4e63aa71",
+            "nonce": "c46490a57e67f5b2af968c8880114c545a278dc53f4861f0c41555697e31cc33"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "approval",
+            "at": "2026-11-01T10:03:00Z",
+            "refs": [
+              {
+                "rel": "approves",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "9a113c8b1931e6ca6bba4fb07affccac461d2e0bb9984433fa370639d43723fe"
+              }
+            ]
+          },
+          "body": {
+            "choice": "proceed",
+            "proceed": true,
+            "approver": "user",
+            "said_commitment": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "card_commitment": "22ca35932f44c270aada160d4e63aa7122ca35932f44c270aada160d4e63aa71",
+            "nonce": "1d8755f47c8037ddd6b4f8bcc5765fef6431fc4549257795d9aaaf566a203462"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:04:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "7bcf9272f4a883b3adda2804865b255f5ad83de1c9c7c93a4e094199b1e4dfd8",
+            "asked_item_commitment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ],
+      "acts": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "settle",
+            "at": "2026-11-01T10:05:00Z",
+            "seq": 2,
+            "prev": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            },
+            "agreement_ref": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "seen": null
+          },
+          "body": {
+            "leg": "payer",
+            "statements": [],
+            "check": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "22ca35932f44c270aada160d4e63aa7103fcb47cd9b8d3d739fbdbde00005051"
+            }
+          }
+        }
+      ],
+      "valid": false,
+      "error": "[authorization] act 1: journal record 4 (intent) changed the details after its check: a new check is needed"
+    },
+    {
+      "name": "item-stated-by-place-after-check",
+      "why": "a later intent states the item by a shown option's place after the check: a new check is needed",
+      "journal": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:01:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "6c067bd1feea44eebd2da3c3f50562052d4fc0fe8a02c9585f09b298b0ac1dab",
+            "allowed": [
+              "pay"
+            ]
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "check",
+            "at": "2026-11-01T10:02:00Z"
+          },
+          "body": {
+            "action": "pay",
+            "payment_ref": "invoice-17",
+            "nonce": "a1bc593d14f40e3469f5d6cbda108982454855ededf91d5d282a6f442b211b7f"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "verdict",
+            "at": "2026-11-01T10:03:00Z",
+            "refs": [
+              {
+                "rel": "checks",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "1647e1ba77894abe0a346bae2402b1b03f9545a44c6b2c4b71dddcd6b47838c2"
+              }
+            ]
+          },
+          "body": {
+            "result": "pass",
+            "rules": {
+              "status": "not_configured"
+            },
+            "differences": [],
+            "options": [],
+            "card_commitment": "1647e1ba77894abe0a346bae2402b1b01647e1ba77894abe0a346bae2402b1b0",
+            "nonce": "003217d2ff2fcc048f5322373c9b385cc7a9b4d79e1c06253bdba530828ae2a0"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "approval",
+            "at": "2026-11-01T10:04:00Z",
+            "refs": [
+              {
+                "rel": "approves",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "0074098cf4f2b70b52e8438f44e855ff175b148ba6bd17e167be8d08c50d09a2"
+              }
+            ]
+          },
+          "body": {
+            "choice": "proceed",
+            "proceed": true,
+            "approver": "user",
+            "said_commitment": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "card_commitment": "1647e1ba77894abe0a346bae2402b1b01647e1ba77894abe0a346bae2402b1b0",
+            "nonce": "48f193847610240c68332ccde2db3e5a9110889bcad9711209762cd7907824a5"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:05:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "7bcf9272f4a883b3adda2804865b255f5ad83de1c9c7c93a4e094199b1e4dfd8",
+            "asked_option": 2,
+            "move": "picked"
+          }
+        }
+      ],
+      "acts": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "settle",
+            "at": "2026-11-01T10:06:00Z",
+            "seq": 2,
+            "prev": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            },
+            "agreement_ref": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "seen": null
+          },
+          "body": {
+            "leg": "payer",
+            "statements": [],
+            "check": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "1647e1ba77894abe0a346bae2402b1b03f9545a44c6b2c4b71dddcd6b47838c2"
+            }
+          }
+        }
+      ],
+      "valid": false,
+      "error": "[authorization] act 1: journal record 5 (intent) changed the details after its check: a new check is needed"
+    },
+    {
+      "name": "item-stated-by-place-without-its-move",
+      "why": "a later intent that states the item by place carries its move",
+      "journal": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:01:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "6c067bd1feea44eebd2da3c3f50562052d4fc0fe8a02c9585f09b298b0ac1dab",
+            "allowed": [
+              "pay"
+            ]
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:02:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "7bcf9272f4a883b3adda2804865b255f5ad83de1c9c7c93a4e094199b1e4dfd8",
+            "asked_option": 2
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "check",
+            "at": "2026-11-01T10:03:00Z"
+          },
+          "body": {
+            "action": "pay",
+            "payment_ref": "invoice-17",
+            "nonce": "a81ebd9532c5c64229ac46203a9cfe208a8fccca8b1ef1c6e05f9074ff1b518c"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "verdict",
+            "at": "2026-11-01T10:04:00Z",
+            "refs": [
+              {
+                "rel": "checks",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "aafe8f2445159c5a792cc1980a37b3613c60bb85e6a6b0ba5515d705f3040916"
+              }
+            ]
+          },
+          "body": {
+            "result": "pass",
+            "rules": {
+              "status": "not_configured"
+            },
+            "differences": [],
+            "options": [],
+            "card_commitment": "aafe8f2445159c5a792cc1980a37b361aafe8f2445159c5a792cc1980a37b361",
+            "nonce": "58f7d892efd909509caa55a345a29ff9666fec9b9ee47cae1dbbd9ca4b8d9245"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "approval",
+            "at": "2026-11-01T10:05:00Z",
+            "refs": [
+              {
+                "rel": "approves",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "08d1c9f62dc25de5779e76170a8ac88ea9fcacd7d80852766bc872a82121021b"
+              }
+            ]
+          },
+          "body": {
+            "choice": "proceed",
+            "proceed": true,
+            "approver": "user",
+            "said_commitment": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "card_commitment": "aafe8f2445159c5a792cc1980a37b361aafe8f2445159c5a792cc1980a37b361",
+            "nonce": "058c503799da143a2742fe67bcd8de22795015ae0fcaaedddbe88d5f36fdf60c"
+          }
+        }
+      ],
+      "acts": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "settle",
+            "at": "2026-11-01T10:06:00Z",
+            "seq": 2,
+            "prev": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            },
+            "agreement_ref": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "seen": null
+          },
+          "body": {
+            "leg": "payer",
+            "statements": [],
+            "check": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "aafe8f2445159c5a792cc1980a37b3613c60bb85e6a6b0ba5515d705f3040916"
+            }
+          }
+        }
+      ],
+      "valid": false,
+      "error": "[authorization] journal record 2: an intent stating the item by option place or commitment carries its move"
+    },
+    {
+      "name": "item-stated-by-place-before-check",
+      "why": "a pick by place before the check leaves the check covering the act",
+      "journal": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:01:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "6c067bd1feea44eebd2da3c3f50562052d4fc0fe8a02c9585f09b298b0ac1dab",
+            "allowed": [
+              "pay"
+            ]
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "record_type": "intent",
+            "at": "2026-11-01T10:02:00Z"
+          },
+          "body": {
+            "verbatim_commitment": "7bcf9272f4a883b3adda2804865b255f5ad83de1c9c7c93a4e094199b1e4dfd8",
+            "asked_option": 2,
+            "move": "picked"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "check",
+            "at": "2026-11-01T10:03:00Z"
+          },
+          "body": {
+            "action": "pay",
+            "payment_ref": "invoice-17",
+            "nonce": "a81ebd9532c5c64229ac46203a9cfe208a8fccca8b1ef1c6e05f9074ff1b518c"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "verdict",
+            "at": "2026-11-01T10:04:00Z",
+            "refs": [
+              {
+                "rel": "checks",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "aafe8f2445159c5a792cc1980a37b3613c60bb85e6a6b0ba5515d705f3040916"
+              }
+            ]
+          },
+          "body": {
+            "result": "pass",
+            "rules": {
+              "status": "not_configured"
+            },
+            "differences": [],
+            "options": [],
+            "card_commitment": "aafe8f2445159c5a792cc1980a37b361aafe8f2445159c5a792cc1980a37b361",
+            "nonce": "58f7d892efd909509caa55a345a29ff9666fec9b9ee47cae1dbbd9ca4b8d9245"
+          }
+        },
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "approval",
+            "at": "2026-11-01T10:05:00Z",
+            "refs": [
+              {
+                "rel": "approves",
+                "type": "deal-record",
+                "digest_alg": "SHA-256",
+                "digest": "08d1c9f62dc25de5779e76170a8ac88ea9fcacd7d80852766bc872a82121021b"
+              }
+            ]
+          },
+          "body": {
+            "choice": "proceed",
+            "proceed": true,
+            "approver": "user",
+            "said_commitment": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "card_commitment": "aafe8f2445159c5a792cc1980a37b361aafe8f2445159c5a792cc1980a37b361",
+            "nonce": "058c503799da143a2742fe67bcd8de22795015ae0fcaaedddbe88d5f36fdf60c"
+          }
+        }
+      ],
+      "acts": [
+        {
+          "x-deal-v1": {
+            "profile": "x-deal-v1",
+            "canonicalization": "jcs",
+            "deal_id": "deal-0123456789abcdef",
+            "record_type": "settle",
+            "at": "2026-11-01T10:06:00Z",
+            "seq": 2,
+            "prev": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            },
+            "agreement_ref": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            },
+            "seen": null
+          },
+          "body": {
+            "leg": "payer",
+            "statements": [],
+            "check": {
+              "type": "deal-record",
+              "digest_alg": "SHA-256",
+              "digest": "aafe8f2445159c5a792cc1980a37b3613c60bb85e6a6b0ba5515d705f3040916"
+            }
+          }
+        }
+      ],
+      "valid": true,
+      "person_signature": [
+        true
+      ],
+      "limit_approvals": [
+        0
+      ],
+      "intent_signature": [
+        false
+      ]
+    },
+    {
       "name": "two-verdicts",
       "why": "a check has exactly one verdict",
       "journal": [

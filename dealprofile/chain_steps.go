@@ -176,6 +176,17 @@ func (c *dealChain) step(typed bool) {
 		if pr, ok := body["party_role"]; ok && pr != c.partyRole {
 			c.fail("an intent cannot change the deal's party_role (%s, set when it opened)", c.partyRole)
 		}
+		// An intent that states the item as a shown option's place or as a
+		// commitment declares its move, and the place is one the latest
+		// options step shows.
+		if body["asked_option"] != nil || body["asked_item_commitment"] != nil {
+			if body["move"] == nil {
+				c.fail("an intent stating the item by option place or commitment carries its move")
+			}
+		}
+		if body["asked_option"] != nil && (num(body["asked_option"]) < 1 || num(body["asked_option"]) > c.options) {
+			c.fail("asked_option names no option of the latest options step")
+		}
 		// An intent narrows the limits in force; asking for more is a
 		// proposal that applies only once the user confirms it.
 		if body["max_total_minor"] != nil && (c.maxTotal == nil || num(body["max_total_minor"]) < num(c.maxTotal)) {
@@ -195,7 +206,7 @@ func (c *dealChain) step(typed bool) {
 		}
 		// Naming the item, or picking an option, takes the item back
 		// from the agent's delegation.
-		if mp(body["asked"])["item"] != nil || body["move"] == "picked" {
+		if mp(body["asked"])["item"] != nil || body["asked_option"] != nil || body["asked_item_commitment"] != nil || body["move"] == "picked" {
 			next := []any{}
 			for _, d := range c.delegated {
 				if d != "item" {
@@ -205,6 +216,9 @@ func (c *dealChain) step(typed bool) {
 			c.delegated = next
 		}
 	case t == TypeAgentMove:
+		if body["move"] == "options" {
+			c.options = int64(len(sl(body["options"])))
+		}
 		// The agent chooses an item only where the user's words handed
 		// it the choice.
 		if body["move"] == "chose" && !contains(c.delegated, "item") {

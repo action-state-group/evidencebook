@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
@@ -360,4 +361,126 @@ func TestStandingIntentOnUnevaluatedRulesEscalates(t *testing.T) {
 			assert.NotEmpty(t, got.Authorization.Intent)
 		})
 	}
+}
+
+// optionsStep and pickStep seal a shown list and a pick of its second option
+// by place (evidencebook#1573).
+func optionsStep(n int) JournalStep {
+	return JournalStep{Kind: xdealv1.TypeAgentMove, Build: func(StepFacts) (StepParts, error) {
+		items := make([]any, n)
+		for i := range items {
+			items[i] = map[string]any{"item_commitment": nonceOf("item " + string(rune('a'+i)))}
+		}
+		return StepParts{Record: &JournalRecord{RecordType: xdealv1.TypeAgentMove,
+			Body: map[string]any{"move": "options", "options": items, "found": int64(n)}}}, nil
+	}}
+}
+
+func pickStep(place int64) JournalStep {
+	return JournalStep{Kind: xdealv1.TypeIntent, Build: func(StepFacts) (StepParts, error) {
+		return StepParts{Record: &JournalRecord{RecordType: xdealv1.TypeIntent,
+			Body: map[string]any{"verbatim_commitment": nonceOf("pick"), "move": "picked", "asked_option": place}}}, nil
+	}}
+}
+
+// A new pick by place is checked against the latest options step; where the
+// journal has a withheld payload, the pick reports that it cannot be checked
+// instead of reading an older list (evidencebook#1573).
+func TestSealJournalChecksAPickByPlaceAgainstTheLatestList(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(2))
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(3))
+	assert.Contains(t, inputReason(t, err), "names no option of the latest options step")
+	seller.tick()
+	// A newer, shorter list, withheld after it was sealed.
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(1))
+	require.NoError(t, err)
+	journal, err := seller.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	records, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	_, err = journal.SetRetention(ctx, records[len(records)-1].RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	seller.tick()
+	// The older list shows place 2, the withheld newer one does not: the pick
+	// is not checked against the older list.
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.Contains(t, inputReason(t, err), "cannot be checked")
+}
+
+// A record withheld before the latest readable options step cannot hide a
+// newer list: the pick is checked against that step.
+func TestAnOlderWithheldRecordDoesNotBlockAPickByPlace(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	journal, err := seller.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	before, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	require.NotEmpty(t, before)
+	_, err = journal.SetRetention(ctx, before[0].RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(2))
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.NoError(t, err, "the withheld record is older than the list the pick names")
+}
+
+// withholdLast withholds the journal's newest record and returns its payload
+// commitment.
+func withholdLast(t *testing.T, s *side) string {
+	t.Helper()
+	ctx := t.Context()
+	journal, err := s.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	records, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	last := records[len(records)-1]
+	_, err = journal.SetRetention(ctx, last.RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	return last.Header.PayloadCommitments[0]
+}
+
+// A list sealed in the same call is newer than a record the journal lacks:
+// the pick in that call is checked against it.
+func TestAListSealedWithThePickClearsAnOlderGap(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(1))
+	require.NoError(t, err)
+	withholdLast(t, seller)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(1))
+	assert.Contains(t, inputReason(t, err), "cannot be checked")
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(2), pickStep(2))
+	assert.NoError(t, err)
+}
+
+// A withheld record that another deal's step sealed is not this deal's gap.
+func TestAWithheldRecordOfAnotherDealDoesNotBlockAPick(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(2), pickStep(1))
+	require.NoError(t, err)
+	seller.tick()
+	digest := withholdLast(t, seller) // the pick, after the list
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	require.Error(t, err, "a withheld record of unknown deal blocks the pick")
+	_, err = seller.store.cfg.DB.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, ?, ?, ?, NULL)`,
+		"another-deal", int64(1), xdealv1.TypeAgentMove, "null", digest)
+	require.NoError(t, err)
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.NoError(t, err, "its step belongs to another deal")
+}
+
+// A pick is told apart from other intents by its place.
+func TestPickByPlace(t *testing.T) {
+	assert.True(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}))
+	assert.False(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{}}))
 }

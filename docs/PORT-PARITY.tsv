@@ -551,6 +551,7 @@ dealprofile/xdealv1	func	CheckCase	x-deal-v1	frozen #774	ported
 dealprofile/xdealv1	func	CheckCaseRecord	x-deal-v1	frozen #774	ported
 dealprofile/xdealv1	func	CheckDispute	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	CheckJournal	x-deal-v1	frozen #976	frozen #977
+dealprofile/xdealv1	func	CheckNewPick	x-deal-v1	frozen #1582	frozen #1582
 dealprofile/xdealv1	func	CheckRuling	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	CheckSealed	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	DecideCase	x-deal-v1	frozen #875	frozen #876

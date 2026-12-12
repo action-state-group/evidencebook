@@ -271,7 +271,7 @@
       "properties": {
         "deal_type": { "enum": ["purchase", "rental", "booking", "service"] },
         "demo": { "type": "boolean" },
-        "intent": { "$ref": "#/$defs/body_intent" },
+        "intent": { "allOf": [ { "$ref": "#/$defs/body_intent" } ], "not": { "required": ["asked_option"] } },
         "terms": { "$ref": "#/$defs/terms" },
         "recourse": { "type": "object", "allOf": [ { "$ref": "#/$defs/recourse" } ], "required": ["rail", "refundable"] },
         "item_ref_commitment": { "$ref": "#/$defs/hex64" }
@@ -284,7 +284,7 @@
         "deal_type": { "enum": ["purchase", "rental", "booking", "service"] },
         "materiality": { "$ref": "#/$defs/materiality_ref", "description": "The materiality predicate the profile pinned when the deal opened; a later verdict under another one carries a materiality_changed difference. Absent on baselines sealed before it was recorded." },
         "demo": { "type": "boolean" },
-        "intent": { "description": "The user's opening words: a move, a proposal and a why are a later intent's.", "allOf": [ { "$ref": "#/$defs/body_intent" } ], "not": { "anyOf": [ { "required": ["move"] }, { "required": ["proposed"] }, { "required": ["why_commitment"] } ] } },
+        "intent": { "description": "The user's opening words: a move, a proposal and a why are a later intent's.", "allOf": [ { "$ref": "#/$defs/body_intent" } ], "not": { "anyOf": [ { "required": ["move"] }, { "required": ["proposed"] }, { "required": ["why_commitment"] }, { "required": ["asked_option"] } ] } },
         "terms": { "$ref": "#/$defs/terms" },
         "claims": { "type": "array", "items": { "$ref": "#/$defs/claim" } },
         "recourse": { "description": "The way to pay, when the deal opened knowing it. A deal opened at the first ask, before a merchant was in play, may have none: then its counterparty block is absent too, and the first leg starts at a later intent or agent_move that names one.", "type": "object", "allOf": [ { "$ref": "#/$defs/recourse" } ], "required": ["rail", "refundable"] },
@@ -307,6 +307,8 @@
         "verbatim_commitment": { "$ref": "#/$defs/hex64" },
         "party_role": { "description": "Which side of the deal the user is on. Absent means buyer (every deal sealed before it was recorded); set when the deal opens and the same on every later intent.", "enum": ["buyer", "seller"] },
         "asked": { "$ref": "#/$defs/terms" },
+        "asked_option": { "description": "The user picked a shown option by saying only its name: the place (from 1) of that option in the latest options step. The name is the user's committed words, so the record carries the place, not asked.item. Carried instead of asked.item.", "type": "integer", "minimum": 1, "maximum": 20 },
+        "asked_item_commitment": { "description": "The salted commitment (commit_alg) to the item's name, where the user said only that name and no shown option names it. Carried instead of asked.item.", "$ref": "#/$defs/hex64" },
         "max_total_minor": { "$ref": "#/$defs/safe_uint" },
         "bounds_commitment": { "description": "The salted commitment (commit_alg) to the commercial-bounds/v0 document holding the lowest total the user will take (min_total_minor). The floor itself is never in a record; the user's own copy carries its opening.", "$ref": "#/$defs/hex64" },
         "allowed": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/point_of_no_return" } },
@@ -318,6 +320,11 @@
         "why_commitment": { "description": "On a switched or raised intent: the salted commitment to the user's own reason.", "$ref": "#/$defs/hex64" }
       },
       "dependentRequired": { "delegated": ["delegated_commitment"], "delegated_commitment": ["delegated"] },
+      "allOf": [
+        { "not": { "required": ["asked_option", "asked_item_commitment"] } },
+        { "if": { "anyOf": [ { "required": ["asked_option"] }, { "required": ["asked_item_commitment"] } ] }, "then": { "not": { "required": ["delegated"] } } },
+        { "if": { "anyOf": [ { "required": ["asked_option"] }, { "required": ["asked_item_commitment"] } ] }, "then": { "not": { "required": ["asked"], "properties": { "asked": { "required": ["item"] } } } } }
+      ],
       "if": { "required": ["why_commitment"] },
       "then": { "anyOf": [ { "required": ["move"], "properties": { "move": { "enum": ["switched", "raised"] } } }, { "required": ["proposed"] } ] }
     },
