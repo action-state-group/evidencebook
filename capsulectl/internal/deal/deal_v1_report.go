@@ -316,7 +316,7 @@ func runV1Report(c *cobra.Command) (err error) {
 					countersigned = v1CountersignedCopy(countersign)
 				}
 				guestRun, _ := c.Flags().GetBool("guest-run")
-				page, err := v1ReportPage(ctx, bundle, dealVerifyCommand(out), proof, dirPath, countersigned, guestRun)
+				page, err := v1ReportPage(ctx, bundle, dealVerifyCommand(out), proof, dirPath, countersigned, guestRun, share == dealprofile.AudienceKeep)
 				if err != nil {
 					return err
 				}

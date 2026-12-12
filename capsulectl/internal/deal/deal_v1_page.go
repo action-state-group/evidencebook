@@ -48,7 +48,11 @@ const v1PageVerifyTimeout = 2 * time.Minute
 // With guestRun (deal report --guest-run), the page is told it shows a guest
 // run, which takes no dispute, so the receipt offers and announces none
 // (capsule-viewer#1110, evidencebook-skills#990). The bundle is the same.
-func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proof *entryProof, dirPath string, countersigned *v1PageCountersignedCopy, guestRun bool) ([]byte, error) {
+//
+// With own (your own copy), each check this run made carries by and at in the
+// embedded report (stampOwnChecks), so the page can say "checked by your
+// capsulectl at <time>"; a copy for someone else carries neither.
+func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proof *entryProof, dirPath string, countersigned *v1PageCountersignedCopy, guestRun, own bool) ([]byte, error) {
 	decoded, err := cli.DecodeBundleJSON(bundle)
 	if err != nil {
 		return nil, err
@@ -56,9 +60,17 @@ func v1ReportPage(ctx context.Context, bundle []byte, verifyCommand string, proo
 	if err := refuseMLDSAPage(decoded); err != nil {
 		return nil, err
 	}
+	ranAt := time.Now()
 	report, err := selfVerifyReport(ctx, bundle, proof, dirPath, nil)
 	if err != nil {
 		return nil, err
+	}
+	// Your own copy names this binary as the checker of the checks it ran
+	// (evidencebook#1617); a shared copy's report stays as verify printed it.
+	if own {
+		if report, err = stampOwnChecks(report, ranAt); err != nil {
+			return nil, err
+		}
 	}
 	// Numbers stay json.Number: the emitter canonicalizes the bundle (JCS).
 	var b map[string]interface{}
