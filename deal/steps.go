@@ -102,17 +102,20 @@ func (s *Store) Steps(ctx context.Context, dealID string) ([]Step, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(pending) == 0 {
+		return out, nil
+	}
+	held, err := s.heldSteps(ctx, dealID)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range pending {
-		held, err := s.journalHolds(ctx, p.step.Digest)
-		if err != nil {
-			return nil, err
-		}
-		if !held {
+		if !held[p.step.N] {
 			if err := s.appendJournal(ctx, p.payload); err != nil {
 				return nil, err
 			}
 		}
-		if err := s.stepAppended(ctx, dealID, p.step.Digest); err != nil {
+		if err := s.stepAppended(ctx, dealID, p.step.N); err != nil {
 			return nil, err
 		}
 	}
@@ -355,7 +358,7 @@ func (s *Store) storeSteps(ctx context.Context, dealID string, steps []preparedS
 		if err := s.appendJournal(ctx, p.payload); err != nil {
 			return errors.Join(err, s.settleFailed(ctx, dealID, steps))
 		}
-		if err := s.stepAppended(ctx, dealID, p.step.Digest); err != nil {
+		if err := s.stepAppended(ctx, dealID, p.step.N); err != nil {
 			return err
 		}
 	}
@@ -369,13 +372,13 @@ func (s *Store) storeSteps(ctx context.Context, dealID string, steps []preparedS
 // batch once; if any is held, or the answer is uncertain, every step stays
 // and the next Steps appends what is missing.
 func (s *Store) settleFailed(ctx context.Context, dealID string, steps []preparedStep) error {
+	held, err := s.heldSteps(ctx, dealID)
+	if err != nil {
+		return err
+	}
 	for _, q := range steps {
-		if q.payload == nil {
-			continue
-		}
-		held, err := s.journalHolds(ctx, q.step.Digest)
-		if err != nil || held {
-			return err
+		if q.payload != nil && held[q.step.N] {
+			return nil
 		}
 	}
 	tx, err := s.cfg.DB.BeginTx(ctx, nil)
@@ -391,10 +394,42 @@ func (s *Store) settleFailed(ctx context.Context, dealID string, steps []prepare
 }
 
 // stepAppended clears a stored payload once its record is in the journal,
-// so a read only looks at true leftovers.
-func (s *Store) stepAppended(ctx context.Context, dealID, digest string) error {
-	_, err := s.cfg.DB.ExecContext(ctx, `UPDATE deal_v1_events SET payload=NULL WHERE deal_id=? AND record_digest=?`, dealID, digest)
+// so a read only looks at true leftovers. It names the step by its place:
+// two steps of a deal can seal identical records (one body, one second), and
+// a digest would clear the other's pending payload too.
+func (s *Store) stepAppended(ctx context.Context, dealID string, n int64) error {
+	_, err := s.cfg.DB.ExecContext(ctx, `UPDATE deal_v1_events SET payload=NULL WHERE deal_id=? AND n=?`, dealID, n)
 	return err
+}
+
+// heldSteps reports, by place, which steps of a deal have their own record in
+// the journal. A digest may stand in the journal more than once, so each step
+// takes the next place of its digest in step order, as DealJournalView
+// matches them: of k identical steps and j journal records of that digest,
+// the first min(k, j) steps are held and the rest are not.
+func (s *Store) heldSteps(ctx context.Context, dealID string) (map[int64]bool, error) {
+	steps, _, _, err := s.storedSteps(ctx, dealID)
+	if err != nil {
+		return nil, err
+	}
+	_, records, err := s.journalRecords(ctx)
+	if err != nil {
+		return nil, err
+	}
+	left := map[string]int{}
+	for _, r := range records {
+		for _, c := range r.Header.PayloadCommitments {
+			left[c]++
+		}
+	}
+	held := map[int64]bool{}
+	for _, st := range steps {
+		if left[st.Digest] > 0 {
+			left[st.Digest]--
+			held[st.N] = true
+		}
+	}
+	return held, nil
 }
 
 // appendJournal appends one journal record. A record stored but not yet in

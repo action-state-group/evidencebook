@@ -259,3 +259,29 @@ func TestAuthorizeCouldNotCheckAnUnreadableChange(t *testing.T) {
 	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
 	assert.True(t, errors.As(err, &cnc), "%v", err)
 }
+
+// A details change a stopped run stored again after a check, with the record
+// an earlier change sealed, still voids the check: the second change is not
+// hidden by the first's record in the journal (evidencebook#1597).
+func TestAnIdenticalDetailsChangeAfterACheckVoidsIt(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	steps, err := seller.store.SealJournal(ctx, dealID, changeStep())
+	require.NoError(t, err)
+	card := nonceOf("identical card")
+	checked, err := seller.store.Check(ctx, dealID, CheckIn{Check: xdealv1.CheckBody{CheckBody: dealprofile.CheckBody{Action: "commit"}}, Verdict: passVerdict(card)})
+	require.NoError(t, err)
+	_, err = seller.store.SealJournal(ctx, dealID, approvalStep(checked.Verdict, card, nonceOf("said")))
+	require.NoError(t, err)
+	pendingCopy(t, seller, dealID, steps[0].Digest)
+
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, v.Gaps, 1)
+	assert.Equal(t, xdealv1.GapMissing, v.Gaps[0].State)
+
+	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
+	var na *NotAuthorizedError
+	require.ErrorAs(t, err, &na)
+	assert.Contains(t, err.Error(), "changed the details after its check")
+}

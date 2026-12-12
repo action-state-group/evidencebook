@@ -488,3 +488,115 @@ func TestPickByPlace(t *testing.T) {
 	assert.True(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}))
 	assert.False(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{}}))
 }
+
+// pendingCopy stores a second step of the deal that carries the same record
+// as the journal's record of digest, as a stopped run leaves one: the row is
+// stored with its payload and not yet appended (evidencebook#1597).
+func pendingCopy(t *testing.T, s *side, dealID, digest string) int64 {
+	t.Helper()
+	ctx := t.Context()
+	j, records, err := s.store.journalRecords(ctx)
+	require.NoError(t, err)
+	for _, r := range records {
+		for _, c := range r.Header.PayloadCommitments {
+			if c != digest {
+				continue
+			}
+			payload, err := j.ResolvePayload(ctx, r.RecordID, digest)
+			require.NoError(t, err)
+			var n int64
+			require.NoError(t, s.db.QueryRowContext(ctx, `SELECT coalesce(max(n), 0) + 1 FROM deal_v1_events WHERE deal_id=?`, dealID).Scan(&n))
+			_, err = s.db.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload, record_type) VALUES (?, ?, 'change', 'null', ?, ?, ?)`,
+				dealID, n, digest, payload, xdealv1.TypeDetailChange)
+			require.NoError(t, err)
+			return n
+		}
+	}
+	t.Fatalf("the journal holds no record %s", digest)
+	return 0
+}
+
+func pendingPayloads(t *testing.T, s *side, dealID string) []int64 {
+	t.Helper()
+	rows, err := s.db.QueryContext(t.Context(), `SELECT n FROM deal_v1_events WHERE deal_id=? AND payload IS NOT NULL ORDER BY n`, dealID)
+	require.NoError(t, err)
+	defer rows.Close()
+	var ns []int64
+	for rows.Next() {
+		var n int64
+		require.NoError(t, rows.Scan(&n))
+		ns = append(ns, n)
+	}
+	require.NoError(t, rows.Err())
+	return ns
+}
+
+// Two steps of a deal that seal one record share its digest. The first's
+// record stands in the journal, so the second, never appended, is reported
+// missing and the next Steps appends it, once; nothing clears its payload
+// with the first's (evidencebook#1597).
+func TestASecondIdenticalStepStaysPendingUntilItsOwnAppend(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	first, err := seller.store.SealJournal(ctx, dealID, changeStep())
+	require.NoError(t, err)
+	require.Empty(t, pendingPayloads(t, seller, dealID), "the first step's payload is cleared")
+	n := pendingCopy(t, seller, dealID, first[0].Digest)
+
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	assert.Equal(t, []xdealv1.Gap{{State: xdealv1.GapMissing, Kind: "change", RecordType: xdealv1.TypeDetailChange, N: n, Digest: first[0].Digest, After: 1}}, v.Gaps)
+
+	steps, err := seller.store.Steps(ctx, dealID)
+	require.NoError(t, err)
+	assert.Len(t, steps, 2)
+	assert.Empty(t, pendingPayloads(t, seller, dealID))
+	_, err = seller.store.Steps(ctx, dealID)
+	require.NoError(t, err)
+	journal, err := seller.store.DealJournal(ctx, dealID)
+	require.NoError(t, err)
+	assert.Len(t, journal, 2, "each step's record once")
+	v, err = seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	assert.Empty(t, v.Gaps)
+}
+
+// A payload an older run cleared by digest, which hid the second of two
+// identical steps, still shows as a missing record: the row names a record
+// type and the journal holds one record for two steps.
+func TestAClearedIdenticalStepIsStillReportedMissing(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	first, err := seller.store.SealJournal(ctx, dealID, changeStep())
+	require.NoError(t, err)
+	n := pendingCopy(t, seller, dealID, first[0].Digest)
+	_, err = seller.db.ExecContext(ctx, `UPDATE deal_v1_events SET payload=NULL WHERE deal_id=?`, dealID)
+	require.NoError(t, err)
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, v.Gaps, 1)
+	assert.Equal(t, xdealv1.GapMissing, v.Gaps[0].State)
+	assert.Equal(t, n, v.Gaps[0].N)
+}
+
+// A batch whose append fails before anything is stored is withdrawn even
+// when an earlier step of the deal sealed the same record: that record in the
+// journal is the earlier step's, not the batch's.
+func TestAFailedBatchIsWithdrawnWhenAnEarlierStepSealedTheSameRecord(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, changeStep())
+	require.NoError(t, err)
+	stop := errors.New("the process died")
+	appendJournalHook = func() error { return stop }
+	t.Cleanup(func() { appendJournalHook = nil })
+	_, err = seller.store.SealJournal(ctx, dealID, changeStep())
+	require.ErrorIs(t, err, stop)
+	appendJournalHook = nil
+	steps, err := seller.store.Steps(ctx, dealID)
+	require.NoError(t, err)
+	assert.Len(t, steps, 1, "the failed batch is withdrawn")
+	journal, err := seller.store.DealJournal(ctx, dealID)
+	require.NoError(t, err)
+	assert.Len(t, journal, 1)
+}
