@@ -681,9 +681,9 @@
           "else": { "not": { "required": ["limits"] } } },
         { "if": { "properties": { "approver": { "const": "user" } } },
           "then": { "required": ["said_commitment"] },
-          "else": { "not": { "anyOf": [ { "required": ["said_commitment"] }, { "required": ["shown_options"] } ] } } },
+          "else": { "not": { "required": ["said_commitment"] } } },
         { "if": { "properties": { "approver": { "const": "standing_intent" } } },
-          "then": { "properties": { "choice": { "const": "proceed" } }, "not": { "required": ["card_commitment"] } } },
+          "then": { "properties": { "choice": { "const": "proceed" } }, "not": { "anyOf": [ { "required": ["card_commitment"] }, { "required": ["shown_options"] } ] } } },
         { "if": { "properties": { "choice": { "const": "confirm_limits" } } },
           "then": { "not": { "anyOf": [ { "required": ["card_commitment"] }, { "required": ["shown_options"] } ] } } }
       ]

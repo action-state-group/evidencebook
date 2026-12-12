@@ -109,5 +109,19 @@ func TestShownOptionsAreTheSchemasToTake(t *testing.T) {
 	assert.Error(t, approval(t, "06-approval-confirm-limits.json", map[string]any{"proceed": "Yes"}), "not on confirm_limits")
 	assert.NoError(t, approval(t, "15-approval-hold.json", map[string]any{"hold": strings.Repeat("é", 80)}), "80 characters, not bytes")
 	assert.Error(t, approval(t, "15-approval-hold.json", map[string]any{"hold": strings.Repeat("é", 81)}), "81 characters")
-	assert.Error(t, approval(t, "09-approval-standing.json", map[string]any{"proceed": "Buy anyway"}), "an automatic approval shows no button")
+	assert.Error(t, approval(t, "09-approval-standing.json", map[string]any{"proceed": "Buy anyway"}), "a standing intent's approval shows no button")
+}
+
+// A card answered with a tap and none of the person's words is an agent_card
+// approval; it still carries the labels the host showed.
+func TestAnAgentCardApprovalCarriesShownOptions(t *testing.T) {
+	var f struct {
+		Record map[string]any `json:"record"`
+	}
+	readJSON(t, filepath.Join("x-deal-v0", "fixtures", "positive", "15-approval-hold.json"), &f)
+	body := f.Record["body"].(map[string]any)
+	body["approver"] = "agent_card"
+	delete(body, "said_commitment")
+	body["shown_options"] = map[string]any{"hold": "Don't buy"}
+	assert.NoError(t, Check(f.Record, nil))
 }
