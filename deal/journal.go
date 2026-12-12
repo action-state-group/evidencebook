@@ -42,9 +42,10 @@ type JournalView struct {
 
 // DealJournalView is DealJournal and the records of the deal's journal it
 // lacks, so a reader of "the latest" of something can say it could not
-// check instead of reading an older one (xdealv1.CheckActsGaps). It writes
-// nothing: a step whose append is pending is reported as missing, not
-// appended (Steps appends it).
+// check instead of reading an older one (xdealv1.CheckActsGaps). It appends
+// no step's pending payload to the journal: a step whose append is pending
+// is reported as missing (Steps appends it). Reading the shelf's journal
+// may itself finish a record the shelf stored but did not log (Shelf.Journal).
 func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView, error) {
 	steps, pending, err := s.storedSteps(ctx, dealID)
 	if err != nil {
@@ -86,28 +87,33 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 	for _, g := range unread {
 		st, mine := own[g.digest]
 		switch {
-		case other[g.digest]:
-			// Another deal's step sealed it too: not known to be this deal's.
 		case mine:
 			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnreadable, Kind: st.Kind, N: st.N, Digest: g.digest}})
-		case g.withheld:
+		case g.withheld && !other[g.digest]:
 			gaps = append(gaps, placed{g.pos, xdealv1.Gap{State: xdealv1.GapUnknownOwner, Digest: g.digest}})
 		}
 	}
 	// Order: the records of the deal's steps stand in the journal in the
-	// steps' order.
+	// steps' order. A digest may stand in the journal more than once (two
+	// identical records sealed in one second), so each step takes the next
+	// place of its digest.
+	places2 := map[string][]int{}
+	held := map[string]bool{} // every payload commitment of the scan
+	for _, jr := range all {
+		places2[jr.digest] = append(places2[jr.digest], jr.pos)
+		held[jr.digest] = true
+	}
+	for _, g := range unread {
+		held[g.digest] = true
+	}
 	last := -1
 	for _, st := range steps {
-		pos := -1
-		for _, jr := range all {
-			if jr.digest == st.Digest {
-				pos = jr.pos
-				break
-			}
-		}
-		if pos < 0 {
+		ps := places2[st.Digest]
+		if len(ps) == 0 {
 			continue
 		}
+		pos := ps[0]
+		places2[st.Digest] = ps[1:]
 		if pos < last {
 			gaps = append(gaps, placed{pos, xdealv1.Gap{State: xdealv1.GapMisordered, Kind: st.Kind, N: st.N, Digest: st.Digest}})
 			continue
@@ -120,13 +126,10 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		v.Gaps = append(v.Gaps, g.gap)
 	}
 	// A step whose record is stored but not yet appended is the journal's
-	// next record.
+	// next record. The scan above decides whether the journal holds it, so
+	// the records and the gaps come from one read.
 	for _, p := range pending {
-		held, err := s.journalHolds(ctx, p.step.Digest)
-		if err != nil {
-			return JournalView{}, err
-		}
-		if !held {
+		if !held[p.step.Digest] {
 			v.Gaps = append(v.Gaps, xdealv1.Gap{State: xdealv1.GapMissing, After: len(v.Records), Kind: p.step.Kind, N: p.step.N, Digest: p.step.Digest})
 		}
 	}

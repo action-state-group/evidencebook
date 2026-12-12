@@ -544,6 +544,7 @@ dealprofile/xdealv1	func	CaseRecordTimes	x-deal-v1	frozen #875	frozen #876
 dealprofile/xdealv1	func	ChangesDetails	x-deal-v1	frozen #710	frozen #710
 dealprofile/xdealv1	func	Check	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	CheckActs	x-deal-v1	frozen #710	frozen #710
+dealprofile/xdealv1	func	CheckActsGaps	x-deal-v1	frozen #1582	frozen #1582
 dealprofile/xdealv1	func	CheckAgreedAt	x-deal-v1	frozen #906	frozen #907
 dealprofile/xdealv1	func	CheckAgreement	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	CheckAuthorizations	x-deal-v1	ported	ported
@@ -593,6 +594,7 @@ dealprofile/xdealv1	func	Start	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	StartFromBooks	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	TermsLeg	x-deal-v1	ported	ported
 dealprofile/xdealv1	func	TrimBookEvidence	x-deal-v1	frozen #875	frozen #876
+dealprofile/xdealv1	func	UnverifiedPick	x-deal-v1	frozen #1582	frozen #1582
 dealprofile/xdealv1	func	ValidCounterpartyClass	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	func	ValidRail	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	func	VerifyBook	x-deal-v1	ported	ported
@@ -624,6 +626,7 @@ dealprofile/xdealv1	type	CaseCopy	x-deal-v1	frozen #774	ported
 dealprofile/xdealv1	type	CaseRecord	x-deal-v1	frozen #875	frozen #876
 dealprofile/xdealv1	type	CaseSide	x-deal-v1	frozen #875	frozen #876
 dealprofile/xdealv1	type	CheckBody	x-deal-v1	ported	not needed
+dealprofile/xdealv1	type	CouldNotCheckError	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	type	Counterparty	x-deal-v1	ported	not needed
 dealprofile/xdealv1	type	CounterpartyHalf	x-deal-v1	frozen #882	frozen #883
 dealprofile/xdealv1	type	Date	x-deal-v1	ported	ported
@@ -634,6 +637,8 @@ dealprofile/xdealv1	type	Entry	x-deal-v1	frozen #774	frozen #858
 dealprofile/xdealv1	type	EntryInput	x-deal-v1	frozen #774	frozen #858
 dealprofile/xdealv1	type	FirstAct	x-deal-v1	ported	ported
 dealprofile/xdealv1	type	FullCopy	x-deal-v1	frozen #875	frozen #876
+dealprofile/xdealv1	type	Gap	x-deal-v1	not needed	not needed
+dealprofile/xdealv1	type	GapState	x-deal-v1	not needed	not needed
 dealprofile/xdealv1	type	GatheredCase	x-deal-v1	frozen #875	frozen #876
 dealprofile/xdealv1	type	HalfRead	x-deal-v1	frozen #882	frozen #883
 dealprofile/xdealv1	type	IntentBody	x-deal-v1	ported	not needed

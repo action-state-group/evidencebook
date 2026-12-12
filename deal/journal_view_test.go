@@ -151,12 +151,63 @@ func TestAuthorizeCouldNotCheckAMissingOptionsList(t *testing.T) {
 	require.NoError(t, err)
 	seller.tick()
 	withholdDigest(t, seller, steps[0].Digest)
+	d0, err := seller.store.Deal(ctx, dealID)
+	require.NoError(t, err)
+	book, err := seller.store.OwnBook(ctx, d0)
+	require.NoError(t, err)
 	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
 	var cnc *xdealv1.CouldNotCheckError
 	require.True(t, errors.As(err, &cnc), "%v", err)
 	var na *NotAuthorizedError
 	assert.True(t, errors.As(err, &na))
-	var acts int
-	require.NoError(t, seller.db.QueryRowContext(ctx, `SELECT count(*) FROM deal_v1_events WHERE deal_id=? AND kind='act'`, dealID).Scan(&acts))
-	assert.Zero(t, acts, "no act was written")
+	d, err := seller.store.Deal(ctx, dealID)
+	require.NoError(t, err)
+	after, err := seller.store.OwnBook(ctx, d)
+	require.NoError(t, err)
+	assert.Len(t, after, len(book), "no act was sealed in the book")
+}
+
+// A digest that two steps share (two identical records sealed in one second)
+// is no out-of-order step, and a digest that another deal's step names too
+// stays this deal's own gap.
+func TestJournalViewSharedDigests(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	steps, err := seller.store.SealJournal(ctx, dealID, changeStep(), optionsStep(2), changeStep())
+	require.NoError(t, err)
+	require.Equal(t, steps[0].Digest, steps[2].Digest, "same record, same second")
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	assert.Empty(t, v.Gaps)
+	_, err = seller.db.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES ('another-deal', 1, ?, 'null', ?, NULL)`,
+		xdealv1.TypeAgentMove, steps[1].Digest)
+	require.NoError(t, err)
+	withholdDigest(t, seller, steps[1].Digest)
+	v, err = seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, v.Gaps, 1)
+	assert.Equal(t, xdealv1.GapUnreadable, v.Gaps[0].State, "the deal's own step wins over another deal's")
+}
+
+// A step kind the caller names its own way ("change" for a detail_change) is
+// taken to change an authorization.
+func TestAuthorizeCouldNotCheckAnUnreadableChange(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	card := nonceOf("change card")
+	checked, err := seller.store.Check(ctx, dealID, CheckIn{Check: xdealv1.CheckBody{CheckBody: dealprofile.CheckBody{Action: "commit"}}, Verdict: passVerdict(card)})
+	require.NoError(t, err)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, approvalStep(checked.Verdict, card, nonceOf("said")))
+	require.NoError(t, err)
+	seller.tick()
+	change := changeStep()
+	change.Kind = "change"
+	steps, err := seller.store.SealJournal(ctx, dealID, change)
+	require.NoError(t, err)
+	seller.tick()
+	withholdDigest(t, seller, steps[0].Digest)
+	_, err = seller.store.Perform(ctx, dealID, PerformIn{Check: checked.Check, Act: "deliver", Observed: "carrier_scan"})
+	var cnc *xdealv1.CouldNotCheckError
+	assert.True(t, errors.As(err, &cnc), "%v", err)
 }

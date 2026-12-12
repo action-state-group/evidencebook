@@ -462,7 +462,8 @@ func TestAListSealedWithThePickClearsAnOlderGap(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// A withheld record that another deal's step sealed is not this deal's gap.
+// A withheld record that another deal's step sealed, and none of this
+// deal's, is not this deal's gap.
 func TestAWithheldRecordOfAnotherDealDoesNotBlockAPick(t *testing.T) {
 	ctx := t.Context()
 	_, seller, dealID := agreedFull(t)
@@ -470,6 +471,9 @@ func TestAWithheldRecordOfAnotherDealDoesNotBlockAPick(t *testing.T) {
 	require.NoError(t, err)
 	seller.tick()
 	digest := withholdLast(t, seller) // the pick, after the list
+	// No step of this deal names it any more: its owner is unknown.
+	_, err = seller.store.cfg.DB.ExecContext(ctx, `DELETE FROM deal_v1_events WHERE deal_id=? AND record_digest=?`, dealID, digest)
+	require.NoError(t, err)
 	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
 	require.Error(t, err, "a withheld record of unknown deal blocks the pick")
 	_, err = seller.store.cfg.DB.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, ?, ?, ?, NULL)`,

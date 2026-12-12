@@ -47,14 +47,12 @@ type CouldNotCheckError struct{ Reason string }
 
 func (e *CouldNotCheckError) Error() string { return "could not check: " + e.Reason }
 
-// mutatingKinds are the step kinds whose record can change what an act is
-// authorized by (the types the authorization walk reads, and ChangesDetails'
-// message and evidence). A step of another kind, such as a disclosure, is
-// never what an authorization rests on.
-var mutatingKinds = map[string]bool{
-	TypeIntent: true, TypeCheck: true, TypeVerdict: true, TypeApproval: true,
-	TypeDetailChange: true, TypeAgentMove: true, TypeMessage: true, TypeEvidence: true,
-}
+// inertKinds are the step kinds whose record can never change what an act
+// is authorized by: a step that opens the deal, a counterparty profile, a
+// disclosure. A step's kind is its caller's own name for it (capsulectl-deal
+// names a detail_change "change"), so any other kind is taken to change an
+// authorization.
+var inertKinds = map[string]bool{"open": true, "counterparty_profile": true, "disclosure": true}
 
 // CheckActsGaps is CheckActs over a journal view that may lack records. When
 // gaps leave an authorization undecidable it returns a *CouldNotCheckError
@@ -74,7 +72,7 @@ func CheckActsGaps(journal []Record, gaps []Gap, ins []ActIn) ([]ActAuthorizatio
 
 func undecidable(journal []Record, gaps []Gap) error {
 	for _, g := range gaps {
-		if g.State != GapUnknownOwner && mutatingKinds[g.Kind] {
+		if g.State != GapUnknownOwner && !inertKinds[g.Kind] {
 			return &CouldNotCheckError{Reason: fmt.Sprintf("step %d of the deal (a %s record, %s) is %s in the journal", g.N, g.Kind, g.State, g.State.where())}
 		}
 	}
