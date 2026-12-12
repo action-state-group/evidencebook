@@ -246,7 +246,27 @@ func TestRespondStandardHistory5KeepsTheFirstCardForAPin(t *testing.T) {
 
 	// The same witness registers the checkpoint again at an earlier time: a
 	// card built now would resolve other times, but the pin's card is the kept one.
-	deliverAt(t, p, size, key, now.Add(-50*time.Minute))
+	storeReceiptAt(t, p, size, key, now.Add(-50*time.Minute))
+	withSession(t, func(s *dealSession) {
+		cadence, cp, err := s.cadenceOf(t.Context())
+		require.NoError(t, err)
+		service, err := cli.ServiceID(cp)
+		require.NoError(t, err)
+		target, err := cli.OpenTarget(t.Context(), cp, cli.UseCLLRead)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, target.Close()) }()
+		receipt, ok, err := verifiedReceipt(t.Context(), cp, target.Log, service, size)
+		require.NoError(t, err)
+		require.True(t, ok)
+		tickN := mustTick(t, cadence, 0).N
+		_, err = cadence.Witnessed(t.Context(), tickN, *receipt)
+		require.NoError(t, err)
+		live, err := cadence.Handover(t.Context(), mustTick(t, cadence, 0).N)
+		require.NoError(t, err)
+		liveJSON, err := json.Marshal(live)
+		require.NoError(t, err)
+		assert.NotEqual(t, string(keptHandover), string(liveJSON), "a card built now would read the replacement receipt")
+	})
 	second := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
 	require.NotNil(t, second.Envelope)
 	assert.Equal(t, first.Envelope.Artifact, second.Envelope.Artifact, "one card for one pin")
