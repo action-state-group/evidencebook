@@ -222,8 +222,8 @@ func v1CardRefusal(err error) (string, bool) {
 
 // receiptsSettled is whether no witness receipt can still arrive for anything
 // a /5 card as of tick n reads: the anchor and every earlier checkpoint the
-// handover carries each have a receipt from every witness the profile
-// configures (its own and a joined host's). The card resolves times from these
+// handover carries each have a receipt from every witness of one acceptable
+// set (configuredWitnessSets: the profile's own witness, or a joined host's). The card resolves times from these
 // receipts when it is built (invariant C, capsule-emit
 // store/shelf_handover.go), so one that lands after an answer would change the
 // card for the same anchor and the signed replies would differ. With no
