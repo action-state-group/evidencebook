@@ -202,6 +202,28 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 	return dealOptionShown{}, false
 }
 
+// shortlistPlace is the place (from 1) of the latest shortlist's option the
+// item or who names, or 0 when none.
+func (s dealState) shortlistPlace(item string, who *dealWho) int64 {
+	opt, ok := s.shortlisted(item, who)
+	if !ok {
+		return 0
+	}
+	for i, o := range s.options {
+		if o.Item == opt.Item && ((o.Who == nil) == (opt.Who == nil)) && (o.Who == nil || *o.Who == *opt.Who) {
+			return int64(i + 1)
+		}
+	}
+	return 0
+}
+
+// askedItemIsTheUsersWords reports that the item an intent asks for is the
+// user's own committed words, said as only the item's name: it cannot be
+// stated in the clear beside the commitment to them.
+func askedItemIsTheUsersWords(i dealIntent) bool {
+	return i.Asked.Item != "" && strings.EqualFold(strings.TrimSpace(i.Asked.Item), strings.TrimSpace(i.Verbatim))
+}
+
 // dealIntentMove is what an intent note is and does, derived from the
 // state before it: its label, whether it starts a leg, and whether it
 // proposes more than the limits in force (applied only on the user's
@@ -722,6 +744,9 @@ func intentTexts(t map[string]string, i dealIntent) {
 	}
 	if i.Why != "" {
 		t["why"] = i.Why
+	}
+	if askedItemIsTheUsersWords(i) && i.AskedOption == 0 {
+		t["asked_item"] = i.Asked.Item
 	}
 }
 

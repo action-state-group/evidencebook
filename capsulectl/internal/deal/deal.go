@@ -1723,6 +1723,10 @@ func dealNoteCommand() *cobra.Command {
 					return cli.InputError("why is kept only on a switch or a raise, in the user's own words: this note is " + move.Move)
 				}
 				journeyMove = &move
+				ev.Intent.AskedOption = 0 // the tool's, never the input's
+				if move.Move == movePicked && askedItemIsTheUsersWords(*ev.Intent) {
+					ev.Intent.AskedOption = state.shortlistPlace(ev.Intent.Asked.Item, ev.Intent.Who)
+				}
 				for _, a := range ev.Intent.Allowed {
 					if !slices.Contains(dealPointsOfNoReturn[open.Type], a) {
 						return cli.InputError("intent.allowed names an action that is not a point of no return for this deal type: " + a)

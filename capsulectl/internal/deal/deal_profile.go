@@ -613,7 +613,19 @@ func intentBody(i dealIntent, commit func(string) (string, error)) (map[string]i
 	if i.PartyRole != "" {
 		m["party_role"] = i.PartyRole
 	}
-	if asked := termsBody(i.Asked); len(asked) > 0 {
+	asked := termsBody(i.Asked)
+	if askedItemIsTheUsersWords(i) {
+		// The item's name is the user's own committed words: the record
+		// carries the shown option's place, or a commitment to the name where
+		// no list was shown, never the words in the clear.
+		delete(asked, "item")
+		if i.AskedOption > 0 {
+			m["asked_option"] = i.AskedOption
+		} else if m["asked_item_commitment"], err = commit("asked_item"); err != nil {
+			return nil, err
+		}
+	}
+	if len(asked) > 0 {
 		m["asked"] = asked
 	}
 	if i.MaxTotalMinor != nil {
