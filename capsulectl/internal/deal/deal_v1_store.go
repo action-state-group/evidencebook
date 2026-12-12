@@ -179,10 +179,10 @@ func (s *dealSession) writeSent(ctx context.Context, c *cobra.Command, path stri
 		}
 	} else if err := cli.AtomicFile(path, data, false); err != nil {
 		prev, rerr := os.ReadFile(path)
-		if rerr != nil {
+		if rerr != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
-		if !bytes.Equal(prev, data) {
+		if rerr != nil || !bytes.Equal(prev, data) {
 			// A different file is there: say so by name. The record is already
 			// sealed, and asking again with another name writes the same pair.
 			return cli.InputError("--out " + path + " already exists with other contents; the record is sealed, so ask again with a new file name")

@@ -39,8 +39,7 @@ func TestTheV1ReportYouChoseFallsBackToTheChecksLabel(t *testing.T) {
 	require.Equal(t, "ticked", dealRun(t, "tick", "--now")["state"])
 	got := dealRun(t, "report", "--deal", dealID)["you_chose"].([]any)
 	require.Len(t, got, 1)
-	assert.True(t, strings.HasPrefix(got[0].(string), "you chose "), "%v", got)
-	assert.NotEqual(t, "you chose ", got[0])
+	assert.Equal(t, "you chose Pay $60 anyway", got[0])
 }
 
 // The --bundle help says what an adjudicator's copy carries (evidencebook#1591,
@@ -51,4 +50,19 @@ func TestTheBundleHelpSaysTheAdjudicatorCopyCarriesNoOffer(t *testing.T) {
 	flat := strings.Join(strings.Fields(help), " ")
 	assert.Contains(t, flat, "an adjudicator's copy carries no offer record, so send the signed offer beside it")
 	assert.NotContains(t, flat, "an adjudicator sees all of it")
+}
+
+// Only the person's own, applied answer to a check has a line, and never an
+// internal option id: a standing intent's answer, an agent card's, one not
+// applied, and one with no label to name have none.
+func TestV1YouChoseSkipsWhatThePersonDidNotChoose(t *testing.T) {
+	ev := func(a dealApproval) sealedEvent { return sealedEvent{Event: dealEvent{Kind: "approval", Approval: &a}} }
+	events := []sealedEvent{
+		ev(dealApproval{Check: "c", Choice: "proceed", Approver: "user", ShownOptions: map[string]string{"proceed": "Buy anyway"}}),
+		ev(dealApproval{Check: "c", Choice: "proceed", Approver: "standing_intent"}),
+		ev(dealApproval{Check: "c", Choice: "proceed", Approver: "agent_card", ShownOptions: map[string]string{"proceed": "Go"}}),
+		ev(dealApproval{Check: "c", Choice: "proceed", Approver: "user", Reason: "stale", ShownOptions: map[string]string{"proceed": "Late"}}),
+		ev(dealApproval{Check: "none", Choice: "confirm_limits", Approver: "user"}),
+	}
+	assert.Equal(t, []string{"you chose Buy anyway"}, v1YouChose(events))
 }

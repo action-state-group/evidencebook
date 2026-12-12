@@ -27,6 +27,14 @@ func TestOfferOutOnAnExistingFileSaysSo(t *testing.T) {
 	require.NoError(t, rerr)
 	assert.Equal(t, "not an offer\n", string(got), "the existing file is untouched")
 
+	// An existing file that cannot be read is refused the same way.
+	locked := filepath.Join(t.TempDir(), "locked.json")
+	require.NoError(t, os.WriteFile(locked, []byte("x"), 0o200))
+	_, err = invoke(t, "", "--profile", "deal", "deal", "offer", "--input", input, "--out", locked)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), locked)
+	assert.Contains(t, err.Error(), "already exists")
+
 	// The record is sealed but not delivered, so asking again with a new name
 	// writes that same offer: none is sealed twice.
 	fresh := filepath.Join(t.TempDir(), "fresh.json")

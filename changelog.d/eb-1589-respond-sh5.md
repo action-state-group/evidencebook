@@ -1,6 +1,6 @@
 ### Added: `deal respond` answers `standard_history/5` on x-deal-v1 deals (#1589)
 
-- A signed request for `standard_history/5` over `full_history` now gets the holder's `/5` card as evidence-interop's signed reply, the card `deal standard-history card` derives at the same anchor, so a seller that publishes `/5` can answer. The holder's declaration and answering policy still decide who is answered. A `/5` card is as of the newest checkpoint: a request pinned to an older one, a store in the older layout, no checkpoint yet, or a declaration changed since the last checkpoint is refused with a signed `coverage_unsatisfiable`. `standard_history/3` and `/4` requests are held as before.
+- A request for `standard_history/5` over `full_history` now gets the holder's `/5` card in evidence-interop's signed reply, the card `deal standard-history card` derives at the same anchor, so a seller that publishes `/5` can answer. The holder's declaration and answering policy still decide who is answered. A `/5` card is as of the newest checkpoint: a request pinned to an older one, a store in the older layout, no checkpoint yet, a deal whose agreed time is later than its first witnessed time (`no_such_subject`), or a declaration changed since the last checkpoint is refused with a signed `coverage_unsatisfiable`. `standard_history/3` and `/4` requests are held as before.
 
 ### Added: the x-deal-v1 report says what you chose (#1590)
 
