@@ -169,7 +169,9 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		// that changes or a host joined later cannot change what an answered
 		// pin carries.
 		var stored bool
-		if h, stored, err = s.storedV1Card(ctx, tick); err != nil {
+		if h, stored, err = s.storedV1Card(ctx, tick); errors.Is(err, errStaleAnchor) {
+			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
+		} else if err != nil {
 			return nil, nil, err
 		}
 		if !stored {
@@ -337,6 +339,7 @@ const dealV1CardsSchema = `CREATE TABLE IF NOT EXISTS deal_v1_cards (
 	anchor TEXT NOT NULL,
 	derivation TEXT NOT NULL,
 	anchor_time TEXT NOT NULL,
+	policy TEXT NOT NULL,
 	card BLOB NOT NULL,
 	handover BLOB NOT NULL,
 	PRIMARY KEY (anchor, derivation)
@@ -350,13 +353,20 @@ func (s *dealSession) storedV1Card(ctx context.Context, tick evidencebook.Cadenc
 	}
 	anchor := evidencerequest.Digest(tick.Checkpoint)
 	var card, handover []byte
-	var anchorTime string
-	err := s.db.QueryRowContext(ctx, `SELECT anchor_time, card, handover FROM deal_v1_cards WHERE anchor = ? AND derivation = ?`, anchor, standardhistory.Derivation5).Scan(&anchorTime, &card, &handover)
+	var anchorTime, policyDigest string
+	err := s.db.QueryRowContext(ctx, `SELECT anchor_time, policy, card, handover FROM deal_v1_cards WHERE anchor = ? AND derivation = ?`, anchor, standardhistory.Derivation5).Scan(&anchorTime, &policyDigest, &card, &handover)
 	if errors.Is(err, sql.ErrNoRows) {
 		return standardHistoryCard{}, false, nil
 	}
 	if err != nil {
 		return standardHistoryCard{}, false, err
+	}
+	// A card kept under another window than the holder's policy now names is
+	// no card to serve: the policy was written after it was kept.
+	if current, err := readSHPolicy(s.p); err != nil {
+		return standardHistoryCard{}, false, err
+	} else if current.Digest != policyDigest {
+		return standardHistoryCard{}, false, fmt.Errorf("%w: the History policy changed after this card was kept", errStaleAnchor)
 	}
 	var h evidencebook.Handover
 	if err := json.Unmarshal(handover, &h); err != nil {
@@ -380,7 +390,7 @@ func (s *dealSession) keepV1Card(ctx context.Context, tick evidencebook.CadenceT
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM deal_v1_cards WHERE anchor <> ? AND derivation = ?`, anchor, standardhistory.Derivation5); err != nil {
 		return standardHistoryCard{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, anchor_time, card, handover) VALUES (?, ?, ?, ?, ?)`, anchor, standardhistory.Derivation5, h.AsOf.AnchorTime, h.Card, handover); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, anchor_time, policy, card, handover) VALUES (?, ?, ?, ?, ?, ?)`, anchor, standardhistory.Derivation5, h.AsOf.AnchorTime, h.Policy.Digest, h.Card, handover); err != nil {
 		return standardHistoryCard{}, err
 	}
 	kept, _, err := s.storedV1Card(ctx, tick)

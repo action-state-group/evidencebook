@@ -246,7 +246,7 @@ func TestRespondStandardHistory5KeepsTheFirstCardForAPin(t *testing.T) {
 
 	// The same witness registers the checkpoint again at an earlier time: a
 	// card built now would resolve other times, but the pin's card is the kept one.
-	storeReceiptAt(t, p, size, key, now.Add(-50*time.Minute))
+	deliverAt(t, p, size, key, now.Add(-50*time.Minute))
 	second := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
 	require.NotNil(t, second.Envelope)
 	assert.Equal(t, first.Envelope.Artifact, second.Envelope.Artifact, "one card for one pin")
@@ -268,6 +268,11 @@ func TestRespondStandardHistory5KeepsTheFirstCardForAPin(t *testing.T) {
 		_, err = evidencebook.VerifyHandover(stored.Handover, hex.EncodeToString(checkpointKey.Public().(ed25519.PublicKey)), witnesses)
 		require.NoError(t, err, "the handover carried verifies")
 	})
+
+	// A policy written after the card was kept is not served for that anchor.
+	dealRun(t, "standard-history", "policy", "--months", "6")
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))))
+	dealRun(t, "standard-history", "policy", "--months", "3")
 
 	// A new checkpoint is a new anchor: the older row is replaced by its first reply.
 	*now = now.Add(time.Hour)
