@@ -2180,11 +2180,12 @@ var quotePairs = [][2]rune{{'"', '"'}, {'\'', '\''}, {'“', '”'}, {'‘', '�
 // wordsAlreadySaid reports whether said equals any words of the user sealed
 // in events, ignoring case, spacing, one pair of quotation marks wrapping
 // the whole and sentence marks at the end (a sign, a decimal point or a
-// percent changes what was said): the errand's opening words and the answer
-// to its authority line, an intent note's words, delegation and reason (the
-// proposal's own included, since those words are what caused the pause), an
-// earlier answer, a platform's returned reply and a user message. Words that
-// caused a pause cannot be the answer to it (evidencebook#1572).
+// percent changes what was said): the errand's opening words, an intent
+// note's words, delegation and reason (the proposal's own included, since
+// those words are what caused the pause) and, unless said is one word, the
+// answer to the authority line, an earlier answer, a platform's returned
+// reply and a user message. Words that caused a pause cannot be the answer to
+// it (evidencebook#1572).
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
 		s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
@@ -2202,19 +2203,26 @@ func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	if want == "" {
 		return false
 	}
+	// A one-word answer ("yes") is what a person gives to every pause, so an
+	// earlier answer or message with the same word does not make it a repeat;
+	// the words of a request (the opening, an intent note) always do.
+	oneWord := !strings.Contains(want, " ")
 	for _, se := range events {
 		e := se.Event
 		var words []string
 		switch {
 		case e.Open != nil:
-			words = append(words, e.Open.Intent.Verbatim, e.Open.Intent.DelegatedSaid, e.Open.Intent.Confirmed)
+			words = append(words, e.Open.Intent.Verbatim, e.Open.Intent.DelegatedSaid)
+			if !oneWord {
+				words = append(words, e.Open.Intent.Confirmed)
+			}
 		case e.Intent != nil:
 			words = append(words, e.Intent.Verbatim, e.Intent.DelegatedSaid, e.Intent.Why)
-		case e.Approval != nil:
+		case e.Approval != nil && !oneWord:
 			words = append(words, e.Approval.Said)
-		case e.Platform != nil:
+		case e.Platform != nil && !oneWord:
 			words = append(words, e.Platform.UserText)
-		case e.Message != nil && e.Message.From == "user":
+		case e.Message != nil && e.Message.From == "user" && !oneWord:
 			words = append(words, e.Message.Text)
 		}
 		for _, w := range words {

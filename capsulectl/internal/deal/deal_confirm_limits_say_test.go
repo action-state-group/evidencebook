@@ -90,7 +90,7 @@ func TestWordsAlreadySaidReadsEveryKindOfTheUsersWords(t *testing.T) {
 
 // Marks that carry meaning (a currency, an emoji) are part of the words.
 func TestWordsAlreadySaidKeepsSymbolsThatMean(t *testing.T) {
-	said := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "$50"}}}, {Event: dealEvent{Platform: &dealPlatformApproval{UserText: "👍"}}}}
+	said := []sealedEvent{{Event: dealEvent{Intent: &dealIntent{Verbatim: "$50"}}}, {Event: dealEvent{Intent: &dealIntent{Verbatim: "👍"}}}}
 	assert.True(t, wordsAlreadySaid(said, "$50"))
 	assert.False(t, wordsAlreadySaid(said, "€50"), "another currency is other words")
 	assert.True(t, wordsAlreadySaid(said, "👍"), "a lone emoji is words")
@@ -98,20 +98,33 @@ func TestWordsAlreadySaidKeepsSymbolsThatMean(t *testing.T) {
 
 // Only sentence marks and quotes are ignored: a sign or a percent is other words.
 func TestWordsAlreadySaidIgnoresOnlySentenceMarks(t *testing.T) {
-	said := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "“Pay 5.”"}}}}
+	said := []sealedEvent{{Event: dealEvent{Intent: &dealIntent{Verbatim: "“Pay 5.”"}}}}
 	assert.True(t, wordsAlreadySaid(said, "pay 5"))
 	assert.False(t, wordsAlreadySaid(said, "pay -5"))
 	assert.False(t, wordsAlreadySaid(said, "pay 5%"))
-	other := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "5"}}}}
+	other := []sealedEvent{{Event: dealEvent{Intent: &dealIntent{Verbatim: "5"}}}}
 	assert.False(t, wordsAlreadySaid(other, "-5"))
 	assert.False(t, wordsAlreadySaid(other, "5%"))
 }
 
 // A decimal point or a unit is part of the words; a wrapping pair of quotes is not.
 func TestWordsAlreadySaidKeepsPointsAndUnits(t *testing.T) {
-	five := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "5"}}}}
+	five := []sealedEvent{{Event: dealEvent{Intent: &dealIntent{Verbatim: "5"}}}}
 	assert.False(t, wordsAlreadySaid(five, ".5"))
 	assert.False(t, wordsAlreadySaid(five, `5"`))
-	quoted := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: `"Pay 5"`}}}}
+	quoted := []sealedEvent{{Event: dealEvent{Intent: &dealIntent{Verbatim: `"Pay 5"`}}}}
 	assert.True(t, wordsAlreadySaid(quoted, "pay 5."))
+}
+
+// A one-word answer is the normal answer to a pause: an earlier "yes" does not
+// make a fresh "yes" a repeat, but one-word words of a request still do.
+func TestAFreshYesAnswersAPauseAfterAnEarlierYes(t *testing.T) {
+	earlier := []sealedEvent{
+		{Event: dealEvent{Open: &dealOpen{Intent: dealIntent{Verbatim: "buy a sticker", Confirmed: "yes"}}}},
+		{Event: dealEvent{Approval: &dealApproval{Said: "Yes."}}},
+		{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "yes"}}},
+		{Event: dealEvent{Message: &dealMessage{From: "user", Text: "yes"}}},
+	}
+	assert.False(t, wordsAlreadySaid(earlier, "yes"))
+	assert.True(t, wordsAlreadySaid(append(earlier, sealedEvent{Event: dealEvent{Intent: &dealIntent{Verbatim: "Cancel"}}}), "cancel"), "a one-word request that caused the pause")
 }
