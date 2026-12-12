@@ -13,7 +13,8 @@ name: capsulectl
 # A pull request runs the plain tests and the race detector only over the
 # packages it changes (.github/scripts/race-packages.sh). internal/deal's race
 # pass runs in eight jobs of its own, only when the pull request touches that
-# package or what shards it; scripts/pre-push.sh runs its plain pass alone
+# package, what shards it, or the module's go.mod or go.sum (a pin bump changes
+# what it builds against, evidencebook#1614); scripts/pre-push.sh runs its plain pass alone
 # (evidencebook#1404). Push to main and the nightly run the full race suite
 # (push ten jobs at a time, the nightly four, so pull requests keep runners),
 # and a red run there opens or comments on a ci-red issue (evidencebook#925).
@@ -178,9 +179,11 @@ jobs:
             # internal/deal is raced when the change touches it, by the same
             # selection scripts/pre-push.sh makes (which therefore no longer
             # races it), or when what shards or selects its tests changes
-            # (evidencebook#1404).
+            # (evidencebook#1404), or when the module's go.mod or go.sum changes:
+            # a pin bump alone changes what internal/deal builds against, and
+            # a bump merged unraced turned main red (evidencebook#1614).
             touched=$(RACE_PACKAGES_TOUCHED=1 bash .github/scripts/race-packages.sh capsulectl < "$RUNNER_TEMP/changed.txt")
-            machinery='^(\.github/workflows/capsulectl\.yml|\.github/scripts/(go-test-queue|race-packages|paths-changed)\.sh|capsulectl/scripts/test\.sh)$'
+            machinery='^(\.github/workflows/capsulectl\.yml|\.github/scripts/(go-test-queue|race-packages|paths-changed)\.sh|capsulectl/scripts/test\.sh|capsulectl/go\.(mod|sum))$'
             deal='[]'
             if grep -qx ./internal/deal <<<"$touched" || grep -qE "$machinery" "$RUNNER_TEMP/changed.txt"; then
               deal=$(jq -cn '[range(1;9) | {pass:"race",shard:"\(.)/8",pkgs:"./internal/deal"}]')

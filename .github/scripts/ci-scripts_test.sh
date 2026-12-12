@@ -696,6 +696,13 @@ for f in .github/workflows/capsulectl.yml .github/scripts/go-test-queue.sh .gith
   # A comment, not a command: the step runs the scripts it changes.
   APPEND='# x' deal_shards "plan: $f alone races it" 8 "$f"
 done
+# A dependency pin bump alone (evidencebook#1614): go.mod and go.sum race it too,
+# each edited so the file still parses; a nested testdata go.mod does not; the
+# root go.mod is not a capsulectl input, so the path gate skips the run.
+APPEND='// x' deal_shards "plan: capsulectl/go.mod alone races it" 8 capsulectl/go.mod
+APPEND=' ' deal_shards "plan: capsulectl/go.sum alone races it" 8 capsulectl/go.sum
+deal_shards "plan: a nested go.mod does not" 0 capsulectl/internal/book/testdata/go.mod
+APPEND='// x' listing "plan: the root go.mod is not a capsulectl input" capsulectl plan 0 run=false go.mod
 # A selector that fails fails the plan, never drops the shards. The fake fails
 # only the call that selects what the change touches.
 (cd "$lp/repo" && git checkout -q -B t base &&
