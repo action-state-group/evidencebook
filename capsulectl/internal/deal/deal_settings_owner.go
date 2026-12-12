@@ -3,6 +3,7 @@ package deal
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,9 +80,10 @@ func shOwnerDir(p cli.Profile, claim bool) (string, error) {
 		return "", err
 	}
 	db := shDatabaseName(p)
-	if db == shOwnerFile {
-		// A database that happens to carry the owner file's name (a profile
-		// may name any file) keeps working as before: it has no owner record.
+	if db == shOwnerFile && isSQLiteFile(filepath.Join(dir, db)) {
+		// A real database that happens to carry the owner file's name (a
+		// profile may name any file) keeps working as before: it has no owner
+		// record. The owner file itself is not one.
 		return dir, nil
 	}
 	path := filepath.Join(dir, shOwnerFile)
@@ -117,4 +119,16 @@ func shOwnerDir(p cli.Profile, claim bool) (string, error) {
 		}
 	}
 	return "", errSHOwner(dir, "(unreadable)")
+}
+
+// isSQLiteFile is whether path starts with the SQLite file header.
+func isSQLiteFile(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 16)
+	_, err = io.ReadFull(f, head)
+	return err == nil && string(head) == "SQLite format 3\x00"
 }

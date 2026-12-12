@@ -118,7 +118,7 @@ func cutOf(p cli.Profile, n uint64, coarse time.Time) time.Time {
 		return coarse
 	}
 	raw, err := readSetting(filepath.Join(dir, shCutFile))
-	if err != nil {
+	if err != nil || checkSHOwner(p) != nil {
 		return coarse
 	}
 	var c shCut

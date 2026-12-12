@@ -240,7 +240,8 @@ func TestAReadOnlyOpenRefusesANonOwner(t *testing.T) {
 	require.ErrorIs(t, err, cli.ErrInput)
 }
 
-// A database named like the owner file keeps working: it has no owner record.
+// A database named like the owner file keeps working: it has no owner record;
+// a profile pointed at the owner file itself is refused.
 func TestADatabaseNamedLikeTheOwnerFileKeepsWorking(t *testing.T) {
 	var p cli.Profile
 	p.Connection.Database = filepath.Join(t.TempDir(), shOwnerFile)
@@ -248,6 +249,12 @@ func TestADatabaseNamedLikeTheOwnerFileKeepsWorking(t *testing.T) {
 	require.NoError(t, checkSHOwner(p))
 	_, err := shOwnerDir(p, true)
 	require.NoError(t, err)
+
+	dir := dealFixture(t)
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	var marker cli.Profile
+	marker.Connection.Database = filepath.Join(dir, shOwnerFile)
+	require.Error(t, checkSHOwner(marker), "the owner file is not a database")
 }
 
 // deal init owns its directory from the start.
