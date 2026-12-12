@@ -3,6 +3,7 @@ package deal
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -148,6 +149,18 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		// a tick that supersedes the anchor while the card is built, a store
 		// in the older layout and a stale declaration are each a coverage the
 		// holder cannot satisfy, not a fault.
+		var settled bool
+		settled, err = s.receiptsSettled(ctx, cadence, tick.N)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !settled {
+			// A receipt can still arrive for something the card reads, and
+			// would change the card for this very anchor: two signed replies
+			// to one pin must carry one card (SH §3, evidencebook#1594).
+			answered["note"] = "a witness receipt is still to come for this checkpoint or an earlier one: ask again after the next `deal tick`"
+			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
+		}
 		h, err = s.standardHistoryV1(ctx, tick.N, standardhistory.Derivation5)
 		if reason, ok := v1CardRefusal(err); ok {
 			return refuse(reason)
@@ -199,4 +212,75 @@ func v1CardRefusal(err error) (string, bool) {
 		return evidencebook.ReasonCoverageUnsatisfiable, true
 	}
 	return "", false
+}
+
+// receiptsSettled is whether no witness receipt can still arrive for anything
+// a /5 card as of tick n reads: the anchor and every earlier checkpoint the
+// handover carries each have a receipt from every witness the profile
+// configures (its own and a joined host's). The card resolves times from these
+// receipts when it is built (invariant C, capsule-emit
+// store/shelf_handover.go), so one that lands after an answer would change the
+// card for the same anchor and the signed replies would differ. With no
+// witness configured none can arrive. A witness takes checkpoints oldest
+// first, so once it has registered the anchor it has registered every
+// checkpoint sent to it before.
+func (s *dealSession) receiptsSettled(ctx context.Context, c *evidencebook.Cadence, n uint64) (bool, error) {
+	urls, err := configuredWitnessEndpoints(s.p)
+	if err != nil || len(urls) == 0 {
+		return true, err
+	}
+	h, err := c.Handover(ctx, n)
+	if err != nil {
+		return false, err
+	}
+	return handoverReceiptsHeld(h, urls), nil
+}
+
+// handoverReceiptsHeld is whether the handover's anchor and each earlier
+// checkpoint it carries have a receipt from every witness url.
+func handoverReceiptsHeld(h evidencebook.Handover, urls []string) bool {
+	held := func(receipts []evidencebook.WitnessReceipt) bool {
+		have := map[string]bool{}
+		for _, r := range receipts {
+			have[r.TSURL] = true
+		}
+		for _, u := range urls {
+			if !have[u] {
+				return false
+			}
+		}
+		return true
+	}
+	if !held(h.Receipts) {
+		return false
+	}
+	for _, w := range h.Witnessed {
+		if !held(w.Receipts) {
+			return false
+		}
+	}
+	return true
+}
+
+// configuredWitnessEndpoints are the witnesses the profile asks to register
+// its checkpoints: its own endpoint and a joined host's.
+func configuredWitnessEndpoints(p cli.Profile) ([]string, error) {
+	var urls []string
+	if p.Checkpoint.Endpoint != "" {
+		urls = append(urls, p.Checkpoint.Endpoint)
+	}
+	dir, err := joinedHost(p)
+	if err != nil {
+		return nil, err
+	}
+	if dir != "" {
+		hs, _, err := readHost(dir)
+		if err != nil {
+			return nil, err
+		}
+		if hs.Endpoint != "" && !slices.Contains(urls, hs.Endpoint) {
+			urls = append(urls, hs.Endpoint)
+		}
+	}
+	return urls, nil
 }

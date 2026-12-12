@@ -2,6 +2,9 @@ package deal
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"github.com/action-state-group/capsule-cli/cli"
 	"os"
@@ -161,4 +164,60 @@ func TestRespondStandardHistory5SkipsAnUnfinishedLastTick(t *testing.T) {
 	pinned := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
 	require.NotNil(t, pinned.Envelope, "the newest finished checkpoint is still the anchor")
 	assert.Equal(t, first.Envelope.Anchor.Digest, pinned.Envelope.Anchor.Digest)
+}
+
+// A /5 reply is signed only when no witness receipt can still arrive for what
+// its card reads (evidencebook#1594): with a witness configured, the anchor
+// and every earlier checkpoint need the witness's receipt, else the answer is
+// a signed coverage_unsatisfiable. Once they are held, two replies to one pin
+// and the holder's own card at that anchor carry the same octets.
+func TestRespondStandardHistory5WaitsForTheWitnessReceipts(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	endpoint, _ := countingWitness(t)
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	p.Checkpoint.Endpoint, p.Checkpoint.PublicKey = endpoint, hex.EncodeToString(public)
+	require.NoError(t, cli.SaveProfile(p, true))
+	now := clockAt(t, time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	request := request5(t, fullHistory, "")
+
+	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request)), "no receipt for any checkpoint")
+	deliver(t, p, cadenceSize(t, p), key)
+	first := respondCard(t, request)
+	require.NotNil(t, first.Envelope, "every receipt is held")
+	second := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
+	require.NotNil(t, second.Envelope)
+	assert.Equal(t, first.Envelope.Artifact, second.Envelope.Artifact, "two replies to one pin carry one card")
+	withSession(t, func(s *dealSession) {
+		own, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation5)
+		require.NoError(t, err)
+		assert.Equal(t, own.Card, first.Envelope.Artifact, "the holder's own card at that anchor")
+	})
+}
+
+// The handover's anchor and each earlier checkpoint it carries must have a
+// receipt from every configured witness; one missing anywhere is not settled.
+func TestHandoverReceiptsHeld(t *testing.T) {
+	r := func(urls ...string) []evidencebook.WitnessReceipt {
+		var out []evidencebook.WitnessReceipt
+		for _, u := range urls {
+			out = append(out, evidencebook.WitnessReceipt{TSURL: u})
+		}
+		return out
+	}
+	both := []string{"https://a", "https://b"}
+	h := evidencebook.Handover{Receipts: r("https://a", "https://b"), Witnessed: []evidencebook.HandoverCheckpoint{{Receipts: r("https://b", "https://a")}}}
+	assert.True(t, handoverReceiptsHeld(h, both))
+	h.Witnessed = append(h.Witnessed, evidencebook.HandoverCheckpoint{Receipts: r("https://a")})
+	assert.False(t, handoverReceiptsHeld(h, both), "an earlier checkpoint lacks one witness")
+	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{Receipts: r("https://a")}, both), "the anchor lacks one witness")
+	assert.False(t, handoverReceiptsHeld(evidencebook.Handover{}, both), "no receipt at all")
 }
