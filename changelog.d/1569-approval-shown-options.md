@@ -1,3 +1,0 @@
-### Added (x-deal-v0): an approval can seal the labels the host showed for the card's options
-
-The approval body takes an optional `shown_options`, the labels the host showed for the card's one-tap options by option id (`hold`, `verify_contact`, `proceed`), so the record of an approval says what the person saw ("Buy anyway", "Don't buy") beside the card's own option id, whose meaning stays the card's. Never on a `confirm_limits` answer. A checker that predates the member refuses a record that carries it, so a verifier takes this change before a producer writes it. ([#1569](https://github.com/action-state-group/evidencebook/issues/1569))

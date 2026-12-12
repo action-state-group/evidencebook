@@ -1,1 +1,0 @@
-- capsulectl builds against capsule-cli v0.1.9 (was v0.1.8): `capsulectl verify --history` reads `inference-service-history/1` and `/2`, and the core's other v0.1.9 changes ([capsule-cli v0.1.9](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.9)).

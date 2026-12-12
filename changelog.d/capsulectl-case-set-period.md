@@ -1,3 +1,0 @@
-### Added: `book case set seal --from/--to` seals the case books of one UTC period (#1219, 2 of 2)
-
-- `capsulectl book case set seal --from YYYY-MM-DD --to YYYY-MM-DD` keeps the case books whose first source row (the earliest row time its import records carry, not when it was imported) is on those UTC days, both included, so each case is in exactly one of any run of consecutive periods. It composes with `--cases person=<id>`. The sealed `case_set` records the period, `result build` and `report build` check and state it, a repeat of the same period reuses the set, and an empty period, a half-given or unreadable period, and a case with no timed row are refused before anything is sealed.

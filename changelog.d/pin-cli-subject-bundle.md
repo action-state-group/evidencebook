@@ -1,3 +1,0 @@
-### Changed: capsulectl's and report's Result gate admits `subject_bundle` (#1092)
-
-- `report/` requires capsule-cli at 0d3ef83f3b9d, the pin `capsulectl/` already carries, whose Evidence Result v0 schema admits the optional claim member `subject_bundle` (capsule-cli#667; agent-action-capsule spec/evidence-result-v0.md section 4.5). `capsulectl book result build` seals a Result whose claims carry it, and `book result open` and `book report build` read it; a malformed `subject_bundle` (a string, a list, another algorithm, uppercase hex, an extra member) is still refused. This closes the gap the previous entry names: a producer writes the member only once its readers admit it.

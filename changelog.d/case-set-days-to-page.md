@@ -1,1 +1,0 @@
-- `report.Build` hands the page of a report over a case set each case's first-source UTC day as the page setting `caseDays` (capsule-viewer's `emitter.OfflineOptions.CaseDays`, from capsule-viewer/go v0.30.1-0.20261202184723-1bbbec99462b), so the viewer draws each conversation under its case's day instead of one unknown day (evidencebook#1227, 2 of 3).

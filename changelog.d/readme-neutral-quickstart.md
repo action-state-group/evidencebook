@@ -1,1 +1,0 @@
-- **Changed:** README no longer names the company's packs page or the Muse integration, and its install and use sections are one runnable program (a new module, `go get`, `main.go`, `go run .`) that was run against `v0.26.0`. docs/GUIDE.md drops "Integrated Design" and the "until Muse moves" condition (evidencebook#1151).

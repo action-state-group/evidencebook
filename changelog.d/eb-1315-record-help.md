@@ -1,3 +1,0 @@
-### Changed: `capsulectl book` help calls the re-grade blind, not human (#1315)
-
-- The `record` line of `capsulectl book --help` now ends "a blind re-grade" instead of "a human re-grade". In `book record append --help`, the `adjudication` line now says the judged report "was blind re-graded" instead of "a person re-graded", and `book record append adjudication --help` says the row seals "one blind re-grade" and is put "on the re-grade day" instead of "one human re-grade" and "the day the person re-graded". The re-grade's rater is whoever the user designates, as the report pages' "blind check" wording says. The rating's schema id `human-rating/v1` is unchanged.

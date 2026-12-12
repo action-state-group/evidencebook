@@ -1,3 +1,0 @@
-### Fixed: the Goose example node's notes about a deal no longer name it in `subject_ref` (#1546)
-
-- In the Goose reference (`python/examples/goose`), the notes holding what the user asked, the deal's context, the admission and the intent sealed the deal id as `subject_ref`, so an evidence request for `{"correlation": <deal id>}` on the node book matched them. Under the default share policy they were served to no one. New notes carry the id in their statement only. Notes already sealed keep it, still match such a request and are still read. No package carries the example: update your checkout of it.

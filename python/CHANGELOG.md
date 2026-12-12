@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+capsule-evidencebook-deal: the personal-data scan no longer refuses a record for digits inside a prefixed digest: `sha256-` or `sha256:` and 64 lowercase hex digits, as in `local-gguf/sha256-<hex>`, are not read as a raw phone number. A phone number beside such a digest is still refused (evidencebook#1515).
+
 ## 0.1.0 (2026-12-10)
 
 The first release on PyPI. 0.1.0 requires `agent-action-capsule` 0.20, `checkpointed-local-log` 0.10, `capsule-emit`

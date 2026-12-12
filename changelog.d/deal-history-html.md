@@ -1,4 +1,0 @@
-### Added: `capsulectl deal history --html FILE` draws the sent-History page (#1143)
-
-- `deal history --html FILE` also writes the page of the History it sends, drawn with capsule-viewer's History module (`capsuleviewer.history-selection/v0`, capsule-viewer#569, carried for Go by capsule-viewer#582) and the page runtime: rows, the refusal for a file whose pick does not match, and the core's verification section with "For checkers", which names `capsulectl deal verify --bundle FILE.html`. It goes only with the default `--audience history`, never with your own copy. Tests draw the page for a History that checks out and for one changed after sealing, and run the printed command on each: VALID on the first, INVALID on the second.
-- `capsulectl` requires capsule-viewer/go at the commit that carries the module.

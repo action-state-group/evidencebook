@@ -2,6 +2,1915 @@
 
 ## Unreleased
 
+## v0.27.0 (2026-12-12)
+
+Every pull request merged since v0.26.0:
+
+- [#64](https://github.com/action-state-group/evidencebook/pull/64): docs(prd): interop PRD amendments approved 2026-10-19, re-checked on main
+- [#657](https://github.com/action-state-group/evidencebook/pull/657): docs(dealprofile): x-deal-v1 is the default, x-deal-v0 is frozen (#626)
+- [#660](https://github.com/action-state-group/evidencebook/pull/660): feat(capsulectl): move capsulectl-deal into evidencebook with its history (#610)
+- [#687](https://github.com/action-state-group/evidencebook/pull/687): feat(capsulectl): deal node append and records, a node's own book on the deal shelf (#624)
+- [#688](https://github.com/action-state-group/evidencebook/pull/688): feat(deal): deal admit seals capsule-engine's admission decision for an x-deal-v1 deal (#626)
+- [#690](https://github.com/action-state-group/evidencebook/pull/690): feat: Cadence.HistoryCard2, the shelf's history_card/2 staple (u539) (#626)
+- [#694](https://github.com/action-state-group/evidencebook/pull/694): feat(capsulectl): deal init --signing-key-file and --checkpoint-key-file keep an existing key (#624)
+- [#695](https://github.com/action-state-group/evidencebook/pull/695): feat(deal): the staple builds history_card/2 only (u539) (#626)
+- [#696](https://github.com/action-state-group/evidencebook/pull/696): feat(capsulectl): deal node seal-model-call, a model call as an effect-boundary record of a node book (#624)
+- [#698](https://github.com/action-state-group/evidencebook/pull/698): feat(capsulectl): deal node referee receive, a referee's Result checked and sealed into a node book (#624)
+- [#699](https://github.com/action-state-group/evidencebook/pull/699): docs(design): check and note on an x-deal-v1 deal, proposed (#626)
+- [#700](https://github.com/action-state-group/evidencebook/pull/700): feat(capsulectl): deal node request, respond and reply-check, the evidence-request exchange on a node book (#624)
+- [#701](https://github.com/action-state-group/evidencebook/pull/701): feat(deal): deal note on an x-deal-v1 deal, over a local plain event list (#626)
+- [#702](https://github.com/action-state-group/evidencebook/pull/702): feat(capsulectl): deal node checkpoint and bundle, a node book's checkpoint and Evidence Bundle (#624)
+- [#705](https://github.com/action-state-group/evidencebook/pull/705): fix(capsulectl): card register syncs the statement file before linking it to --out (#697)
+- [#706](https://github.com/action-state-group/evidencebook/pull/706): docs(capsulectl): card register sync note and changelog wording (#697)
+- [#707](https://github.com/action-state-group/evidencebook/pull/707): feat(deal): deal check and approval on an x-deal-v1 deal (#626)
+- [#711](https://github.com/action-state-group/evidencebook/pull/711): feat(dealprofile): CheckActs holds a settled amount to the checked one (#626)
+- [#712](https://github.com/action-state-group/evidencebook/pull/712): docs(capsulectl): write-path §13, deal perform, settle and statement on a v1 deal (#626)
+- [#715](https://github.com/action-state-group/evidencebook/pull/715): feat(deal): deal perform and deal statement on an x-deal-v1 deal (#626)
+- [#717](https://github.com/action-state-group/evidencebook/pull/717): feat(dealprofile): export xdealv1.ChangesDetails (#626)
+- [#720](https://github.com/action-state-group/evidencebook/pull/720): ci(capsulectl): split the race tests across ten jobs
+- [#721](https://github.com/action-state-group/evidencebook/pull/721): feat(deal): deal settle on an x-deal-v1 deal (#626)
+- [#723](https://github.com/action-state-group/evidencebook/pull/723): feat(deal): deal settle --sent asks the check again before money leaves (#718)
+- [#725](https://github.com/action-state-group/evidencebook/pull/725): feat(dealprofile): StatusProvider.ReportSnapshot, the report with its payment checks from one read (#626)
+- [#726](https://github.com/action-state-group/evidencebook/pull/726): feat: BundleRequest.DisclosureRecordedElsewhere, a bundle that leaves the book unchanged (#626)
+- [#727](https://github.com/action-state-group/evidencebook/pull/727): feat(deal): deal report on an x-deal-v1 deal, your own copy (#626)
+- [#731](https://github.com/action-state-group/evidencebook/pull/731): feat(deal): shared copies of an x-deal-v1 report, on record before they are written (#626)
+- [#733](https://github.com/action-state-group/evidencebook/pull/733): feat(deal): deal list shows x-deal-v1 deals (#626)
+- [#734](https://github.com/action-state-group/evidencebook/pull/734): feat(deal): deal report --bundle on an x-deal-v1 deal (#626)
+- [#736](https://github.com/action-state-group/evidencebook/pull/736): feat(deal): deal settlement on an x-deal-v1 deal (#626)
+- [#738](https://github.com/action-state-group/evidencebook/pull/738): test(deal): goldens of capsule-cli rc47's verify --bundle on deal copies (#735)
+- [#740](https://github.com/action-state-group/evidencebook/pull/740): build(capsulectl,report): require capsule-cli rc48 and capsule-viewer go v0.20.0 (#739)
+- [#741](https://github.com/action-state-group/evidencebook/pull/741): test(report): mock keychain flags for headless Chrome
+- [#742](https://github.com/action-state-group/evidencebook/pull/742): fix(xdealv1): hold a refund to its cancel check's cancelled_amount_minor (#719)
+- [#745](https://github.com/action-state-group/evidencebook/pull/745): feat(deal): deal offer decline on an x-deal-v1 offer (#626)
+- [#748](https://github.com/action-state-group/evidencebook/pull/748): feat: serve a Terms Pack by the digest of its definition and report over the answer (#606)
+- [#749](https://github.com/action-state-group/evidencebook/pull/749): feat(deal): x-deal-v1 is the default deal version (#626)
+- [#752](https://github.com/action-state-group/evidencebook/pull/752): fix(deal): deal settle and deal perform take the check id deal check prints (#626)
+- [#754](https://github.com/action-state-group/evidencebook/pull/754): feat(capsulectl): serve a Terms Pack by digest and report over the answer (#753)
+- [#756](https://github.com/action-state-group/evidencebook/pull/756): feat(rust): serve a Terms Pack by the digest of its definition, with grants, nested fields and set proofs (#746)
+- [#757](https://github.com/action-state-group/evidencebook/pull/757): fix(dealprofile): the x-deal-v1 payment check runs on the payment's own legs beside a refund (#722)
+- [#759](https://github.com/action-state-group/evidencebook/pull/759): feat(deal): the deal skill teaches x-deal-v1; the x-deal-v0 procedures move to a legacy file (#626)
+- [#760](https://github.com/action-state-group/evidencebook/pull/760): fix(deal): deal audit-host reads x-deal-v1 deals (#758)
+- [#761](https://github.com/action-state-group/evidencebook/pull/761): test(deal): the unpriced-card test ignores the deal id when it looks for the amount (#730)
+- [#763](https://github.com/action-state-group/evidencebook/pull/763): chore(release): crates/evidencebook 0.0.26
+- [#765](https://github.com/action-state-group/evidencebook/pull/765): build(capsulectl,report): move capsulectl to capsule-cli rc49, capsule-viewer go v0.22.0 and the library at ae9169d4; report to rc49
+- [#766](https://github.com/action-state-group/evidencebook/pull/766): feat(deal): agree to your own x-deal-v1 offer with a party that keeps no records (#762)
+- [#768](https://github.com/action-state-group/evidencebook/pull/768): feat(report): carry deal receipts into a settlement report (#764)
+- [#769](https://github.com/action-state-group/evidencebook/pull/769): feat(report): Page.IgnoredReceipts lists the receipts no deal cites (#764)
+- [#770](https://github.com/action-state-group/evidencebook/pull/770): feat(capsulectl): book report build --receipts carries deal receipts into a settlement report (#764, #767)
+- [#772](https://github.com/action-state-group/evidencebook/pull/772): feat(deal): a card checkout's payment on x-deal-v1, under the merchant's order number (#771)
+- [#776](https://github.com/action-state-group/evidencebook/pull/776): test(deal): the receipt page check takes the deal-format verdicts from the plugin (#735)
+- [#777](https://github.com/action-state-group/evidencebook/pull/777): feat(xdealv1): checkpoint the adjudicator's case book, one per deal (#615)
+- [#781](https://github.com/action-state-group/evidencebook/pull/781): feat(xdealv1): CheckCase, CheckCaseRecord and SealRuling, an adjudicator's case rules (#779)
+- [#783](https://github.com/action-state-group/evidencebook/pull/783): feat(xdealv1): SharedOperator marks a ruling "not independent (shared operator)" from a controller binding (#780)
+- [#784](https://github.com/action-state-group/evidencebook/pull/784): feat(report): Receipt.NotClosed marks a deal that had not closed when the page was built (#778)
+- [#785](https://github.com/action-state-group/evidencebook/pull/785): feat(xdealv1): EntryOf, the entry check over a party's copy (#773, #779)
+- [#786](https://github.com/action-state-group/evidencebook/pull/786): feat(capsulectl): book report build --receipts takes not_closed (#778)
+- [#789](https://github.com/action-state-group/evidencebook/pull/789): ci(capsulectl): run on report/testdata/presentation changes (#778)
+- [#792](https://github.com/action-state-group/evidencebook/pull/792): fix(deal): on x-deal-v1, an answer that was not applied authorizes nothing (#790)
+- [#793](https://github.com/action-state-group/evidencebook/pull/793): fix(dealprofile): a date in a check's text is not a phone number (#791)
+- [#795](https://github.com/action-state-group/evidencebook/pull/795): feat: Cadence.Receipts, the receipts a shelf holds for a checkpoint (#788)
+- [#796](https://github.com/action-state-group/evidencebook/pull/796): feat(deal): deal ruling, the adjudicator's verb, and deal dispute --challenge (#773)
+- [#800](https://github.com/action-state-group/evidencebook/pull/800): feat: window books, a shelf split into one book per time window (#689)
+- [#801](https://github.com/action-state-group/evidencebook/pull/801): feat(deal): deal ruling entries, deal receive of a copy, and share gate fixes (#773, #787)
+- [#804](https://github.com/action-state-group/evidencebook/pull/804): docs(xdealv1): RulingAt comes from Shelf.RecordTimeByKey (#803)
+- [#806](https://github.com/action-state-group/evidencebook/pull/806): feat(report): View.Coverage states the range a report over time windows covers (#689)
+- [#809](https://github.com/action-state-group/evidencebook/pull/809): feat(deal): capsulectl-deal reads its own deal formats on capsule-cli rc50 (#735)
+- [#810](https://github.com/action-state-group/evidencebook/pull/810): feat(deal): deal checkpoint proof, a deal book's stamp proof with its witness receipts (#788)
+- [#811](https://github.com/action-state-group/evidencebook/pull/811): feat(capsulectl): book stores split by time window, and reports over a range of windows (#689)
+- [#813](https://github.com/action-state-group/evidencebook/pull/813): feat(report): Receipts.Gate, the caller's own check of each carried receipt (#735)
+- [#815](https://github.com/action-state-group/evidencebook/pull/815): fix(deal): an adjudicator's profile is made with one key; a store keyed otherwise is refused before sealing (#814)
+- [#816](https://github.com/action-state-group/evidencebook/pull/816): build(capsulectl,report): release capsulectl v0.1.0-rc50; report to capsule-cli rc50 (#802)
+- [#817](https://github.com/action-state-group/evidencebook/pull/817): fix(deal): the share gate reads a card number by its network prefix and the checksum (#787)
+- [#820](https://github.com/action-state-group/evidencebook/pull/820): feat: VerifyWitnessReceiptTime, a verified receipt's registration time (#819)
+- [#821](https://github.com/action-state-group/evidencebook/pull/821): feat(capsulectl): a new book store is split by month windows (#805)
+- [#822](https://github.com/action-state-group/evidencebook/pull/822): feat(deal): a received ruling's stamped time and 'not independent (shared operator)' (#819)
+- [#823](https://github.com/action-state-group/evidencebook/pull/823): feat(deal): a receipt says when the checkpoints stopped (capsule-cli#600)
+- [#824](https://github.com/action-state-group/evidencebook/pull/824): fix(xdealv1): SharedOperator labels a party's own key with no stamped time
+- [#825](https://github.com/action-state-group/evidencebook/pull/825): feat: a window's grace, for a Close over an earlier window (#807)
+- [#826](https://github.com/action-state-group/evidencebook/pull/826): feat(deal): capsulectl-deal emits parent-log-witness/v1 in place of x-cadence-witness/v0 (#737)
+- [#828](https://github.com/action-state-group/evidencebook/pull/828): feat(capsulectl): a window's grace in capsulectl-book (#807)
+- [#829](https://github.com/action-state-group/evidencebook/pull/829): fix: a refused window policy leaves no shelf file (#827)
+- [#831](https://github.com/action-state-group/evidencebook/pull/831): docs(deal): the skill teaches receiving a ruling and challenging it
+- [#832](https://github.com/action-state-group/evidencebook/pull/832): feat: a bundle recorded elsewhere hands back its disclosure entry (#807)
+- [#833](https://github.com/action-state-group/evidencebook/pull/833): feat(goose): the Goose loop reference node runs on capsulectl-deal, its deals on x-deal-v1 (#624)
+- [#836](https://github.com/action-state-group/evidencebook/pull/836): feat: a JSONL book continues in a windowed store, root package (#808)
+- [#837](https://github.com/action-state-group/evidencebook/pull/837): feat(capsulectl): book window convert, a JSONL book continues in a store split by window (#808)
+- [#840](https://github.com/action-state-group/evidencebook/pull/840): build(capsulectl): pin capsule-cli v0.1.0-rc52; a pack lacking keys pins with a notice (capsule-cli#627)
+- [#841](https://github.com/action-state-group/evidencebook/pull/841): feat(deal): a buyer's deal seals the task authority the user confirmed (#839)
+- [#846](https://github.com/action-state-group/evidencebook/pull/846): feat: a shelf whose windows are its journal, with deal books placed in them (#797)
+- [#847](https://github.com/action-state-group/evidencebook/pull/847): feat(capsulectl): a deal store whose journal is split by window (#797)
+- [#848](https://github.com/action-state-group/evidencebook/pull/848): feat(report): the coverage banner names each placed deal and states the report's limit (#797)
+- [#849](https://github.com/action-state-group/evidencebook/pull/849): fix: a placed deal's coverage line names the deal book once; packfile doc comments (#797)
+- [#851](https://github.com/action-state-group/evidencebook/pull/851): build(capsulectl): pin capsule-cli v0.1.0-rc53 and report v0.8.0 (evidencebook-skills#248)
+- [#853](https://github.com/action-state-group/evidencebook/pull/853): test(capsulectl): a windowed deal store fixture with ended months, and the CLI path over it (#852)
+- [#854](https://github.com/action-state-group/evidencebook/pull/854): feat(rust): register a Standard History card on a SCITT service and check card_registered (#618)
+- [#855](https://github.com/action-state-group/evidencebook/pull/855): feat(python): the x-deal-v1 holder's case book rules (#775)
+- [#856](https://github.com/action-state-group/evidencebook/pull/856): feat(rust): the x-deal-v1 case book rules (case log id, proof binding, adjudicator receive) (#774)
+- [#859](https://github.com/action-state-group/evidencebook/pull/859): feat(python): an adjudicator's case rules and the witness receipt check (#775)
+- [#863](https://github.com/action-state-group/evidencebook/pull/863): docs(design): the adjudicator gathers four books, and where it runs (#861)
+- [#864](https://github.com/action-state-group/evidencebook/pull/864): docs(capsulectl): witness vs countersign for a deal, and the default witness stated once (#862)
+- [#868](https://github.com/action-state-group/evidencebook/pull/868): docs: unpin the Go install lines so they cannot go stale
+- [#870](https://github.com/action-state-group/evidencebook/pull/870): feat(report)!: open settlement receipts with capsule-viewer's receipt modules (#869)
+- [#873](https://github.com/action-state-group/evidencebook/pull/873): fix(capsulectl): deal compose seals only a refusal's signed members (#872)
+- [#874](https://github.com/action-state-group/evidencebook/pull/874): docs(design): what an on-path party can do with witness_receipts (#872)
+- [#877](https://github.com/action-state-group/evidencebook/pull/877): feat(deal): the adjudicator gathers four books (#861)
+- [#879](https://github.com/action-state-group/evidencebook/pull/879): refactor(rust): cut checkpoints with checkpointed-local-log's cut_checkpoint
+- [#880](https://github.com/action-state-group/evidencebook/pull/880): feat(capsulectl): book report build --receipts opens receipts with capsule-viewer's modules; Mesh receipts carried (#869)
+- [#881](https://github.com/action-state-group/evidencebook/pull/881): feat(capsulectl): countersign an x-deal-v1 deal (#865)
+- [#885](https://github.com/action-state-group/evidencebook/pull/885): feat(deal): the other party's half for an x-deal-v1 keep copy (#850)
+- [#886](https://github.com/action-state-group/evidencebook/pull/886): feat(capsulectl): your own x-deal-v1 copy carries the other party's half, and deal verify checks it (#850)
+- [#887](https://github.com/action-state-group/evidencebook/pull/887): fix(deal): an x-deal-v1 holder holds a counterparty agreement only in the other role (#884)
+- [#889](https://github.com/action-state-group/evidencebook/pull/889): fix(goose): the node's offers carry terms.price_minor, so its deals have a value band on the card (#888)
+- [#892](https://github.com/action-state-group/evidencebook/pull/892): fix(deal): read the branch the holder named when the other side forks at its first record (#878)
+- [#893](https://github.com/action-state-group/evidencebook/pull/893): feat(capsulectl): answer an adjudicator in full and rule over four books (#861)
+- [#894](https://github.com/action-state-group/evidencebook/pull/894): feat(capsulectl): book respond prints the decided refusal reason on stderr only (#580)
+- [#896](https://github.com/action-state-group/evidencebook/pull/896): feat(deal): an x-deal-v1 verdict's received_history, in Go, Rust and Python (#666)
+- [#897](https://github.com/action-state-group/evidencebook/pull/897): feat(deal): deal check --history, a verified History in the sealed rules check (#666)
+- [#900](https://github.com/action-state-group/evidencebook/pull/900): docs(dealprofile): agreeing to an adjudicator agrees to answer its full request (#898)
+- [#902](https://github.com/action-state-group/evidencebook/pull/902): feat(xdealv1): agreed_at no later than the first witnessed time (agent-action-capsule#696)
+- [#908](https://github.com/action-state-group/evidencebook/pull/908): feat: the front door's record and report calls, Book.RecordAct and Book.EvaluatePack (#895)
+- [#909](https://github.com/action-state-group/evidencebook/pull/909): refactor(capsulectl): remove the temporary deal outcome-note seal verb (#462)
+- [#910](https://github.com/action-state-group/evidencebook/pull/910): feat(capsulectl): refuse a /3 or /4 card whose deal was agreed after it was witnessed (agent-action-capsule#696)
+- [#911](https://github.com/action-state-group/evidencebook/pull/911): feat(deal): the Deal API's deal.open as a root-module package (#899)
+- [#912](https://github.com/action-state-group/evidencebook/pull/912): docs(capsulectl): install a release of the two launchers, at the core's version (#895)
+- [#913](https://github.com/action-state-group/evidencebook/pull/913): docs(dealprofile): cite public sources, not internal ruling ids (#901)
+- [#915](https://github.com/action-state-group/evidencebook/pull/915): test(deal): the slow remote checker test bounds the wait, not the check's own work (#905)
+- [#916](https://github.com/action-state-group/evidencebook/pull/916): docs(design): cite rulings by date and public issue, not internal ids (#914)
+- [#918](https://github.com/action-state-group/evidencebook/pull/918): refactor(capsulectl): the deal.open verbs call evidencebook's package deal (#899)
+- [#921](https://github.com/action-state-group/evidencebook/pull/921): feat(goose): the node's signed settlement disclosure for loop step 06 (#920)
+- [#922](https://github.com/action-state-group/evidencebook/pull/922): build(capsulectl): require the evidencebook library at main cc061f0e (#895)
+- [#924](https://github.com/action-state-group/evidencebook/pull/924): feat(deal): deal check --history reads a stapled history_card/2 (#666)
+- [#926](https://github.com/action-state-group/evidencebook/pull/926): feat(capsulectl): one release carries the core and both plugins, at one version (#895)
+- [#927](https://github.com/action-state-group/evidencebook/pull/927): test(report): an Example of the front door's three calls, rendered and sealed (#895)
+- [#931](https://github.com/action-state-group/evidencebook/pull/931): refactor(rust): one copy of the inclusion path and consistency proof parts, shared by the substrate and the shelf
+- [#932](https://github.com/action-state-group/evidencebook/pull/932): ci: pull requests run fast checks; heavy suites run on main and nightly
+- [#933](https://github.com/action-state-group/evidencebook/pull/933): feat(capsulectl): deal tick --now stamps at once, whatever the schedule
+- [#934](https://github.com/action-state-group/evidencebook/pull/934): feat: a sent request's record keeps the commitment held for its responder, in Go and Rust
+- [#935](https://github.com/action-state-group/evidencebook/pull/935): feat(capsulectl): deal report --html writes an x-deal-v1 deal's receipt page with the binary's own verify report
+- [#936](https://github.com/action-state-group/evidencebook/pull/936): docs(design): cite public records, not chat links, and check for them (#861)
+- [#939](https://github.com/action-state-group/evidencebook/pull/939): fix(capsulectl): release-build.sh finds GNU tar or says what to install, before it builds (#895)
+- [#942](https://github.com/action-state-group/evidencebook/pull/942): feat(deal): refusals name the package's own calls, with Code and Args (#899)
+- [#943](https://github.com/action-state-group/evidencebook/pull/943): feat(xdealv1): DecideCase reports whether a disputed row is decided by the disputed side's own word
+- [#945](https://github.com/action-state-group/evidencebook/pull/945): refactor(capsulectl): word package deal's coded refusals in the CLI's terms (#899)
+- [#946](https://github.com/action-state-group/evidencebook/pull/946): test(capsulectl): fix main's red checks (#941): the refused edited-receipt page; a pin that names no anchor
+- [#949](https://github.com/action-state-group/evidencebook/pull/949): test: assert respond flood progress, not wall-clock latency (#938)
+- [#951](https://github.com/action-state-group/evidencebook/pull/951): fix(capsulectl): the x-deal-v1 page shows local times and one witness line (capsule-viewer#423, #424)
+- [#952](https://github.com/action-state-group/evidencebook/pull/952): feat(capsulectl): deal ruling check reports whether a dispute is decided by the disputed side's own word; deal ruling --decided-by rules only on that
+- [#954](https://github.com/action-state-group/evidencebook/pull/954): fix(capsulectl): an x-deal-v1 payment counts as an earlier payment to its merchant; Everyday Rules limits tested on v1 (#890)
+- [#957](https://github.com/action-state-group/evidencebook/pull/957): feat(deal): a History card carries a cll witness's anchor receipt, and verify checks it (#891)
+- [#959](https://github.com/action-state-group/evidencebook/pull/959): fix(canary): sign the witness read with the log's checkpoint key
+- [#960](https://github.com/action-state-group/evidencebook/pull/960): feat(capsulectl): deal tick bounds the time it spends delivering pending checkpoints (#937)
+- [#964](https://github.com/action-state-group/evidencebook/pull/964): feat(deal): x-deal-v0 copies carry no witness chain (u225, #958)
+- [#965](https://github.com/action-state-group/evidencebook/pull/965): fix(deal): a witness that timed out reads as slow, never as a consent ask
+- [#969](https://github.com/action-state-group/evidencebook/pull/969): fix(capsulectl): an x-deal-v0 history act with a broken link to its check marks the rules history incomplete (#955)
+- [#970](https://github.com/action-state-group/evidencebook/pull/970): refactor(deal): deal check --history reads a stapled history_card/2 only (#962)
+- [#971](https://github.com/action-state-group/evidencebook/pull/971): build(deps): draw the receipt page with capsule-viewer 8fe749b (capsule-viewer#437)
+- [#972](https://github.com/action-state-group/evidencebook/pull/972): build(deps): repin capsulectl to capsule-engine 4a490697 (Everyday 0.3.10) and capsule-cli 16ec5bc9 (DeliverWitnessBy)
+- [#974](https://github.com/action-state-group/evidencebook/pull/974): build(deps): the receipt page names capsuleviewer.receipt.wording.en/v1 (capsule-viewer#438)
+- [#975](https://github.com/action-state-group/evidencebook/pull/975): feat(deal): the deal-book acts as library calls (#899 phase 2a)
+- [#980](https://github.com/action-state-group/evidencebook/pull/980): test(pre-push): race only the packages a change reaches
+- [#981](https://github.com/action-state-group/evidencebook/pull/981): feat(deal): the rest of the Deal API: check, the journal writer, the payer leg (#899 phase 3a)
+- [#986](https://github.com/action-state-group/evidencebook/pull/986): refactor(capsulectl): the deal-book verbs call package deal (#899 phase 2b)
+- [#987](https://github.com/action-state-group/evidencebook/pull/987): build(deps): draw the x-deal-v1 receipt with Steven's design (capsule-viewer#442)
+- [#988](https://github.com/action-state-group/evidencebook/pull/988): refactor(capsulectl): the journal verbs call package deal (#899 phase 3b)
+- [#989](https://github.com/action-state-group/evidencebook/pull/989): fix(deal): a standing intent never authorizes an act whose rules could not evaluate a measured cap (#982)
+- [#990](https://github.com/action-state-group/evidencebook/pull/990): fix(deal): the Rust and Python walks escalate a standing-intent act on a verdict with no rules block (#983)
+- [#991](https://github.com/action-state-group/evidencebook/pull/991): build(deps): repin capsulectl to capsule-cli ce4147ff (a continuity 409 is re-armed once)
+- [#992](https://github.com/action-state-group/evidencebook/pull/992): build(deps): repin capsulectl to capsule-cli 052a8a6a (a continuity 409 refused again is re-anchored)
+- [#994](https://github.com/action-state-group/evidencebook/pull/994): build(deps): repin capsule-viewer to bebf078 (the x-deal-v0 receipt lines, capsule-viewer#444); test the receipt seal's other cases (#993)
+- [#1004](https://github.com/action-state-group/evidencebook/pull/1004): fix(deal): the withheld bundle shows a payment record's settlement leg (#998)
+- [#1005](https://github.com/action-state-group/evidencebook/pull/1005): docs(design): the disclosure pack profile v0 (#117)
+- [#1006](https://github.com/action-state-group/evidencebook/pull/1006): feat(capsulectl): an x-deal-v0 receipt page draws with capsule-viewer's receipt modules (#869, EB2a)
+- [#1009](https://github.com/action-state-group/evidencebook/pull/1009): feat: hold a peer bundle a Close relied on, and read the held store (#116 PR 1)
+- [#1010](https://github.com/action-state-group/evidencebook/pull/1010): docs(skills): capsulectl's book and deal skills become one agent skill on five verbs (#995)
+- [#1016](https://github.com/action-state-group/evidencebook/pull/1016): feat(doctor): the probe asks history_card/2, not the retired history_card/1 (#1011)
+- [#1017](https://github.com/action-state-group/evidencebook/pull/1017): fix: a window in its grace takes the held_bundle its citing Close relies on (#116)
+- [#1018](https://github.com/action-state-group/evidencebook/pull/1018): feat: the subject convention v0, subject_root, subject_close and subject_bundle/0 (#116 PR 3)
+- [#1020](https://github.com/action-state-group/evidencebook/pull/1020): feat(book): book acknowledge and book rebut; book close reports its held_bundle (#116 PR 4)
+- [#1022](https://github.com/action-state-group/evidencebook/pull/1022): feat(deal): carry the countersigned copy in the x-deal-v1 receipt page (#1015)
+- [#1023](https://github.com/action-state-group/evidencebook/pull/1023): feat(capsulectl): an x-deal-v0 receipt page can say the holder's book's witness time (#869, EB2a-2)
+- [#1024](https://github.com/action-state-group/evidencebook/pull/1024): feat: SubjectsOfRecord, the subject a verified bundle record is a member of (#116 PR 6)
+- [#1027](https://github.com/action-state-group/evidencebook/pull/1027): refactor(deal-skill): move the scenario procedures into reference files (#1025)
+- [#1029](https://github.com/action-state-group/evidencebook/pull/1029): feat(report): file each claim's receipt under the subject of the records it cites (#116 PR 6)
+- [#1033](https://github.com/action-state-group/evidencebook/pull/1033): feat(capsulectl): carry the countersigner row's independent_of to the receipt page (#1019)
+- [#1034](https://github.com/action-state-group/evidencebook/pull/1034): fix(capsulectl): a claim with no source note names whose it is; a seller's agent claims are not the buyer's unverified claims (#680)
+- [#1037](https://github.com/action-state-group/evidencebook/pull/1037): feat(capsulectl): capsulectl-deal writes a recorded absence as recorded_absence (#116 PR 2)
+- [#1039](https://github.com/action-state-group/evidencebook/pull/1039): fix(deal-skill): ask with approval_text when the user presses the button after a pass (#1030)
+- [#1042](https://github.com/action-state-group/evidencebook/pull/1042): perf(ci): run capsulectl's local test passes as a queue over one binary per package
+- [#1043](https://github.com/action-state-group/evidencebook/pull/1043): feat(ci): run the pull request workflows on this machine with act
+- [#1044](https://github.com/action-state-group/evidencebook/pull/1044): perf(capsulectl): race the tests without instrumenting modernc's SQLite
+- [#1045](https://github.com/action-state-group/evidencebook/pull/1045): feat: ReadShelfWindowFrom; a shelf opens a log without a probe of its own (#1040)
+- [#1046](https://github.com/action-state-group/evidencebook/pull/1046): perf(capsulectl): scan the page gate's script and style elements in one linear pass (#1040)
+- [#1047](https://github.com/action-state-group/evidencebook/pull/1047): perf(capsulectl): read a deal's window on the session's handle (#1040)
+- [#1048](https://github.com/action-state-group/evidencebook/pull/1048): test(capsulectl): delete five internal/deal tests another test already covers
+- [#1050](https://github.com/action-state-group/evidencebook/pull/1050): feat(ci): the pre-push check runs every pull request job locally
+- [#1051](https://github.com/action-state-group/evidencebook/pull/1051): build(capsulectl): prepare capsulectl/v0.1.1 (#1049)
+- [#1052](https://github.com/action-state-group/evidencebook/pull/1052): perf(ci): skip plain runs the race job already covers on pull requests
+- [#1053](https://github.com/action-state-group/evidencebook/pull/1053): fix(ci): ci-local runs a matrix in parallel when max-parallel is an expression
+- [#1057](https://github.com/action-state-group/evidencebook/pull/1057): perf(ci): capsulectl runs its race shards ten at a time on push to main
+- [#1059](https://github.com/action-state-group/evidencebook/pull/1059): chore: add .asg-local-check naming the documented pre-push check
+- [#1060](https://github.com/action-state-group/evidencebook/pull/1060): feat(deal): an x-deal-v1 buyer's intent names the seller by commitment (#1031)
+- [#1062](https://github.com/action-state-group/evidencebook/pull/1062): test: delete seven duplicate tests and run the holder scenarios once
+- [#1063](https://github.com/action-state-group/evidencebook/pull/1063): feat(capsulectl): a buyer's x-deal-v1 opening names the seller, and its agreement cites it (#1031)
+- [#1066](https://github.com/action-state-group/evidencebook/pull/1066): feat(deal): an x-deal-v1 copy carries the offer it rests on (#1065)
+- [#1070](https://github.com/action-state-group/evidencebook/pull/1070): test(subject): shared vectors for the Rust and Python ports of the subject convention (#1012, #1013)
+- [#1076](https://github.com/action-state-group/evidencebook/pull/1076): feat(python): the subject convention v0, byte for byte with Go (#1013)
+- [#1078](https://github.com/action-state-group/evidencebook/pull/1078): feat(capsulectl): the witnessed member names the witness row's independent_of (#1073)
+- [#1080](https://github.com/action-state-group/evidencebook/pull/1080): fix(deal): a History card with no deal writes deals: [] (#1074)
+- [#1086](https://github.com/action-state-group/evidencebook/pull/1086): fix(ci-local): fetch each action once before act starts, so concurrent jobs never race its cache (#1061)
+- [#1088](https://github.com/action-state-group/evidencebook/pull/1088): fix: read statements by exact member names, the same before and after reopen (#1072)
+- [#1089](https://github.com/action-state-group/evidencebook/pull/1089): build(capsulectl): prepare capsulectl/v0.1.2 (evidencebook-skills#444)
+- [#1090](https://github.com/action-state-group/evidencebook/pull/1090): test(limits): bound the limit checks' work, not their wall clock (#1077)
+- [#1091](https://github.com/action-state-group/evidencebook/pull/1091): feat(capsulectl): deal tick names each delivered and pending checkpoint's tick (#1083)
+- [#1093](https://github.com/action-state-group/evidencebook/pull/1093): ci: race and test from a process queue, one process per CPU (#1079)
+- [#1094](https://github.com/action-state-group/evidencebook/pull/1094): feat(capsulectl): an x-deal-v1 copy carries the offer, and its receipt shows the item (#1065)
+- [#1096](https://github.com/action-state-group/evidencebook/pull/1096): fix(capsulectl-book): vendor capsule-viewer go/v0.28.0's History card module, which draws /3 and /4 cards (#1075)
+- [#1097](https://github.com/action-state-group/evidencebook/pull/1097): build(capsulectl): pin capsule-viewer at #528 so a v0 copy without a receipt says file-no-receipt (#1095)
+- [#1098](https://github.com/action-state-group/evidencebook/pull/1098): build: require agent-action-capsule go v0.25.0, so the Result gate admits subject_bundle (#1092)
+- [#1111](https://github.com/action-state-group/evidencebook/pull/1111): feat(capsulectl): a /3 or /4 card reads a deal's disputes as of its anchor (#1087)
+- [#1113](https://github.com/action-state-group/evidencebook/pull/1113): feat(deal): x-deal-v1 audit copies for an outside reader (#1058)
+- [#1115](https://github.com/action-state-group/evidencebook/pull/1115): feat(capsulectl): deal report --share audit writes an x-deal-v1 audit copy (#1058)
+- [#1116](https://github.com/action-state-group/evidencebook/pull/1116): test(capsulectl): the witnessed sample marks Action State's witness as its own (evidencebook-skills#479)
+- [#1121](https://github.com/action-state-group/evidencebook/pull/1121): ci(capsulectl): run the x-deal-v1 receipt page tests in Chrome (#1117)
+- [#1122](https://github.com/action-state-group/evidencebook/pull/1122): fix(capsulectl): deal report --share audit writes an audit copy of a paid deal (#1120)
+- [#1124](https://github.com/action-state-group/evidencebook/pull/1124): feat(capsulectl): book doctor --probe asks history_card/2 (#1011)
+- [#1125](https://github.com/action-state-group/evidencebook/pull/1125): build(capsulectl): bump capsule-viewer/go to main 1e67f4fa and require capsule-cli v0.1.3 (#1118)
+- [#1126](https://github.com/action-state-group/evidencebook/pull/1126): feat(capsulectl-deal): deal offer --help lists the input's members and carries a working example (#1119)
+- [#1127](https://github.com/action-state-group/evidencebook/pull/1127): fix(capsulectl-deal): the share gate reads a merchant order's payment_ref against the held values (#1123)
+- [#1129](https://github.com/action-state-group/evidencebook/pull/1129): feat: a host stamps many holders' shelves with one witness request per interval (#1085)
+- [#1130](https://github.com/action-state-group/evidencebook/pull/1130): fix(capsulectl-deal): verify reads a sent offer file and says what checks a deal profile (#1128)
+- [#1131](https://github.com/action-state-group/evidencebook/pull/1131): test(deal): cut the race pass's CPU where no check is lost (#1079)
+- [#1132](https://github.com/action-state-group/evidencebook/pull/1132): feat(capsulectl): deal host init and join, profiles stamped through one host (#1085)
+- [#1133](https://github.com/action-state-group/evidencebook/pull/1133): test(capsulectl,report): result build seals subject_bundle and its readers take it (#1092)
+- [#1135](https://github.com/action-state-group/evidencebook/pull/1135): feat(rust): the subject convention v0, as Go writes and reads it (#1012)
+- [#1145](https://github.com/action-state-group/evidencebook/pull/1145): test: share the type-checked package and each party's migrated shelf under -race (#1079)
+- [#1146](https://github.com/action-state-group/evidencebook/pull/1146): feat: deal pages and the report SDK pass verifierHint to capsule-viewer (#1144)
+- [#1147](https://github.com/action-state-group/evidencebook/pull/1147): docs(design): Mesh's held store for #116 item 8, resolved as not moved
+- [#1154](https://github.com/action-state-group/evidencebook/pull/1154): build(rust): move agent-action-capsule to the published 0.15.0
+- [#1157](https://github.com/action-state-group/evidencebook/pull/1157): ci(deps): Dependabot version updates for pinned ASG libraries
+- [#1158](https://github.com/action-state-group/evidencebook/pull/1158): ci: check out sibling repositories at their default branch head and record the SHAs
+- [#1159](https://github.com/action-state-group/evidencebook/pull/1159): test: run the subject and x-deal-v1 differentials in parallel chunks (#1152, #1153)
+- [#1161](https://github.com/action-state-group/evidencebook/pull/1161): feat(capsulectl): book report build names the re-check command on its pages (#1144)
+- [#1162](https://github.com/action-state-group/evidencebook/pull/1162): docs(readme): drop company product names; a runnable install and use program
+- [#1165](https://github.com/action-state-group/evidencebook/pull/1165): docs: README and GUIDE agree on what an anonymous request is answered (#1160)
+- [#1167](https://github.com/action-state-group/evidencebook/pull/1167): test: pin capsule-viewer/go at c427e82c; receipt tests and goldens follow the one-template receipt (#1166)
+- [#1168](https://github.com/action-state-group/evidencebook/pull/1168): feat(capsulectl): deal history --html draws the sent-History page (#1143)
+- [#1169](https://github.com/action-state-group/evidencebook/pull/1169): fix(capsulectl): a deal page built as a sent copy tells the viewer it is shared (#1156)
+- [#1171](https://github.com/action-state-group/evidencebook/pull/1171): fix(report): report pages print named UTC, not the reader's zone (#1170)
+- [#1173](https://github.com/action-state-group/evidencebook/pull/1173): test(capsulectl): pin what a killed or restored book does to the witness chain (#1172)
+- [#1175](https://github.com/action-state-group/evidencebook/pull/1175): feat(deal): a keep copy's book.opening carries the buyer's intent and the seller's name openings (#1174, 1 of 2)
+- [#1176](https://github.com/action-state-group/evidencebook/pull/1176): feat(capsulectl): a keep copy carries the buyer's opening, so the receipt can name the seller (#1174, 2 of 2)
+- [#1177](https://github.com/action-state-group/evidencebook/pull/1177): docs(design): list the checkpoint_equivocation citing record in the Mesh held-store note (#116, 3 of 3)
+- [#1178](https://github.com/action-state-group/evidencebook/pull/1178): feat(disclosure): rename the default policy to "evidencebook default v1" (#1163)
+- [#1179](https://github.com/action-state-group/evidencebook/pull/1179): ci(leak-lint): never print matched lines in CI
+- [#1181](https://github.com/action-state-group/evidencebook/pull/1181): feat(deal): the card names which limit an order is over (#1180)
+- [#1183](https://github.com/action-state-group/evidencebook/pull/1183): test(capsulectl): book and deal tests remove their temp folders when interrupted too (#1182)
+- [#1187](https://github.com/action-state-group/evidencebook/pull/1187): feat(deal): a settle record carries the rail its payment ran on (#1185, 1 of 2)
+- [#1188](https://github.com/action-state-group/evidencebook/pull/1188): feat(deal): the report says when a ruling's adjudicator shares an operator with a party (#1186)
+- [#1189](https://github.com/action-state-group/evidencebook/pull/1189): feat(capsulectl): deal settle --rail seals the rail a payment ran on (#1185, 2 of 2)
+- [#1191](https://github.com/action-state-group/evidencebook/pull/1191): feat(deal): the payment line says "on the <rail> rail" (evidencebook-skills#674, item 3)
+- [#1193](https://github.com/action-state-group/evidencebook/pull/1193): fix(leak-lint): sync verdict text from checkpointed-local-log
+- [#1199](https://github.com/action-state-group/evidencebook/pull/1199): fix(capsulectl-deal): the share gate takes a receipt's ruling id out like the deal's own id (#663)
+- [#1200](https://github.com/action-state-group/evidencebook/pull/1200): ci: run the leak-lint unit tests on pull requests (#1192)
+- [#1201](https://github.com/action-state-group/evidencebook/pull/1201): fix(capsulectl-deal)!: an asked deal tick retries a timed-out witness delivery at once (#1195)
+- [#1203](https://github.com/action-state-group/evidencebook/pull/1203): feat(report)!: check a Result against the bundle's records with capsule-cli's CheckRecords gate (capsule-cli#473)
+- [#1205](https://github.com/action-state-group/evidencebook/pull/1205): perf(pre-push): run internal/deal's race pass beside ci-local (#1198)
+- [#1207](https://github.com/action-state-group/evidencebook/pull/1207): feat(capsulectl)!: check a Result with capsule-cli's CheckRecords gate (capsule-cli#473)
+- [#1213](https://github.com/action-state-group/evidencebook/pull/1213): feat(report): verify and render a report over a set of case books (#1210, 1 of 2)
+- [#1214](https://github.com/action-state-group/evidencebook/pull/1214): feat(capsulectl-book): one book per source case, with the person it is about (#1209)
+- [#1215](https://github.com/action-state-group/evidencebook/pull/1215): feat(capsulectl-book): one Result and one bundle over many case books (#1210, 2 of 2)
+- [#1220](https://github.com/action-state-group/evidencebook/pull/1220): feat(capsulectl-book): record append puts daily_run and case rows in a book for a report's calendar (#1217, #173)
+- [#1221](https://github.com/action-state-group/evidencebook/pull/1221): fix(capsulectl-book): name the 8 MiB bundle limit for every bundle (#1216)
+- [#1222](https://github.com/action-state-group/evidencebook/pull/1222): feat(report): a case set states the UTC period it covers (#1219, 1 of 2)
+- [#1223](https://github.com/action-state-group/evidencebook/pull/1223): feat(capsulectl-book): book case set seal selects the case books of a UTC period (#1219, 2 of 2)
+- [#1225](https://github.com/action-state-group/evidencebook/pull/1225): feat: an Evidence Bundle has its own size limit, 64 MiB; a reply stays at 8 MiB (#1224, 1 of 2)
+- [#1228](https://github.com/action-state-group/evidencebook/pull/1228): feat(report): a case set reads imported beside other published records and gives the page each case's day (#1227, 1 of 2)
+- [#1231](https://github.com/action-state-group/evidencebook/pull/1231): fix(report): a keyed chart that selects no rows writes values as an empty list (#1226)
+- [#1232](https://github.com/action-state-group/evidencebook/pull/1232): feat(capsulectl-book): a bundle over the limit says how many cases fit; the bundle limit is 64 MiB (#1224, 2 of 2)
+- [#1235](https://github.com/action-state-group/evidencebook/pull/1235): fix(capsulectl-book): close a period that ends before the book's first record as an empty window (#1234)
+- [#1247](https://github.com/action-state-group/evidencebook/pull/1247): chore(capsulectl): pin capsule-viewer/go at v0.30.0, with the page and receipt fixes (capsule-cli#700)
+- [#1249](https://github.com/action-state-group/evidencebook/pull/1249): test(testtmp): the signal tests no longer write 3000 files before the child signals ready (#1248)
+- [#1250](https://github.com/action-state-group/evidencebook/pull/1250): chore(capsulectl): require capsule-cli v0.1.4 for the capsulectl/v0.1.4 release (capsule-cli#700)
+- [#1251](https://github.com/action-state-group/evidencebook/pull/1251): feat(report): a page over a case set carries each case's first-source day as caseDays (#1227, 2 of 3)
+- [#1252](https://github.com/action-state-group/evidencebook/pull/1252): feat(capsulectl-book): a case-set Result reads imported beside the holder's own records, with each case's day on the page (#1227, 3 of 3)
+- [#1255](https://github.com/action-state-group/evidencebook/pull/1255): ci(leak-lint): run on pull_request instead of pull_request_target (#1253)
+- [#1258](https://github.com/action-state-group/evidencebook/pull/1258): feat(capsulectl-deal): deal check says each rules finding in the card's words (#1241)
+- [#1261](https://github.com/action-state-group/evidencebook/pull/1261): ci(capsulectl): run the case-set Imported-stamp test in the Chrome step (#1253)
+- [#1264](https://github.com/action-state-group/evidencebook/pull/1264): fix(capsulectl-book): case set seal's help says --payloads none withholds every payload (#1260)
+- [#1265](https://github.com/action-state-group/evidencebook/pull/1265): fix(report): a case-set key mismatch never names the bundle's anchor key (#1263)
+- [#1266](https://github.com/action-state-group/evidencebook/pull/1266): ci(capsulectl): run the three internal/book tests whose Chrome assertions CI skipped (#1262)
+- [#1270](https://github.com/action-state-group/evidencebook/pull/1270): fix(capsulectl-book): report check names a changed page's cause and finds earlier-window seals (#1267, #1269)
+- [#1271](https://github.com/action-state-group/evidencebook/pull/1271): fix(capsulectl-book): report coverage prints a case set's period beside its selection (#1268)
+- [#1277](https://github.com/action-state-group/evidencebook/pull/1277): fix(capsulectl-book): book close names a period that runs across windows (#1275)
+- [#1280](https://github.com/action-state-group/evidencebook/pull/1280): fix(capsulectl-book): a store made by book window init alone names its missing artifact store (#1276)
+- [#1281](https://github.com/action-state-group/evidencebook/pull/1281): feat(capsulectl-deal)!: remove deal open and deal sale (#1279)
+- [#1285](https://github.com/action-state-group/evidencebook/pull/1285): feat(capsulectl-book): record append adjudication seals human re-grade calendar rows (#1283)
+- [#1286](https://github.com/action-state-group/evidencebook/pull/1286): feat(capsulectl-book)!: record append daily-run and case require --pack (#1284)
+- [#1287](https://github.com/action-state-group/evidencebook/pull/1287): test(capsulectl): accept the downgraded receipt line with or without the emoji
+- [#1299](https://github.com/action-state-group/evidencebook/pull/1299): build(capsulectl,report): pin capsule-viewer/go at ed9b0902 for the EU AI Act page (evidencebook-skills#754)
+- [#1302](https://github.com/action-state-group/evidencebook/pull/1302): docs(claude): add the extend-before-adding test to the rules
+- [#1303](https://github.com/action-state-group/evidencebook/pull/1303): fix(report): put the case-set notice after the report, not above it (#1300)
+- [#1306](https://github.com/action-state-group/evidencebook/pull/1306): test(report): wait for the page's verification in the zone test (#1304)
+- [#1307](https://github.com/action-state-group/evidencebook/pull/1307): test(report): wait for the page's verification in the informational test (#1305)
+- [#1308](https://github.com/action-state-group/evidencebook/pull/1308): build(capsulectl): pin evidencebook/report at main 871b0904 for the case-set notice move (#1301)
+- [#1309](https://github.com/action-state-group/evidencebook/pull/1309): feat(deal): the counterparty's copy keeps item, amount and order number
+- [#1310](https://github.com/action-state-group/evidencebook/pull/1310): refactor(report): call agent-action-capsule's Result-root gate (#1237)
+- [#1313](https://github.com/action-state-group/evidencebook/pull/1313): feat(capsulectl): group book and deal --help by verb (capsule-cli#712)
+- [#1316](https://github.com/action-state-group/evidencebook/pull/1316): refactor!: root package, core crate and core wheel carry no engine or deal profile (#1282)
+- [#1318](https://github.com/action-state-group/evidencebook/pull/1318): fix(capsulectl): book --help calls the record verb's re-grade blind (#1315)
+- [#1323](https://github.com/action-state-group/evidencebook/pull/1323): chore(capsulectl): pin capsule-cli v0.1.5 and capsule-viewer go v0.31.0 for capsulectl/v0.1.5 (capsule-cli#710)
+- [#1328](https://github.com/action-state-group/evidencebook/pull/1328): ci(capsulectl): core-main stages capsulectl-presentation for the page step (#1327)
+- [#1329](https://github.com/action-state-group/evidencebook/pull/1329): feat: backfilled case records are committed at the case's stated time, marked in each record (#1325)
+- [#1333](https://github.com/action-state-group/evidencebook/pull/1333): fix(capsulectl): a cancelled, never-sent offer is not an earlier dealing (#1331)
+- [#1335](https://github.com/action-state-group/evidencebook/pull/1335): feat: the sealer states a record's time marker on its Capsule (#1330)
+- [#1339](https://github.com/action-state-group/evidencebook/pull/1339): feat: the book sealer states evidence_time_marker {"rule":1} on every record it seals (#1336)
+- [#1345](https://github.com/action-state-group/evidencebook/pull/1345): test(report): accept the viewer's rule wording beside the term wording
+- [#1346](https://github.com/action-state-group/evidencebook/pull/1346): fix(capsulectl): the deal view module is checked on capsule-viewer's registry, not removed capsule-cli helpers
+- [#1348](https://github.com/action-state-group/evidencebook/pull/1348): feat(capsulectl): build a standard_history/5 card behind --derivation (Refs #866)
+- [#1350](https://github.com/action-state-group/evidencebook/pull/1350): feat(capsulectl): an x-deal-v1 Studio replay of ten sticker trades with the price-changed sale's dispute and ruling
+- [#1352](https://github.com/action-state-group/evidencebook/pull/1352): feat: x-deal-v1 settle seals the payee's Lightning preimage in the journal (#1347)
+- [#1360](https://github.com/action-state-group/evidencebook/pull/1360): feat(capsulectl): standard_history/5 is the History card default; Goose asks history_card/2 only (Fixes #996)
+- [#1361](https://github.com/action-state-group/evidencebook/pull/1361): feat(capsulectl): gate deal settle --sent through the check-plugin/v0 contract
+- [#1362](https://github.com/action-state-group/evidencebook/pull/1362): feat: prune the deal cadence store's per-tick checkpoint copies on the write path
+- [#1364](https://github.com/action-state-group/evidencebook/pull/1364): feat: prune the cadence store's statement copies in the Python and Rust shelf writers (Fixes #1359)
+- [#1366](https://github.com/action-state-group/evidencebook/pull/1366): fix(test): bound and drain the interop differential children's pipes
+- [#1367](https://github.com/action-state-group/evidencebook/pull/1367): feat(adapter/ucp): read the evidence_link extension (Fixes #1353)
+- [#1368](https://github.com/action-state-group/evidencebook/pull/1368): feat(deal): a payer settle leg states the buyer's counterparty_class (Fixes #1349)
+- [#1371](https://github.com/action-state-group/evidencebook/pull/1371): feat(release-set): manifest, format and drift check (C9, step 1)
+- [#1372](https://github.com/action-state-group/evidencebook/pull/1372): feat(capsulectl): carry the offer in the x-deal-v1 seller commit check input (Refs #1354)
+- [#1373](https://github.com/action-state-group/evidencebook/pull/1373): fix(capsulectl): pin the root module at main, past the time marker
+- [#1376](https://github.com/action-state-group/evidencebook/pull/1376): feat: recover a send's check record from the binding committed with it (Fixes #1365)
+- [#1377](https://github.com/action-state-group/evidencebook/pull/1377): feat(deal): a send commits a caller's binding in its own row (Refs #1365)
+- [#1378](https://github.com/action-state-group/evidencebook/pull/1378): fix(report): name a report page by its presentation title
+- [#1381](https://github.com/action-state-group/evidencebook/pull/1381): fix(capsulectl): require the report module that names a page by its title
+- [#1383](https://github.com/action-state-group/evidencebook/pull/1383): docs(deal): tell the agent to set who.profile_id for a DNS-AID seller
+- [#1385](https://github.com/action-state-group/evidencebook/pull/1385): fix(capsulectl): rule the Studio replay's dispute on a seller-owed charged_as_agreed row
+- [#1389](https://github.com/action-state-group/evidencebook/pull/1389): fix(capsulectl)!: refuse a ruling against the side the finding does not allow
+- [#1394](https://github.com/action-state-group/evidencebook/pull/1394): ci: make the pre-push check light; the full suite runs on pull_request CI
+- [#1397](https://github.com/action-state-group/evidencebook/pull/1397): fix(ci): list changed paths unquoted so non-ASCII paths select their jobs
+- [#1399](https://github.com/action-state-group/evidencebook/pull/1399): chore(deps): group capsule-viewer/go and capsule-cli apart in Dependabot
+- [#1402](https://github.com/action-state-group/evidencebook/pull/1402): docs(deal-skill): point at the base capsulectl skill for the ask transport
+- [#1405](https://github.com/action-state-group/evidencebook/pull/1405): refactor: take the store from capsule-evidence go/store
+- [#1406](https://github.com/action-state-group/evidencebook/pull/1406): ci: faster pre-push for internal/deal, and fix its changed-path list
+- [#1408](https://github.com/action-state-group/evidencebook/pull/1408): chore(deps): skip the Dependabot cooldown for the ASG Go modules
+- [#1409](https://github.com/action-state-group/evidencebook/pull/1409): fix(xdealv1): add DecideCaseOwedBy, which holds the owing side to the disputed row
+- [#1410](https://github.com/action-state-group/evidencebook/pull/1410): chore(deps): Bump github.com/action-state-group/capsule-viewer/go from 0.30.1-0.20261204030441-ed9b09029f92 to 0.32.0 in /report in the capsule-viewer group
+- [#1411](https://github.com/action-state-group/evidencebook/pull/1411): chore(deps): Bump github.com/action-state-group/capsule-viewer/go from 0.31.0 to 0.32.0 in /capsulectl in the capsule-viewer group
+- [#1413](https://github.com/action-state-group/evidencebook/pull/1413): test: check the Goose mailbox's reply limit in Go
+- [#1416](https://github.com/action-state-group/evidencebook/pull/1416): ci: race internal/deal in pull_request shards, not in pre-push
+- [#1418](https://github.com/action-state-group/evidencebook/pull/1418): feat(deal): add deal report --guest-run for a guest run's receipt page
+- [#1419](https://github.com/action-state-group/evidencebook/pull/1419): chore(deps): Bump github.com/action-state-group/capsule-cli from 0.1.6-0.20261206170036-9acb91c6644a to 0.1.6 in /capsulectl in the capsule-cli group
+- [#1421](https://github.com/action-state-group/evidencebook/pull/1421): refactor: take the Rust and Python stores from capsule-evidence
+- [#1422](https://github.com/action-state-group/evidencebook/pull/1422): test(goose): wait for the absence deadline instead of sleeping 130s
+- [#1423](https://github.com/action-state-group/evidencebook/pull/1423): fix(capsulectl): set up the presentation plugin in build-fixtures.sh
+- [#1424](https://github.com/action-state-group/evidencebook/pull/1424): feat: read x-deal-v1 rules_input and replay a recorded rules check as an Evidence Result
+- [#1425](https://github.com/action-state-group/evidencebook/pull/1425): feat(capsulectl): resolve a rules claim's evidence in deal rules-result
+- [#1426](https://github.com/action-state-group/evidencebook/pull/1426): feat(capsulectl): keep what the rules checker read and add deal rules-result
+- [#1428](https://github.com/action-state-group/evidencebook/pull/1428): feat(capsulectl): carry capsule-engine in the capsulectl release
+- [#1430](https://github.com/action-state-group/evidencebook/pull/1430): chore(deps): bump capsule-engine to v0.9.0 and capsule-emit to v0.6.0 in capsulectl
+- [#1432](https://github.com/action-state-group/evidencebook/pull/1432): ci: cancel superseded runs, cache the interop Rust builds, run the unrun deal page tests
+- [#1433](https://github.com/action-state-group/evidencebook/pull/1433): ci: skip root jobs for design notes alone; overlap the Goose mailbox tests
+- [#1439](https://github.com/action-state-group/evidencebook/pull/1439): test(ci): keep a failing git status from failing the listing cases
+- [#1440](https://github.com/action-state-group/evidencebook/pull/1440): ci(release): wire capsule-evidencebook into the release flow
+- [#1442](https://github.com/action-state-group/evidencebook/pull/1442): feat(capsulectl-book): record append rows writes many calendar rows in one call (#1438)
+- [#1443](https://github.com/action-state-group/evidencebook/pull/1443): chore(capsulectl): require capsule-cli v0.1.7 and capsule-viewer/go v0.33.0
+- [#1444](https://github.com/action-state-group/evidencebook/pull/1444): chore(deps): Bump the asg-libraries group across 1 directory with 5 updates
+- [#1448](https://github.com/action-state-group/evidencebook/pull/1448): feat: move the company-side specs and vector sets from agent-action-capsule, with CI (agent-action-capsule#853)
+- [#1449](https://github.com/action-state-group/evidencebook/pull/1449): ci(deps): check ASG Go module bumps in capsulectl and report daily
+- [#1451](https://github.com/action-state-group/evidencebook/pull/1451): chore(deps): Bump github.com/action-state-group/agent-action-capsule/go from 0.26.1-0.20261203053514-44756b774920 to 0.27.0 in /capsulectl in the asg-libraries group
+- [#1452](https://github.com/action-state-group/evidencebook/pull/1452): chore(deps): Bump github.com/action-state-group/capsule-viewer/go from 0.33.0 to 0.35.0 in /report in the capsule-viewer group across 1 directory
+- [#1453](https://github.com/action-state-group/evidencebook/pull/1453): ci: point history_frame at this repository's documents in company-specs
+- [#1454](https://github.com/action-state-group/evidencebook/pull/1454): fix(capsulectl): say every deal step kind in words in a shared report
+- [#1458](https://github.com/action-state-group/evidencebook/pull/1458): fix(goose): no false payee-changed warning on a deal's pause cards
+- [#1460](https://github.com/action-state-group/evidencebook/pull/1460): feat: take judge-record-family-v1 and its vectors from agent-action-capsule
+- [#1461](https://github.com/action-state-group/evidencebook/pull/1461): fix: judge record family text, checker constraints and BSD licence text
+- [#1464](https://github.com/action-state-group/evidencebook/pull/1464): chore(deps): Bump github.com/action-state-group/capsule-cli from 0.1.7 to 0.1.8 in /capsulectl in the capsule-cli group
+- [#1466](https://github.com/action-state-group/evidencebook/pull/1466): fix(goose): the commitment carries its History card's checkpoint
+- [#1468](https://github.com/action-state-group/evidencebook/pull/1468): fix(goose): close the by-hand run's pick, amount, refusal and Stop findings
+- [#1471](https://github.com/action-state-group/evidencebook/pull/1471): feat(dealprofile): rule unattributed_pick and an optional matched_capsule_id
+- [#1472](https://github.com/action-state-group/evidencebook/pull/1472): feat(capsulectl): deal check --picker-unknown, and accept matched_capsule_id
+- [#1475](https://github.com/action-state-group/evidencebook/pull/1475): build(python): depend on PyPI releases only (#1437)
+- [#1477](https://github.com/action-state-group/evidencebook/pull/1477): feat(release-set): carry the v0.1.8 release in set 1
+- [#1478](https://github.com/action-state-group/evidencebook/pull/1478): chore(release): capsule-evidencebook 0.1.0 (#1437)
+- [#1479](https://github.com/action-state-group/evidencebook/pull/1479): fix: open rows, out-of-order notice and placeholder websites; dispatch publishers by full tag ref
+- [#1480](https://github.com/action-state-group/evidencebook/pull/1480): fix(capsulectl): one answer for who named an attribute, and name the matched earlier deal
+- [#1484](https://github.com/action-state-group/evidencebook/pull/1484): refactor(capsulectl): call DecideCaseOwedBy for ruling checks
+- [#1485](https://github.com/action-state-group/evidencebook/pull/1485): feat(release-set): a component mode for pins, and hold capsule-cli's modules at the cut
+- [#1486](https://github.com/action-state-group/evidencebook/pull/1486): fix(capsulectl): say why deal admit refused a decision
+- [#1488](https://github.com/action-state-group/evidencebook/pull/1488): fix(capsulectl): follow capsule-viewer go/v0.34.0 on the deal receipt page
+- [#1489](https://github.com/action-state-group/evidencebook/pull/1489): feat(deal): give the reused-admission-output refusal a Code
+- [#1490](https://github.com/action-state-group/evidencebook/pull/1490): fix(release-set): scan an ignored install file for moving references
+- [#1492](https://github.com/action-state-group/evidencebook/pull/1492): chore(capsulectl): require capsule-cli v0.1.9
+- [#1493](https://github.com/action-state-group/evidencebook/pull/1493): fix(capsulectl): card sentences, default limits and report waiting states
+- [#1494](https://github.com/action-state-group/evidencebook/pull/1494): feat(release-set): pin set 1 and fail CI when a build falls behind it
+- [#1496](https://github.com/action-state-group/evidencebook/pull/1496): fix(capsulectl): month-first dates in the not-asked reason and report row notes
+- [#1499](https://github.com/action-state-group/evidencebook/pull/1499): fix(capsulectl): reword and disambiguate the card's terms line
+- [#1500](https://github.com/action-state-group/evidencebook/pull/1500): chore(capsulectl): require capsule-cli v0.1.10 and capsule-viewer go/v0.35.0
+- [#1501](https://github.com/action-state-group/evidencebook/pull/1501): docs(agents): correct stale statements in agent guidance
+- [#1506](https://github.com/action-state-group/evidencebook/pull/1506): feat: take the personal-history Basic corpus, profile and generator from agent-action-capsule (#1502)
+- [#1507](https://github.com/action-state-group/evidencebook/pull/1507): feat(capsulectl)!: remove deal compose --html and the deal view (#869)
+- [#1509](https://github.com/action-state-group/evidencebook/pull/1509): docs(verifier): download the interop profile the Basic History profile pins
+- [#1510](https://github.com/action-state-group/evidencebook/pull/1510): feat(release-set): set 2 on capsulectl v0.1.10, with the Collector component
+- [#1511](https://github.com/action-state-group/evidencebook/pull/1511): fix(capsulectl): say "seller" in the new-merchant findings' shown words (#1447)
+- [#1512](https://github.com/action-state-group/evidencebook/pull/1512): docs(spec): name ER -01 in the Basic History profile (#1508)
+- [#1518](https://github.com/action-state-group/evidencebook/pull/1518): feat(capsulectl): let `book case publish --person` create a case book
+- [#1521](https://github.com/action-state-group/evidencebook/pull/1521): fix(dealprofile): do not read digits in a sha256 digest as a phone number
+- [#1522](https://github.com/action-state-group/evidencebook/pull/1522): feat(disclosure): add the disclosure pack profile v0, its schema and vectors
+- [#1524](https://github.com/action-state-group/evidencebook/pull/1524): ci(deps): take ASG releases without cooldown and let manifest bumps pass
+- [#1525](https://github.com/action-state-group/evidencebook/pull/1525): chore(deps): declare checkpointed-local-log by its package name
+- [#1526](https://github.com/action-state-group/evidencebook/pull/1526): chore(deps): Bump the asg-libraries group across 1 directory with 3 updates
+- [#1528](https://github.com/action-state-group/evidencebook/pull/1528): fix(capsulectl): close the case book gaps left after publish --person
+- [#1532](https://github.com/action-state-group/evidencebook/pull/1532): feat: disclosure pack profile v0 in the facade, and follow the peers narrowing (#1138 PR 2)
+- [#1534](https://github.com/action-state-group/evidencebook/pull/1534): chore(capsulectl): require capsule-cli v0.1.11
+- [#1536](https://github.com/action-state-group/evidencebook/pull/1536): fix(capsulectl): name the recorded counterparty in the v1 deal list summary
+- [#1538](https://github.com/action-state-group/evidencebook/pull/1538): docs: drop the Rust and Python port promises of #1138 PR 3 (#1535, #1537)
+- [#1539](https://github.com/action-state-group/evidencebook/pull/1539): feat(release-set): set 3 on capsulectl v0.1.11
+- [#1542](https://github.com/action-state-group/evidencebook/pull/1542): feat(capsulectl): add book report check-wording (#1541)
+- [#1544](https://github.com/action-state-group/evidencebook/pull/1544): feat: hyphenated derivation field paths, and capsulectl follows the peers narrowing
+- [#1545](https://github.com/action-state-group/evidencebook/pull/1545): fix(report): refuse a receipt with an unsigned or unchecked record
+- [#1547](https://github.com/action-state-group/evidencebook/pull/1547): fix(goose): keep the deal id out of subject_ref on notes about a deal
+- [#1548](https://github.com/action-state-group/evidencebook/pull/1548): docs(spec): the Basic History profile's correlation rule follows ER -01 section 3.1.1 (#1513)
+- [#1550](https://github.com/action-state-group/evidencebook/pull/1550): feat: verify and trust ML-DSA records (x-deal-v1 pairs, capsulectl originals)
+- [#1553](https://github.com/action-state-group/evidencebook/pull/1553): docs(spec): a strict invalid verdict is not Verified, except records not yet checkpointed
+- [#1556](https://github.com/action-state-group/evidencebook/pull/1556): feat(deal): run an x-deal-v1 deal on a shelf with an ML-DSA record key
+- [#1557](https://github.com/action-state-group/evidencebook/pull/1557): docs(design): drop the frozen Goose example from the disclosure pack writers
+- [#1561](https://github.com/action-state-group/evidencebook/pull/1561): fix(spec): do not read an honest policy_declined as policy_mismatch
+- [#1562](https://github.com/action-state-group/evidencebook/pull/1562): fix(pre-push): select steps by what changed since the last pass
+- [#1563](https://github.com/action-state-group/evidencebook/pull/1563): feat!: ML-DSA counterparty halves, adjudicator refusal, and capsulectl-book's ML-DSA record key
+- [#1566](https://github.com/action-state-group/evidencebook/pull/1566): feat!: pin the store that answers a correlation by either member and reads policy_declined only with proof (#1513, #1559)
+- [#1567](https://github.com/action-state-group/evidencebook/pull/1567): feat(capsulectl): run a deal under an ML-DSA record key; draw unchecked checkpoints as incomplete (#1355, #1554)
+- [#1570](https://github.com/action-state-group/evidencebook/pull/1570): feat!: take the corrected policy check, and a batch of capsulectl, report and deal skill fixes
+- [#1580](https://github.com/action-state-group/evidencebook/pull/1580): fix: refuse the words that caused a pause as its approval; section 6 shown-log exception (#1572, #1574)
+- [#1581](https://github.com/action-state-group/evidencebook/pull/1581): feat(dealprofile): an intent states a pick made in only an item's name by option place or commitment (#1573, root half)
+- [#1584](https://github.com/action-state-group/evidencebook/pull/1584): test: run go/personalhistory over the Basic corpus here (#1583)
+- [#1585](https://github.com/action-state-group/evidencebook/pull/1585): feat(capsulectl): record a pick made in only an item's name by option place or commitment (#1573)
+- [#1586](https://github.com/action-state-group/evidencebook/pull/1586): feat(dealprofile): an approval can seal the labels the host showed for the card's options (#1569, root half)
+- [#1587](https://github.com/action-state-group/evidencebook/pull/1587): feat(capsulectl): a copy for someone else warns that the item name goes into it (#1571)
+- [#1588](https://github.com/action-state-group/evidencebook/pull/1588): feat(capsulectl): an approval seals the labels the host showed for the card's options (#1569)
+- [#1593](https://github.com/action-state-group/evidencebook/pull/1593): feat(deal): a journal view that reports which of a deal's steps it lacks (#1582)
+- [#1596](https://github.com/action-state-group/evidencebook/pull/1596): feat(capsulectl): deal respond answers standard_history/5; the v1 report says what you chose
+- [#1601](https://github.com/action-state-group/evidencebook/pull/1601): fix(deal): clear a step's pending payload by its place, not its record digest (#1597)
+
+A minor version.
+
+### API
+
+- `deal.Store.DealJournalView`, `deal.JournalView` and `xdealv1.CouldNotCheckError` are new in this
+  version. Their shapes are part of the module's public API from this tag.
+
+### Changed
+
+- `capsulectl deal check`: the shown words of the Everyday Rules' new-merchant findings (r02, r06) say "seller" (`rules.findings[].words`, a deal pack's card lines, a payment's recheck refusal and `deal report`'s lines). The sealed finding keeps the rules checker's words.
+
+### Added (x-deal-v0): an approval can seal the labels the host showed for the card's options
+
+The approval body takes an optional `shown_options`, the labels the host showed for the card's one-tap options by option id (`hold`, `verify_contact`, `proceed`), so the record of an approval says what the person saw ("Buy anyway", "Don't buy") beside the card's own option id, whose meaning stays the card's. Never on a `confirm_limits` answer. A checker that predates the member refuses a record that carries it, so a verifier takes this change before a producer writes it. ([#1569](https://github.com/action-state-group/evidencebook/issues/1569))
+
+### Added (x-deal-v0): an intent can state a pick made in only an item's name by place or commitment
+
+The intent body takes `asked_option` (the place, from 1, of the option in the latest options step) or `asked_item_commitment` (a commitment to the name where no shown option names it) in place of `asked.item`, for a user who said only the item's name, which is their committed words. An intent that states the item this way carries its move, and a place is one the latest options step shows; the opening intent of a deal or a sale carries no place. The Go, Rust and Python checkers (the chain stage, the v1 journal walk and the typed body) read either as naming the item, so an earlier check no longer covers a step after it and the agent's delegation of the item ends, as with `asked.item`. A checker that predates these members refuses a record that carries them (the body is closed), so a verifier takes this change before a producer writes them. A commitment hides the name only from a reader without its opening: `terms.item` states it in the clear on later records. ([#1573](https://github.com/action-state-group/evidencebook/issues/1573))
+
+### Changed: agent-action-capsule go v0.25.0, so the Result gate admits `subject_bundle` (#1092)
+
+- The root module, `capsulectl/` and `report/` require `github.com/action-state-group/agent-action-capsule/go` v0.25.0 (was v0.24.0). Its Evidence Result v0 gate admits the optional claim member `subject_bundle` (agent-action-capsule#674, spec/evidence-result-v0.md section 4.5), so `ReportFromDerivation` and `ReportFromWindows` seal an evaluator's Result whose claims name the Evidence Bundle that shows their subject, and still refuse a malformed one. The version also carries composed signature profiles and strict Ed25519 verification (agent-action-capsule#678, #703).
+
+### Added: the adjudicator gathers four books (#861)
+
+- **The full adjudicator copy.** `ReportCopy.Full` makes `StatusProvider.ReportWithBook` add the whole deal book (`records`) and the copy of the other side's book the party holds (`received`) to an adjudicator's copy. `VerifyFullCopy` checks it, and `VerifyReportBundle` applies the same checks to any copy that carries `records`. An adjudicator's request names it with the derivation `deal_adjudicator_copy/1` (`DerivationAdjudicatorCopy`).
+- **One book's facts.** `Cadence.BookEvidence` hands over one book's facts with their stamp proofs, link openings and receipts, and no status opening. `VerifyBookEvidence` checks them and returns the record times they give, never earlier than the shelf's own. `HandoverTimes` also times a received record (`ReceivedRecordTime`), and `StampProofRecomputes` checks a stamp proof against a book's record ids.
+- **Gathering a case.** `GatherCase` reads a dispute, the case-opening copies and up to two full answers into one case. Each side is read from its own book and from the copy the other side held. Where the two differ, the copy the other side held governs, and both are kept. No branch is read past a fork the held copy does not reach. Each record says what timed it (`CaseRecordTimes`).
+- **The ruling's `sources`.** A ruling from a gathered case names, per side, the last record read from each source, or null for a source not shown, and the position of any fork. It is an OPTIONAL member, so a reader from before it refuses such a ruling. `SealRuling` refuses a gathered ruling against a side of which the case shows no record (none read, no source shown, no fork kept as evidence).
+- **Fixed.** `SealRuling` now seals a ruling whose remedy has an amount. Before, it failed to canonicalize the number.
+
+### Fixed: `deal audit-host` reads x-deal-v1 deals (#758)
+
+- **The bug.** `deal audit-host`, the daily check of host actions, read deals only through the x-deal-v0 path. So every consequential action on an x-deal-v1 deal was listed as `unrecorded`, even when the deal held it.
+- **The fix.** It now also reads each x-deal-v1 deal's own records, as stored and writing nothing. A payment from `deal settle --sent` on covers the host's pay record, matched by deal id, or by amount, currency, merchant and time, exactly as on x-deal-v0. A payment or refund whose send failed covers nothing, and neither does a refund received, which is the other side's act. Each deal in a store holding both versions covers its own actions.
+
+### Changed: `book report coverage` prints each placed deal's line and the report's limit (#797)
+
+- On a report over a deal store's windows, `book report coverage` names a deal placed in a window with no answer, or answered at a tree the chain does not prove, and prints each covered deal's line under `deals`: its answer covers its whole book, records after its window included. `limits` now ends with the report's limit (each answer proves its rows are in the holder's log; the rows' field values are the holder's word; no proof shows that no row was left out), in place of the line "No check shows that an answer holds every row of its window."
+
+### Changed: `book report build` pages name the command that re-checks them (#1144)
+
+- The plain bundle page and the contract page `capsulectl book report build` writes show `capsulectl verify --bundle <file>` in "For checkers", with the file's own name (quoted when the shell would read it), so a checker who opens the page sees the command that re-checks that file (capsule-viewer#532).
+
+### Added: `BundleRequest.DisclosureRecordedElsewhere` (#626)
+
+- A bundle built with `DisclosureRecordedElsewhere` (with `At`, a checkpoint the book already has) leaves the book unchanged: no disclosure record and no new checkpoint.
+- It is for a host that records the disclosure outside the book, as an x-deal-v1 deal book must, since a disclosure record in it is not an x-deal-v1 record and every later report of the book would refuse it.
+- Without `At` it is refused.
+
+### Added: Bundle.DisclosureEntry, the disclosure record a host records elsewhere (#807)
+
+- `Bundle.DisclosureEntry`: a bundle built with `DisclosureRecordedElsewhere` now hands back the disclosure record the book would have appended (naming the bundle's digest and anchor, citing every disclosed record; those records and the anchor are the source book's), so a host records the hand-over where it keeps it, such as the current window's book for a bundle of an earlier window in its grace (evidencebook#807).
+
+### Changed: a bundle over the reader limit is refused with a named hint (#1216)
+
+- `capsulectl disclose`, `bundle` and `permalink` on a jsonl profile refuse any bundle over the size every reader verifies (evidencebook's `MaxBundleBytes`, 64 MiB since #1224), not only a Result over case books, with the bundle's size, the limit and what narrows it (`--attach-input-originals`, `--payloads all`, `--closure-depth`, a narrower root), instead of a bare limit error that capsule-cli printed as its generic suppressed text. No file is written.
+
+### Changed: an Evidence Bundle has its own size limit, 64 MiB; a reply stays at 8 MiB (#1224)
+
+- `MaxBundleBytes` (64 MiB) bounds the bundle `VerifyBundle` reads, in place of `MaxReplyBytes` (8 MiB), which keeps bounding a peer's reply and a record's originals. A report bundle is written into an offline page, not stored as one record, so it is not held to the artifact store's 8 MiB; a bundle held whole in one record (`held_bundle`, `case_bundle`) still is, and a `Close` that would hold a peer bundle over 8 MiB is refused naming `limit: held bundle bytes`. Measured on the EU AI Act obligations pack over tau2 airline case books (headers only, mock judge): about 0.19 MiB per case, so one bundle holds about 340 cases; a page of 37 MiB (200 cases) verified in about 1.1 seconds in headless Chrome and `verify --bundle` read it in 0.7 seconds with 0.4 GB resident.
+- `MaxBundleValues` (5,000,000 arrays, objects and commas outside strings) is checked by a scan before a bundle is decoded: a 64 MiB bundle of empty objects or scalars would otherwise decode to several GB (measured about 90 times its size for objects at 8 MiB), and a real bundle holds about 6,000 per MiB.
+- `Page.Permalink` refuses a link longer than the viewer plans for (1 MiB) naming its size and pointing to the offline page, which holds the same bundle.
+
+### Changed: a bundle over the limit says "too many cases" and how many fit (#1224)
+
+- `capsulectl book case set seal` and `disclose` of a Result over case books name the count, the average size per case and about how many cases fit the bundle limit, in place of a bare size. `book report coverage --bundle` reads a bundle file with the bundle reader's bound (capsule-cli's `MaxBundleInput`), not the 12 MiB of an input file. To fit a larger shelf, narrow the set: a period (evidencebook#1219) or `--cases person=<id>`, and `--payloads none`.
+
+The deal cadence store is pruned on its own write path. A tick before the format switch kept a copy of each live log's checkpoint statement in that log's leaf in every tick, so a shelf grew by one statement per live deal per tick (30 live deals, 288 ticks a day: 11.07 MB a day with Ed25519 checkpoints, about 72 MB a day with ML-DSA-65-sized ones). Now, when a receipt names a newer tick for a checkpoint, the older ticks' copies are removed in the same transaction (the tree root, the stored checkpoints and the receipts do not change, and the tick a chain proof or a handover reads keeps its copy), and a file written before this change is drained 64 ticks per tick, stamp and receipt. Stamps are never pruned. New `Shelf.PruningInEffect` reports, from a `shelf_prune` marker in the shelf file, whether the file is pruned by the current rule; a host that makes checkpoints larger checks it first. An older build of any of the three implementations that reopens the file can write the copies again; `PruningInEffect` reports false as soon as a finished tick above the newest one this build wrote is in the file, and this build counts such ticks as backlog on its next write or receipt, so larger checkpoints stay gated until they are drained. A receipt another implementation adds for a tick that already exists can leave a copy this build keeps, one per checkpoint that receipt names; it loses no evidence and is not detected. A failed removal never fails a tick or a receipt, and a receipt after a long run of ticks walks back at most 256 older ticks at once: the backlog pass goes back and finishes the rest. A log that leaves the live set and returns with the same checkpoint and no new record, before any receipt named that checkpoint, can leave the copies from before its absence; they take space only, no proof reads them.
+
+### Added: `Cadence.Receipts` (#788)
+
+- `Cadence.Receipts` gives the witness receipts a shelf holds for one of its signed cadence checkpoints. A party sends them beside its stamp proof; x-deal-v1's entry check reads them to see that a witness registered the party's checkpoint. A receipt carries no record content: only the witness's URL, its signed receipt, and the entry hash with its position in the witness's log (leaf index and tree size).
+
+- **`capsulectl/go.mod` requires capsule-cli v0.1.7 and capsule-viewer/go v0.33.0, and `report/go.mod` requires capsule-viewer/go v0.33.0.** The report pages the book writes are drawn by capsule-viewer 0.33.0 (a window height change no longer refuses a case-set report, capsule-viewer#1158). capsule-cli v0.1.7 itself requires capsule-emit/go and checkpointed-local-log/go at pseudo-versions (capsule-emit v0.6.1-0.20261208130320-436481442c37, checkpointed-local-log v0.4.1-0.20261208130915-57c1bd1d26ab), so `capsulectl/go.mod` resolves those too.
+- **The pages the book and the deal plugin draw read differently with viewer 0.33.0.** Core pages (capsule-viewer#1151) and the v0 receipts (#1160) end on the shared Technical details section. On a core page the title reads "✓ n passed · k failed · j not checked" in place of "N of M checks passed" and the scope note reads "These checks cover…" in place of "The ten checks cover…"; on both, the "For checkers" heading and the "Records in this bundle: N records" heading are gone (the section's own line says "N records."), and "About this file" prints the bundle's producer key (the one place a key or hash of the file is printed, #693). The committed pages under `report/testdata/presentation` and the pages and snapshots under `capsulectl/testdata/presentation` are redrawn, and the checks that assert this text follow.
+
+### Changed: capsulectl requires agent-action-capsule go v0.27.0 and capsule-cli v0.1.8 (#1451, #1464)
+
+- `capsulectl/` requires `github.com/action-state-group/agent-action-capsule/go` v0.27.0 (was the pseudo-version `44756b774920`, which v0.27.0 contains), the first Go tag that holds that gate commit. `capsulectl/` also requires capsule-cli v0.1.8 (was v0.1.7, which the capsulectl 0.1.7 pins entry in this release names; this supersedes it), the published core built on that same version (capsule-cli#782), so core and plugins carry one gate version (#1464). The book plugin's tests give the same results on both gate versions, and again with capsule-cli v0.1.8 (609 PASS lines, 0 failures).
+
+### Added: `capsulectl-book book acknowledge` and `book rebut` answer the counterparty's Close (#116)
+
+- `book acknowledge` records that this book has seen the counterparty's Close for a period and agrees (an `acknowledgement` record, `acknowledges` link), which makes it AGREED; `book rebut --reason TEXT` records that it disputes it (a `rebuttal` record, `rebuts` link, statement `{"reason": TEXT}`), which makes it CONTESTED. The Close is the one `book close` would cite from the `--peer` bundle under the pinned key; its head need not be disclosed. The record goes in the current book (the current window on a windowed store) under a checkpoint. A repeat returns the first record from any window; acknowledging after a rebuttal of the same Close, and a second rebuttal with another reason, are refused. Neither checks the exchanges or holds the bundle: an acknowledgement is the person's statement, and the skill runs either only on their word.
+- `book close --peer` against a counterparty's Close now holds the peer bundle it relies on (#1009) and prints it as `held_bundle`, on a repeat too; on a windowed store it seals in a window's grace again. `capsulectl/go.mod` requires the evidencebook commit with the grace fix.
+
+### Fixed: capsulectl-book's History card page draws `standard_history/3` and `/4` cards (#1075)
+
+- capsulectl-book ships the History card module of capsule-viewer go/v0.28.0 (it shipped go/v0.18.3's). The old module read only `standard_history/1` and called every `/3` and `/4` card unreadable, though `/3` is `deal standard-history card`'s default. The module's files in `standard-history-VERSION.tar.gz` and their digests in the handshake change; unpack the new archive beside `capsulectl-book`.
+
+### Added: `book report build --receipts` takes `{"exchange_capsule_id", "not_closed": true}` for a deal that had not closed when the page was built ([#778](https://github.com/action-state-group/evidencebook/issues/778))
+
+- A deal that had not closed (an invoiced exchange with no settlement or delivery recorded yet) has no receipt, and `held` would say its holder chose to keep one off the page. `not_closed` says the deal had not closed when the page was built; capsule-viewer draws "No receipt: this deal had not closed when this page was built." (capsule-viewer#358). Exactly one of `receipt`, `held` and `not_closed` per entry; a deal with no entry still reads "Receipt not carried with this page" (a page built wrong).
+- `capsulectl/go.mod` requires `report` v0.6.0, the release with `Receipt.NotClosed` (evidencebook#784) and capsule-viewer go v0.23.0, whose page runtime draws the line.
+
+### Added: `capsulectl-book book report build --receipts` carries deal receipts into a settlement report (#764)
+
+- `book report build --receipts FILE` takes a JSON list of `{"exchange_capsule_id", "receipt": <the bundle the node served>}` or `{"exchange_capsule_id", "held": true}` (the holder's share policy keeps it off the page) and puts the deal view, the module that opens a deal's receipt, in the page with each receipt, so capsule-viewer's deal-line "Open receipt" control (capsule-viewer#351) has a receipt to open. `report.Build` maps each entry to the one deal whose claims cite its exchange capsule (the part of a claim id before `::`); a deal with no entry reads "Receipt not carried with this page", an id no deal cites is ignored and listed as `ignored_receipts` in the build output, and one the claims of two deals cite is refused, as is a bundle the deal view does not draw. That a bundle is the receipt of its capsule's deal is the caller's word until agent-action-capsule#674 and capsule-viewer#353. Nothing is carried without the flag, which cannot be used with `--permalink` or `--diagnostic`; a composed receipt is not carried yet.
+- `capsulectl/go.mod` requires `report` v0.5.0, the release with `View.Receipts` and `Page.IgnoredReceipts` (evidencebook#768, #769), which also brings the x-deal-v1 refusal `book report build` lacked ([#767](https://github.com/action-state-group/evidencebook/issues/767)): an x-deal-v1 bundle is refused with the pointer to its v1 deal report, and a test holds it. capsule-viewer go v0.22.0 refreshes the page runtime.
+- The deal view's files and module builder moved to `capsulectl/internal/deal/assets`, which `capsulectl-deal` and `capsulectl-book` both link; neither launcher links the other's commands or hooks, and the launcher boundary test now says so by exact package.
+
+### Added: `capsulectl-book book respond` tells the holder's operator the reason the gate decided on (#580)
+
+- Under the uniform refusal policy a refused request is sent `policy_declined` in place of a reason that would disclose what the policy protects (#473). When the two differ, `book respond` now prints one local diagnostic line on stderr naming the request digest, the reason sent and the reason decided, through `RespondOptions.OnRefusal` (#582). The decided reason is never in the reply, the refusal record, the book or the command's JSON result; a test holds each of those.
+
+### Changed: `capsulectl book report build --receipts` opens receipts with capsule-viewer's receipt modules (#869)
+
+- capsulectl-book requires report v0.9.0. A settlement report built with `--receipts` carries capsule-viewer's receipt modules (`capsuleviewer.receipt.unilateral/v0` and `.seller/v0`, from capsule-viewer's Go package `receipt`, capsule-viewer#383) instead of evidencebook's deal view. A receipt there reads as a shared copy, with the verifier's top line.
+- A Mesh node's receipt can now be carried. It is a producer selection, which `capsulectl deal verify --bundle` calls INCOMPLETE because its interval coverage is withheld as `selection_not_checkable`. Each carried receipt's check admits that INCOMPLETE, and no other: every other claim must pass and the deal section must be read and pass. The report admits it on the page's own verdict (report v0.9.0). Before, every Mesh receipt was refused.
+- capsulectl and report require capsule-viewer go v0.27.2. A receipt's top line says "Checked in this browser by …" when the page's own check ran, and the buyer's receipt shows no Amount card when no signed field carries an amount (capsule-viewer#391). A browser without Ed25519 draws no receipt, only the can't-check line (#392). The page checks a capsulectl-deal copy's standalone report itself, so those receipts draw, and says so ("This page checked it itself: …"); a copy whose report fails reads as not verified (capsule-viewer#398, #410). An x-deal-v1 copy, whose report a page can't yet check, draws only a line saying so and how to check it (capsule-viewer#405). The committed report pages, capsulectl's copies of them and their snapshots change in the viewer's version, commit and embedded runtime.
+
+### Added: capsulectl-book keeps one book per source case, with the person it is about (#1209)
+
+- `book backfill run --case-books` places each source case (a support ticket) in its own book on the profile's case shelf, `book/cases.db`, beside the profile's own store, which it leaves untouched. A case book begins with a `subject_root` of kind `case`; when the source names the person the case is about, that root commits it as the field `counterparty_ref` (a salted commitment; the id stays in the holder's artifact store, so a copy for anyone else carries only the commitment). Each case book has its own `backfill-import/v0` record (its rows, its window, the gaps declared for its sources) and its own Tier B Capsules; the pass's source-wide record, which carries the watermark across cases, goes to the shelf's pass book. A case's person is fixed once written, and a row stays in the case that first digested it.
+- backfill-source-record/v0 gains a `case` line (`case` with exactly one of `person` and `no_person`) and a row's `case`; a file with either needs `--case-books`, and one without is read as before (`capsulectl/BACKFILL.md`). A case id is in clear in every copy, so a case line whose `case` contains its `person` is refused. The `case` line is not yet in AAC text and may change before it is specified (#1212).
+- `book case list [--person ID]` lists the case books, or one person's, from the holder's own openings; `book case publish --case ID` and `book case checkpoint --case ID [--publish]` seal into and checkpoint one case book, which keeps its own witness state.
+- Every verb that acts on one book (`result build`, `report build --seal`, `report check`, `close`, `reconcile`, `request`, `respond`, `backfill status`, `policy`, `card register`, `holder-page`, and the core's `bundle` and `disclose`) takes `--case ID` to act on that case's book. `backfill status --case-books` reads the pass book. One Result over many case books is #1210.
+
+`capsulectl-book result build` and `book report build` over a case set now use the report module that states a case set as imported beside the holder's own records and hands the viewer the first-source day of each case that has a timed source record (evidencebook#1227, 3 of 3). A test builds a Result over backfilled cases that also hold a judgment and reads the Imported stamp, its banner and `caseDays` on the page.
+
+### Added: `book case set seal --from/--to` seals the case books of one UTC period (#1219, 2 of 2)
+
+- `capsulectl book case set seal --from YYYY-MM-DD --to YYYY-MM-DD` keeps the case books whose first source row (the earliest row time its import records carry, not when it was imported) is on those UTC days, both included, so each case is in exactly one of any run of consecutive periods. It composes with `--cases person=<id>`. The sealed `case_set` records the period, `result build` and `report build` check and state it, a repeat of the same period reuses the set, and an empty period, a half-given or unreadable period, and a case with no timed row are refused before anything is sealed.
+
+### Added: one Result and one bundle over many case books: `book case set seal` (#1210)
+
+- `capsulectl book case set seal [--cases all|person=<id>] [--payloads none|selected] [--out FILE]` bundles every record of each case book of the profile's case shelf (or of the ones whose source names that person), at a checkpoint covering it. In the profile's own book it seals one `case_bundle` record per case, whose payload is that bundle, and one `case_set` record listing them, then prints each case's record for the evaluator. `--payloads none` (the default) carries every record's Capsule and header and withholds every record's payload by digest: the judge reports and the conversation text alike. A person's set commits the person, never in clear text. A repeat over unchanged books seals nothing new; a bundle of the other payloads mode is never reused. A set whose case bundles alone would exceed the 64 MiB every reader verifies (`MaxBundleBytes`, #1224) is refused before anything is sealed.
+- `book result build` checks a Result that cites a case set before sealing it: exactly one set, every case cited, every record of each case book carried under the holder's key, nothing outside the set, and a `coverage_report` that reads backfill-only exactly when every case's published Capsules were imported. A citation of a case book's own record is refused with the `case_bundle` record to cite instead.
+- `book report build --holder-checkpoint-key` states a report over case books in a banner: the case count, each case's line, and that the conversation text is not in this copy when it is withheld. `book report coverage` prints each case's line. A Result over case books whose bundle would exceed the limit is refused by `disclose`/`bundle`, with the narrower set to seal.
+
+### Changed: capsulectl checks a Result with capsule-cli's CheckRecords gate (capsule-cli#473)
+
+- `capsulectl-book result build` and `capsulectl-deal deal terms-result` check a Result with capsule-cli's `cli.CheckResult`, which runs agent-action-capsule's `evidenceresult.CheckRecords`. The plugins no longer vendor the Result schema or its vectors' pin. A Result with a close or calibration claim is checked against the records it cites, which `result build` supplies from the book (each record as a bundle over the book discloses it: a published capsule's `agent_input`, any other record's header), once the book is open; every other Result is still checked before the book is opened.
+- The gate's refusal messages are the core's, so a few differ from earlier releases: a close state that the counterparty's links do not support reads "close_state is asserted X but the cited Close's counterparty links read Y", and the schema errors name the failing location.
+- Behavior change: `result build` now refuses a calibration claim whose judge records (calibration-summary/v1, human-rating/v1) were sealed as a record statement, with the gate's message ("a record of kind <nil>; a calibration claim cites only calibration-summary/v1 and human-rating/v1 records" or "cites 0 calibration-summary/v1 record(s)"). The gate reads `record_version` at the top level of what a bundle discloses of a record, and a book record's header has none (it sits under `statement`); `report build` already refused such a Result, so this moves the refusal to the build ([agent-action-capsule#751](https://github.com/action-state-group/agent-action-capsule/issues/751) asks the spec whether the statement form should count). A calibration claim over judge records that are published Capsules still builds: the gate reads each record's payload as a bundle discloses it, the capsule's `agent_input` when the book retains it. Close claims are unaffected.
+- `capsulectl-book result open` checks only the schema of a Result with a close or calibration claim; the rules over the records those claims cite are checked by `result build`, against the book.
+- `capsulectl` requires capsule-cli at its merged main (c8cbbdb) and `evidencebook/report` at its CheckRecords release (83cecad).
+
+### Changed: `capsulectl-deal` moves into this repository (#610)
+
+- The `capsulectl-deal` plugin (`capsulectl deal ...`: the deal verbs and a deal profile's SQLite store) moved here from evidencebook-deal with its commit history, to `capsulectl/cmd/capsulectl-deal`, `capsulectl/internal/deal`, `capsulectl/skills/deal` and `capsulectl/examples`. `capsulectl/` is now one module with two launchers, `capsulectl-book` and `capsulectl-deal`, built from one source tree, tested by one CI workflow (eight race shards and two plain shards of `capsulectl/scripts/test.sh`, the deal pages, portability, studio replay and presentation pass jobs, and the nightly full-case race run) and released together: one `capsulectl/vX.Y.Z` tag publishes both launchers, `deal-view-` and `deal-skill-` archives, and one `SHA256SUMS`, with the asset names evidencebook-deal used. Neither launcher links the other's package, so each keeps its own commands, hooks and wording, and `capsulectl` stays core-only. The deal changelog up to the move is `capsulectl/CHANGELOG-deal.md`; its issue and PR numbers are evidencebook-deal's.
+- `capsulectl/go.mod` requires capsule-cli `v0.1.0-rc46` (was rc45): the first release that hands `SetDealV1ReportVerifier` the x-deal-v1 extension. The core-only `capsulectl verify` still reports the x-deal-v1 report rule `NOT_CHECKED`; `capsulectl-deal verify --bundle` runs it.
+- A deal release's notes link is now this repository's `capsulectl/vX.Y.Z` release, and the release workflow refuses a version a shared copy's producer string cannot carry.
+
+### Changed: `capsulectl book doctor --probe` asks `history_card/2` (evidencebook#1011)
+
+- `--probe` asks checkpoints, then `history_card/2`, and verifies both; it no longer asks `history_card/1`, which is retired as an asked form. The node still answers `history_card/1` to anyone who asks it. The `probe_history_card` finding keeps its name and says which form it asked. The command repins the evidencebook library at 34dffa10, which carries the change (#1016).
+
+- **`capsulectl/go.mod` pins capsule-engine v0.9.0 and capsule-emit v0.6.0.** The capsule-engine command
+  pin is a tagged release.
+
+### Docs: installing a capsulectl-book and capsulectl-deal release (#895)
+
+- capsulectl/README.md gains "Install a release": the one `capsulectl/$V` release at the core's version, which core pre-releases have none, the downloads, the checksum and attestation checks, the two archives unpacked beside the launchers, and `capsulectl plugin install`.
+
+### Changed: one capsulectl release carries the core and both plugins (#895)
+
+- A `capsulectl/vX` release is now the one capsulectl release a person installs. It carries the core `capsulectl-vX-{os-arch}`, which is capsule-cli's published build of that version carried unchanged, together with the `capsulectl-book` and `capsulectl-deal` launchers and their archives. It has one version and one `SHA256SUMS`. The launchers stay plugins that the core installs.
+- `capsulectl/scripts/release-core-assets.sh` adds the core. It checks the core against its release's `SHA256SUMS` and its attestation, bound to capsule-cli's release workflow, the tag and the commit `go.mod` resolves. It then runs the core and installs both launchers with it. The release workflow runs the script after the plugins' attestation, and the `capsulectl` CI dry run runs it against the core `go.mod` requires.
+- The release notes, `capsulectl/README.md` "Install a release" and `capsulectl/RELEASING.md` give one download set and two provenance checks: the core with `capsulectl-vX.sigstore.json` from capsule-cli, and the plugins with `capsulectl-book-vX.sigstore.json` from this repository. Releases made before this change carry no core.
+
+### Changed: capsulectl's book and deal skills are one agent skill on five verbs (#995)
+
+- `capsulectl/skills/capsulectl-book` merged into `capsulectl/skills/deal`, which keeps its name and path, so `deal open --skill`, the install check and the `deal-skill-$V.tar.gz` release asset are unchanged; the asset now carries the book commands too. The skill teaches five verbs, check, record, ask, verify and show, in one table, "The five verbs", that maps each to an existing `deal`, `book` or core command; book commands run on a book profile, never the deal profile. No command changes.
+- The commands outside the five are expert commands, kept with their instructions in the skill's references: `references/setup.md` (installing the plugin, creating the profile and store, moving a store to x-deal-v1, the materiality predicate, the checkpoint cadence and its network grant), `references/expert.md` (reading at the last checkpoint with `deal tick`, `deal settlement`, the window commands, `deal set-version`, the daily check of host actions with `deal audit-host`) and `references/book.md` (the book commands in full, with `book close`, `book result derived-inputs` and the window commands as expert commands). SKILL.md keeps the rule that setting up is the user's step, and names the setup reference as required reading before the first deal on a profile.
+- The skill names Mesh's service card as an exception, not a second commerce card. The book skill's `AGENTS.md` copy is gone; `skills/deal/scripts/check-book-verbs.sh` and `run-book-demo.sh` replace its `check-skill.sh` and `run-scripted-demo.sh`.
+
+### Changed: `capsulectl` requires the evidencebook library at cc061f0e (#895)
+
+- `capsulectl/go.mod` requires the `evidencebook` library at cc061f0e (was 7ad15a2d), the main of 2026-11-25. Both launchers are then built against the x-deal-v1 receive role check (#887) and the front door's calls (#908). The old pin already carried the `deal` package (#911). The capsule-cli requirement is unchanged: it stays at main 0043a944, which carries v0.1.0-rc54 and `cli.StapleVerdict` (capsule-cli#638).
+
+### Changed: `capsulectl` pins capsule-cli v0.1.0-rc52, and a wording pack that lacks keys is pinned with a notice (capsule-cli#627)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.0-rc52` (was rc51). `profile update --wording` no longer refuses a pack that lacks keys of the core's or of a plugin's built-in pack (an older plugin on a newer core): it pins the pack, prints a `wording_notice`, and the whole built-in pack is used until the pack is updated; `doctor --install-check` adds a `warnings` entry. A pack whose `card.terms.*` entries could hide a term is still refused (evidencebook#834).
+
+### Changed: `capsulectl` pins capsule-cli v0.1.0-rc53 and report v0.8.0 (evidencebook-skills#248)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.0-rc53` (was rc52; capsule-viewer/go v0.23.1, so `presentation build` draws an `eu-ai-act-obligations-report/v2` report, capsule-cli#630) and `report` `v0.8.0` (was v0.7.0). The report module's own changes since v0.7.0 are the coverage banner that names each placed deal (#848), `capsulectl-deal` emitting `parent-log-witness/v1` (#826) and the rc50 pins (#816); the last two already shipped in capsulectl rc52. New in `capsulectl/v0.1.0-rc53` since rc52: the window-split deal store (#847), the buyer's confirmed task authority (#841) and `book window convert` (#837).
+- `capsulectl/go.mod` also requires the `evidencebook` library at 8ddb2abe (was 3550482e), which carries a placed deal's coverage line and findings naming the deal book once (#849).
+
+### Changed: capsulectl moves to capsule-cli v0.1.0-rc49, capsule-viewer go v0.22.0 and the library at ae9169d4; report to capsule-cli rc49 (#765)
+
+- `capsulectl/go.mod` requires capsule-cli v0.1.0-rc49 (the release capsulectl/v0.1.0-rc49 pairs with), capsule-viewer go v0.22.0 (the receipts viewer `report/go.mod` took in #768) and the evidencebook library at ae9169d4. capsulectl rc49 ships the Terms Pack verbs of #754 (`book result derived-inputs`, `book report derive`, packs in `book/derivations`), which live in capsulectl's own module; the library bump brings the x-deal-v1 refund-leg payment check fix (#757), the derivation proofs test vectors (#756) and the receipts carried into a settlement report (#764).
+- `report/go.mod` moves to capsule-cli rc49. capsulectl's copies of the two pages `book report build` writes (`capsulectl/testdata/presentation/4-monthly-outcome` and `5-monthly-compliance`: `page.html`, `snapshot.json`, `build-snapshot.json`) follow the report module's pages, which the presentation pass reads (it holds the viewer's version text).
+
+### Released: capsulectl-book and capsulectl-deal `capsulectl/v0.1.0-rc50` (#802)
+
+This release pairs with capsule-cli `v0.1.0-rc50` (`capsulectl/go.mod` requires it, with `report` v0.7.0 and capsule-viewer go v0.23.0; `report/go.mod` moves to capsule-cli rc50 too) and is cut from main at f31db8ca. capsule-cli rc50 removed the deal-format verify code from its core, so this is the first capsulectl built on it: capsulectl-deal carries its own copies (#809). x-deal-v1 is the default deal version (#749).
+
+Every pull request merged since `capsulectl/v0.1.0-rc49` that changes capsulectl, `report` or the deal skill:
+
+- [#749](https://github.com/action-state-group/evidencebook/pull/749): feat(deal): x-deal-v1 is the default deal version (#626)
+- [#759](https://github.com/action-state-group/evidencebook/pull/759): feat(deal): the deal skill teaches x-deal-v1; the x-deal-v0 procedures move to a legacy file (#626)
+- [#760](https://github.com/action-state-group/evidencebook/pull/760): fix(deal): deal audit-host reads x-deal-v1 deals (#758)
+- [#766](https://github.com/action-state-group/evidencebook/pull/766): feat(deal): agree to your own x-deal-v1 offer with a party that keeps no records (#762)
+- [#770](https://github.com/action-state-group/evidencebook/pull/770): feat(capsulectl): book report build --receipts carries deal receipts into a settlement report (#764, #767)
+- [#772](https://github.com/action-state-group/evidencebook/pull/772): feat(deal): a card checkout's payment on x-deal-v1, under the merchant's order number (#771)
+- [#776](https://github.com/action-state-group/evidencebook/pull/776): test(deal): the receipt page check takes the deal-format verdicts from the plugin (#735)
+- [#784](https://github.com/action-state-group/evidencebook/pull/784): feat(report): Receipt.NotClosed marks a deal that had not closed when the page was built (#778)
+- [#786](https://github.com/action-state-group/evidencebook/pull/786): feat(capsulectl): book report build --receipts takes not_closed (#778)
+- [#792](https://github.com/action-state-group/evidencebook/pull/792): fix(deal): on x-deal-v1, an answer that was not applied authorizes nothing (#790)
+- [#796](https://github.com/action-state-group/evidencebook/pull/796): feat(deal): deal ruling, the adjudicator's verb, and deal dispute --challenge (#773)
+- [#801](https://github.com/action-state-group/evidencebook/pull/801): feat(deal): deal ruling entries, deal receive of a copy, and share gate fixes (#773, #787)
+- [#806](https://github.com/action-state-group/evidencebook/pull/806): feat(report): View.Coverage states the range a report over time windows covers (#689)
+- [#809](https://github.com/action-state-group/evidencebook/pull/809): feat(deal): capsulectl-deal reads its own deal formats on capsule-cli rc50 (#735)
+- [#810](https://github.com/action-state-group/evidencebook/pull/810): feat(deal): deal checkpoint proof, a deal book's stamp proof with its witness receipts (#788)
+- [#813](https://github.com/action-state-group/evidencebook/pull/813): feat(report): Receipts.Gate, the caller's own check of each carried receipt (#735)
+
+### Changed: capsulectl and report move to capsule-cli v0.1.0-rc48 and capsule-viewer go v0.20.0 (#739)
+
+- `capsulectl-book result build` seals a Result whose claims carry the optional member `reason` (AAC Evidence Result section 4.4; the vendored schema and vectors are capsule-cli#612's), and a Result carrying it round-trips through `disclose` and `verify --bundle`.
+- The report page draws the reason: the runtime's generic Result page shows a claim's `reason` with the pack's `row.<ref>.reason.<code>` words, or the core words for the four core codes (capsule-viewer#345, #348). Only the `report` package's `View.ContractReport` draws that page today; `capsulectl-book report build` does not select it yet. The committed presentation pages in `report/testdata/presentation` carry the new runtime.
+- `capsulectl` requires capsule-cli `v0.1.0-rc48` (was rc47) and capsule-viewer go `v0.20.0` (was v0.19.2); `report` requires capsule-cli `v0.1.0-rc48` (was rc45, whose Result schema refuses `reason`, so `report.Build` could not take such a Result) and capsule-viewer go `v0.20.0`.
+
+### Fixed: `capsulectl/scripts/release-build.sh` checks for GNU tar before it builds (#895)
+
+- The archives need GNU tar. The script now uses `TAR` when it is set, then `tar` if that is GNU tar, then `gtar`. If `TAR` names a tar that is not GNU tar, or neither `tar` nor `gtar` is GNU tar, it refuses before the build and says what to do (macOS: `brew install gnu-tar`, and unset `TAR` or set `TAR=gtar`). Before, macOS's tar failed at the first archive, after the launchers were built, unless `TAR=gtar` was set, which was mentioned only in a comment.
+
+- **The capsulectl release carries `capsule-engine`.** Each `capsulectl/v*` release from now on
+  includes `capsule-engine-vX.Y.Z-{os-arch}` for linux/amd64, linux/arm64 and darwin/arm64, built
+  from the capsule-engine version `capsulectl/go.mod` pins (the file name carries the capsulectl
+  version, not the engine's; `go version -m FILE` prints the engine's), listed in `SHA256SUMS` and
+  covered by the release's build attestation.
+
+### Changed: `capsulectl` v0.1.2 pins capsule-cli v0.1.2 (evidencebook-skills#444)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.2` (was `v0.1.1`; v0.1.2 changes no command or library, capsule-cli#663 and #664) and the `evidencebook` library at 93cd4a2a, main when this release was prepared (was 0024847b), so the plugins carry the library side of #1066, and capsule-viewer/go at main 7bb5b559 (was 335d67ab; `report/go.mod` too), which contains go/v0.28.0 with its page runtime that no longer prints "self-witnessed" under a witness's time-stamp on a receipt page (capsule-viewer#489; closes #1082), and capsule-viewer#513, whose receipt says when the witness's directory entry does not list it as independent and marks the reader's own witness; its page runtime is rebuilt in-tree at 645ce92d. The presentation fixtures' pages are rewritten from the new viewer. The pull requests below reached `capsulectl/` or the library it builds since `capsulectl/v0.1.1`, by merge title:
+- Added:
+  - feat(deal): an x-deal-v1 buyer's intent names the seller by commitment (#1031) (#1060)
+  - feat(capsulectl): a buyer's x-deal-v1 opening names the seller, and its agreement cites it (#1031) (#1063)
+  - feat(capsulectl): capsulectl-deal writes a recorded absence as recorded_absence (#116 PR 2) (#1037)
+  - feat(deal): an x-deal-v1 copy carries the offer it rests on (#1065) (#1066)
+  - feat(capsulectl): the witnessed member names the witness row's independent_of (#1073) (#1078)
+  - feat(capsulectl): deal tick names each delivered and pending checkpoint's tick (#1083) (#1091)
+  - feat(capsulectl): an x-deal-v1 copy carries the offer, and its receipt shows the item (#1065) (#1094)
+- Fixed:
+  - fix(deal): a History card with no deal writes deals: [] (#1074) (#1080)
+  - fix(deal-skill): ask with approval_text when the user presses the button after a pass (#1030) (#1039)
+- Tests and CI:
+  - test(capsulectl): delete five internal/deal tests another test already covers (#1048)
+  - test: delete seven duplicate tests and run the holder scenarios once (#1062)
+
+### Changed: `capsulectl` v0.1.5 pins capsule-cli v0.1.5 and capsule-viewer go v0.31.0 (capsule-cli#710, evidencebook-skills#754)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.5` (was a commit pin, 10f1f56d), capsule-viewer/go `v0.31.0` (was ed9b0902), the `evidencebook` library and `report` at main 50bb9636 (were 57330906 and 871b0904), and agent-action-capsule/go at 44756b77, which `report` at that commit needs (was 8e126079). The report pages carry the viewer's wording since ed9b0902: results read met, not met or could not decide, re-grades are "blind checks", and on the EU AI Act page the requirement list's intro names every result a requirement opens to (capsule-viewer#990) and the week page's calibration line states re-grades, comparable pairs and agreed pairs apart (capsule-viewer#1020). The core carries capsule-cli#707's message wording. The presentation fixtures' pages and snapshots are rewritten from the new viewer.
+
+### Changed: `capsulectl` v0.1.6 pins capsule-cli v0.1.6 and capsule-viewer go v0.32.0 (capsule-cli#736)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.6` (was a commit pin, 9acb91c6) and capsule-viewer/go `v0.32.0` (was v0.31.0). Report and receipt pages are drawn by the new viewer, with its Technical details section; the presentation fixtures' pages and snapshots follow it. The core's own pages need its `capsulectl-presentation` plugin from capsule-cli's v0.1.6 release.
+- The release's core step checks only the capsule-cli files it takes against that release's `SHA256SUMS`: v0.1.6 also lists `capsulectl-presentation`, which the capsulectl release does not carry.
+
+### Changed: `capsulectl` v0.1.1 pins capsule-cli v0.1.1 (evidencebook#1049)
+
+- `capsulectl/go.mod` requires capsule-cli `v0.1.1` (was a commit pin, 8a857096, after rc54; rc53 before that), the `evidencebook` library at 0d182d04 (which carries `ReadShelfWindowFrom`, #1045) and `report` `v0.9.0`. The pull requests below reached `capsulectl/` or `report/` since `capsulectl/v0.1.0-rc53`, by merge title:
+- Added:
+  - feat(report)!: open settlement receipts with capsule-viewer's receipt modules (#869) (#870)
+  - feat(goose): the Goose loop reference node runs on capsulectl-deal, its deals on x-deal-v1 (#624) (#833)
+  - feat(capsulectl): countersign an x-deal-v1 deal (#865) (#881)
+  - feat(deal): the other party's half for an x-deal-v1 keep copy (#850) (#885)
+  - feat(capsulectl): your own x-deal-v1 copy carries the other party's half, and deal verify checks it (#850) (#886)
+  - feat(capsulectl): refuse a /3 or /4 card whose deal was agreed after it was witnessed (agent-action-capsule#696) (#910)
+  - feat(deal): deal check --history, a verified History in the sealed rules check (#666) (#897)
+  - feat(capsulectl): answer an adjudicator in full and rule over four books (#861) (#893)
+  - feat(deal): deal check --history reads a stapled history_card/2 (#666) (#924)
+  - feat(capsulectl): one release carries the core and both plugins, at one version (#895) (#926)
+  - feat(capsulectl): book report build --receipts opens receipts with capsule-viewer's modules; Mesh receipts carried (#869) (#880)
+  - feat(capsulectl): deal report --html writes an x-deal-v1 deal's receipt page with the binary's own verify report (#935)
+  - feat(goose): the node's signed settlement disclosure for loop step 06 (#920) (#921)
+  - feat(capsulectl): deal tick --now stamps at once, whatever the schedule (#933)
+  - feat(capsulectl): deal tick bounds the time it spends delivering pending checkpoints (#937) (#960)
+  - feat(deal): a History card carries a cll witness's anchor receipt, and verify checks it (#891) (#957)
+  - feat(deal): x-deal-v0 copies carry no witness chain (u225, #958) (#964)
+  - feat(capsulectl): deal ruling check reports whether a dispute is decided by the disputed side's own word; deal ruling --decided-by rules only on that (#952)
+  - feat(deal): carry the countersigned copy in the x-deal-v1 receipt page (#1015) (#1022)
+  - feat(book): book acknowledge and book rebut; book close reports its held_bundle (#116 PR 4) (#1020)
+  - feat(capsulectl): book respond prints the decided refusal reason on stderr only (#580) (#894)
+  - feat(capsulectl): an x-deal-v0 receipt page draws with capsule-viewer's receipt modules (#869, EB2a) (#1006)
+  - feat(capsulectl): an x-deal-v0 receipt page can say the holder's book's witness time (#869, EB2a-2) (#1023)
+  - feat(report): file each claim's receipt under the subject of the records it cites (#116 PR 6) (#1029)
+  - feat(capsulectl): carry the countersigner row's independent_of to the receipt page (#1019) (#1033)
+- Fixed:
+  - fix(capsulectl): deal compose seals only a refusal's signed members (#872) (#873)
+  - fix(capsulectl): release-build.sh finds GNU tar or says what to install, before it builds (#895) (#939)
+  - fix(capsulectl): the x-deal-v1 page shows local times and one witness line (capsule-viewer#423, #424) (#951)
+  - fix(canary): sign the witness read with the log's checkpoint key (#959)
+  - fix(capsulectl): an x-deal-v1 payment counts as an earlier payment to its merchant; Everyday Rules limits tested on v1 (#890) (#954)
+  - fix(capsulectl): an x-deal-v0 history act with a broken link to its check marks the rules history incomplete (#955) (#969)
+  - fix(deal): a witness that timed out reads as slow, never as a consent ask (#965)
+  - fix(deal): a standing intent never authorizes an act whose rules could not evaluate a measured cap (#982) (#989)
+  - fix(deal): the withheld bundle shows a payment record's settlement leg (#998) (#1004)
+  - fix(capsulectl): a claim with no source note names whose it is; a seller's agent claims are not the buyer's unverified claims (#680) (#1034)
+- Changed:
+  - docs(capsulectl): witness vs countersign for a deal, and the default witness stated once (#862) (#864)
+  - docs(capsulectl): install a release of the two launchers, at the core's version (#895) (#912)
+  - refactor(capsulectl): the deal.open verbs call evidencebook's package deal (#899) (#918)
+  - docs(design): cite public records, not chat links, and check for them (#861) (#936)
+  - build(capsulectl): require the evidencebook library at main cc061f0e (#895) (#922)
+  - refactor(capsulectl): word package deal's coded refusals in the CLI's terms (#899) (#945)
+  - refactor(deal): deal check --history reads a stapled history_card/2 only (#962) (#970)
+  - build(deps): draw the receipt page with capsule-viewer 8fe749b (capsule-viewer#437) (#971)
+  - build(deps): repin capsulectl to capsule-engine 4a490697 (Everyday 0.3.10) and capsule-cli 16ec5bc9 (DeliverWitnessBy) (#972)
+  - build(deps): the receipt page names capsuleviewer.receipt.wording.en/v1 (capsule-viewer#438) (#974)
+  - refactor(capsulectl): the deal-book verbs call package deal (#899 phase 2b) (#986)
+  - build(deps): draw the x-deal-v1 receipt with Steven's design (capsule-viewer#442) (#987)
+  - refactor(capsulectl): the journal verbs call package deal (#899 phase 3b) (#988)
+  - refactor(capsulectl): remove the temporary deal outcome-note seal verb (#462) (#909)
+  - build(deps): repin capsulectl to capsule-cli ce4147ff (a continuity 409 is re-armed once) (#991)
+  - build(deps): repin capsulectl to capsule-cli 052a8a6a (a continuity 409 refused again is re-anchored) (#992)
+  - build(deps): repin capsule-viewer to bebf078 (the x-deal-v0 receipt lines, capsule-viewer#444); test the receipt seal's other cases (#993) (#994)
+  - docs(skills): capsulectl's book and deal skills become one agent skill on five verbs (#995) (#1010)
+  - refactor(deal-skill): move the scenario procedures into reference files (#1025) (#1027)
+  - perf(capsulectl): race the tests without instrumenting modernc's SQLite (#1044)
+  - perf(capsulectl): scan the page gate's script and style elements in one linear pass (#1040) (#1046)
+  - perf(capsulectl): read a deal's window on the session's handle (#1040) (#1047)
+- Tests and CI:
+  - test(capsulectl): a windowed deal store fixture with ended months, and the CLI path over it (#852) (#853)
+  - test(deal): the slow remote checker test bounds the wait, not the check's own work (#905) (#915)
+  - test(report): an Example of the front door's three calls, rendered and sealed (#895) (#927)
+  - test(capsulectl): fix main's red checks (#941): the refused edited-receipt page; a pin that names no anchor (#946)
+  - ci: pull requests run fast checks; heavy suites run on main and nightly (#932)
+  - test(pre-push): race only the packages a change reaches (#980)
+  - perf(ci): run capsulectl's local test passes as a queue over one binary per package (#1042)
+
+### Fixed: a copy made for someone else prints the sender's times (#1156)
+
+- `capsulectl deal report --share counterparty|adjudicator --html` and `capsulectl deal history --html` (a History sent to someone) now tell the page it is a shared copy (`trust.copy: "shared"`), so the recipient reads each step's time in named UTC, as the sender did, instead of in the recipient's own zone. Your own copy is unchanged and still prints your zone. `capsulectl` requires capsule-viewer/go at `fbf08aa` (capsule-viewer#624), whose receipt modules read the flag; the committed presentation pages and snapshots are rebuilt on it.
+- Not covered: `capsulectl-book report` pages come from the `report` module, whose pinned viewer is older and which has no audience, so they still print the reader's zone.
+
+### Added: `capsulectl-book` serves a Terms Pack by digest and reports over the answer (#753, #606)
+
+- `book respond` and `book doctor` read the packs the holder opted in to in the profile's `book/derivations/*.json` (one file per pack: `document`, `recipients`, `forms`, `fields`, `proofs`, read exactly; `proofs` is on unless `false`). A pack not listed stays refused `derivation_unsupported`; a bad file (or a member that is `null`) stops every answer and names itself, and `respond`'s help says so; two files holding one document must declare it alike. `doctor` lists each served digest, its grants, and a pack with no recipient or no proofs.
+- `book result derived-inputs --response ID` prints what the holder answered as the book recorded it: `{response, derivation, anchor, proven, records: [{digest, leaf_index, fields}]}`. `proven` means each row's digest was checked in the holder's log at a signed checkpoint; the field values are the holder's word, and no proof shows that no row was left out.
+- `book report derive --response ID --pack DIGEST --result FILE --out FILE [--allow-unproven]` seals the Evidence Result an evaluator produced over that answer and writes the Evidence Bundle with `contract-report/v1`, which `book report build` renders and `capsulectl verify --bundle` checks. The Result is the requester's; the holder signed its answer. `--result -` reads stdin. It refuses an existing `--out` before sealing, takes the conduct packs and the profile key as `close` does, and reports `result_record_id` when a failure comes after the seal.
+- `capsulectl/go.mod` moves to the evidencebook library at the commit of #748.
+
+### Added: `capsulectl-book` keeps a book store split by time window, and reports over a range of windows (#689)
+
+- `capsulectl book window init --period day|week|month|quarter|year` (default month) creates a profile's book store as one book per window, instead of `store init`. Windows are calendar periods in UTC, and a store's window is fixed when it is created; the command prints `window: month (calendar months, UTC), fixed for this store`. `store init` still creates one JSONL book and leaves a windowed store as it is; an existing JSONL book is unchanged. On a windowed store every write lands in the current window, `respond` answers from the window a request pins (recording the answer in the current one), the profile's Terms Packs and disclosure policy apply in every window, `close` and `reconcile` take a period inside the current window, and `book migrate` is refused.
+- `book window list`, `book window roll` (close ended windows so last period's final checkpoint exists without a new record), `book window chain --from --to --out` (the `window_chain/v1` a requester or auditor is handed) and `book window publish` (deliver each closed window's final checkpoint to the profile's witness; the core's `cll checkpoint status|publish` cover the profile's own log until capsule-cli#622).
+- `book report derive --chain <file> --response <id> ...` seals one Result over a holder's answers, one per window, and writes the bundle only when its coverage has no gap; `book report coverage --bundle --holder-checkpoint-key` checks it and names every gap; `book report build --holder-checkpoint-key` states the covered range on the page and writes no page over a gap. Without witness receipts a chain shows continuity only as the holder signed it, and no check shows that an answer holds every row of its window.
+
+### Added: `capsulectl book window convert`, a JSONL book continues in a store split by window (#808)
+
+- `book window convert --period P [--grace G] --yes` closes a profile's JSONL book for good and creates a windowed store that continues it. The book stays at `book/log.jsonl` and its records never move. The first window starts at the first whole second after the close and is partial (`partial` in `book window list`). The notice states that the conversion is one-way, the same key continues, and it is not a clear. It refuses a reproduced book, an unmigrated `cll.jsonl`, a store already windowed, and a run without `--yes`. A rerun reports the conversion already made.
+- After the conversion, `close` and `reconcile` over a period that begins before it are refused with a hint. The period in progress at the conversion cannot be closed afterwards in either book: close the last whole period before converting, or convert at a period boundary. A record of the old book that a verb names is refused with a hint.
+- `book window chain` from the first window carries the book as the chain's predecessor (chain version 3). Where the profile names a witness, the book's final checkpoint is queued in `book/witness.json`, and `book window publish` delivers it. With no witness, the conversion says the predecessor is unwitnessed. The core owns the partial first window's log.
+
+### Changed: a new `capsulectl-book` store is split by month windows (#805)
+
+- `store init` on a book profile with no store now creates a windowed store with month windows (calendar months in UTC, fixed for good) and prints `capsulectl: window: month (calendar months, UTC), fixed for this store` on stderr. `book window init --period day|week|quarter|year` fixes another window instead, and `--period none` one JSONL book for the store's whole history. A reproduced scratch book (`SOURCE_DATE_EPOCH`) and a profile whose pre-book cll.jsonl still holds entries or a checkpoint stay JSONL, and store init says so; an existing store is unchanged.
+- The book plugin declares a windowed store's window logs to the core (capsule-cli's `OwnsLogID`, capsule-cli#622), so, with capsule-cli v0.1.0-rc51 or later, `cll checkpoint status` and `cll checkpoint publish` work on the current window's checkpoints and `cll proof verify` on any window log's; `book window publish` delivers closed windows' final checkpoints.
+
+### Added: a window's grace in capsulectl-book (#807)
+
+- A windowed book store keeps a grace for a Close over an earlier window (evidencebook#807): `book window init --grace` fixes it with the window (whole days such as `7d`, or a duration such as `36h`, shorter than the period; default 7 days for month, quarter and year windows, 1 day for week, none for day), and `store init` and `book window init` print it (`window: month (calendar months, UTC), closes 7 days after it ends, fixed for this store`). `close` and `reconcile` over a period inside a window in its grace work in that window's book, and `close` names the window it sealed in; its `--bundle-out` there is anchored at that window's checkpoint, and its disclosure record goes in the current window, since a window in grace takes only Closes. `book window list` shows each window's `closes_at` and `in_grace`; `book window roll` and `publish` queue and deliver each window's boundary checkpoint to the witness with its final one; `book window chain` over a window in grace says when it closes.
+
+### Fixed: `capsulectl book card register --out` syncs the statement file before linking it (#697)
+
+- The statement file's contents are flushed to disk before it is linked to `--out`, so a crash or power loss after the link no longer leaves an empty or partial file at `--out`. The directory is not synced, so after a crash the file may still be missing.
+
+### Changed: x-deal-v1 checkpoints the adjudicator's case book, one per deal (#615)
+
+- x-deal-v1: the adjudicator's case book is one per deal and adjudicator, at a log id both parties compute (`xdealv1.CaseLogID`), and a holder refuses a ruling on any other log, so a ruling counts only from that log and a second, different ruling at one place is a fork the status reads (`conflicting_final_rulings`). A case book's stamp proof binds to the adjudicator key the agreement names, so the adjudicator checkpoints with that key; a forked case book makes no checkpoint claim. A ruling is admitted from the adjudicator whoever carries it, so a party can forward the ruling it received with its naming statement. An adjudicator holding a deal's case book admits the parties' deal-book records, to check each named its ruling. `xdealv1.HeldRuling` finds a held ruling by the record digest a statement names, and reports one not held as unavailable. PROFILE.md §4 "The case book", §5. Rust and Python have these rules too (#774, #775). evidencebook#615.
+
+### Added: an adjudicator's case rules in `xdealv1` (#779)
+
+- `xdealv1.CheckCase` reads a dispute and one or both parties' adjudicator copies as a case for one adjudicator. It returns the deal, the row, both sides' keys, what was read of each side's book, the agreement, the forum, the rules digest and the case log. It checks:
+  - the dispute is signed by a party of the deal and names the adjudicator;
+  - each copy is an adjudicator copy whose agreement names the adjudicator;
+  - the copies are one per side, of one offer;
+  - with two copies, each agreement names the other copy's signer, and both name the same adjudicator terms and forums;
+  - with one copy, the other side's key is that agreement's `counterparty_key`;
+  - the dispute is read against its own agreement when that side's copy is given, and otherwise its forum against the agreement's forums.
+- `xdealv1.CheckCaseRecord` reads a later withdrawal or challenge of a case. A withdrawal must be of the case's row, and a challenge must name a ruling the case book holds.
+- `xdealv1.SealRuling` seals a ruling once. The body must be the case's: its row, keys, read and rules digest. The same body again is the existing record. Once a row has a final ruling, it takes no other ruling (`ErrRulingConflict`): the adjudicator never replaces a final ruling, and a challenge of it records disagreement.
+- capsulectl-deal's `deal ruling` and a hosted adjudicator call these functions, so both apply the same rules. Rust and Python: #774, #775.
+
+### Added: x-deal-v1 reports whether a disputed row is decided by the owing side's own word
+
+- `xdealv1.DecideCaseOwedBy(g, owedBy, through)` reads a gathered case (`GatherCase`) for its row and reports one of two things. It reports `Decisive` when the other side signed the dispute and the side that owes the row has itself stated `not_met` on the row, in a record it signed, and has not stated otherwise since. Otherwise it reports `NeedsPerson`, with the reason. The decisive result names the deciding record (digest, record id, seq, record time and what timed it).
+- `xdealv1.DecideCase(g, through)` is deprecated: it takes the owing side to be the side that did not sign the dispute.
+- The caller gives `owedBy`, the row's `owed_by` in the signed offer, after verifying that the offer is the one the case's agreement cites, signed by the offerer and sent to the other party. A gathered case does not carry the offer.
+- Anything else needs a person:
+  - a dispute signed by the owing side itself, or by neither side, or an `owedBy` that is neither `buyer` nor `seller`;
+  - no statement on the row, a later statement other than `not_met`, or a latest record stating two values on the row;
+  - none of that side's records read;
+  - a fork in its book, or the copy of its book the other side holds not read (GatherCase finds a fork against that copy);
+  - a sealed ruling's `read` that does not reach that side's book.
+- Free text, such as a perform record's `observed`, decides nothing, and neither does the other side's word. Given a sealed ruling's `read` for that side, the check reads only that far, so checking a sealed ruling again gives the answer it was sealed on.
+- It only reports: the ruling is still sealed by `SealRuling`, and the ruling record does not carry the decision (no wire change).
+- The rule is Ethan's (2026-11-25), with Sherlock2's tightenings (buzz 4ec88700 and 319f98a4).
+- Rust and Python have neither function; the port is frozen with `GatherCase`'s (#875, #876).
+- `GatherCase` also reads, for each side, the records of that side the other side's opening copy carries. A record there that differs from a source at its seq, or two of them at one seq, is a fork like any other: it shows in `fork_at` and in the ruling's `sources`, and when no held copy settles it, the book read and the ruling's `read` stop before it. A record past the end of the book read is kept in the new `CaseSide.ShownPast`. Before this, a fork shown only in the other side's opening copy was missed (#944).
+
+- `report.Build` hands the page of a report over a case set each case's first-source UTC day as the page setting `caseDays` (capsule-viewer's `emitter.OfflineOptions.CaseDays`, from capsule-viewer/go v0.30.1-0.20261202184723-1bbbec99462b), so the viewer draws each conversation under its case's day instead of one unknown day (evidencebook#1227, 2 of 3).
+
+- A report over case books may read backfill-only for the conversations its cases hold while the case books also hold other published records: `report.CheckCaseSet` and `VerifyCaseSet` count each case's `imported` and `own` records, add `SourceBackfillOnly` and `Own` to the coverage, and refuse a backfill-only Result only when a case holds no record marked as imported. The page banner then says that every case holds records the holder marked as imported and that the K other published records are not marked as imported, and the page limit says the imported mark is the holder's own word. `report.CaseDays` and `Page.CaseDays` give each case's first-source UTC day for the page setting `caseDays` (evidencebook#1227).
+
+### Changed: a case-set page's notice follows the report (capsule-viewer#963, #1300)
+
+- On a page `capsulectl book report build` writes over a case set, the case-set notice (how many cases, what each carries, the limit, each case's line) is now the element directly after the report instead of above it, so the page opens with the report's title band. Its words and markup are unchanged. `capsulectl book report build` writes it there too: capsulectl now requires `report` at main 871b0904 (#1301).
+
+### Fixed: `book case set seal --help` says `--payloads none` withholds every payload (#1260)
+
+- `capsulectl book case set seal --help` said `--payloads none` withholds "the payloads, the conversation text", which read as if only the conversation were withheld. It now says what `none` has always done: every record's payload is withheld by digest, the judge reports and the conversation text alike, while every record's Capsule and header still travel. `--payloads selected` carries every payload. Behavior is unchanged.
+
+- A report page's browser title is its presentation title, the one its header shows (capsule-viewer#1080); with no title, or a blank one, it stays "Evidence Graph". A wording pack's `page.title` still wins, and a diagnostic page keeps its own title. Pages already sealed are unchanged and still check. In the Go module `evidencebook/report`; `capsulectl book report build` has it too, now that capsulectl requires that commit.
+
+### Fixed: a case-set check refused for a wrong holder key no longer names the key the bundle is anchored under (#1263)
+
+- `report.VerifyCaseSet` refuses a bundle not anchored under the holder checkpoint key given with "the bundle is not anchored under the given holder checkpoint key (<key>): obtain the holder's checkpoint key from the holder, never from the bundle; if this key came from the holder, the bundle is not the holder's", naming only the key the caller passed. `report.CheckCaseBundle` finds a case bundle under another key with "its bundle is not anchored under the holder checkpoint key the set is checked under (<key>); a case bundle under another key is not the holder's case". Before, both printed the key the bundle is anchored under, so a caller with a wrong key was handed one to paste back, against the rule that the holder's key is obtained independently of the bundle. A bundle whose checkpoint is not signed is refused as unsigned ("the bundle's checkpoint is not signed, so it is anchored under no key") rather than as a key mismatch, and a case bundle's unsigned checkpoint now reads "its bundle's checkpoint is not signed" (was "anchor"). `capsulectl book report coverage` prints the new text too: capsulectl now requires `report` at main 871b0904 (#1301).
+
+- `report build --charts` writes `usermeta.capsule.values` as an empty list, not `null`, when a keyed chart selects no rows, so the viewer's check accepts the chart (#1226).
+
+### Added: `deal settle --sent` runs through the check-plugin/v0 contract when the profile's rules checker is pinned with `protocol: check-plugin/v0` (capsule-emit#536)
+
+- The pinned plugin must answer `allow` before a payment or refund is counted. The answer and a linked action record are sealed in the profile's own log. A `refuse`, a plugin failure, or an `ask_human` sends nothing; an `ask_human` resumes only with a person's answer signed by a pinned approver key (`--approval`), bound to this log and this action, once. A send that is committed but whose record cannot be sealed exits 4 and sends nothing again; the record is recovered as `check-record-recovery` describes (#1365). The deal's own rules checker joins the contract through a hidden `check-adapter`; its pin needs `"send_payload": true`.
+- Changed, for a profile pinned to the contract only: a send is now refused when neither its check nor the re-run could be evaluated, where before it went ahead. A pin without `protocol` and `deal check` work as before.
+- Changed: `capsulectl` requires capsule-cli at a main commit (9acb91c6), and `internal/deal` uses the neutral names capsule-cli's core now carries (#1326).
+
+### Added: a committed `deal settle --sent` whose check record was not sealed recovers the record (#1365)
+
+- The send now commits what authorized it, the frozen `check-action-record/v0` request that names the check answer the gate used, in the same transaction as the send. Every seal of the record, the first and each recovery, publishes that stored request, so one send has one record linking its own answer, and an attempt whose send another attempt committed seals nothing.
+- Running the same `deal settle --sent` again after the exit 4 seals the record, or `deal settle --deal ID --check CHECK_ID --finish-check-record` does (it reports `already_sealed` when the record is there). Neither asks the plugin again, sends again or spends an approval again, and a record a person's approval released keeps both answers. `--check-record-request FILE` takes a request file and refuses the recovery when its record differs from what the send was committed with.
+- The exit 4 message no longer prints the request; it names these two ways. `deal_v1_sends` gains a `binding` column, added when an existing store is opened; a send made before it has none and has nothing to recover.
+
+- capsulectl builds against capsule-cli v0.1.11, with capsule-emit `go/v0.7.0`, checkpointed-local-log `go/v0.5.0` and agent-action-capsule `go` v0.27.1 pre-release `c37f241b9d8c`, the versions that release is built with ([capsule-cli v0.1.11](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.11)). With it, a card's "Why I'm asking" puts a full stop between two reasons when the first ends in a shortened title inside brackets, and `profile show` lists `TrustedCOSEKeys`.
+
+### Changed: `book close` names a period that runs across windows (#1275)
+
+- On a store split by window, `book close` and `reconcile` over a period that runs across windows (an ISO week across two months on a month store, say) now refuse with their own reason: the period, the first and last window it touches, and that neither command ever takes it on this store, whose window is fixed. The message also says what store closes such a period: a new profile with a window that holds it whole (week windows for ISO weeks), or with one book and no window (`book window init --period none`, then `store init`). Before, they gave the general refusal for a period outside the current window and any window in its grace, which read as if a later run could succeed. `book window init --help` and the book skill's reference say the same.
+
+### Fixed: `capsulectl-book close` closes a period that ends before the book's first record (#1234)
+
+- A day, week or month wholly before the book's first record closes as an empty window, the same way a later period with no records does, instead of being refused with "the log holds nothing committed before the period ends". The Close states no counts and its head is the book's first record (committed after the period ended); a second close of the period finds the first (`already_closed`). A peer bundle whose first record is after the period gets the same empty window. `--since-last` treats such a Close as having reached no position, so the next Close still starts at the first record. A book with no record at all is still refused. `report.sh --period week` over a quickstart whose records all sit on one Wednesday no longer stops on the Monday before it.
+
+### Added: the company's specs and their vector sets, moved from agent-action-capsule (agent-action-capsule#853)
+
+- `spec/` holds the specs of the judgment extension, deal reconcile, contract report, evidence plan IR, verification display, standard history, history frame and the Outcome and inference-service history profiles, and `testdata/` holds their 15 vector sets (422 cases), byte for byte agent-action-capsule `8fc903a2719bd2ef2c39d7690021994dd8d38040`. `VECTORS.md` lists them and `scripts/check_vector_index.py` checks each set's checksums and case count.
+- The vector tests and generators of those sets move with them: Go tests in `evidenceplan/`, `standardhistory/`, `inferencehistory/`, `personalhistoryoutcome/` and `witness/`, Rust tests in `rust/evidencebook-deal/tests/`, Python tests and generators under `python/`, schema checkers under `schemas/`, TS tests under `ts/test/`. The verifier libraries stay in agent-action-capsule and the tests import them; the root module requires its `go` v0.27.0 (was v0.25.0) and `evidencebook-deal` requires the `agent-action-capsule` crate 0.16.0 (was 0.15.0).
+- The CI job `company-specs` runs the index check, the Python tests, the schema checkers and the TS tests against agent-action-capsule's default branch head.
+- `testdata/card-registration-v0/` replaces the trimmed `testdata/card-registration/vectors.json`: the full set, with the two cases over 100 KiB that the trimmed copy left out.
+
+- Breaking: a correlation subject names a record when the identifier is the whole value of its `subject_ref` or of its `correlation.exchange_id`, and a record with both is answered for each. A record that only cites a `subject_root` with that `subject_id` is no longer answered (#1513, from capsule-evidence's store). A responder can therefore serve a record under a `subject_ref` that was unreachable before.
+
+### Added: the other party's half in an x-deal-v1 keep copy (#850)
+
+- `ForeignBundle` builds an Evidence Bundle of a book log the caller holds but does not own, from the records it received and the owner's own signed checkpoint, through the same producer a book's own bundle uses: every record up to the checkpoint is carried and only the root is disclosed.
+- `xdealv1.HeldCounterpartyHalf`, `MakeCounterpartyHalf` and `VerifyCounterpartyHalf` build and check the bundle extension `x-deal-v1-counterparty-half`: the counterparty's agreement, as such a bundle of their deal book, with the stamp proof that covers it. It is the object the History card reads for "stamped by both", so a receipt made from the copy and the card read one rule. It shows their signed, stamped agreement, not that they confirmed a later record. PROFILE §10 says who may carry it (the holder's own copy only) and what a reader checks.
+
+### Changed: the counterparty's copy keeps the item, amount and order number (#677)
+
+- **What changed.** A deal's counterparty copy (`deal report --share counterparty`) now seals three more members in its report, as Steven ruled: `item`, the item the deal agreed (where the user sells, the offer the buyer accepted); `amount`, `{minor, currency, kind}`, `paid` where the user buys (net of what came back) and `agreed` where the user sells; and `order_id`, only an order number a signed merchant email from the deal's own counterparty confirms. Each names only the copy's own counterparty's leg and is absent when the deal has none. Everything else stays withheld, and the adjudicator's copy is unchanged.
+- **What the list of what it leaves out says.** It now reads "place and condition details" instead of "item, place and condition details", unless the item holds a withheld detail (an address, a name, a payee, a contact, a card, a code, a condition, a limit, or a number of four digits or more), which keeps the item out of the copy and the old words in the list.
+- **x-deal-v1.** Its counterparty copy already carries the signed offer (item and price) and the signed settle records with their order reference; a test now holds that.
+
+A date inside a check's text ("2 nights from 2026-12-10") is no longer refused as a raw phone number: a phone-shaped run that is only ISO dates set apart by white space passes the personal-data scan, and a real number beside a date, or a date glued to digits or phone punctuation, is still refused (evidencebook#791).
+
+### Added
+
+- Package `deal` seals a deal's acts and what each side says of them in the holder's deal book (#899): `Store.Perform` (deal.perform, authorized over the deal's journal and gated on the other side's stamp proof), `Store.Statement` (deal.statement), `Store.Settle` for a payee leg (deal.settle), `Store.Dispute`, `Store.WithdrawDispute` and `Store.Challenge` (deal.dispute) and `Store.Status` (deal.status). `Store.Authorize` and `Store.DealJournal` run x-deal-v1's authorization over a deal's journal records, and `Store.SettlementAt` reads a deal-book record's settlement member. A call whose deal book another write moved after it read the book is refused with `CodeRecordRetry`, and the same call made again decides again. Each call made again with the same input returns the record already sealed. `Config.ReceiveProfile` gives the first-act gate its profile, and `Open` creates the `deal_v1_events` and `deal_v1_sends` tables capsulectl-deal writes.
+- `xdealv1.StatusProvider.Status` gives a deal book's status value now, without a stamp. `xdealv1.MerchantOrderType`, `xdealv1.NormalOrigin`, `xdealv1.CardLike` and `xdealv1.CardPrefix` give the profile's private payment reference type and its checks, which `Store.Settle` holds a `payment_ref` to.
+- Seven more `deal.Code` refusals for these calls: `CodeNoAgreement`, `CodeDisputeOpen`, `CodeChallengeUnknownRuling`, `CodeSettleWhichRow`, `CodeSettlePayer`, `CodeSettleRefunded` and `CodeSettleNegative`.
+
+### Added: `capsulectl deal admit`, sealing capsule-engine's admission decision for an x-deal-v1 deal (#626)
+
+- `deal admit --deal ID --input FILE` takes the output of `capsule-engine admission evaluate --admit FILE` and seals its admit body, exactly as printed, in the profile's journal as an x-deal-v1 `admit` record. It then prints the record's digest. Before this, no command wrote the admit that `deal agree` must cite, so an x-deal-v1 deal could not be agreed outside the tests. The refusal follows the engine's `admits_deal` (an ASK, a NO, or a LIMIT whose tier does not hold the deal) and says to answer the asks in capsule-engine. A body that is not exactly the engine's is refused, and so is one that disagrees with the verdict, tier, rows or pack it came with. It cannot tell which counterparty or amount the decision was made for, so pass the output of the run on the deal's own counterparty and amount. Each deal has one admission decision: a second one is refused, and so is a deal already agreed (to decide again, start a new deal). A re-run with the same input prints the same digest. One engine output is sealed for one deal only, since its admit's nonce is drawn for one record. The record carries no deal id (x-deal-v1 PROFILE §3), so the plugin keeps the binding itself.
+- `deal agree` cites the deal's own admission decision when `--admit` is left out. It refuses an `--admit` that `deal admit` sealed for another deal, or that is not the deal's own.
+
+### Added: package `deal`, the Deal API's `deal.open` (#899)
+
+- New package `github.com/action-state-group/evidencebook/deal` seals an x-deal-v1 deal's opening records on the holder's own shelf. A `Store` opened over a shelf and a handle on its SQLite file offers these calls:
+  - `Offer`: an offer or a counter-offer, sent whole.
+  - `CancelOffer` and `DeclineOffer`.
+  - `Admit`: seals capsule-engine's admission decision, read by `ParseAdmission`, which refuses a decision an agreement cannot cite.
+  - `Agree`: the agreement that opens the deal book, returned with its stamp proof.
+  - `NoteReceived`: records what `Shelf.Receive` kept of the other side's records.
+  - `SealInBook`: the one writer of deal-book records.
+- The package also has the read calls `Deal`, `HeldOffer`, `OwnBook`, `NoLayer`, `Repair` and `OfferPair`, and `MarkWritten`. They are there for capsulectl-deal's other verbs and are not a stable API yet.
+- Every call can be run again after a failure without sealing a record twice.
+- The store keeps its state in the tables capsulectl-deal already uses (`deal_versions`, `deal_sent`, `deal_v1`, `deal_v1_offers`, `deal_v1_admits`), with the same schemas, so an existing deal store opens unchanged. capsulectl-deal moves onto these calls in a following change.
+- `xdealv1.SealRuling` now appends through the same place-taking helper as the deal-book writer. Its behaviour is unchanged.
+
+### Added
+
+- Package `deal` completes the Integrated Design's Deal API (#899 phase 3):
+  - `Store.Check` (deal.check) seals the caller's check and verdict. It evaluates nothing, refuses a verdict with no rules block, and treats a verdict's rules members as the caller's claim.
+  - `Store.SealJournal` and `Store.Steps` are the one writer and reader of a deal's journal records and local step list. Each record is held to the profile's checks and the caller's local values, and to x-deal-v1's authorization walk, before it is sealed. While a payment is in flight, a record that changes the deal's details is refused (`CodeInFlight`).
+  - `Store.SendPayment` and `Store.Settle` with a check seal a payer leg: the send opens before the rail, and the leg is sealed when the rail answers. `Store.SendOf`, `Store.CheckRecord` and `Store.CloseSend` support them.
+  - The package doc and docs/GUIDE.md index every call against the design's names, including `book.card`, `book.ask` and `book.answer`, which live on the shelf. A runnable Example opens a deal and seals an act with this module alone.
+- `dealprofile.CheckText` runs the personal-data and wording scans over a record of any profile. `xdealv1.CheckJournal` runs the authorization walk on its own.
+
+### Changed
+
+- `xdealv1.CheckActs`: an act under a standing intent whose verdict carries no rules block now needs the person's signature over its approval digest (`ActAuthorization.RulesNotRecorded`; Sherlock2's ruling u234, ops evidence-network/inbox.md:669, 2026-11-25). capsulectl's verdicts always carry a rules block, so none of them is affected.
+
+### Changed: a placed deal's coverage line and findings name the deal book once (#797)
+
+- `DealCoverage.Line` reads "deal/…, placed in window 2026-09, is answered over its whole book, …", in place of "deal deal/…, placed in window …, answered over its whole book, …", which named the deal twice. The coverage and chain findings for a placed deal read the same way: "deal/… of window 2026-09 has no answer", in place of "deal deal/… of window 2026-09 has no answer", and likewise for two answers, an unproven tree and a deal whose tree does not extend its close.
+
+### Added: `capsulectl deal history --html FILE` draws the sent-History page (#1143)
+
+- `deal history --html FILE` also writes the page of the History it sends, drawn with capsule-viewer's History module (`capsuleviewer.history-selection/v0`, capsule-viewer#569, carried for Go by capsule-viewer#582) and the page runtime: rows, the refusal for a file whose pick does not match, and the core's verification section with "For checkers", which names `capsulectl deal verify --bundle FILE.html`. It goes only with the default `--audience history`, never with your own copy. Tests draw the page for a History that checks out and for one changed after sealing, and run the printed command on each: VALID on the first, INVALID on the second.
+- `capsulectl` requires capsule-viewer/go at the commit that carries the module.
+
+### Added: a card checkout's payment on x-deal-v1, under the merchant's order number (#771)
+
+- **`x-deal-v1.merchant_order`** is the profile's one private payment-ref type (x-deal-v1 PROFILE §5): the merchant's order number, trimmed, and the checkout's origin in normal form (scheme and host, lowercased, punycode). `deal settle --payment-ref-type x-deal-v1.merchant_order` takes `--payment-ref-origin ORIGIN`. No other `x-` type is accepted.
+- **When the checkout shows the order number before you pay,** the pay check's `payment_ref` is that number, and it binds the payment as a Lightning hash does: a different `--payment-ref` is refused.
+- **When it does not,** the pay check says `"payment_ref_after_payment": true` and carries no `payment_ref`; the order number is given with `deal settle --status settled`. `deal report` (`row_notes`, beside the report) and `deal settlement` (the row's `notes`) then say the payment reference was recorded after payment. A checkout that failed may leave the order number out.
+- **No card data in a reference:** a `payment_ref` or order number that is a card number (13 to 19 digits, spaces and hyphens set aside, with a card network's prefix and the card checksum) is refused, at `deal check` and at `deal settle`. When the merchant's order number is what looks like a card, the payment is recorded with no reference: the pay check says `"payment_ref_after_payment": true`, `deal settle --status settled` takes `--no-payment-ref`, and the row says no payment reference was recorded.
+- On a deal whose other side keeps no signed records, the payment row says the record is one-sided. When both sides' legs carry the merchant order, the payment check reads them `unjoined`, and the row says why.
+
+### Added: a deal with a party that keeps no signed records of its own, on x-deal-v1 (#762)
+
+- **An offer whose `to` is null** is to a party that runs no deal tool, such as a shop. It stays with you, and there is nothing to send. You agree to it yourself with `deal agree`, at once, once your admission decision and intent are sealed.
+  - The agreement says the other side runs no layer: `counterparty_layer: false`, with no counterparty key, and `seen` null on every record of your book (x-deal-v1 PROFILE §4.7).
+  - Your first payment or act goes ahead without the other side's stamp proof, and is marked so.
+  - The deal reads as any other: settlement (the payment check says why it cannot run: there is no key for the other side), report, bundle, `deal list` ("counterparty: keeps no signed records") and the Standard History card, which counts the deal from its first act.
+- **`deal receive` refuses an offer whose `to` is null,** because no one can answer it.
+- **`deal agree` on an offer you received** now refuses one that names another key, or no key, instead of sealing an agreement the other side would refuse.
+- An offer to no key that an earlier version kept with `deal receive` stays listed as `offer_received`, and can now be neither agreed to nor declined, since no one can answer it.
+
+### Changed: capsulectl-deal reads its own deal formats on capsule-cli v0.1.0-rc50 (#735)
+
+- **`capsulectl book report --receipts` refuses a receipt the deal plugin's `capsulectl deal verify --bundle` does not call VALID**, naming the failing findings, through report v0.7.0's `Receipts.Gate` (#813): capsule-cli rc50's page gate reads no deal section. Only `--receipts` needs the deal plugin installed.
+- `capsulectl/go.mod` requires capsule-cli v0.1.0-rc50, whose core no longer checks deal formats (capsule-cli#609), and report v0.7.0. capsulectl-deal now holds those checks itself, copied from capsule-cli v0.1.0-rc47 and credited: the deal report (x-deal-v0 and x-deal-v1, with the x-deal-v1 report rule), a stripped copy, the cadence chain (x-cadence-witness/v0) and its receipts, a sale's threads (x-deal-sale/v0) and a History selection (x-history-selection/v0). It reads them through the core's extension reader seam (`cli.ExtensionReader`), so the core's own result is never weakened.
+- **`capsulectl deal verify --bundle FILE [--witness-directory FILE]`** is the reader verb: the core's `verify --bundle` with the deal reader. `capsulectl verify --bundle` in the core alone now checks only the neutral parts of a deal copy, and leaves its deal section uninterpreted. The plugin's page gates, its nested verdicts (a sale's threads, a History's deals, a composed page's members) and its share record go through the reader too. The plugin's page writers refuse a copy whose deal section does not verify: `deal report --html` (with `--share` too), `deal note --kind act --html`, `deal close --html` and `deal compose --html`; an x-deal-v1 `deal report --bundle` (with `--share` too) refuses a copy whose standalone report does not verify. The core's generic verbs (`capsulectl presentation list`, `presentation build`, `bundle --html`) read no deal section, so they can build a page for a copy whose deal, or nested deal, fails: a History whose nested deal fails is INVALID through `capsulectl deal verify`, but `presentation build` writes its page.
+- **`capsulectl presentation build`, `presentation list` and `bundle` no longer check deal sections; check a deal copy with `capsulectl deal verify --bundle` or the deal plugin's page verbs.** On capsule-cli rc47 those core verbs refused a page for a copy whose deal section failed; on rc50 they build it, and the page lists each deal kind as "not interpreted by this page's checks" (pinned by `scripts/check-deal-pages.sh`). An optional reader for the core's page verbs is capsule-cli#624.
+- **One difference from rc47, by the seam's design:** a copy with a valid cadence chain beside a failing direct witness receipt now reads INVALID. rc47 let the cadence claim replace the direct one and read VALID; the core now keeps its own failing claim beside the reader's (`reader_witnesses`). Every other copy of the rc47 goldens (#738) reads as rc47 read it.
+- The x-deal-v1 report rule is the plugin's own, no longer registered with the core (`SetDealV1ReportVerifier` is gone from capsule-cli).
+- Every line that told the user to check a deal copy with the core's `capsulectl verify --bundle` now names `capsulectl deal verify --bundle`: the receipt page's verify command, the receipt email's lines, the `deal report --bundle` help, and the deal skill's SKILL.md and README.md.
+
+### Fixed: a held private value typed as an x-deal-v1 merchant order's `payment_ref` no longer passes the share gate (#1123)
+
+- The gate scans a counterparty or adjudicator copy with every leg's `payment_ref` value blanked, because the signed leg travels whole. It now also reads each reference's own text against the deal's private values (a held email, phone, name, place or code, in the forms the gate already matches), so a value typed as the order number refuses the copy with the gate's usual message. Only what a checkout order number legitimately repeats is left out of that read: the payment references themselves and the merchant email's own order id and tracking number, so a real order number still passes. The audit copy already scanned its exact bytes and is unchanged.
+
+### Changed: package `deal`'s refusals name its own calls (#899)
+
+- A refusal that tells the caller what to call next names this package's call (`Store.Admit`, `Store.NoteReceived`, `Store.CancelOffer` and the rest), where it named a capsulectl-deal command before; a caller that matched the old text should match `Code` instead.
+- `InputError` and `ConflictError` carry `Code`, of the new type `Code`, and `Args` on those refusals: 16 constants (`CodeAgreeNoAdmit`, `CodeDeclineAgain` and the rest), each with the values its message names, so a caller can tell the refusals apart without matching text, or word them in its own terms. The constants are stable; their values are for the caller's own process.
+
+### Added: the receipt page of a guest run (`deal report --guest-run`)
+
+- `capsulectl deal report --guest-run` (with `--html`, on an x-deal-v1 deal): the receipt page of a guest run, which takes no dispute, offers and announces none and says "You cannot dispute a deal in the guest run." (capsule-viewer's `guestRun` option; evidencebook-skills#990). Without the flag the page is written as before. The records and their dispute window are unchanged.
+
+- `capsulectl-deal`: `deal check` on an x-deal-v1 deal now keeps what the pinned `guard check` read, as a
+  `rules_check_input` record on the private book `deal/<id>/rules`, named by the verdict's `rules_input`. The new
+  `deal rules-result --deal <id> --check <check id>` replays it and seals an Evidence Result with one claim per rule
+  (evidencebook#1379).
+
+### Added: a deal payer send can commit what authorized it with the send (#1365)
+
+- `deal.SendIn.Binding` is called once `Before` has returned nil, and its bytes are stored in the send's own row, in the transaction that commits the send; `deal.Send.Binding` reads them back. The store keeps them opaque.
+- `deal_v1_sends` gains a `binding` column. `deal.Open` adds it to a store created by the previous schema.
+
+### Changed: the deal skill teaches x-deal-v1 (#626, B6)
+
+- **SKILL.md teaches the x-deal-v1 flow.** A deal between two parties, each with its own book, in order:
+  - offer, and `deal receive` on the other side;
+  - admission on each side (`deal admit`);
+  - the user's intent with the opening;
+  - the agreement exchange;
+  - the final review (`deal check`), and the user's answer with the card they saw;
+  - the payment (`deal settle --sent`, then `--status`) or another act (`deal perform`);
+  - statements;
+  - reading the deal once a checkpoint covers it.
+
+  Booking (a commit check and `deal perform --act book`, or a payment), signature (a commit check and `deal perform --act sign`), sale, disclosure, cancellation and refund, dispute, later evidence, and what "settled" means without the person's own signature each have their v1 form. The command reference lists the x-deal-v1 verbs.
+- **The x-deal-v0 procedures move, unchanged, to `LEGACY-X-DEAL-V0.md`.** It covers finishing an x-deal-v0 deal already open. Cancel-by date and sale threads are there only.
+- **The demo is a two-party x-deal-v1 purchase** (`demo/lamp`, `scripts/run-demo.sh`). It needs no capsule-engine install: its admission decisions are the engine's real output. The Go tests run it.
+- The `--deal` help of `deal check`, `deal note`, `deal report` and `deal settlement` names `deal offer` and `deal receive` as where a deal id comes from.
+
+### Changed: `capsulectl deal standard-history staple` builds `history_card/2` only (#626)
+
+- Offer staples carry `history_card/2` only: the profile's History card as a sampled chain of its cadence checkpoints, with no deal counts, at any length (`Cadence.HistoryCard2`, #690). `--derivation` stays, with `history_card/2` as its default and only value. `history_card/1` and `standard_history/1` are refused with the reason, because they are no longer stapled, and the standard card stays behind a signed ask (`deal respond`, unchanged). `--deal` is removed, and a staple no longer seals an answered record. The output keeps its shape, `derivation` plus `staple` (`request`, `reply`), with no `deal_id`. This requires evidencebook at b09f2037 (#690).
+- A caller passing `--derivation history_card/1` or `standard_history/1`, or `--deal`, must drop them.
+
+- x-deal-v1 report copies take a fourth audience, `audit`, for an outside reader who is not a
+  party (evidencebook#1058): the counterparty copy's rows with no witness evidence (no
+  witnesses, no referee, every relied-on time `null`), and the offer only when it names no
+  `ask`. `xdealv1.VerifyReport` refuses an audit report that carries a witness, a referee or a
+  witnessed time; `VerifyReportBundle` accepts audit copies and refuses a full one or one carrying an offer
+  that names an `ask`.
+
+### Fixed: `deal settle` and `deal perform` take the check id `deal check` prints (#626)
+
+On an x-deal-v1 deal, `deal check` prints a `check_id`, but `--check` on `deal settle` and `deal perform` took only the check record's digest, which no command prints. So a person could not pay or act on a v1 deal. `--check` now takes the printed `check_id`, or the digest as before. Found in the hand run before the default flip (#749).
+
+### Added: `capsulectl deal check` and `deal note --kind approval` on an x-deal-v1 deal (#626, B1b part 2)
+
+- `deal check` on an x-deal-v1 deal runs the same check as on an x-deal-v0 deal, with the same card, rules and materiality, over the deal's local steps. It seals the x-deal-v1 journal `check` (with a fresh nonce) and its `verdict`, and on a pass the automatic `standing_intent` approval, each with the deal's id. An act relying on that approval is not relied on until the person's signatures x-deal-v1 §8 lists are held. A check's companion, the payee's fingerprint, stays a local step: an x-deal-v1 `counterparty_profile` record has no member for it.
+- A pay check on an x-deal-v1 deal records `payment_ref`, the reference fixed before paying that the payment will be made under (a Lightning payment hash, an ACP order id, the x402 authorization nonce), and is refused without one: the payer leg cites the check that recorded it. `payment_ref` on any other check is refused, and so is an `offer` check (an offer on an x-deal-v1 deal is `deal offer`). An x-deal-v0 deal refuses `payment_ref`.
+- The pinned rules checker reads an x-deal-v0-shaped record of the check, rebuilt in memory from the local step and never stored, so the same input gives the same rules input on both versions.
+- `deal note --kind approval` on an x-deal-v1 deal needs `--shown-card` for the user's (or the agent card's) answer to a check, so every such approval carries the card commitment the authorization reads. A `confirm_limits` approval answers an intent and keeps its `--said`.
+- A check refuses when the deal's journal holds a record carrying the deal's id, of a kind these verbs write, that no local step names, since such a record would reach the authorization but not the card. The authorization reads the deal's own records and those bound to it, so an unbound record of another deal reaches neither. The refusal says the deal can no longer be checked and a new deal starts over.
+- An x-deal-v1 deal's disclosures count in the cross-deal counterparty memory as an x-deal-v0 deal's do, under the same rule: only what was told with authority counts as told.
+
+### Added: an x-deal-v1 payer settle record states the buyer's `counterparty_class` (#1349)
+
+- An x-deal-v1 payer `settle` record of a payment may carry SH §7's `counterparty_class` (`person_agent`, `business_agent` or `shop_preauth`) as a top-level member of the record, beside the block and the body: the buyer's own statement of how it paid. The schema refuses it on any other record (a payee leg, a refund, a remedy, a superseding leg, another type) and with any other value. A producer that cannot tell leaves it out, as every payment command does today.
+- The status value's `counterparty_kind`, and the report's `rests_on.counterparty_kind`, are the class the one record that states it gives: read from the buyer's book only (the holder's own when it is the buyer, the counterparty's counted prefix when it is the seller) by record digest, and null when none does or two or more records (by record digest) do, whatever classes they state. A `/5` card built from a deal that states `shop_preauth` counts it in `shop_preauth.count`; a deal that states none stays in `class_missing.count` and is still counted.
+- `xdealv1.Record.CounterpartyClass`, `xdealv1.ClassPersonAgent`, `xdealv1.ClassBusinessAgent`, `xdealv1.ClassShopPreauth`, `xdealv1.ValidCounterpartyClass` and `deal.SettleIn.CounterpartyClass` (sealed on the buyer's payer leg when the payment rail reports it; a second statement in the deal book is refused). Go, Rust and Python replay the same record and status vectors (`testdata/deal-v1/records/settle-counterparty-class.json`, `testdata/deal-v1/status/vectors.json`). The test-only hook that gave a `/5` test a class is removed.
+
+### Changed: x-deal-v1 is the default deal version (#626, B5)
+
+- **New deals are x-deal-v1.** With no `deal set-version`, `deal offer` starts a deal, and `deal init` makes a new store in the layout x-deal-v1 needs.
+- **x-deal-v0 is the legacy version.** It is frozen and kept only for a counterparty that runs x-deal-v0 alone, and will be removed once those have moved (evidencebook#656). `deal set-version x-deal-v0` selects it.
+  - Without it, `deal open` and `deal sale new`, which start an x-deal-v0 deal or sale, refuse and say so. A buyer's thread of an x-deal-v0 sale already open (`deal open --sale`) follows the sale's version. On x-deal-v1, a sale to several buyers is one offer from each buyer, one agreement, and `deal offer decline` to the others.
+- **Deals already open keep their version.** An x-deal-v0 deal finishes under x-deal-v0, and its report, export and bundle read as before.
+- **An older store is never moved silently.** `deal offer` on it says to run `deal set-version x-deal-v1 --migrate` once (one-way; a backup is kept), and open deals keep working after the move.
+- **The History card given on a signed ask** (`deal standard-history card`) now counts x-deal-v1 deals by default (`standard_history/5`, evidencebook#996). `standard_history/1` still counts your x-deal-v0 deals when you ask for it by name, and the card says so when the store holds any. On an older store that holds no x-deal-v1 deal, it names both ways on. The stapled card on offers is unchanged (`history_card/2`).
+- **The canary keeps ticking.** `deal canary run`'s scripted deal is an x-deal-v0 purchase, so a canary profile with no version setting is set to x-deal-v0 on its next run, which says so.
+- **The deal skill's demo and the repository's check scripts** set x-deal-v0 until they move to x-deal-v1.
+
+### Added: `deal list` shows x-deal-v1 deals (#626, B4a)
+
+- **The plain line** keeps v0's columns: kind `deal`; the opened time is the offer's; the last record time is your deal book's last record's (the offer's before the book opens); the counterparty column shows the first 16 characters of the counterparty's key (v0's shows the payee fingerprint); the log id is empty until your book opens.
+- **The state:**
+  - before your book opens, it is the deal's stored state: `offered`, `offer_received`, `agreeing`, `declined` or `cancelled`;
+  - once it opens, it is computed now, and never sealed: `settled` or `open`, as a report says, or `not_checkpointed` while your book has records after its last checkpoint;
+  - any other failure is an error, not a state.
+- **Notes under the table** (on stderr, so the tab-separated lines stay a table), and in `--json` as `settled_note` and `checkpoint_note`:
+  - beside `settled`: "settled: computed from the agent's records; no act carries the person's own signature yet (agent-action-capsule#627)";
+  - beside `not_checkpointed`: "the next cadence tick covers it (about every <interval>), then list again".
+- **Listing writes nothing.**
+- **`--json`** adds `version`, `side`, `role`, `counterparty_key`, `outcome_as_of` (when the state was computed), and the offer's item.
+  - The amount is given only when the offer has exactly one payment row; otherwise it is null, with `payment_rows`.
+  - The summary line says "counterparty: no name recorded (key only)".
+  - An x-deal-v1 deal has no `say` line yet (evidencebook#732).
+- **`--since` / `--until`** list an x-deal-v1 deal when any of its records falls in the range, with its state now, and say so in `x_deal_v1_note`. Such deals are not yet in the range's totals or its disclosures (evidencebook#732).
+
+### Added: `capsulectl deal note` on an x-deal-v1 deal (#626, B1b part 1)
+
+- An x-deal-v1 deal keeps a local list of its plain steps, in the form an x-deal-v0 deal folds, and `deal note` runs the same note code over it. It seals the x-deal-v1 journal record of the same body: `intent`, `message`, `claim`, `evidence`, `change` (as `detail_change`), `disclosure`, and the agent moves (`searched`, `options`, `recommended`, `chose`, `couldnt`, as `agent_move`). Each record carries `deal_id` where the profile puts it.
+- The first intent note opens the deal. `--input` is the intent, and the new `--opening FILE` gives the deal's type, an optional channel, who and recourse; the terms are the offer's, and the party role is the deal's own side.
+- A step whose journal append fails is withdrawn, so a retry records it once. A step left by a process that stopped between its local event and its journal record is finished by the next `deal` command that loads the deal.
+- Note kinds with no x-deal-v1 form refuse and name the verb that records them, or the one that will: `act`, `payment_received` and `delivered` (`deal perform` and `deal settle`, not yet available), `dispute` (`deal dispute`), `ruling`, and `acceptance` and `platform_approval` (`deal sale ...`). `approval` is not available yet: an approval answers a check, and `deal check` serves x-deal-v1 deals in part 2.
+- The plain values stay on this device: the local list never leaves the store, and a copy or share carries only the journal's records, with their commitments. The cross-deal counterparty memory reads x-deal-v1 deals' steps too.
+- `deal check` and `deal note --kind approval` on an x-deal-v1 deal follow in part 2.
+- Each record is checked as an x-deal-v0 step is before it is stored, including the profile's privacy and wording scans. A seller's opening gets the representation defaults a seller's `deal open` gets. A seller agent's claim carries its authority in its own journal body. An email whose sender check cannot reach DNS is refused, not held for the tick.
+
+### Added: `deal offer decline` on an x-deal-v1 offer (#626, B3)
+
+- `deal offer decline OFFER_DIGEST [--reason not_selected|other] [--out FILE]` declines an x-deal-v1 offer sent to your key. It seals a decline in your journal and writes the file to send back to the offer's sender, who reads the deal as declined on `deal receive`.
+- **What it accepts:**
+  - only an offer whose `to` is your key, since a decline is signed by the key the offer was sent to;
+  - not your own offer (`deal offer cancel` withdraws that), not an open offer, and not one sent to another key;
+  - once per offer, whatever the reason, and never once you agreed to it. An agreeing run that stopped before sealing anything does not count as agreeing.
+- **An agreement and a decline exclude each other:** `deal agree` refuses an offer whose decline is under way, and a decline re-run never overtakes an agreement.
+- A stopped decline finishes on its re-run.
+- **A sale to several buyers on x-deal-v1:** each buyer sends the seller an offer, and the seller agrees to one and declines the others as `not_selected`.
+- To decline a held evidence request, use `deal decline`.
+
+### Added: `capsulectl deal perform` and `deal statement` on an x-deal-v1 deal (#626, B2 part 1)
+
+- `deal perform --deal ID --check DIGEST --act ACT --observed HOW --out FILE` seals a perform record in your deal book and writes the file to send to `--out` (required, so the output can list the person's signatures), which the other side counts with `deal receive`.
+  - The act rests on your passing commit check. It is sealed only when that check's verdict has its approval, no detail changed since, and the approval has authorized no other act (`xdealv1.CheckActs`, run on the finished record).
+  - Your first act is refused until you hold the other side's stamp proof on its agreement (`deal receive` brings it); run `deal perform` again then. If the other side runs no stamping, the act is sealed and the output says no stamp proof came.
+  - The output lists the record digests the person must sign with their own key (`person_signature: missing`). Until those signatures are held, no one should rely on this act. The person cannot add them yet: where they travel is still being defined (agent-action-capsule#627).
+- Flags:
+  - `--statement row=value[:remedy]` (repeatable) says how a row went.
+  - `--mark NAME` names the offer's named record this act is.
+  - `--remedy-row ROW` makes the act a remedy for that row.
+- `deal statement --deal ID --statement row=value ...` seals a statement record. A statement can be sent at any time: it does not wait for the other side's stamp proof, and it needs no check.
+- Run again with the same flags, either command rewrites the same file and seals nothing new. A statement that repeats an older one after a different one is sealed again, since a row reads the side's latest. An `--out` that already exists is refused for a new record.
+- An act is recorded as a local step after it is sealed, so the next `deal check`'s spend so far and used approvals count it. A run that stops in between is finished by the next `deal check` or `deal perform`, once.
+- `deal agree` now stamps on the offerer's side too, and its file carries the stamp proof. So a first act on either side is never left waiting on an offerer that has not acted (PROFILE §8).
+
+### Added: `deal report --bundle` on an x-deal-v1 deal (#626, B4c)
+
+- `deal report --deal ID --bundle FILE` writes your deal book's Evidence Bundle, for `capsulectl verify --bundle`. It covers every record of your book at the checkpoint the report rests on, with their payloads.
+- The sealed report travels beside the book, in `x-deal-report/v0`, with `x-deal-v1` naming it and carrying the records its rows rely on, the other side's included.
+- An adjudicator's bundle lists no rows and carries no offer record: the signed offer is sent beside it.
+- The bundle is checked as a reader checks it before it is written.
+- Making it writes nothing to your book: no disclosure record goes into an x-deal-v1 book.
+- With `--share counterparty|adjudicator --to NAME`, the bundle is a disclose act, as for `--out`: checked to contain none of the plain values kept only on this device, then put on record (the records it carries and the digest of the exact file), then written.
+- **What a shared bundle discloses:** every record of your deal book with its contents, which is what you signed, and the other side's records your report's rows rely on, which is what it sent you, up to the report's checkpoint. For a counterparty that is the deal's own exchange; an adjudicator's copy carries no offer record, and the signed offer is sent beside it. Your own notes (intent, opening) are never in a book, so never in a bundle: none of your plain values (your words, your limits, the counterparty's details) is in any bundle, its payloads included.
+- `--out` and `--bundle` are one or the other.
+- `deal export` on an x-deal-v1 deal points at `--bundle`.
+- capsulectl-deal now needs capsule-cli v0.1.0-rc47, whose `verify --bundle` finds an x-deal-v1 deal's last step through its disclosed header (capsule-cli#605).
+
+### Added: shared copies of an x-deal-v1 report (#626, B4b part 2)
+
+- `deal report --deal ID --share counterparty|adjudicator --to NAME --out FILE` writes a copy of the report for someone else.
+- An adjudicator's copy:
+  - is only for a deal whose agreement names an adjudicator;
+  - names `--to` as its referee. `--to` is a label for who it is for; the copy is recorded for the adjudicator key the agreement names;
+  - lists no rows, and carries no agent claims (an x-deal-v1 report has no claim fields).
+- As for an x-deal-v0 copy, the copy is a disclose act:
+  1. its exact bytes are checked to contain none of the plain values kept only on this device (your words, your limits, the counterparty's details);
+  2. the bytes are written to a temporary file beside `--out`, whose folder must take a hard link;
+  3. it is put on record: the audience, the recipient and the digest of the exact file;
+  4. only then is it linked into place, which never writes over another file.
+- A refused copy writes and records nothing, and so does an existing `--out`, a folder that cannot be written to, or one on a drive without hard links. If the final link or the folder's sync fails after the copy is put on record, the error says what is on record and what is on disk.
+
+### Added: `capsulectl deal report` on an x-deal-v1 deal (#626, B4b part 1)
+
+- `deal report --deal ID` on an x-deal-v1 deal prints your own copy of the deal's report: each row's status as computed now from what you hold, whether the deal is settled, and what it rests on (PROFILE §10). It counts the other side's records you have received; the other side may hold different records and see a different status. Printing seals and writes nothing.
+- Beside the report, `settled_note` says that no act on the deal carries the person's own signature yet (the format is still being defined: agent-action-capsule#627), so "settled" is computed from the agent's records, which the person has not signed. evidencebook#729 replaces this with a check per act.
+- `--out FILE` also seals the report, standalone and appended to no book, and writes it with its signature to that new file. The sealed report verifies against the deal's agreement, and it must be made with the profile you agreed with.
+- A book with records after its last checkpoint has no report yet: the next cadence tick covers it (about every cadence interval, 5 minutes by default; `deal tick` runs one once it is due), then run `deal report` again. A deal with no agreement of yours recorded yet names `deal agree`.
+- `--html`, `--email`, `--from-bundle`, `--directory` and `--include-agent-claims` do not apply.
+- `deal close` and `deal terms-result` on an x-deal-v1 deal now add "See `deal report`".
+
+### Changed: `capsulectl deal settle --sent` asks a payment's check again before money leaves (#718)
+
+- Two pay checks that each passed before either payment left could, together, go over a limit only one of them fits.
+- `deal settle --sent` on a payment (not a refund) now runs the check's own evaluation again before the money leaves.
+- With a rules checker configured, the checker runs again too. Its history holds every payment counted from the moment it was sent, on this deal and every other x-deal-v1 deal. Without one, only the check's own evaluation is asked again, and that does not count earlier payments.
+- The send is refused, and nothing is sealed, when:
+  - your check now pauses or fails where it passed;
+  - your rules now escalate or deny where they allowed;
+  - a rule now fails that did not before.
+
+  Run `deal check` again. When your rules checker cannot answer, nothing is sent until it answers. A check you approved while the rules could not be checked still sends while they cannot.
+- A payment that failed does not count toward your limits. Its check stays used, so a retry needs a new `deal check`.
+
+### Added: `capsulectl deal settle` on an x-deal-v1 deal (#626, B2 part 2)
+
+- `deal settle` seals a payment leg in your deal book and writes the file to send to `--out`, which the other side counts with `deal receive`. The leg (payer or payee), its terms (the offer as sent) and its amount come from the deal and your check. The settlement member is checked with AAC's structure check before anything is sealed.
+- A payment you make takes two calls.
+  - `deal settle --sent --check DIGEST`, before you hand the payment to the rail. It checks, on the leg as it will be sealed, that your first act has the other side's stamp proof, that the check's approval holds, and the approved amount, so a payment they would refuse never leaves. It then counts the amount toward your limits and seals a "payment sent" evidence record in your journal.
+  - `deal settle --check DIGEST --status settled|failed --out FILE`, when the rail answers. It seals the one payer leg, bound to what was sent: the amount, the refund target and the whole reference. On x402 and the other types whose reference is known only after paying, `--payment-ref` names the rail's own reference. A re-run with other inputs is refused.
+  - While the rail still says pending, nothing more is sealed. While a payment is in flight, no record that changes the deal's details can be sealed, so the payment already sent stays authorized.
+  - A failed payment counts no spend and uses up its check: to try again, run `deal check` for a new one. If the rail's answer is lost, look the payment up on the rail by the reference `--sent` printed, then run `--status`.
+- References:
+  - `--payment-ref-type` and `--payment-ref` name the payment's reference, with the type's qualifiers (`--payment-ref-network` for x402, and so on).
+  - On `ln.payment_hash`, `bolt12.invoice_payment_hash`, `acp.order_id` and `ucp.order_id`, the payer leg's reference is the check's `payment_ref`.
+  - On x402, the leg carries the transaction, and the link from it to the checked nonce is the payer's claim unless a verifier reads it on chain.
+- What you received is a payee leg: `--received` and `--receive-fee` (0 when none was taken), `--status pending|settled|failed`, and `--supersedes` for a later observation.
+- A refund (once a refund leg is in a book, the report no longer matches that row's payment legs against each other, the payment's included: a refund needs its own terms, which are not defined yet):
+  - It is a leg with `--reverses` naming a leg of your own book: the seller's payer leg on its cancel check, and the buyer's refund received.
+  - The buyer's refund received returns what was received once, when settled, and never more than the payment counted.
+  - A failed payment cannot be refunded. A second refund of a leg is refused while another is in flight or done, and a failed refund leaves the leg free to refund again.
+- The rules checker's history now counts x-deal-v1 acts: a payment from its send, and a perform. Each is read as the x-deal-v0-shaped record of its own deal.
+
+### Added: `deal settlement` on an x-deal-v1 deal (#626, B4d)
+
+- `deal settlement --deal ID` on an x-deal-v1 deal prints, for each row whose owed is an amount, in the offer's order:
+  - `report_check`: the report row's verdict (`passed`, `failed`, `not_run`, `not_recomputed`);
+  - `payment.check`: the payment check on the legs, as the library reads your records now (`pass` or `fail`, or `""` with a `reason` when the check ran without a verdict, such as legs not yet agreed or several payments; with `checked_over`, and, when present, `excluded` and the derived settlement);
+  - or `not_run`, when the check did not run, with a plain `not_run_note`:
+    - `no_offer_pair`: this store holds the offer but not its signed copy, so the payment check cannot run here; receive the offer file again (`deal receive`) to keep it;
+    - `no_acceptor_key`: your agreement names no key for the other side (it keeps no signed records of its own), so the payment check cannot run on this deal;
+    - `not_recomputed`: the row is not recomputed, as its verdict says.
+- `rows_state` says whether the rows are listed. Before the deal starts, `rows_note` says so instead of an empty list.
+- Nothing is computed in the plugin, and nothing is written.
+- The output carries `settled_note`: no act carries the person's own signature yet.
+- v0's `--leg`, `--object`, `--payer-key` and `--payee-key` are refused: a v1 deal reads the other side's legs from the records you have received.
+- A deal whose book has not opened names `deal agree`.
+- The checkpoint message of `deal report`, `deal list` and `deal settlement` now ends "then run the command again".
+
+### Fixed: on x-deal-v1, an answer that was not applied authorizes nothing (#790)
+
+- `deal perform` and `deal settle --sent` refuse a check whose answer `deal note --kind approval` marked not applied: a later check or a changed detail came first, or the check was already answered. The refusal says to check again and seal the user's answer to the new check. x-deal-v0 already refused this.
+
+### Fixed: `deal verify` on a fresh deal profile, and a sent offer file (#1128)
+
+- **The bug.** After `deal init` and one `deal offer`, `deal verify` listed every log entry as failed ("the artifact store holds no record for this entry") and ended with a generic failure, and `verify --capsule` called the file `deal offer` writes "neither shape".
+- **The fix.** `deal verify --capsule FILE` checks the file (the one `deal offer`, `deal offer decline` or `deal offer cancel` writes) offline, as `deal receive` does, and prints `verified`, `sent` (offer, decline or cancellation), `record_type`, `deal_id`, `signer` and a `note` (it does not say the other side has seen or agreed to it). `deal verify` with no input on a deal profile now says what checks a deal (`deal report --deal ID --bundle FILE`, then `deal verify --bundle FILE`) instead of running a check a deal profile cannot pass.
+
+### Changed (docs): the disclosure pack profile's section 6 states the shown-log exception
+
+A signed asker's `policy_declined` of a counterparty-only answer can read `MISMATCH`, where the rest of section 6 holds, when it shows a responder-signed record naming it in the log that answered and states that its carriage authenticated the request, and no budget of either signed tier could explain the refusal; that rests on the asker's own statement, which no third party can check. The section also states the carriage rule the checker applies to every signed-tier `MISMATCH` ([capsule-evidence#829](https://github.com/action-state-group/capsule-evidence/issues/829)). The shared vectors follow capsule-evidence. ([#1574](https://github.com/action-state-group/evidencebook/issues/1574))
+
+- A derivation's field-path member name may hold `-` after its first character, so a pack can declare a member such as `x-mesh-poc-v1` instead of its whole parent object. The store pin moves to capsule-evidence `eb3cc558`. A holder on an earlier version refuses a definition with such a path, and the Plan IR's dataset-plan paths do not allow `-` (evidencebook#1540).
+
+### Changed (capsulectl): `history_segments: peers` is read as `counterparties`
+
+`book respond --policy` with `peers` now serves record, exchange and correlation subjects only to a counterparty of every record the subject names. A requester answered before under `peers` is refused, and `book doctor` says the setting was narrowed. ([#1533](https://github.com/action-state-group/evidencebook/issues/1533))
+
+### Changed: a bundle whose strict verdict is `invalid` is not Verified
+
+- Verification display (`spec/verification-display-v0.md` sections 1 and 6.2): a bundle whose strict verdict is `invalid` is not Verified, so its page draws the refusal. One exception: when the only failure is records that claim no log position, the page shows them and its banner reads incomplete instead of failed (agent-action-capsule#913).
+
+### Changed: `Book.Doctor`'s probe asks `history_card/2` (evidencebook#1011)
+
+- With `DoctorOptions.Probe`, `Doctor` asks the node's own responder for checkpoints, then
+  `history_card/2` (the sampled card), and verifies the card as a requester does; it no longer asks
+  `history_card/1`, which is retired as an asked form. The
+  `probe_history_card` finding keeps its name and names the form it asked. `Respond` still answers
+  `history_card/1`.
+- The doctor's `checkpoint`, `stranger_view` and `unsupported` findings, the disclosure policy's
+  settings rows and the guide now list `history_card/2` among what a stranger is answered, as
+  `Respond` already did.
+
+- Disclosure pack profile v0 (`disclosure-pack/0`): the profile text, the JSON Schema of the `policy` member and shared vectors under `testdata/disclosure-pack/`. Nothing reads or enforces it yet (#1138).
+
+### Added (go): the disclosure pack profile v0
+
+The Go store reads and writes the `disclosure-pack/0` member of a signed `disclosure-policy/0` file under [the profile](https://github.com/action-state-group/evidencebook/blob/main/docs/disclosure-pack-profile-v0.md), and `PolicyCheck` checks a refusal against the policy retained when the request was made. A member a host supplies is not enforced yet ([capsule-evidence#789](https://github.com/action-state-group/capsule-evidence/issues/789)). ([#1138](https://github.com/action-state-group/evidencebook/issues/1138))
+
+### Changed (go): `history_segments: peers` is read as `counterparties`
+
+Record, exchange and correlation bodies go only to a counterparty of every record the subject names; a requester the transport authenticated that is not one, answered before under `peers`, is now refused. `Book.Doctor` says the setting was narrowed. The Rust and Python stores still answer `peers` as before. ([#1138](https://github.com/action-state-group/evidencebook/issues/1138))
+
+### Added (go): the `amends`, `disputes` and `resolves` link types
+
+The record header schema admits them and the package exports `Amends`, `Disputes` and `Resolves`, from the capsule-evidence pin ([capsule-evidence#765](https://github.com/action-state-group/capsule-evidence/issues/765)).
+
+### Changed: the report's Result-root gate is agent-action-capsule's (#1237)
+
+- `report` decides which Result a page is rooted on with agent-action-capsule's gate (`evidenceresult.RootOf`, and `evidenceresult.CarriesResult` for a carried receipt's root profile) instead of its own copy, and keeps its own refusal wording. The gate reads only records whose identity verified and members whose disclosure matched, so a diagnostic page is no longer built from a Result whose disclosure does not match its commitment, or whose root record does not verify, and a mismatched member on another record no longer counts as a second Result. A root whose Result statement is missing while another record carries a second Result is refused for the second Result. `report/go.mod` requires agent-action-capsule go at 44756b77 (agent-action-capsule#755). `capsulectl book report build` takes this once capsulectl's `report` pin moves past this change.
+
+### Added: capsulectl-book `record append adjudication` puts blind re-grade rows in a book for a report's calendar (#1283)
+
+- `capsulectl book record append adjudication --at <rated_at> --report-digest <capsule id> --rating-capsule-id <capsule id> --pack P` seals one `adjudication` record, signed as a `producer_claim` and dated by the rating's `rated_at` (the re-grade day, not the day the case was judged): a calendar index of a `human-rating/v1` capsule this profile publishes, rating a judged report it publishes (each found in the book, any of its windows, or a case book). The statement is `report_digest`, `rating_capsule_id`, `pack` and `agreement`, which the append works out itself: `concur` when the rating's `label` equals the report's `verdict`, `differs` when it does not, sealed only when both are `met` or `not_met` (any other pair is neither agreement nor disagreement and is refused); `--agreement` is refused. It carries no rater, label or verdict member; its `agreement` says whether the label equals the verdict, so a bundle citing the row discloses that one bit with the day, the pack and the two digests. The append reads both capsules' retained bodies and refuses, sealing no row, unless the rating is a blind `human-rating/v1` with a `rater_ref` whose `rated_case` digest is `--report-digest` and whose `rated_at` is `--at`, and the report states a verdict; a withheld or purged body refuses it; each id must be 64 lowercase hex, and `--pack` is required. A repeat adds nothing (also after a window roll) and returns the row already sealed without re-checking the capsules; two ratings of one report are two rows. The record types are closed to `daily_run`, `case` and `adjudication`.
+- `book result build --plan` cites the `adjudication` rows its dataset selects, as it does `daily_run` and `case` rows, so a bundle rooted on the Result discloses them.
+
+### Changed (breaking): capsulectl-book `record append daily-run` and `record append case` require `--pack` (#1284)
+
+- `capsulectl book record append daily-run` and `book record append case` now require `--pack`, as `book record append adjudication` already does. A missing, empty or blank `--pack` is refused with `--pack is required: the pack the row belongs to; a pack-filtered dataset plan refuses a row without statement.pack`, and nothing is sealed. A hand-typed call or script that omits `--pack` now gets this refusal; evidencebook-skills' calendar scripts already pass it. The `record append` entry of #1217 shows `[--pack P]`, as it shipped in capsulectl/v0.1.4; both verbs now take `--pack P`, and their `--help` says it is required.
+- Why: a row without `statement.pack` made every pack-filtered dataset plan whose days include that row's day refuse as a whole, so one such row stopped a report's calendar (#1284).
+- The pack is sealed as given; only a blank one is refused. Repeating a row sealed with a non-blank pack still returns that row. Repeating a row sealed earlier with a blank pack (`statement.pack` of `" "`) is now refused.
+- Not repaired: rows already sealed without `statement.pack` stay in the book (records are signed), so a pack-filtered plan whose days include one is still refused.
+
+### Changed: `capsulectl book` help calls the re-grade blind, not human (#1315)
+
+- The `record` line of `capsulectl book --help` now ends "a blind re-grade" instead of "a human re-grade". In `book record append --help`, the `adjudication` line now says the judged report "was blind re-graded" instead of "a person re-graded", and `book record append adjudication --help` says the row seals "one blind re-grade" and is put "on the re-grade day" instead of "one human re-grade" and "the day the person re-graded". The re-grade's rater is whoever the user designates, as the report pages' "blind check" wording says. The rating's schema id `human-rating/v1` is unchanged.
+
+### Added: capsulectl-book `record append rows` writes many calendar rows in one call (#1438)
+
+- `capsulectl book record append rows [--file <path>]` appends many daily-run, case and adjudication rows in one call: JSON Lines, one object per line of `--file` (or standard input), with `type` (`daily-run`, `case` or `adjudication`), `at`, and the row's flags by name, underscores for hyphens (`case_id` for `--case-id`). daily-run: `pack`, `judgment`; case: `pack`, `verdict`, `requirement`, `case_id`; adjudication: `pack`, `report_digest`, `rating_capsule_id`. Each row is checked and sealed exactly as its single-row verb would, and the same row again adds nothing. The result is one JSON object, `rows`, with a receipt (`record_type`, `event_time_claim`, `record_id`, `seq`, `book_id`, `already_recorded`) for each row in input order.
+- Every line is checked before the first row is written, including an adjudication's capsules, so a refused line (an unknown member, a member the type does not take, a missing pack, a future time, input over 12 MiB) writes nothing and the error names the line. The book is opened and its held rows read once for the whole call, and the checkpoint is checked once, also when every row was already recorded, so a run that died before its checkpoint is repaired by running it again. If a row fails after others were written, the exit is non-zero and the result lists the rows written and the line that failed; run the same input again to finish. In a test over 300 rows, 300 single calls took about 17 s in process against about 0.6 s for one `rows` call.
+
+- capsulectl's pages are drawn by capsule-viewer `go/v0.34.0`. A deal receipt names both wording packs in one **Words** row under "About this file" and calls the offer's `pack_digest` "The pack the offer cites" (it no longer says "terms pack"). A page for a log that no witness receipt covers now reads `incomplete`, "No outside witness has vouched for this log", never `verified` (#1441, #1429).
+
+- `report/`: takes capsule-viewer `go/v0.35.0` (it supersedes the `v0.33.0` pin of an earlier entry; the page now reads
+  `applicability_as_of`). A report that checks out but whose log no outside witness has vouched for reads `Incomplete`,
+  "No outside witness has vouched for this log", never "verified" (AAC verification-display-v0 6.2). The unread browser
+  snapshots beside the committed report pages are removed.
+
+### Changed: x-deal-v0 gains the rule `unattributed_pick` and a checker finding member `matched_capsule_id` (evidencebook#1469, capsule-engine#375)
+
+- `unattributed_pick` is a pick the record does not show the user naming, on a check whose host does not know who picked. It joins the built-in rule table that `ruleset_digest` covers, so the digest of every new check changes; the profile's fixtures are regenerated. `capsulectl`'s `deal check` writes it in a following release of that module.
+- `external-check-result/v0` findings take an optional, local-only `matched_capsule_id`, included only when the caller asks for it: the earlier record a repeat in another deal matched. It is never sealed, put in the reason or copied to a counterparty.
+
+- The Goose example names no placeholder website on a card and tells the agent what `open_rows`,
+  `reconcile: null` and `asked_item` mean (evidencebook#1470).
+- Release · Tag dispatches publishers with the full tag ref, so a branch named like the tag cannot take the run
+  (evidencebook#1476).
+
+- capsulectl deal: the card and the report give one answer to who named an attribute, decided once when the check is sealed. A value only the user's own words contain reads "I have no record that you named …", never as the agent's pick or as asked for. A check sealed earlier keeps the attribution it recorded (#1473).
+- capsulectl deal: the pick on the card reads "I picked …, which you didn't name" with no generic "item" label, and a first-time seller is said beside the pick when the rules asked (#953).
+- capsulectl deal: when the pinned `guard check` reports the earlier act a repeat matched, the check output names the user's own earlier deal in `rules_matched_deal`; it is never sealed or shared (#1474).
+
+### Changed: codes and wording of `Store.Admit` refusals (#1487)
+
+- Package `deal`: `Store.Admit`'s refusal of a capsule-engine output another admit already carries now has the code `CodeAdmitOutputReused` (`"admit-output-reused"`), with that admit's digest in `Args`. Its `Reason` now reads: "this capsule-engine output is already used by admit …, and an output can admit one deal only: run `capsule-engine admission evaluate --admit FILE` again for this deal". A caller that matched the old text should match the code instead.
+- The refusal of a second decision for a deal (`CodeAdmitAgain`) now reads: "…, and a deal has only one; Store.Agree uses that one. To decide again, start a new deal".
+
+- **capsulectl deal**: dates read month-first. A card's not-asked reason and its
+  "Saying yes also agrees to" line say a date term as "Oct 5, 2026", and `deal report`'s `row_notes` say a window's end as
+  "Nov 4, 2026, 23:59 UTC". The terms and the report's `window_end` are unchanged
+  The not-asked reason now reads
+  "you asked for X, but this is Y" (evidencebook#1495).
+- The wording pack gains `card.terms.date.*` (five date conditions). A pinned pack that
+  lacks them falls back to the built-in pack with a notice, as for every added key.
+
+- The Personal-Agent History Basic profile, its History frame table and pack, vector set, generator and test moved here from agent-action-capsule ([#1502](https://github.com/action-state-group/evidencebook/issues/1502)): `spec/personal-agent-history-profile-v0.md` and `testdata/personal-history-basic-v0/` (23 cases, byte for byte). CI, the third-party verifier guide and its cleanroom script read the local copy.
+
+- Third-party verifier guide: §6.1 now downloads the interop profile at the revision the Personal-Agent History Profile pins, beside §1's copy (#1504).
+
+- The Basic History profile (`spec/personal-agent-history-profile-v0.md`) names ER
+  (`draft-mih-agent-evidence-request`) -01 as posted, the revision its pinned interop profile uses,
+  instead of -00. §7 no longer asks for lifecycle statements with an `exchange` subject, which under
+  -01 names only the requester's own half; it names the subjects that can hold them and leaves their
+  evaluation to the interop profile (evidencebook#1508).
+
+- The Basic History profile's correlation rule (`spec/personal-agent-history-profile-v0.md`) follows ER
+  (`draft-mih-agent-evidence-request`) -01 §3.1.1: a record's `subject_ref` is always a correlation
+  member, the profile designates `correlation.exchange_id` as an equivalent one, and a record is in a
+  correlation answer when the whole value of either is the identifier. A host gives the deal's reference
+  to every step of the deal. Under a steps-only rule, as `capsulectl deal` follows for the reports,
+  Results, shares, compositions and rules records it seals, it gives it to no record about the deal. A
+  deal with a step sealed without the reference is not eligible for a Basic level History. What
+  capsulectl seals does not change: the steps of an x-deal-v1 deal already carry the deal id in
+  `subject_ref` (evidencebook#1513).
+
+- **`capsulectl book case publish --person` creates a case book** (evidencebook#1514): when the
+  profile holds no book for `--case`, publish writes the same first record backfill writes, committing
+  the source's id for the person, then the Capsule. A case book no longer needs agent-host rows to
+  import. Without `--person` a missing book is still refused, and the refusal names both ways to create
+  it; on an existing book `--person` must be the person the book commits. A case whose source names no
+  person is still created only by `backfill run --case-books`.
+  `book case publish` also refuses a request whose provenance_mode is `backfilled` where no row has
+  been imported into the case book.
+
+The deal profile's personal-data scan no longer refuses a record for digits inside a prefixed digest: `sha256-` or `sha256:` and 64 lowercase hex digits, as in `local-gguf/sha256-<hex>`, are not read as a raw phone number. A phone number beside such a digest is still refused (evidencebook#1515).
+
+- `capsulectl book`: a process that waited for the case shelf's lock now reads what the other
+  process wrote, instead of failing with "the artifact store holds none of its originals"
+  (evidencebook#1516).
+- `book case publish`, with or without `--backfilled`, refuses a `backfilled` request unless its
+  `import_batch` and `imported_at` are those of an import record of the case book that imported
+  rows (evidencebook#1517).
+- `book result build` and `book report derive` over a case book refuse a Result that reads
+  backfill-only while the book holds no record whose Capsule is marked `backfilled`
+  (evidencebook#1519).
+
+Disclosure pack profile v0 §6: a `policy_declined` no longer reads as `policy_mismatch` unless nothing but policy explains it. Under a `disclosure-pack/0` member it is a mismatch only when the request pins a checkpoint the responder signed, held by the asker and of the log the retained commitment names, and asks for `checkpoints` or a history card. Every other one (a freshness floor, an earlier log, Service History, record bodies) is `NOT_CHECKED`. The shared vectors add each case; `retained.log_id` and `evidence.checkpoints` are new inputs. The checkers follow in capsule-evidence.
+
+### Added: `capsulectl book report check-wording` checks a wording pack before anything is written (#1541)
+
+- `capsulectl book report check-wording --wording FILE --wording-digest HEX` runs the viewer's own check of a wording pack, the one `book report build --wording` runs. It reads only the pack file, needs no profile and writes nothing. An accepted pack prints its digest, its entry count and the viewer version that checked it (`checked_by`), since a newer viewer may refuse it; a refused one exits 2 with the same message `report build` gives.
+
+### Changed
+
+- `report.Build` refuses a producer-selected receipt that holds a record its producer did not sign, or one whose signature cannot be checked because its key is not available, and names the record. It carried both before, so a caller that built such a page now gets an error. `capsulectl book report build --receipts` already refused them. ([#1543](https://github.com/action-state-group/evidencebook/issues/1543))
+
+### Fixed: the Goose example node's notes about a deal no longer name it in `subject_ref` (#1546)
+
+- In the Goose reference (`python/examples/goose`), the notes holding what the user asked, the deal's context, the admission and the intent sealed the deal id as `subject_ref`, so an evidence request for `{"correlation": <deal id>}` on the node book matched them. Under the default share policy they were served to no one. New notes carry the id in their statement only. Notes already sealed keep it, still match such a request and are still read. No package carries the example: update your checkout of it.
+
+- Disclosure pack profile v0 section 7: the mapping lists what the book answers, not what the setting alone asks for, so a book whose responder has no standard-history source (a node loop's `join.sh` makes, answered by `capsulectl book respond`) lists no `standard_history` entry (#1558). The shared vector "loop join.sh default SharePolicy" now reads an empty `identified`; capsule-evidence's reader and its copy of the vectors change in a later release.
+
+Disclosure pack profile v0 §6 and §8: the reading of `policy_declined` applies to every member shape, so members without a profile now raise fewer findings. A `policy_declined` of what their `stranger_safe` lists is a `policy_mismatch` only when the request pins a checkpoint the responder signed, of the log the retained commitment names, and asks for `checkpoints` or a history card; otherwise it is `NOT_CHECKED`. A refusal of record bodies the policy gives no one still reads `MATCH`, their other refusal reasons read as before, and findings already sealed are not rewritten. In the shared vectors, "plugin: policy_declined under evidence-interop/1" changes from `MISMATCH` to `NOT_CHECKED` (evidencebook#1559). The checkers follow in capsule-evidence.
+
+### Changed: the corrected policy check from capsule-evidence (#1568, #1467, #1558)
+
+- The store is pinned at capsule-evidence `a5112f014c33` (capsule-evidence#821). The policy check reads more honest refusals as something other than `policy_mismatch`: a derivation that does not apply to the subject asked reads `MATCH`, and a refusal the asker's own evidence cannot decide (a signed asker's `policy_declined` where only a counterparty is answered or a signed budget is finite; an `exchange` or `correlation` subject resting on the asker's own list) reads `NOT_CHECKED`. Disclosure pack profile section 6 says so.
+- **Breaking:** reading an earlier policy lists `standard_history/5` only when the caller says the book answers it (`EarlierDefinitions.StandardHistory`).
+
+### Fixed: capsulectl and the report pages
+
+- `deal check` no longer refuses a payment, a cancellation or any other record of it because the item the agent chose has a name of 24 characters or more (#1067). Counterparty identifiers, phone numbers and email addresses are still refused, and the refusal no longer calls every such hit a counterparty identifier.
+- After the user confirms new limits, the line says only what changed: the money limit or the lowest price if it moved, and each action now allowed (#1068).
+- A shared copy is no longer refused at random because a record log's id happens to contain a short private number (#1342).
+- A new x-deal-v0 receipt page no longer says "limit limit" on the payment row (#1288). A report already sealed keeps what it sealed.
+- `deal ruling --help` shows a value for `--decided-by`, and an error from the read-only `deal ruling check` no longer speaks of paying (#1391).
+- `book backfill run --case-books`: the pass summary no longer says it retained 0 Tier B Capsules when its cases retained some (#1273).
+- A report over case books says what its "imported" mark means: added later from older logs, on the holder's word (#1274).
+- The case-set check accepts the holder's checkpoint key in any letter case (#1278).
+- The deal skill: a "refusing to seal" error is told to the user, never worked around. After a pause the user said yes to, the agent only names the button; after a no, it asks them to press nothing (#1141).
+
+### Added: `deal respond` answers `standard_history/5` on x-deal-v1 deals (#1589)
+
+- A request for `standard_history/5` over `full_history` now gets the holder's `/5` card in evidence-interop's signed reply, the card `deal standard-history card` derives at the same anchor, so a seller that publishes `/5` can answer. The holder's declaration and answering policy still decide who is answered. A `/5` card is as of the newest checkpoint: a request pinned to an older one, a store in the older layout, no checkpoint yet, or a declaration changed since the last checkpoint is refused with a signed `coverage_unsatisfiable`; a deal whose agreed time is more than 300 seconds later than its first witnessed time cannot be counted, so the request is refused with a signed `no_such_subject` (SH §11.2). With a witness configured, the reply is made only once the anchor and every earlier checkpoint the handover carries have a receipt from the configured witness (a profile joined to a host: the host's, or its own for checkpoints registered before it joined), until then the request is refused with a signed `coverage_unsatisfiable` and the answer's `note` says to ask again after the next `deal tick` (#1594). The first reply to the newest checkpoint keeps its card and the handover it was counted from, and every later reply to that pin carries the same card while it is the newest checkpoint and the declaration and policy are unchanged (`deal standard-history card` for `/5` returns that kept card too), so a witness receipt that arrives or changes afterwards cannot make two signed replies to one pin differ (#1594). `standard_history/3` and `/4` requests are held as before.
+
+### Added: the x-deal-v1 report says what you chose (#1590)
+
+- `deal report` on an x-deal-v1 deal adds `you_chose` to your own copy: one "you chose <label>" line for each answer you gave on a check, in the labels the host showed with the approval (`--shown-options`), else the check's own option label. No counterparty, adjudicator or audit copy carries it.
+
+### Fixed: help and messages (#1591, #1592)
+
+- `deal respond --help` now names `standard_history/5` and has a description line (#1589).
+- `deal report --bundle` help no longer says an adjudicator sees all of a deal's records: the adjudicator's copy carries your deal-book records and the records your report relies on but no offer, and the signed offer is sent beside it (#1591).
+- `deal offer --out` on a file that already exists is refused in plain words naming the file, before anything is sealed, instead of "operation failed" after a sealed offer (#1592).
+- The deal skill says `share.item_name_notice` is spoken verbatim even though the result says `voice: silent`, and marks `deal disclose --share` as x-deal-v0 only, pointing x-deal-v1 deals to `deal report --share ... --bundle` (#1592).
+
+### Added: the deal journal says which of a deal's own steps it lacks (#1582)
+
+- `deal`: `Store.DealJournalView` reports which of a deal's own steps the held journal lacks, and `Store.Authorize` answers "could not check" (`xdealv1.CouldNotCheckError`) when a missing step could change an authorization, or a pick by place has a record the view lacks between its latest readable options step and itself (#1582). It lands in the root module (PR #1593); capsulectl picks it up with the pin bump after the next root release.
+- `deal`: two identical steps of one deal no longer lose the second's pending append; `Steps`, `DealJournalView` and authorization now see it (#1597). It lands in the root module (PR #1601).
+
+### Changed: `capsulectl book --help` and `capsulectl deal --help` group commands by verb (capsule-cli#712)
+
+- Both plugins' `--help` list their commands under Check, Record, Ask, Verify, Show, then Expert, with nothing hidden and no empty heading, as the core's `capsulectl --help` does. The groups follow the deal skill's verb table and capsule-cli#713's per-command table. A command whose subcommands serve several verbs is under Expert, and its own help is grouped too: book `result`, `report`, `card` and `case`; deal `checkpoint`, `node`, `window`, `rules-verdict` and `standard-history`. `book remote` is under Expert: the skill has an agent stop and ask a person before asking another party's book. `deal ruling`, which itself seals the ruling, is under Record, and its own help is grouped as well. The deprecated `book list`, `book get` and `book head` are under Expert. Each plugin sets its groups in one place, `internal/{book,deal}/help_groups.go`.
+- `capsulectl/go.mod` requires capsule-cli at main 10f1f56d (v0.1.5-0.20261204115303-10f1f56dacb1), which carries the grouping (capsule-cli#715).
+- The same capsule-cli brings capsule-cli#708: a refusal of bad input or profile configuration prints its message without the `invalid input or profile configuration: ` prefix (the `exit` code is unchanged). The deal goldens `deal-acts-golden.json`, `deal-journal-golden.json` and `deal-open-golden.json` take the new text.
+
+### Changed (breaking): the root package imports no capsule-engine or deal package (#1282)
+
+- `go list -deps` of `github.com/action-state-group/evidencebook` names no capsule-engine, `deal` or `dealprofile` package, and CI checks it. The engine's front door is package `agentact` (`agentact.RecordAct`, `agentact.EvaluatePack`, `agentact.Options`), which replaces `Book.RecordAct`, `Book.EvaluatePack`, `EvaluateOptions` and `RecordTypeAgentAct` (`agentact.RecordType`) from #895.
+- `Book.Append` no longer checks an `agent_act` record's act: that check is `agentact.RecordAct`'s, and `agentact.EvaluatePack` refuses a book holding an act it cannot read with `ErrInvalid` naming the record. A caller that appends an `agent_act` with `Book.Append` directly is no longer checked.
+- New: `Book.QueryCommitted` answers as `Query` after committing a record a failed append left stored but pending, under one lock; `agentact.EvaluatePack` reads the acts with it, so an unreadable act left pending is refused rather than sealed past.
+- `agentact.RecordAct` checks the act's canonical form, the bytes the book seals, and refuses an act two of whose top-level member names differ only in case (the engine's decoder folds the case of member names, so such an act could read differently as written and as sealed).
+- `Book.SealResultOnce` and `Book.QueryCommitted` refuse a released book with `ErrReleased`.
+- `Record` values the book returns also carry their own copy of the header's `Reproduction` marker.
+- New: `Book.SealResultOnce` seals an Evidence Result at most once, under the book's own report lock, looking in the committed log (after committing any record a failed append left pending). The derived, window and pack reports use it, so a Result left pending by a substrate failure is found on the retry instead of sealed twice.
+- The Examples that run capsule-engine (`Example_admitAPeer`, `Example_staple` and the front door's `ExampleEvaluatePack`) moved to package `agentact`.
+- Migration step, after this merges: `report/go.mod` pins this library at the pull request's own commit, which carries `agentact`, until a follow-up pin bump moves it to the main merge commit.
+
+### Added: the x-deal-v1 entry check (#773)
+
+- `xdealv1.EntryOf` reads one party's copy, the bundle `deal report --share ... --bundle` writes, and says whether that party entered a ruling. The copy must carry the whole deal book its report rests on, every record from the agreement to the checkpoint. The states:
+  - `entered`: the party's statement naming the ruling is in its book under the copy's checkpoint, which is signed by the checkpoint key its agreement names, and a receipt from a witness the agreement names verifies over the cadence checkpoint that carries that book checkpoint;
+  - `entered_unwitnessed`: the same, without such a receipt;
+  - `not_entered`: by its signed time, the copy's checkpoint is after the ruling's witnessed stamp, and it holds no such statement;
+  - `not_shown`: the copy's checkpoint is not after the ruling's witnessed stamp, or the ruling has no witnessed stamp.
+
+  The ruling's time is the time a witness the agreement names gave the adjudicator's stamp that covers it, never the ruling's own `at`.
+
+  None of these is a refusal. The proof is the party's own records; the copy, a disclose act, is how they reach the adjudicator.
+- `evidencebook.VerifyWitnessReceipt` verifies a witness receipt for another party's cadence checkpoint, with the check `Cadence.Witnessed` applies to the holder's own.
+- Rust and Python: #774, #775.
+
+### Fixed: a statement reads the same at admission, after reopen and in every language (#1072)
+
+- **The bug.** A `subject_root` stating `{"subject_id":"b","SUBJECT_ID":"a"}` was admitted as subject `a`, because Go's JSON decoder matches member names without case and keeps the last; the book stored the canonical header, which read as `b` after reopen. A key range proof for `a` then went from three matches to none, and members under `a` were refused. A lifecycle statement spelled the same way could change a record's retention state across a reopen.
+- **The fix.** A book holds every statement in its canonical form, so admission, the record `Append` returns and a reopened book read the same bytes; a statement repeating a member name, or holding invalid UTF-8, is refused. The strict readers (subject, window, book close and disclosure policy statements, disclosed headers, `index_root` statements in a subject bundle, `capsulectl-deal`'s evidence request and answer file, `capsulectl-book`'s backfill source and service file, and `report`'s presentation block) read member names exactly and once, and the trust policy reads its own member names exactly (`encoding/json/v2`), as the Rust and Python readers do. `testdata/subject/admission.json` now refuses case variants of a statement's member names.
+- **Upgrading.** A book holding a `subject_root` an earlier release admitted under a case variant of a member name does not open: dropping its subject silently would also drop the close that bounds its members.
+
+### Added: the record and report calls, `Book.RecordAct` and `Book.EvaluatePack` (#895)
+
+- `Book.RecordAct` seals one act of the book owner's agent, in capsule-engine's action form (the JSON `capsule-engine check --action` reads), as an `agent_act` record, a producer claim (the owner's own word, which no one else has checked). The book refuses an `agent_act` record whose act the engine cannot read, whichever call appends it. An act the rules engine cannot read is refused and seals nothing.
+- `Book.EvaluatePack` runs a capsule-engine rules pack (capsule-engine's `guard` engine; this package decides nothing itself) over those acts in log order, each against the earlier ones, and seals the outcome as an Evidence Result v0. Each claim is one rule on one act, tier `recomputed`, grade `self-attested`. A rule that does not apply has no claim and counts in `excluded_not_applicable`, and no rule is rolled up to one verdict. It returns the bundle rooted at the Result, with the contract report, which `report.Build` renders. Rows the engine reports that are no rule of the pack are left out. Running it again over the same acts finds the Result it sealed. Acts to which no rule of the pack applies are refused, since there is no claim to report. The bundle carries every act in the book in full (amount, currency, target, operator, developer), so share it, or the page built from it, only with someone who may see all of them.
+- docs/GUIDE.md opens with "Start here: three calls", which points to record an act, get the report and open a deal (the `deal` package, #899).
+
+### Fixed: a deal still reports after the other side forks at its first record (#878)
+
+- **The bug.** If the other side signed two different agreements as the first record of its deal book and sent both, the holder counted nothing of that book. Its status and every report then failed with "an offerer writes its agreement after the acceptor's it holds". An honest party could not show its deal or answer an adjudicator.
+- **The fix.** The holder now reads the branch its own book names as received (its records' `seen`), on either side of the deal. The deal both sides signed starts from it, and `rests_on.counterparty.fork_at` stays 1, so a page can say the other side's book forked at its first record. This matches the branch the adjudicator reads (`GatherCase`). A holder whose book names neither of two first records reads nothing of that book: the deal reads awaiting before agree_by and not started after, with the fork shown (Steven's ruling u217). `Start` in Go, Rust and Python reads an offerer that counts no acceptor agreement that way instead of refusing it.
+
+### Added: the held store and `held_bundle`, a peer bundle a Close relied on, held in full (#116)
+
+- `Book.Close` with a `PeerClose` now holds the peer bundle its tallies rely on: it appends a `held_bundle` record (`RecordTypeHeldBundle`) whose one payload is the bundle's octets as received and whose statement is `HeldBundleStatement` (`bundle_digest`, `peer`, `relied_by`), after the Close's window and before the Close, which cites it in its header. The Close body is unchanged. `VerifyBundle` now keeps the bundle's octets as `VerifiedBundle.Bytes`, and the tallies are computed from those octets re-read. A Close retried after a failure reuses the uncited `held_bundle`; the window ends before it, so the held bundle stays outside the window it is evidence for. `Reconcile`, and a Close without a peer Close, hold nothing.
+- `SetRetention` refuses to delete a `held_bundle` record while a kept record cites it (`ErrHeldCited`), a Close not yet appended included; a Close has no retention state, so the bundle a Close relied on stays.
+- On a windowed store, a window in its grace takes the `held_bundle` a citing Close appends, and only for a Close it would take: the Close is checked against the window before its bundle is held. `VerifyWindowChain` accepts such a `held_bundle` in a boundary's tail when a later close/v1 in the tail cites it; a late `held_bundle` no Close cites is a named finding.
+- `Book.Acknowledge` names the counterparty's Close by its record id and keeps no copy of it: no reconcile relies on it, so the counterparty's account is held by digest.
+- A bundle carries a `held_bundle` payload only when the request sets `BundleRequest.DiscloseHeld`; under payloads=selected it is otherwise withheld by digest, so a bundle discloses no more of the counterparty than before.
+- `Shelf.Held(citingRecordID, digest)` reads one copy of a held item by the record that commits it, any log's, the journal's included; `Shelf.HeldBy(digest)` lists every copy (`HeldCopy`), each with its own retention state and whether its bytes remain, and the received store's copy or tombstone. The digest is SHA-256 of the octets held.
+
+### Changed: a Close citing a peer Close, and payloads=all over a held bundle, refuse what they accepted before (#116)
+
+- `Book.Close` with a `PeerClose` refuses (`ErrInvalid`) a peer bundle without its octets (`VerifiedBundle.Bytes`, which `VerifyBundle` sets), or whose octets are another bundle than the one it names, before anything is written. A caller that builds a `VerifiedBundle` by hand, or keeps only its parsed fields, now passes the bundle `VerifyBundle` returned.
+- `Book.Bundle` with payloads=all refuses (`ErrInvalid`) a selection that holds a `held_bundle` record unless the request sets `DiscloseHeld`, since payloads=all cannot withhold its payload.
+
+### Added: `Cadence.HistoryCard2`, the shelf's `history_card/2` staple (#626)
+
+- `Cadence.HistoryCard2(ctx, n, window)` builds the profile's `history_card/2` over the cadence log as a staple: the finished ticks at the sampled positions `P(n-1, window)` (Evidence Request -03, `history_card/2`), as of tick `n` (0 for the newest finished tick), each with the consistency proof from the one listed before it. It holds no record content and no deal counts, and `CheckStaple` accepts it for the shelf's signer. Only the sampled ticks are read, so it has no tick cap: the cadence's `history_card/1` staple is refused past `DefaultMaxAnswerItems` ticks (#354). Window 0 is `DefaultHistoryWindow`, and a window outside 1 to 64 is `ErrInvalid`. Offer staples carry `history_card/2` only. `Cadence.HistoryCard`, and `Book.Staple`'s `history_card/1` and `standard_history/1`, stay for callers that have not moved yet and are deprecated (removal: #692). Cards answered on a signed ask are unchanged.
+
+### Changed: `deal standard-history card` builds a `standard_history/5` card by default (#996)
+
+- **The default card is `/5`.** With no `--derivation`, `capsulectl-deal deal standard-history card` counts x-deal-v1 deals as `standard_history/5` (it counts what `/4` counts, plus shop purchases paid up front). `/3`, `/4` and `standard_history/1` still build when asked. The default card can count more deals than before: a deal with no witnessed time (`/3` left it out) and a shop purchase paid up front. The History card module (what `capsulectl presentation build` resolves a `/5` bundle to) draws the card; the module vendored here is the one capsule-viewer `go/v0.32.0` released.
+- **The Goose example follows.** Its sample admission pack asks `history_card/2` where it asked `history_card/1`, and its node answers `history_card/2` only: a `history_card/1` request gets a signed `derivation_unsupported` refusal.
+
+### Added: a host stamps many holders' shelves with one witness request per interval (#1085)
+
+- `StampHost` (`OpenStampHost`) is a host that runs the shelves of many holders and has one checkpoint of its own witnessed per interval, so the witness's load grows with hosts, not holders. Each host tick puts every member's newest shelf checkpoint at a fixed slot (SHA-256 of a tick salt, the member's checkpoint key id and its log id, modulo 2^32) of a depth-32 tree whose empty subtrees take seeded values, and appends one entry to the host log that commits to the tick salt and the root. `Request` claims at most one witness request per interval (stored before it is sent, so a run that dies after sending does not let another send in the same interval), sends the newest host checkpoint again while it has no receipt and never a backlog, and an on-demand claim is outside the schedule. `Hand` takes a member's head only from a joined member, signed by its key, extending the last one the host took, shown by consistency: the host's own continuity check, which is not independent of the holder (no witness checks a member's shelf log for forks).
+- `WitnessReceipt` gains an optional `HostChain` (`host-log-witness/v1`): the receipt is then the witness's over the host's checkpoint, and the chain takes the holder's shelf checkpoint to it (the checkpoint's leaf, the slot recomputed from the tick salt, the path, and the tick's entry included under the host checkpoint; a later head with a consistency proof when the member's checkpoint at the tick is later than the covered one). `VerifyWitnessReceipt`, `VerifyWitnessReceiptTime` and `Cadence.Witnessed` check it, so every reader of a holder's receipts (a ruling's witnessed time, the entry check, record time, `Receipts`) reads a host-stamped checkpoint through the same call. A receipt without a chain is checked as before; receipts held from before verify unchanged. Reported as a stamp through a host log, never as fork detection.
+- `Cadence.HandToHost`, `Cadence.HostIdentity` and `Cadence.AdoptHostProofs` link a shelf to a host: the shelf hands over its newest checkpoint with a consistency proof from the last one the host took, and takes the host's proofs (`StampHost.MemberProofs`) for its own finished checkpoints, each at or before a member head, the earlier ones through the head.
+- The text is agent-action-capsule's `spec/host-log-witness-v0.md` (agent-action-capsule#726). Go only: the Rust and Python implementations do not carry it.
+
+### Changed: a bundle that suppresses the header lists the caller-sealed records whose header travels inline (#1334)
+
+- A caller-sealed record (`AppendCapsule`) carries its header inside its Capsule, so `Suppress: [HeaderMember]` never withheld it. The bundle's disclosure statement now lists every carried record in that case as `inline_headers` (new optional member; also `Bundle.InlineHeaders`), so a bundle that looks withheld is not read as content-free. `BundleRequest.RefuseInlineHeaders` opts into a strict mode that refuses such a bundle, naming the records, before any disclosure record is appended. Private statement content belongs behind `field_commitments`. Nothing changes for a request that does not suppress the header or carries no caller-sealed record.
+
+### Fixed: judge record family text, checker and licence (#1459)
+
+- `spec/judge-record-family-v1.md` sections 2 and 6 and the descriptions of `adjudication-v1.json` and
+  `evaluation-report-v1.json` now say what the schemas require: a report-level `judge_pin` and a
+  per-case `method`, with no per-case `basis`. No schema constraint changes.
+- `schemas/check_judge_record_examples.py` tests `close/v1`'s one-`cites` limit, every
+  `adjudication-response/v1` condition and both `epistemic_type` errors.
+- The unread copy `schemas/vendor/close-v1.json` is removed; the store's copy is in capsule-evidence.
+- The files with a BSD-3-Clause header are covered by the new `LICENSE-BSD-3-Clause`, listed in the
+  README; `capsule-evidencebook` declares `Apache-2.0 AND BSD-3-Clause` and ships both texts.
+
+### Added: the judge record family, moved from agent-action-capsule (agent-action-capsule#853)
+
+- `judge-record-family-v1`, its schemas, example fixtures (`testdata/judge/`), generator and checker moved here from agent-action-capsule (agent-action-capsule#853). `close/v1`, `calibration-summary/v1` and `x-evidence-links` are defined in agent-action-capsule's `spec/evidence-result-v0.md` section 4.6.
+
+### Added: the keep copy's `book.opening` carries the buyer's opening intent and the seller's name openings (#1174)
+
+- `ReportBook.Opening` (`ReportOpening`, `OpeningTexts`, `Opened`) is a new optional member of the x-deal-v1 bundle extension, on a holder's stand-alone keep copy of a buyer whose agreement cites an intent that names the seller (Steven's u561 item 3). It holds that intent record and the `{nonce, text}` openings of its `seller.name_commitment` and, when the intent has one, its `seller.domain_commitment`. A copy for anyone else never carries it (u499).
+- `VerifyReportBundle` refuses an `opening` on any copy but a keep copy, one whose agreement is not the buyer's, whose intent the agreement does not cite by digest, whose seller is not the agreement's counterparty (`SellerMatches`), or whose openings do not open the intent's commitments.
+- A reader from before this member refuses a keep copy that carries it, as it refuses any unknown book member. Rust and Python read it from the same release.
+- The report package (`checkReceiptBundle`, what `book report build --receipts` carries into a settlement report) refuses a receipt whose x-deal-v1 extension carries `book.opening`: the member holds the buyer's own limits in the clear, so a copy for another reader, a keep copy in a settlement report included, never carries it (ops u565, u553). It is the `report` module's change.
+- Producing the member on `deal report` is the capsulectl change that follows (#1174).
+
+### Added: x-deal-v1 pairs and originals signed with ML-DSA verify (#1355)
+
+- `dealprofile/xdealv1`: `VerifySent`, `VerifyBook` and `VerifyReport` verify a pair whose record is
+  signed with ML-DSA-65 or ML-DSA-87. Such a pair's `key_id` is the key's thumbprint, as AAC
+  defines it, and the pair carries the key in a new member, `public_key`; Ed25519 pairs do not
+  change. `Pair`, `BookPair` and `ReportPair` take the ML-DSA public key as an optional argument,
+  which an ML-DSA envelope needs. The Rust and Python readers of `evidencebook_deal` read such
+  pairs too.
+- `capsulectl`: the originals stores that `capsulectl-book` and `capsulectl-deal` open themselves
+  accept records signed with an ML-DSA key listed in the profile's `trusted_cose_keys`.
+- `deal`: on a shelf that signs its records with an ML-DSA key (`ShelfConfig.RecordIdentity`), that
+  key is the one an offer names, and every pair the store builds carries it. A holder builds and
+  verifies the counterparty's half when either side signs with ML-DSA. `xdealv1.SignerKeys(shelf)`
+  is what `Pair`, `BookPair` and `ReportPair` need for a shelf's own records.
+- An adjudicator still signs with Ed25519: `xdealv1.SealRuling` refuses an ML-DSA shelf
+  (`ErrAdjudicatorKey`) before anything is appended.
+- The root package adds `ForeignBundleWithKeys` and `OpenOriginalsFileWithOptions`.
+- `capsulectl-book`: a store directory that holds an ML-DSA-65 record key (`record-key.json` and
+  its seed) signs its records with it; no command creates one yet. With the capsule-cli it now
+  requires, `publish` works on such a book when the profile lists the key in `trusted_cose_keys`.
+- Nothing signs with ML-DSA by default yet, not every command reads an ML-DSA record yet, and the
+  payment check does not read an ML-DSA signed leg yet (agent-action-capsule#911).
+- `capsulectl-deal`: a deal store whose directory holds an ML-DSA-65 record key runs an
+  x-deal-v1 deal under it: the key names the party, signs every record and the sealed report, and
+  `verify --bundle` checks them with the keys in `trusted_cose_keys`. A missing seed, or both key
+  files lost, refuses to write; nothing falls back to Ed25519. Not yet for such records: an HTML
+  page (refused), an x-deal-v0 deal's report (refused), and payment checks over ML-DSA legs
+  (evidencebook#1552). No command creates the key yet.
+- `capsulectl-book`: window chains and report coverage are checked with the ML-DSA keys in
+  `trusted_cose_keys`.
+- `spec/verification-display-v0.md`: a bundle whose only shortfall is a checkpoint the page did not
+  check is drawn as incomplete with its records, never as verified (section 8, I1). The
+  `testdata/viewer-core-text` corpus drops its "failed, records still shown" banner case (#1554).
+  A behavior change: a page whose witness receipt, parent log's witnessed checkpoint or gating
+  category coverage failed is failed and shows the refusal, so it hides records that case showed.
+- `capsulectl-book` and `capsulectl-deal` answer a correlation request with every record whose
+  `subject_ref` or `correlation.exchange_id` is the identifier. Before, a record that had an
+  `exchange_id` was answered under it alone, and a record citing a subject root was answered under
+  that subject's id; citing one now puts a record under nothing. So a responder may disclose a
+  record it did not before (evidencebook#1513, through the store these now require).
+
+- **Changed:** `capsulectl deal offer --help` now lists every member of the `--input` file with its form (including the members `terms` takes) and carries a minimal offer a person can save, edit and run, and a refused field now tells the person to run the command with `--help` for the fields it accepts, instead of pointing at a "documented format" the help did not hold (evidencebook#1119).
+- **Changed:** capsulectl takes capsule-cli's merged Result schema change (an optional claim member `subject_bundle`, display-only), so `book result build` admits a Result whose claim carries it; the book plugin's pinned-schema test now names aac `4ed9a4c6` and vendors aac's six `subject_bundle` vectors (#1126).
+
+### Changed: capsulectl's and report's Result gate admits `subject_bundle` (#1092)
+
+- `report/` requires capsule-cli at 0d3ef83f3b9d, the pin `capsulectl/` already carries, whose Evidence Result v0 schema admits the optional claim member `subject_bundle` (capsule-cli#667; agent-action-capsule spec/evidence-result-v0.md section 4.5). `capsulectl book result build` seals a Result whose claims carry it, and `book result open` and `book report build` read it; a malformed `subject_bundle` (a string, a list, another algorithm, uppercase hex, an extra member) is still refused. This closes the gap the previous entry names: a producer writes the member only once its readers admit it.
+
+### Changed: `book backfill run --case-books --place-at-stated-time` commits a case's records at its stated time, marked in each record (#1325)
+
+- `capsulectl book backfill run --case-books --place-at-stated-time` (opt-in; without the flag nothing changes) commits each case's records at the case's stated time (the latest source row's `at`, one UTC day per case), so `book close --case ID --period day --date <that day>` covers them. Each such record carries the digested header member `placement` (`clock: "stated"`, `time_rung: "self_attested"`, `actual_commit_at`), the Close says how many records it covers are placed (`placed_records`), and the Close and checkpoints keep the real time. A placed record never follows a live one and times in a case book never move backwards. `book case publish --backfilled` appends to a placed case book in a separate invocation. New in the root package: `Config.AllowPlacement`, `Entry.PlacedAt`, `Header.Placement`, `Header.PlacedRecords`; the Rust and Python header readers take both (evidencebook#1325).
+
+- `PolicyCheck` reads a `policy_declined` as `policy_mismatch` only when the asker shows the pinned checkpoint, signed by the responder, of the log its retained commitment carries. A `policy_declined` of an answer the member lists, without that evidence, reads `NOT_CHECKED`. Pass it in `RetainedPolicy.LogID` and `PolicyEvidence.Checkpoints` (`PolicyCheckpointProof`, now re-exported). Breaking in Rust: a struct literal of `RetainedPolicy` or `PolicyEvidence` must name `log_id` and `checkpoints` (#1560, #1559; from capsule-evidence's store).
+
+- The shipped disclosure policy's name is now "evidencebook default v1" (`DefaultPolicyName`), so the library's API default no longer names a company (#1163). Its settings are unchanged. A book that adopts the default after this change seals the new name. A book that already adopted it keeps its sealed policy record as it is: the policy still reads "Action State default v1" (`LegacyDefaultPolicyName`), still verifies, and carries that name unchanged into later policy changes and window rollovers, because the name is part of the policy's digest and a sealed record is never rewritten. Both names are accepted when a policy is read; nothing writes the old name into a new adoption.
+
+- **Changed:** README no longer names the company's packs page or the Muse integration, and its install and use sections are one runnable program (a new module, `go get`, `main.go`, `go run .`) that was run against `v0.26.0`. docs/GUIDE.md drops "Integrated Design" and the "until Muse moves" condition (evidencebook#1151).
+
+### Fixed: an x-deal-v1 holder no longer holds a counterparty agreement of its own role (#884)
+
+- `xdealv1.ReceiveProfile.Admit` holds a counterparty's deal book only when its agreement takes the other role than the holder's agreement, or, at an offerer holding only its offer, the role the offer did not take. Before, such an agreement was held and the History card read the deal as "stamped by both".
+
+### Added: capsulectl-book `record append` puts `daily_run` and `case` rows in a book for a report's calendar (#1217)
+
+- `capsulectl book record append daily-run --at <RFC 3339> [--judgment J] [--pack P]` and `book record append case --at <RFC 3339> --verdict V [--requirement R] [--case-id C] [--pack P]` seal one `daily_run` or `case` record, signed as a `producer_claim`, dated by `event_time_claim` (the report never reads `committed_at`) with `statement.judgment` / `statement.verdict`, `statement.requirement`, `statement.case` and `statement.pack`. The record types are closed to these two. `--at` later than now is refused; a past time is allowed. The same row again adds nothing and prints the record it holds (`already_recorded`); each append prints `record_id`, `seq` and `book_id`, which a dataset plan's population needs (`book_id`, `through_seq`).
+- `book result build --plan` cites the records of the dataset's `daily_run` and `case` rows from the Result, so a bundle rooted on it discloses their headers and a report's chart over them is no longer refused as withheld.
+- `book report build --charts FILE` reads a JSON list of view entries (a calendar or by-period view of chart specs, capsule-viewer `docs/design/report-views.md`) and has the report state each chart's window and values from the Result's sealed dataset, refusing a view the viewer's checker refuses. A day with no recorded run draws "not run". It cannot be combined with `--permalink`.
+- On a windowed store a row goes into the current window's book (a repeat after a roll still finds it), and a dataset plan reads one book, so a plan covers the rows of the window it names. A plan whose `where` filters on `statement.pack` refuses a row with no pack, so give every row of such a book `--pack`. `book result build` no longer reuses an earlier Result of the same statement that cites fewer records than the rebuild would.
+
+- capsulectl builds against capsule-cli v0.1.9 (was v0.1.8): `capsulectl verify --history` reads `inference-service-history/1` and `/2`, and the core's other v0.1.9 changes ([capsule-cli v0.1.9](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.9)).
+
+- capsulectl builds against capsule-cli v0.1.10 and draws its pages with capsule-viewer `go/v0.35.0`: a card with several reasons says each as its own sentence (an answer that passes the card back with `--shown-card` must pass that text exactly), a count line with an unchecked or failed check carries no pass mark, and mock or stand-in judge verdicts are marked ([capsule-cli v0.1.10](https://github.com/action-state-group/capsule-cli/releases/tag/v0.1.10), [capsule-viewer go/v0.35.0](https://github.com/action-state-group/capsule-viewer/releases/tag/go/v0.35.0)).
+
+- Release set 2 (`release-set/release-set.json`): capsule-cli and capsulectl v0.1.10 on capsule-viewer 0.35.0, plus the OpenTelemetry Collector component (`capsule-collector-go`, a commit on capsule-evidence main).
+
+- Release set 3: capsule-cli v0.1.11 and capsulectl/v0.1.11, on capsule-emit `go/v0.7.0`, checkpointed-local-log `go/v0.5.0` and the agent-action-capsule gate at `c37f241b9d8c` ([docs/RELEASE-SET.md](docs/RELEASE-SET.md#set-3)).
+
+- Release set: `pins` takes capsule-cli's own pin file (`"component": "capsule-cli"`), whose `go.mod` may be newer than the
+  set but not behind it, replaced, or off main, and `manifest --online` now checks that the set's `capsule-cli` commit
+  requires the set's Go module versions.
+
+- The repository pins release set 1 (`release-set.pin`) and its CI fails when `capsulectl/` or `report/` modules, or the built
+  capsulectl binaries, fall behind the set; they may run ahead of it, as capsule-cli's may (`docs/RELEASE-SET.md`).
+  `release_set_drift.py artifacts` takes `--pins`, and a set cut now holds `capsulectl/go.mod` to the set's versions
+  (company-internal-all#214).
+- capsulectl: `deal admit` recognizes a reused capsule-engine output by its refusal code, `CodeAdmitOutputReused`, not by the
+  text of the library's reason (evidencebook#1487).
+
+- **Fixed:** release set: `pins` scans an ignored install file for moving references too; `ignore` only excuses a file that names a
+  component without pinning it.
+
+### Added: the release set manifest and a drift check any product can run
+
+- **One manifest.** `release-set/release-set.json` names one release-set version and the exact versions it carries: capsule-cli, the capsulectl release with its plugins and assets, capsule-engine, capsule-viewer (Go and TypeScript), capsule-emit, checkpointed-local-log, the gate, and the pack digests from `evidencebook-skills/packs/catalog.json`. Each entry is a released tag with the commit it names (a published release with its assets' digests where it ships any, the viewer script's digest from its npm package), or, where the linked commit has no tag, that commit on `main`; never a branch head. `release-set/schema.json` and `docs/RELEASE-SET.md` give the format.
+- **One check.** `scripts/release_set_drift.py` validates the manifest (`manifest`, and `--online` for a live read of every entry), resolves a set once (`resolve --release`, `resolve --main`), and compares a product's pins (`pins`), installed binaries and assets (`artifacts`) and a compiled pack (`pack`) with the set. It exits 1 on a pin that is not the set's version, a floating or branch reference, a vendored copy of a component and an install file no pin covers.
+- **First set.** Set 1 is capsule-cli v0.1.8 and capsulectl/v0.1.8, whose binaries link one AAC gate (`go/v0.27.0`) and ship an engine built from one capsule-engine commit; the viewer's TypeScript entry is `ts/v0.33.1` because `ts/v0.33.0` was not published to npm, while the release's own pages run the `go/v0.33.0` runtime without the 0.33.1 changes. A set must list the engine binaries and the presentation plugin.
+
+- **report: ASG libraries bumped** (agent-action-capsule/go v0.27.0, capsule-cli v0.1.7, capsule-engine/go v0.9.0, capsule-emit/go and checkpointed-local-log/go at their 2026-12-08 commits). The Result check now accepts `applicability_as_of`; the page viewer bundled by capsule-viewer/go v0.33.0 does not read it yet (action-state-group/capsule-viewer#1022).
+
+### Added: an x-deal-v1 copy carries the offer it rests on (#1065)
+
+- **`book.offer`.** `StatusProvider.ReportWithBook` adds the offer the agreement cites to a keep or counterparty copy's bundle extension, as its sent pair `{record, agent_input}`, byte for byte as `StatusProvider.OfferPair` gives it (the pair the holder sent, else the one it received). A receipt reads the item, quantity and price from it (Steven's u561). An adjudicator's copy does not carry it (unruled), and a copy whose holder holds no pair carries none.
+- **`VerifyReportBundle`** accepts `offer` only when it passes `VerifySent`, is a propose of the report's deal whose record digest is the agreement's `offer.digest`, and is signed by the deal's offerer.
+
+### Added: a case set can state the UTC period it covers (#1219, 1 of 2)
+
+- `report.CaseSetSelection` gains an optional `period` (`report.CasePeriod`: `from` and `to`, UTC dates, both days included). A case belongs to the period its first source row is on (`report.CaseSourceStart`: the earliest `source_time_span.earliest` of its `backfill_import` records, never the import time), so consecutive periods never share a case. A set sealed without a period is unchanged.
+- `report.CheckCaseSet` reads each case's first source row from the import records its bundle carries (headers travel under `--payloads none` too), reports a case outside the set's period or with no timed row as a finding, and returns the period in `CaseSetCoverage.Period` and each case's `CaseLine.FirstSource`. The page's banner states the period and that the shelf may hold other cases outside it.
+
+### Added: `report` reads a report over a set of case books (#1210)
+
+- `report.VerifyCaseSet` checks, from a Result's bundle alone and under the holder's checkpoint key obtained independently, a report over many case books: the Result cites one `case_set` record (`case_set/v1`) and its `case_bundle` records (`case_bundle/v1`), each holding an Evidence Bundle v2 of one case book. Every listed case must be carried whole (seq 1 to its listed tree, every header verified, rooted at its case `subject_root`) under the holder's key, and cited by a claim. Its payloads must be all carried or all withheld, as its record states. A person's set must commit a person and hold only cases that name one. The Result's `coverage_report` must read backfill-only (capsule-viewer's rule) exactly when every published Capsule of every case was imported. Each gap is a named finding. `report.CheckCaseSet` runs the same rules over records a caller already holds, and `report.CheckCaseBundle` over one case bundle.
+- `report.Build` takes `View.CaseSet{HolderCheckpointKey}`: required for a Result that cites a case set or case bundle and refused on any other; it cannot be combined with `View.Coverage`. With it, a set with any finding renders no page. A passing set is stated in a notice directly after the report: the case count, each case's line, that the conversation text is not in this copy when it is withheld, and what the check does not show. Such a page gets no permalink.
+
+### Fixed: `book report check` says why a changed page conflicts (#1267)
+
+- `capsulectl book report check --page <file>` on a page whose bytes match none of the page seals the book holds for its bundle now prints `stored state conflicts with the selected target or identity: this page matches no page the book sealed for this report (SHA-256 differs)` on stderr. Before, the line stopped after the conflict class, so the reader was not told the page differed. The JSON result (`"page":"mismatch"`) and exit code 5 are unchanged.
+
+### Fixed: a page sealed in an earlier window checks as sealed after a later window seals another page of its bundle (#1269)
+
+- On a store split into windows, `capsulectl book report check` looked in earlier windows only when the newest window held no seal for the page's bundle, and stopped at the first earlier window that held any. A page sealed in December therefore read `"page":"mismatch"` once January sealed another page of the same bundle. It now looks through the windows' books newest first, stopping at the first seal of the page's SHA-256 that a checkpoint covers (`match`); with none, a seal of it no checkpoint covers yet reads `not covered by a checkpoint`, and `mismatch` only when some window holds a seal for the bundle and none is of this page.
+
+### Changed: a report page files each claim's receipt under the subject of the records it cites (#116)
+
+- `report.Build` with `Receipts` now finds each claim's deal from the records the claim cites. It reads them with `SubjectsOfRecord`, using only the headers that the bundle's evidence-book verifier checked. When none of the cited records is a member of a subject, the deal is the part of the claim id before `::`, as before.
+- The page receives each claim's deal through capsule-viewer's `receiptDeals` option, so `report/` owns the rule and the page keeps no copy of it.
+- `Receipts` are now also refused when a claim cites members of two subjects, when a claim's deal is `__proto__`, or when the evidence-book verifier refuses the bundle, even if the page would build without `Receipts`. No receipt is then filed by a claim id's prefix.
+- A receipt is still refused when the claims of two deals cite the exchange it names. A supporting record that claims of two subjects both cite does not block either subject's receipt.
+
+### Added: `report.View.Coverage` checks and states the range a report over time windows covers ([#689](https://github.com/action-state-group/evidencebook/issues/689))
+
+- For a report over a holder's time windows (window books, #689), `View.Coverage{HolderCheckpointKey, Witnesses}` has `report.Build` check, from the bundle the page embeds and under the holder's checkpoint key the caller obtained, that the windows link, tile the range the report's window chain states, and each has its answer (`evidencebook.VerifyReportCoverage`). A range with any gap is refused, each gap named, and no page is rendered. A covered range is stated in a banner above the report, in the shell's own `aac-banner` classes, with what the check does not show: without witness receipts the windows' continuity is as the holder signed it (with a witness directory given, that every window's final checkpoint carried a receipt that verified), and no check shows that an answer holds every row of its window. `Page.Coverage` is what the check found.
+- Like a wording layer, the banner lives in the page, not in the bundle, so a page built with one gets no permalink. Coverage without a holder key, on a diagnostic page, or on a report that cites no window chain, is refused.
+- `report` now requires the evidencebook module at the commit that adds window books (#800).
+
+### Changed: the coverage banner names each placed deal and states the report's limit (#797)
+
+- On a report over a deal store's windows (#797), the banner `report.Build` writes for `View.Coverage` also says how many deals are placed in the windows and that each has its answer over its whole book, and lists each deal's line in a collapsible list after the report's limit: its answer covers its whole book, through the checkpoint it is anchored at, records after its window included. A placed deal with no answer, or one answered at a tree the window chain does not prove, is a gap, and no page is rendered. The banner ends with the report's limit (each answer proves its rows are in the holder's log; the rows' field values are the holder's word; no proof shows that no row was left out), in place of "no check shows that an answer holds every row of its window."
+- `report` now requires the evidencebook module at the commit that adds journal windows and placed deals (#846).
+
+### Fixed: `book report coverage` prints a case set's period beside its selection (#1268)
+
+- `capsulectl book report coverage` over a case set sealed with `book case set seal --from/--to` prints the set's `period` (`{"from": "...", "to": "..."}`, the object `case set seal` prints) beside `selection`, so its reader sees the period as the run's scope rather than the whole shelf. A set sealed without a period prints no `period` field.
+
+### Changed: `report` requires the library at 9ae62286, which has the front door's calls (#895)
+
+- `report/go.mod` requires the `evidencebook` library at 9ae62286 (was 3550482e), which carries `Book.RecordAct` and `Book.EvaluatePack` (#908). A new Example, `Example_frontDoor`, runs the three calls end to end: it records three acts, evaluates them under capsule-engine's Everyday Rules 0.3.8, renders the bundle with `Build` as the contract report (VALID, 21 claims), and seals and checks the page with `SealPage` and `CheckPage`.
+
+### Added: `report.Page.IgnoredReceipts` lists the receipts no deal cites (#764)
+
+- A `View.Receipts` entry whose exchange capsule no deal's claims cite is neither carried nor held (a node hands over every exchange it holds, and the report's window decides which became deals), and `Page.IgnoredReceipts` now lists its exchange capsule ids, in the order given, so a caller that meant to carry one can tell a mis-keyed id from a deal it handed nothing for. A capsule cited by the claims of two deals is still refused.
+
+### Changed: report pages print named UTC, not the reader's zone (#1170)
+
+- `report.Build` marks every page it writes, sealed or draft, as a copy made to send (`trust.copy: "shared"` in the page's render options, capsule-viewer `receipt-presentation.md` R6). The pack's generated time and the time the page's checks ran in the reader's browser are both printed as named UTC, whatever zone the reader is in. There is no private reader-zone mode: the page is always the sent form. The pin is capsule-viewer/go at `fbf08aa`. Needs a new `report/v*` tag; none is cut here.
+
+### Added: `report.Receipts.Gate`, the caller's own check of each carried receipt ([#735](https://github.com/action-state-group/evidencebook/issues/735))
+
+- When set, `Receipts.Gate` runs on each carried receipt bundle after the page gate, and a non-nil error refuses the receipt, so no page is built. capsule-cli's page gate no longer reads deal sections (capsule-cli#609). The caller that defines the receipts' format checks them here, and `report` stays generic and links no format's code. capsulectl-book passes the deal plugin's `capsulectl deal verify --bundle`.
+
+### Added: `report.Receipt.NotClosed` marks a deal that had not closed when the page was built ([#778](https://github.com/action-state-group/evidencebook/issues/778))
+
+- A `Receipt` sets exactly one of `Bundle`, `Held` and the new `NotClosed`: the deal had not closed when the page was built (an invoiced exchange with no settlement or delivery recorded yet), so it has no receipt, and the page says so apart from a held receipt and from a deal with no entry (a page built wrong). `report.Build` hands the deal ids to capsule-viewer's `OfflineOptions.ReceiptsNotClosed` (capsule-viewer#358), so `report` requires capsule-viewer go v0.23.0. A `Receipt` with none or more than one of the three is refused.
+
+### Added: `report.View.Receipts` carries deal receipts into a settlement report (#764)
+
+- `report.Build` takes `View.Receipts`: the receipt module a page opens a deal's receipt with (`capsulectl.deal-view/v0`, its manifest pinning the script and stylesheets; the composed receipt module is refused until a composed bundle, rooted at the composer's composition record, can be bound to its deal) and the receipts the holder hands over, each either a receipt bundle or `Held`, the holder's share policy keeping it off the page ([capsule-viewer#228](https://github.com/action-state-group/capsule-viewer/issues/228)). A receipt names the exchange capsule it was fetched by (`Receipt.Exchange`); `Build` maps it to the one deal (the part of a claim id before `::`) whose claims cite that capsule as evidence. The report never evaluates the policy: the caller states it, and nothing is carried by default, so a `View` with no `Receipts` builds the same page as before. A receipt whose capsule no deal cites is ignored (a node hands over every exchange it holds; the report's window decides which became deals), and a deal no receipt names reads "Receipt not carried with this page".
+- That a bundle is the receipt of the exchange capsule's deal is the caller's word: nothing in a plain receipt names the capsule a Result cites. [agent-action-capsule#674](https://github.com/action-state-group/agent-action-capsule/pull/674) and [capsule-viewer#353](https://github.com/action-state-group/capsule-viewer/issues/353) are to give the Result a digest to check it against.
+- `Build` refuses, before rendering, an exchange capsule that the claims of two deals cite, two receipts for one deal, a bundle that does not pass the page gate (`cli.PageGate`, the verdict a deal page is written under) or that the module's manifest does not take (its `requires` bundle kind and extensions and `forbids` extensions and profiles), receipts on a Result with no deal, and receipts on a diagnostic page. `Page.Permalink` refuses a page with receipts: the permalink carries the bundle alone.
+- `report/go.mod` requires capsule-viewer go v0.22.0, the first release with `OfflineOptions.Receipts` ([capsule-viewer#351](https://github.com/action-state-group/capsule-viewer/pull/351)), which refreshes the page runtime: the three committed report pages under `report/testdata/presentation` are rebuilt.
+
+### Changed: a settlement report opens its receipts with capsule-viewer's receipt modules (#869)
+
+- `report.Receipts.Module` is now `Modules`, the receipt modules the page carries. Each must be one of `report.ReceiptModuleIDs()`: `capsuleviewer.receipt.unilateral/v0` and `capsuleviewer.receipt.seller/v0`, from capsule-viewer's Go package `receipt` (capsule-viewer#383). Each may be given only once, and at least one must be given. A carried receipt must be one that at least one of them draws. `report.ReceiptModuleID` (`capsulectl.deal-view/v0`) is removed, so a settlement report no longer opens receipts with evidencebook's deal view. A composed (two-sided) receipt is still refused, as before. This is a breaking change for callers, which today means capsulectl-book, which moves in the next capsulectl release (#869).
+- `report` requires capsule-viewer/go v0.26.0, whose page runtime opens a carried receipt with those modules. In a report, the owner's copy reads as a shared copy, with the verifier's top line. The committed presentation pages are rebuilt on it.
+- A carried receipt is held to the verdict of the page that opens it. That is capsule-cli's page gate or, for a producer-selected receipt such as a Mesh node's, agent-action-capsule's page verdict (`bundle.VerifyBundleForPage`, `bundle.Verified`), which the page runtime applies. Before, a producer-selected receipt was refused because strict verify calls it INCOMPLETE. Any other unmet check still refuses a receipt.
+- `capsulectl/go.mod` also moves to capsule-viewer go v0.26.0. capsulectl builds report pages with the report module's runtime, and its copies of those pages and their snapshots (`capsulectl/testdata/presentation/4-monthly-outcome` and `5-monthly-compliance`) follow the report module's pages. The only change is the viewer version the page names. capsulectl-book still opens receipts with the deal view until it moves to report v0.9.0.
+
+- `Book.RequestSentWithCommitment` records a sent request as `RequestSent` does and also keeps a JSON object the requester held from the responder when it asked (such as the responder's advertised commitment) as the optional `commitment` member of the `evidence_request` statement (`RequestStatement.Commitment`). The book never reads or checks it. It is the requester's own copy, and the responder does not sign it in this record, so no card, count or check may read it as "the responder committed to X"; only a later step that verifies the object under the responder's key can give it that weight. A record without the member reads as before, and a reader that does not know the member ignores it. Rust has the same as `ask::request_sent_with_commitment` (Mesh-LLM/capsules-plugin#368, row B3).
+
+### Added
+
+- x-deal-v1: a `verdict` may carry `rules_input`, the record id of the `rules_check_input` record that holds what the rules checker read; Go, Rust and Python read it (#1379). A reader that predates it refuses a verdict that carries it.
+- `agentact.RulesResult` replays a recorded rules check with capsule-engine's `guard check` evaluation and reports each rule of the pinned pack as an Evidence Result claim, with `agentact.RulesInput`, `DecodeRulesInput` and `ParseGuardCheck` (#1379). The module now requires capsule-engine at 11c53a5988ec.
+
+- `capsulectl deal rules-result` lists each claim with whether the two records it cites resolve (the input on the
+  deal's rules book, the verdict in the owner's journal) and counts the claims that do not as `unsupported`, with or
+  without an agreement ([#1380](https://github.com/action-state-group/evidencebook/issues/1380)).
+
+### Changed: the book sealer writes `evidence_time_marker` `{"rule":1}` on every record it seals, a plain live book's included (#1336)
+
+- Every record a book seals now carries the signed Capsule member `evidence_time_marker` (`{"rule":1}` plus the markers its header carries), so a Capsule without the member means only "sealed before this change, or caller-sealed, or by another producer", and a record with `{"rule":1}` alone is provably unmarked. Go (`Book.seal`), Rust (`seal_record`) and Python (`seal_record`) all seal it. The cutover is this change, not #1330: a plain live book sealed no member between #1330 and now, so its records read as unknown like older ones. `Book.AppendCapsule` keeps its rule (`Book.TimeMarkerFor`): a plain book's caller-sealed record still carries no member. Records already stored never change. **The bytes of every new plain-live-book record change** (its Capsule gains the member, so its id and signature change, and with them every record that cites it and every checkpoint root that covers it), so the interop, shelf, subject, derivation, standard-history and deal vectors and the Personal-Agent History responder run were regenerated, and `docs/THIRD-PARTY-VERIFIER.md` quotes the new pins and record ids. A Go caller that decodes a bundle into `map[string]any` with plain `encoding/json` and hands it to the AAC verifier now fails on the member's integer (`capsule_id_uncomputable`, float64): decode with `json.Number` (capsule-cli's `DecodeBundleJSON`).
+
+### Added: a settle record's `rail` (#1185)
+
+- An x-deal-v1 settle record may carry an optional `rail`, a token: `simulated` for a payment that moved no money, or the id of the real rail it ran on, as the producer's run knew it. It is absent when the producer did not know, and is never inferred from a payment reference, a forum or a domain, so a record without it reads as it always did. Only a settle record has one.
+- `xdealv1.SettleBody.Rail`, `xdealv1.RailSimulated`, `xdealv1.ValidRail` and `deal.SettleIn.Rail` (sealed on a payer leg when the rail answers, never on the send). Go, Rust and Python hold the same schema and replay the same vectors (`testdata/deal-v1/records/settle-rail.json`).
+
+### Fixed: `xdealv1.SharedOperator` labels a party's own key with no stamped time (#822)
+
+- An adjudicator key equal to a party key is now labeled "not independent (shared operator)" whatever the stamped time, a zero one included. One key is one operator at every time, and only a binding's validity window needs the time. Before, a ruling with no witnessed stamp time went unlabeled even when its adjudicator was a party.
+
+### Added: `xdealv1.SharedOperator` marks a ruling "not independent (shared operator)" from a controller binding ([#780](https://github.com/action-state-group/evidencebook/issues/780))
+
+- `SharedOperator(ruling, agreement, stampedAt, bindings, revocations)` returns `NotIndependentSharedOperator` ("not independent (shared operator)") when a valid controller binding with claim `same_controller_asserted` joins the agreement's adjudicator key to the ruling's buyer or seller key, and "" otherwise. An adjudicator key equal to a party key gets the label with no binding. A binding is judged at the ruling's stamped time, the time of the witnessed checkpoint covering it, which the caller passes in (never the ruling's own `block.at`, which its author sets, so an adjudicator cannot move it out of the binding's window); a revocation after the stamp does not remove the label; a bad signature, an inconclusive result or a binding of another claim shows nothing. There is no positive state: a reader shows this text or nothing, never "independent". It adds no record member and holds no list of any operator's keys. Rust and Python do not have it yet ([#782](https://github.com/action-state-group/evidencebook/issues/782)); showing it on the card is a separate change.
+
+### Added: `ReadShelfWindowFrom`; a shelf opens a book's log without a probe of its own (#1040)
+
+- `ReadShelfWindowFrom` reads a shelf file's stored window policy on a handle the caller already has open, so a host that keeps its own handle on the shelf's file opens no extra connection to read the policy. `ReadShelfWindow` is unchanged.
+- A shelf asks its own handle whether a book's, cadence or host log is new before opening its CLL store, so a new log costs its CLL store's init and open only (no failed open and no read-only probe), and an existing one costs its open only. What it provisions and refuses is unchanged: a log the file holds any state of is never provisioned over.
+
+### Fixed: a refused window policy leaves no shelf file (#827)
+
+- `OpenSQLiteShelf` checks a window policy before it touches the disk, so a refused policy leaves no shelf or lock file behind (evidencebook#827).
+
+### Changed
+
+- The store, shelf, book and request code now comes from capsule-evidence
+  (`github.com/action-state-group/capsule-emit/go/store`). This module's root
+  and `adapter` packages re-export it, so import paths are unchanged (the API
+  changes are below);
+  store changes are made in capsule-evidence (#1398).
+- `DefaultReceiveBounds` is no longer exported here: assigning a copy would
+  have had no effect. Set `Receive.Bounds` instead.
+- The re-exported types now report the store's package path to reflection; a
+  program that stores `gob` type names registers the old ones with
+  `gob.RegisterName`.
+
+### Fixed
+
+- A check an adapter reports more than once counts its weakest report, and a
+  Close whose counts exceed its window places no records (#1398).
+
+### Added: the subject convention v0, `subject_root`, `subject_close` and the subject bundle (#116)
+
+- `Book.SealSubjectRoot` seals a `subject_root` record (`SubjectRootStatement`: `subject_kind`, `subject_id`, `membership`) declaring a subject by its shared exchange id. Its members are the records that cite it and carry the id at the `field:<pointer>` it names (`MembershipExchangeID` is `correlation.exchange_id`), or, for `log` membership, every record of a per-subject book after it; the root, a close and the holder's bookkeeping records are never members.
+- `Book.CloseSubject` seals a `subject_close` record that `closes` the root and states the member count and the last member (`SubjectCloseStatement`). A subject need not close.
+- The book refuses a second root for one id, a `log` root that is not the book's first record, a record citing a root without its id, a record in two subjects, a `subject_close` whose count is not the book's, a second close, and a member sealed after the close.
+- `NewSubjectIDIndex`, the `subject_id` authenticated index, is a default index. It keys a subject's root, members and close by its id; a checkpoint commits its root only once it holds a leaf, so a book with no subject writes what it wrote before. `ProveKeyRange` over it commits even an empty root.
+- A correlation subject names a record when the identifier is the whole value of its `subject_ref` or of its `correlation.exchange_id`; citing a `subject_root` does not put a record under its `subject_id` (#1513).
+- `Book.SubjectBundle` builds the `subject_bundle/0` derivation that a `SubjectBundleDefinition` registered with `RegisterDerivation` grants, or the holder's own copy. The full form is an Evidence Bundle v2 with an `evidencebook/subject` extension (`SubjectExtension`) at the `holder_commitment` level (the index's key range proof) or the `log_prefix` level (every record from seq 1 disclosed: a per-subject book, or `DiscloseLog`), listing the members' foreign citations by digest. A full form's definition grants the whole header. The projection (`SubjectProjection`) carries the root and the visible members as their declared header fields (never `seq` or `links`), with no position, record id, proof or close, so a protected member changes none of its bytes; its completeness is the holder's assertion. `VerifySubjectBundle` checks either form (`VerifiedSubject`). `Respond` does not serve a subject bundle definition. Vectors: `testdata/subject/`.
+
+### Changed: a record named `subject_root` or `subject_close` is checked (#116)
+
+- `Append` and `AppendCapsule` now read a record of type `subject_root` or `subject_close` as the subject convention defines it and refuse one that breaks it (`ErrInvalid`); before, `record_type` was open vocabulary for these names too. A record such a caller sealed earlier, whose statement is not a subject root, still opens and declares no subject.
+
+### Added: `SubjectsOfRecord`, the subject a verified bundle record is a member of (#116)
+
+- `SubjectsOfRecord(records, id)` returns the ids of the subjects that the record `id` of a verified bundle (`VerifiedBundle.Records`) is a member of. It reads only verified headers, uses the book's own membership rule, and needs the subject's `subject_root` in the bundle: a record of the same book with a lower `seq` (seq 1 for a log subject). The result is empty for a record that is no member. An x-deal-v1 deal declares no `subject_root` (its agreement is its root, #116 Q1), so a deal-book record returns empty; its deal is its `deal_id`. More than one id means the book that sealed the record broke its one-subject rule; the caller decides what to do. `report/` uses it to give each claim of a Result its subject (design note section 4, Readers).
+
+- **capsulectl deal**: in the built-in wording, the "Saying yes also agrees to" line names the timing, the place and a
+  named condition with the value in quotes (`the timing "Friday"`), as it names the item, with no colon mid-sentence
+  (#1497).
+- **capsulectl deal**: on that line, a term's own text can no longer read as another term or start a new line. A quote
+  or a line break in a quoted value is written with a backslash, a value usually said without quotes is quoted the
+  same way when it holds punctuation or an "and", and a condition named like another term is quoted. An unknown rail or
+  currency is always quoted, so a look-alike of a known one shows (#1498).
+
+### Added: a Terms Pack served by the digest of its definition, and the requester's report over the answer (#606)
+
+- `DerivationDefinition` gains `Recipients` (one definition digest granted to several requesters, as a set with `Recipient`), nested `Fields` (a header member or a path into one, such as `statement.generated_at`, which reveals that member only; a path and a field it extends are `ErrInvalid` together) and `Proofs`. With `Proofs`, the answer carries the anchor's signed `cll-checkpoint` and one `cll-inclusion-proof` per record (and the consistency proof when the checkpoint extends an earlier one), and the requester's `RecordResponse` checks them instead of reporting `anchor_inclusion` NOT_CHECKED. Proofs count against the item limit (a holder refuses, for a limit, what the requester's cap would refuse), and a request pinning an exchange half is checked under the artifact's checkpoint. Without `Proofs` an answer is byte for byte what it was, and `testdata/derivation/vectors.json` is unchanged. The holder attests the field values; the proofs show the rows are records of its log at the anchor, never that no row was left out.
+- `Book.DerivedInputs` reads a recorded, verified answer to a derivation named by the digest of its definition (it refuses a refusal, a failed answer and a registered token). `Book.ReportFromDerivation` seals the Evidence Result the caller's evaluator returns, after checking that it is a valid Evidence Result v0 whose every claim cites exactly the response record (the full gate, schema and cross-claim rules) and builds one Evidence Bundle with every payload and the `contract-report/v1` extension (`ExtensionContractReport`); `ReportOptions.Derivation` names the pack the evaluator runs and must be the one answered, an answer without proofs is refused unless `AllowUnproven` (then the view title begins `UnprovenInputsTitle`), and calls for one Result seal it once: the machine view and, with the report page, the human view. The Result is the requester's, signed by its own book; the module runs no pack.
+- `Book.Doctor` lists the digests of the registered derivations it serves.
+- Go only for now: Rust (#746, needed by the Mesh plugin) and Python (#747) have no twin. The interop profile defines no material for a record set (P-13); the proofs use the existing kinds until agent-action-capsule#668 lands.
+
+### Changed: a placed, placed-Close or reproduced record states its time marker on the Capsule, in `evidence_time_marker` (#1330)
+
+- The sealer copies `placement` (`"stated"`), a Close's `placed_records` (n >= 1) and `reproduction` (`"caller"`) from the record header onto the Capsule, in the signed top-level member `evidence_time_marker` (`{"rule":1}` plus the markers), which every withheld bundle shows without any statement or other header content. Books opened with `AllowPlacement` or `Reproduction` also write `{"rule":1}` on unmarked records, so a Capsule without the member is "unknown" (`TimeMarker.Known` false), never "unmarked". An entry, a sent record or a caller-sealed Capsule cannot carry another value; verification refuses a malformed member or one that disagrees with a shown header. New in the root package: `TimeMarkerMember`, `TimeMarker`, `ReadTimeMarker`, `Book.TimeMarkerFor`, `PeerRecord.TimeMarker`; the Rust (`time_marker`) and Python (`evidencebook.time_marker`) ports seal and check the member the same way. Existing records are unchanged. A caller-sealed record (`AppendCapsule`) still carries its header inside its Capsule and shows it in every bundle (evidencebook#1334).
+
+### Added: the UCP adapter reads the `evidence_link` extension (#1353)
+
+- `adapter/ucp` reads the UCP extension member `org.agentactioncapsule.shopping.evidence_link` of agent-action-capsule's design note `docs/interop/ucp-extension.md` on a checkout, an order body, a webhook or a held response. Beside the checks it already ran, it reports whether the member in the AP2 mandate's embedded checkout equals the session's, resolves each capsule the caller supplies (recomputed `capsule_id`, producer signature, and the signing key against the business profile's `record_kids`, each its own row), checks the order's chain to a held completed checkout, and checks a supplied terms file's JSON digest, not its bytes, against the terms capsule's `response_digest`.
+- The adapter fetches nothing: capsules, the retained profile and its origin pin (`ucp.profile.origin`), the terms file, the mandate and the held checkout come in the trust policy (`ucp.profile`, `ucp.evidence_link.*`). An input that is not supplied gives `NOT_CHECKED` for that row, never `PASS`. A signature that verifies under a key outside `record_kids` is reported valid but not attributable; without a profile bound to the transaction's merchant origin, attribution is not checked, and a webhook's origin counts only after its own signature verifies. A per-buyer terms reference is checked only when served from the merchant's checkout endpoint origin.
+- It compares the mandate's member only: it does not verify the mandate's signature, and it reads only a compact JWS mandate, not an SD-JWT. A message without the member gets the same reports as before.
+
+- Changed result: `adapt ucp` and `adapter/ucp` now report attribution `NOT_CHECKED`, no longer `FAIL`, for an Ed25519 record whose signature and `key_id` verify under a key the merchant profile does not name (capsule-evidence#818, from capsule-evidence's store). The command exits 1 only on a `FAIL`, so a caller that gates on the exit status no longer stops on such a record: require attribution `PASS` to accept a record as the merchant's. An empty `record_kids` member now fails the profile.
+
+### Changed
+
+- `xdealv1.CheckActs`: an act under a standing intent whose verdict's rules did not allow the act on their own now needs the person's signature over its approval digest, whatever the verdict's result says (`ActAuthorization.RulesNotEvaluable`, read by the new `xdealv1.RulesUnevaluated`; u503, Sherlock2's ruling u249, ops evidence-network/inbox.md:703, 2026-11-26, #982). The rules did not allow the act on their own when they were not evaluated, when the checker's own verdict is not `allow`, or when a measured finding (one that names its `check`) is `not_evaluable`. A finding that names no check is a rule the ruleset only declares, and stays out. This holds for verdicts sealed through `deal.Store.Check` too. x-deal-v1 PROFILE §8 states it.
+
+### Added: `deal settle --preimage-file` seals the proof of a Lightning payment the payee received on an x-deal-v1 deal (#1347)
+
+- `deal settle` on what the user received (`--status settled`, `--payment-ref-type ln.payment_hash`) takes `--preimage-file FILE` (or `-` for standard input) and `--received-to NODE_ID`. `Store.Settle` checks the preimage against the payment hash (`dealprofile.PreimageMatches`) before it seals anything, then seals a signed `evidence` record (v0's `body_evidence` with `received_to` and `preimage`) in the holder's journal. The preimage is not in the settle record, the file written to `--out`, the pair the counterparty receives, or any report or withheld bundle; a wrong preimage, a pending leg, a refund or another reference type seals nothing. In the library: `deal.SettleIn.Proof` and `deal.PaymentProof`. The Lightning network itself shows the payer the preimage; this says only what the deal's own records and bundles carry (evidencebook#1347).
+
+### Changed: an x-deal-v1 receipt page carries its countersigned copy (#1015)
+
+- `capsulectl deal report --html` on an x-deal-v1 deal whose report states a countersign rung now writes a page whose file also carries the stored countersigned copy behind that rung (the entry `deal report` already picks: the most records, then the later time) and the countersigner directory rows that named its signer. The page (capsule-viewer#456) fills COUNTERSIGNED only from its own check of that copy: "Countersigned by <name> at <time>, through record <k> of <n>." A deal with no rung writes the page as before. capsule-viewer is repinned to that change.
+
+### Added: a verdict's `received_history` on x-deal-v1 (#666)
+
+- An x-deal-v1 `verdict` body may carry `received_history`: `history_sha256`, the SHA-256 of each History document the rules checker read about the counterparty, and `input_sha256`, the SHA-256 of the JCS form of the checker input's `received_history` member. It binds by digest, never by content (capsule-cli#327, design §5.4), and is read beside v0's closed `body_verdict`, like `nonce`. `xdealv1.VerdictBody.ReceivedHistory` (`ReceivedHistoryDigests`) holds it, and the schema requires it to sit beside `rules` a checker was started on. Its optional `alone_deny: true` marks a verdict that asks (`pause`) over rules that deny, because History alone never makes the verdict NO (capsule-cli#327 design §3, condition 1); the schema allows a pause over a deny only with it. Two positive fixtures outside Appendix A (`received-history/`) and eight negatives cover it. The member is a format door: a reader from an earlier release refuses a verdict that carries it, so readers need this release or later.
+
+### Changed: the deal pages capsulectl draws pass capsule-viewer `verifierHint`, so their Verification section names the command that re-checks the file (#1144)
+
+- `deal report --html` (x-deal-v0 and x-deal-v1) and the composed receipt page pass their own re-check command (`capsulectl deal verify --bundle <file>`, the one their receipt already names) as `verifierHint` (capsule-viewer#532), so a reader of the page sees the command that runs the checks the page does not run. It shows once the pinned capsule-viewer runtime draws a host's hint whether or not a check was left unchecked (capsule-viewer#583).
+
+### Added: `report.View.VerifierHint`, the host's re-check command, which the page's check lists show (#1144)
+
+- `report.View.VerifierHint` passes capsule-viewer's `verifierHint` render option (capsule-viewer#532, #584), so the page names the command that re-checks it; the viewer core names none itself. Empty passes none.
+
+### Changed: report pages and receipts draw with capsule-viewer ed9b0902, the EU AI Act page's six blocks (evidencebook-skills#754)
+
+- `capsulectl/` and `report/` require `github.com/action-state-group/capsule-viewer/go` at main ed9b0902 (was 1bbbec99462b), whose page runtime is built at d600f459. Pages that `capsulectl book report build` and `report.Build` write, and the receipt pages capsulectl-deal writes, now carry it:
+  - the EU AI Act compliance page draws its six blocks, among them the pins, the reports, the tiles and one card per obligation (capsule-viewer#953);
+  - report pages have one column, one calendar with a line per case day, and tiles sized to their counts (capsule-viewer#947); a case-set page says "left out before judging (not applicable)", says "Not met" where it said "exceptions", folds out-of-scope rows and counts the records a copy shows and those it carries sealed (capsule-viewer#921, #931);
+  - a receipt's verifier list says "Each step is signed by the key that made it" where it said "Signed by the agent's device", so the receipt wording pack's digest changes (capsule-viewer#958); the History card capsulectl-book ships stays the go/v0.28.0 module; the receipt header sits on the page background with one edge and no sideways scroll (capsule-viewer#876, #934);
+  - the "Checked by" line names capsule-viewer 0.30.1 and its verifier agent-action-capsule 0.17.1 (capsule-viewer#883).
+
+### Changed: a settlement report's receipts draw more of what the copy records (capsule-viewer#435, #444)
+
+- `report/go.mod` and `capsulectl/go.mod` require capsule-viewer/go at bebf078. The x-deal-v0 receipts a settlement report carries (`capsulectl book report build --receipts`) now say how the copy records the payment as settled, checking a Lightning payment proof in the page when the copy carries one, and the amount's size band; who the deal was with and their words accepting the offer, only where the page recomputes them against what the copy sealed; whether each act came after the holder's yes; the sealed report's authority blocks, shown as the holder's own sealed text and not checked by the page; and the deal id, and on an adjudicator's copy the referee its report names. A seller's copy draws the settlement line too.
+
+### Added: window books, a shelf split into one book per time window (#689)
+
+- `ShelfConfig.Window` (`WindowPolicy`: day, ISO week, month, quarter or year, calendar periods in UTC) splits a shelf into one book per window. The window is fixed when the shelf's file is created: a reopen with another policy or none is refused, a file created without one never gains one, and a windowed file is shelf version 3, which older builds and the Rust and Python shelves refuse. A windowed shelf does not take the facts migration. `ReadShelfWindow` reads a file's policy without opening it.
+- `Shelf.Current` returns the current window's book, the only one that takes records; `Shelf.Roll` closes ended windows and opens the next ones, empty windows included; `Shelf.WindowBook` and `Shelf.Windows` read them. A window book opens with a `window_open` record naming the previous window's final tree and ends with a `window_close` record and a final checkpoint; a record outside its window, or in a closed window, is refused (`ErrWindowClosed`), and a clock that steps back over a boundary is refused (`ErrClockBehind`). The disclosure policy in force is re-stated at the start of each window, and `Shelf.RegisterDerivation` and the unsigned-ask limit apply across windows.
+- `Shelf.Respond` answers from the window book a request's pin names and records the answer in the current window, so an answer's proofs stay inside its window.
+- `Shelf.WindowChain` exports a run of closed windows as a `window_chain/v1` document, and `VerifyWindowChain` checks it alone, naming each break (`chain breaks at <label>`, `window <label> not witnessed`). `Book.RecordWindowChain`, `Book.ReportFromWindows` and `VerifyReportCoverage` build and check a contract report over a range of windows, naming every window without its answer. Without witness receipts a chain shows continuity only as the holder signed it, so a holder could re-cut a window and re-sign those after it. Neither check shows that an answer holds every row of its window.
+
+### Added: a window's grace, for a Close over an earlier window (#807)
+
+- `WindowPolicy.Grace` (zero: none) is how long after a window ends its book still takes a close/v1 Close for a period inside it; the window closes, and its final checkpoint exists, when the grace ends. It is fixed when the store is created, must be shorter than the period's shortest length, and a store with a grace is shelf version 4, which builds without grace refuse. A store created before grace opens with none.
+- When a window ends, the shelf takes its boundary checkpoint, which the next window's open record names. A window chain (version 2) carries each such window's boundary checkpoint, a consistency proof to its final checkpoint, and every record after the boundary; `VerifyWindowChain` names any late record other than a close/v1 for a period inside the window or an index root, and a record left out. `Shelf.WindowChain` over a window still in its grace returns `ErrInGrace`, naming when it closes. `WindowState` gains `InGrace` and `ClosesAt`. A chain does not show that a holder did not delay a window's boundary past its end, so records placed before a late boundary read as in the window.
+
+### Fixed: a store made by `book window init` alone names its missing artifact store (#1276)
+
+- A book verb that needs the profile's originals, such as `backfill run` with or without `--case-books`, on a store made by `book window init` (any `--period`, `none` included) with no `store init` after it now refuses with its own reason: the profile has no artifact store, `artifacts.jsonl` is missing from its database directory, and, for a store that has never held originals, `capsulectl store init --profile <name>` creates it and keeps the store's window; if the file held the book's originals and was moved or deleted, restore it instead. An `artifacts.jsonl` that is a link to a missing file is refused with its own reason: restore the file or its volume. Before, it failed with the generic "operation failed ... (sensitive details suppressed)". A `--case-books` pass refuses before it creates the case shelf. `book window init` then `store init` remains the setup, and such a store takes case-book backfills; `book window init --help`, the book skill's reference and the window-books design note now say to run `store init` after it, where they said it replaced `store init`.
+
+### Added: a shelf whose windows are its journal, with each deal's book placed in a window (#797)
+
+- `WindowPolicy.Journal` makes a shelf's window books its journal (`journal/<label>`), for a deal holder: the shelf still holds one book per deal, its node and case books, the cadence and book facts. It is fixed when the shelf is created, requires the base `journal`, no grace and no predecessor, and gives shelf file version 6, which earlier builds and the frozen Rust and Python shelves refuse (#844, #845). Such a shelf is created on book facts, so `Migrate` has nothing to do on it.
+- `Shelf.Journal` returns the current window's journal book there. `Shelf.JournalView` and `ExistingJournalView` return a `JournalReader` over every journal window in order, with one seq space; `StatusInput.Journals` carries it to a status provider (`StatusInput.Journal` stays the one journal book of a shelf without windows), and `ExistingJournal` refuses such a shelf. Each journal window's fact is a journal fact, decided by the log's kind. The x-deal-v1 receive cache, status provider and per-deal report read the journal across windows.
+- `Shelf.Place` places a deal's book in the window holding its agreement's time, with a `window_place/v1` record in that window's journal, and appends the book's first record in the same step, so no roll can leave the deal out of its window's close; a placed book that holds records keeps its window as the deal runs on. `Shelf.Placement` reads it and `Shelf.WindowEnded` says a window book has closed, for a cadence host's `Ended`. A journal window's close is `window_close/v2`, which lists each deal placed in it with the deal book's tree at the close. A chain of journal windows carries, per placed deal, its checkpoint at the close, its latest checkpoint and a consistency proof between them (`ChainWindow.Deals`); `VerifyWindowChain` reads closes of versions 1 and 2, checks each deal's proof and returns each window's `Placed` and `Proved` trees.
+- A report over journal windows covers each placed deal too: `Shelf.Respond` answers a pin on a placed deal book's checkpoint from that book, `ReportFromWindows` takes one answer per placed deal, at the tree the chain proves extends its tree at the close (`WindowInputs.Deal` names it), and `VerifyReportCoverage` names a placed deal with no answer, or with an answer at any other tree, an early one or a fork. It returns each covered deal in `ReportCoverage.Deals`, with a line saying the answer covers the deal's whole book through the checkpoint it is anchored at, records after the window included, and the report's limit once in `ReportCoverage.Limit`.
+
+### Added: a JSONL book continues in a windowed store (#808)
+
+- `Book.CloseForWindows` closes a book into a windowed store: a `book_close` record naming the store, then a final checkpoint ending at it, after which the book refuses every append (`ErrBookClosed`). It returns the store's `WindowPolicy`, whose new `Predecessor` (the book's final tree) and `PredecessorPolicy` the shelf keeps (shelf version 5). The store starts at the first whole second after the close (`SuccessorSince`), so its first window is partial (`WindowState.Partial`, and `partial` on the chain's verified window).
+- A chain of such a store is version 3. From the store's first window it carries the predecessor (`ChainPredecessor`, built with `ChainPredecessorFromBook`). `VerifyWindowChain` checks its close record, final checkpoint, key, receipts and tree, and names a missing or altered predecessor or a record after its close. A report over the conversion's period names the part before it as not covered.
+
+- `deal report --bundle FILE --withheld` writes the withheld bundle of an x-deal-v1 deal that has payments: each payment record's Capsule keeps its `settlement` member (the payer or payee leg, inside the Capsule's signed identity), which the countersigner now sees; before, every deal with a payment was refused (evidencebook#998).
+
+### Added: `VerifyWitnessReceiptTime` (#819)
+
+- `VerifyWitnessReceiptTime` is `VerifyWitnessReceipt` with the receipt's registration time (its `iat`), when the receipt verifies and carries one. A receipt with no time gives none. A reader uses it to take the time a witness registered another party's stamp, such as an adjudicator's stamp covering a ruling.
+
+### Changed: x-deal-v1 states what agreeing to an adjudicator commits a party to (#898)
+
+- **PROFILE.md.** An agreement that names an adjudicator agrees to answer its `deal_adjudicator_copy/1` request in full. A party that refuses or does not answer leaves the case to proceed without its answer: its book is read only from the copy the other side holds and any copy it opened the case with, and a ruling may go against it, but only on records it signed itself. This is a statement of the existing rule; no record, check or code changes.
+
+- x-deal-v1 is the default deal record format and x-deal-v0 is frozen ([#626](https://github.com/action-state-group/evidencebook/issues/626)): the status lines of `dealprofile/x-deal-v0/PROFILE.md` and `dealprofile/x-deal-v1/PROFILE.md`, and the design note's §2.5, Q6 and Q7, say so. No record, check or vector changes; books sealed under x-deal-v0 stay readable and verifiable, unchanged.
+
+### Added: an x-deal-v1 buyer's intent names the seller by commitment (#1031)
+
+- A buyer's x-deal-v1 `intent` may carry `seller`: the seller's record key as the citing agreement's `counterparty_key` names it (`null` with no layer), and `sha256-jcs-nonce256` commitments of its name and, when given, its domain. The name and domain never appear in the clear; the buyer keeps them and their nonces. `xdealv1.IntentBody` (v0's body plus `Seller`) now decodes every intent, read beside v0's closed `body_intent`, and the schema holds the member to an intent whose `party_role` is `buyer`. `deal.Store.Agree` refuses to cite an intent naming a seller unless the agreement is the buyer's and its `counterparty_key` is `seller.key`. Two positive fixtures (`seller-name/`), six negatives and two authorization vectors cover it. A reader from an earlier release refuses an intent that carries it.
+
+### Added: `xdealv1.CheckAgreedAt`, agreed no later than witnessed (agent-action-capsule#696)
+
+- A deal's `agreed_at` may be later than its first witnessed time, the record time of the holder's own agreement from a witness the agreement names, by at most `xdealv1.AgreedAtSkew` (300 seconds), as agent-action-capsule `spec/standard-history-v0.md` §11.2 "Agreed no later than witnessed" says. A later one returns `xdealv1.ErrAgreedAfterWitnessed`: the deal entry is not well formed. Vectors: `testdata/deal-v1/agreed-at/vectors.json`.
+
+### Added: `xdealv1.ChangesDetails` (#626)
+
+- `ChangesDetails(Record)` exports the test the authorization applies to each journal record between a check and its act. It matches a `detail_change`; a `message` with a counterparty; an `evidence` with a counterparty or `counterparty_facts`; an `intent` that starts a leg or picks the item; and an `agent_move` that is `chose`.
+- A writer holding a payment in flight runs it on each journal record it would seal, and refuses one that matches until the payer leg is sealed, so the payment already sent stays authorized. `CheckAuthorizations` uses the same function.
+
+### Added: `xdealv1.CheckActs`, which holds a settled amount to the checked one (#626)
+
+- x-deal-v1 §8 keeps x-deal-v0's authorization rules 5 and 6 unchanged. Rule 5 requires an act's amount and currency to equal the checked ones where both carry them.
+- `CheckAuthorizations` reads records, but a settle's leg travels in its Capsule's `settlement` member, which the record does not carry, so it could not compare them.
+- `CheckActs(journal, []ActIn{{Record, Settlement}})` runs the same check and also refuses:
+  - a leg whose asset code differs from the check's `currency`;
+  - a leg whose settled amount differs from the check's `amount_minor`. A payer leg settles its `amount`, and a payee leg settles `received` plus `receive_fee`, and one that states no `receive_fee` is refused.
+- Amounts compare as integers at the larger scale, with `amount_minor` at the currency's minor units. A checked amount in a currency with no known minor units is refused.
+- `CheckAuthorizations` is unchanged and reads an act with no settlement member.
+
+### Fixed: `xdealv1.CheckActs` holds a refund to its cancel check's `cancelled_amount_minor` (#719)
+
+- A seller's outgoing cancel check records the amount as `cancelled_amount_minor` when it states no `amount_minor`, as x-deal-v0's builder does. A refund leg answering such a check is now held to that amount, by the same rule as any other checked amount: a payee leg settles `received` plus `receive_fee`, and must state the fee.
+- `amount_minor`, when stated, is still the amount held to. Only a cancel check is read this way.
+- With a `fee_minor` (other than 0) beside it, who bears the fee is not recorded, so the refund owed is not known. No amount is held, and the new `ActAuthorization.AmountNotHeld` says so, never as a match (evidencebook#743 tracks recording who bears the fee).
+- An act that cites a check of the wrong kind is now told so before any amount is compared.
+- PROFILE.md §8 says the same.
+- `deal settle` no longer sends a new refund on a cancel check that states a cancellation fee. It used to build the full `cancelled_amount_minor`, which picked who bears the fee. It now refuses and says why (evidencebook#743). A refund already sent completes, or is written again, with the amount its send recorded, and a note says that amount is not checked.
+
+### Fixed (breaking): x-deal-v1's payment check runs on the payment's own legs beside a refund (#722)
+
+- **The bug.** `xdealv1.PaymentCheck` stopped with reason `refund_cites_offer` as soon as a refund or remedy leg (`reverses`, `remedy_for`) cited the offer's terms leg. A payer who paid too little could seal a 1-unit refund and turn the payment row from failed into not checked.
+- **The fix.** The check now runs on the payment's own legs. Refund and remedy legs citing the offer's terms leg take no part, and those not superseded are listed in the new `PaymentResult.NotChecked`. A status row counts them in `check_not_checked`. This follows Steven's ruling on #722.
+- A payment leg is now superseded only by a later payment leg answering the same terms leg that AAC's verifier reads beside the offer. Before, a refund, a leg of another terms leg, or a malformed leg carrying `supersedes` could take the payment leg out of the check, which read "not agreed" instead of failed. A refund is still superseded by any later leg of its side.
+- **Breaking.** `ReasonRefundCitesOffer` is removed. The payment, status and report vectors are regenerated, with a new case `short-payment-with-refund-fails` and a new status case `payment-refund-not-checked`.
+
+### Added: `xdealv1.StatusProvider.ReportSnapshot` (#626)
+
+- `ReportSnapshot` returns a v1 report, the book pairs it rests on, and each payment row's payment check, all from one read of the shelf. A host that shows the checks beside the report never shows a check the report did not read.
+- Rows whose owed is an amount but whose check was not run are listed with why: `not_recomputed`, `no_offer_pair` or `no_acceptor_key`.
+- `ReportWithBook` is unchanged and now calls it.
+
 ## v0.26.0 (2026-11-21)
 
 Every pull request merged since v0.25.0:

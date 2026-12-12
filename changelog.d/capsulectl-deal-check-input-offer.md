@@ -1,4 +1,0 @@
-<!-- changelog: capsulectl/CHANGELOG-deal.md -->
-### Added: the rules checker's input carries the offer on an x-deal-v1 seller's commit check (evidencebook#1354)
-
-On an x-deal-v1 deal, the `external-check-input/v0` that `deal check` writes to the pinned rules checker has an optional `offer` member on a seller's `commit` check: `{digest, record}`, the offer this deal was opened on, as sealed. A checker recomputes `digest` from `record` before it reads `record.body.terms`, so it can compare the commit with the terms it was offered. The member is absent on an x-deal-v0 deal, on any other check, and when the offer is not held on this device, so a rule that needs it reports `not_evaluable`, never a pass, and the check still runs. A checker that validates its input against `external-check-input-v0.schema.json` takes the updated schema, which declares `offer`.

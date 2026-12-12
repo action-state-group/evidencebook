@@ -1,4 +1,0 @@
-### Fixed: `deal verify` on a fresh deal profile, and a sent offer file (#1128)
-
-- **The bug.** After `deal init` and one `deal offer`, `deal verify` listed every log entry as failed ("the artifact store holds no record for this entry") and ended with a generic failure, and `verify --capsule` called the file `deal offer` writes "neither shape".
-- **The fix.** `deal verify --capsule FILE` checks the file (the one `deal offer`, `deal offer decline` or `deal offer cancel` writes) offline, as `deal receive` does, and prints `verified`, `sent` (offer, decline or cancellation), `record_type`, `deal_id`, `signer` and a `note` (it does not say the other side has seen or agreed to it). `deal verify` with no input on a deal profile now says what checks a deal (`deal report --deal ID --bundle FILE`, then `deal verify --bundle FILE`) instead of running a check a deal profile cannot pass.
