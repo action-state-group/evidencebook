@@ -600,3 +600,41 @@ func TestAFailedBatchIsWithdrawnWhenAnEarlierStepSealedTheSameRecord(t *testing.
 	require.NoError(t, err)
 	assert.Len(t, journal, 1)
 }
+
+// Two identical steps sealed in one batch: when the second's append fails
+// before its record is stored, the first's append does not clear the second's
+// payload, and the next Steps appends it once.
+func TestAnIdenticalStepOfTheSameBatchKeepsItsPayload(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	appends := 0
+	stop := errors.New("the second append failed")
+	appendJournalHook = func() error {
+		appends++
+		if appends == 2 {
+			return stop
+		}
+		return nil
+	}
+	t.Cleanup(func() { appendJournalHook = nil })
+	_, err := seller.store.SealJournal(ctx, dealID, changeStep(), changeStep())
+	require.ErrorIs(t, err, stop)
+	appendJournalHook = nil
+	stored, err := seller.store.StoredSteps(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, stored, 2, "kept: the first record reached the journal")
+	require.Equal(t, stored[0].Digest, stored[1].Digest, "the two steps seal one record")
+	assert.Equal(t, []int64{2}, pendingPayloads(t, seller, dealID), "only the second is still pending")
+	v, err := seller.store.DealJournalView(ctx, dealID)
+	require.NoError(t, err)
+	require.Len(t, v.Gaps, 1)
+	assert.Equal(t, xdealv1.GapMissing, v.Gaps[0].State)
+	assert.EqualValues(t, 2, v.Gaps[0].N)
+	for range 2 {
+		_, err = seller.store.Steps(ctx, dealID)
+		require.NoError(t, err)
+	}
+	journal, err := seller.store.DealJournal(ctx, dealID)
+	require.NoError(t, err)
+	assert.Len(t, journal, 2, "the second appended once")
+}
