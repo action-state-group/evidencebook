@@ -213,6 +213,13 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			if item != "" && sameItemName(text, item) && agentItemName(e, name) {
 				continue
 			}
+			// A tapped button's label is the person's words, and this approval's record
+			// states that label in the clear in shown_options: only this step's own
+			// words, only where they equal the sealed label; every other copy of them
+			// stays a local value.
+			if e.Approval != nil && e.Approval == ev.Approval && name == "said" && e.Approval.ShownOptions[e.Approval.Choice] != "" && sameItemName(text, e.Approval.ShownOptions[e.Approval.Choice]) {
+				continue
+			}
 			if len(text) >= 24 {
 				out = append(out, text)
 				// Spaces round a name do not hide it where it is copied.
@@ -1352,6 +1359,13 @@ func buildDealRecord(ev dealEvent, events []sealedEvent, key []byte) (map[string
 			if body["said_commitment"], err = commit("said"); err != nil {
 				return nil, err
 			}
+		}
+		if len(a.ShownOptions) > 0 && a.Approver != "standing_intent" {
+			shown := map[string]interface{}{}
+			for id, label := range a.ShownOptions {
+				shown[id] = label
+			}
+			body["shown_options"] = shown
 		}
 		if a.ShownCard != "" {
 			// Under the check's own card nonce: equal commitments mean the

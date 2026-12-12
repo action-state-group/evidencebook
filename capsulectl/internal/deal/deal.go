@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -1541,6 +1542,17 @@ func dealNoteCommand() *cobra.Command {
 				}
 				ev.Approval.ShownCard = strings.TrimSuffix(string(shown), "\n")
 			}
+			if c.Flags().Changed("shown-options") {
+				if choice == "confirm_limits" {
+					return cli.InputError("--shown-options goes with an answer to a check's card, not with confirm_limits")
+				}
+				raw, _ := c.Flags().GetString("shown-options")
+				shown, err := parseShownOptions(raw)
+				if err != nil {
+					return err
+				}
+				ev.Approval.ShownOptions = shown
+			}
 		case kind == "platform_approval":
 			p := &dealPlatformApproval{}
 			p.Check, _ = c.Flags().GetString("check")
@@ -2069,6 +2081,7 @@ func dealNoteCommand() *cobra.Command {
 	cmd.Flags().String("check", "", "approval: the check_id being answered, or the capsule_id of an intent note whose proposed limits the user confirms; claim, where the user sells: the represent check the agent's claim was checked with")
 	cmd.Flags().String("choice", "", "approval: the option id the user chose, or confirm_limits for an intent note")
 	cmd.Flags().String("said", "", "approval: the user's own words")
+	cmd.Flags().String("shown-options", "", "approval: JSON object of option id to the label the host showed for it, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}; sealed beside the card's option ids (the card's own labels are the default)")
 	cmd.Flags().String("shown-card", "", "approval: a file holding the exact card text the answer was given on, as `deal check` returned it")
 	cmd.Flags().String("platform", "", "platform_approval: the platform whose own approval interaction you observed (a name you choose)")
 	cmd.Flags().String("mechanism", "", "platform_approval: that platform's approval mechanism (a name you choose)")
@@ -2104,6 +2117,9 @@ func judgeApproval(events []sealedEvent, a *dealApproval) error {
 		}
 		if !slices.ContainsFunc(check.Options, func(o dealOption) bool { return o.ID == a.Choice }) {
 			return cli.InputError("--choice is not one of the options the check offered")
+		}
+		if err := judgeShownOptions(check.Options, a.ShownOptions); err != nil {
+			return err
 		}
 		var answered, changed bool
 		for _, later := range events[i+1:] {
@@ -3161,4 +3177,108 @@ func dealWindowPeriod(policy *evidencebook.WindowPolicy) string {
 		return "none"
 	}
 	return string(policy.Period)
+}
+
+// parseShownOptions reads --shown-options: a JSON object of option id to the
+// label the host showed, in which no id is written twice (a decoder into a map
+// would keep the last silently).
+func parseShownOptions(raw string) (map[string]string, error) {
+	bad := cli.InputError("--shown-options is a JSON object of option id to the label the host showed, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}, with no id twice")
+	dec := json.NewDecoder(strings.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, bad
+	}
+	out := map[string]string{}
+	for dec.More() {
+		key, err := dec.Token()
+		id, ok := key.(string)
+		if err != nil || !ok {
+			return nil, bad
+		}
+		var label string
+		if err := dec.Decode(&label); err != nil {
+			return nil, bad
+		}
+		if _, dup := out[id]; dup {
+			return nil, bad
+		}
+		out[id] = label
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') || len(out) == 0 {
+		return nil, bad
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, bad // something after the object
+	}
+	if !utf8.ValidString(raw) {
+		return nil, bad
+	}
+	if loneSurrogateEscape(raw) { // Go's decoder would seal U+FFFD in its place
+		return nil, bad
+	}
+	return out, nil
+}
+
+// judgeShownOptions holds the labels a host says it showed to what the check
+// offered: each is for an option of the check, none is empty or longer than the
+// record allows, and no two options end up with one label, counting the
+// card's own label for an option the host names none for (the record could not
+// tell which one the person meant). A label is not echoed in an error: it has
+// not been through the identifier scan yet. evidencebook#1569.
+func judgeShownOptions(offered []dealOption, shown map[string]string) error {
+	for _, id := range slices.Sorted(maps.Keys(shown)) {
+		if !slices.ContainsFunc(offered, func(o dealOption) bool { return o.ID == id }) {
+			return cli.InputError("--shown-options keys are the option ids the check offered (" + strings.Join(offeredOptionIDs(offered), ", ") + ")")
+		}
+		if strings.TrimSpace(shown[id]) == "" || utf8.RuneCountInString(shown[id]) > 80 {
+			return cli.InputError("--shown-options gives " + id + " a label that is empty or longer than 80 characters")
+		}
+	}
+	if len(shown) == 0 {
+		return nil // an answer by id alone: the card's own labels, as the check sealed them
+	}
+	seen := map[string]string{}
+	for _, o := range offered {
+		label := o.Label
+		if l, ok := shown[o.ID]; ok {
+			label = l
+		}
+		key := itemFold.String(strings.TrimSpace(label))
+		if key == "" {
+			continue
+		}
+		if other, dup := seen[key]; dup {
+			return cli.InputError("--shown-options leaves " + other + " and " + o.ID + " with the same label: the record could not tell which one the person meant")
+		}
+		seen[key] = o.ID
+	}
+	return nil
+}
+
+func offeredOptionIDs(offered []dealOption) []string {
+	ids := make([]string, len(offered))
+	for i, o := range offered {
+		ids[i] = o.ID
+	}
+	return ids
+}
+
+var surrogateEscape = regexp.MustCompile(`\\u[dD][89a-fA-F][0-9a-fA-F]{2}`)
+
+// loneSurrogateEscape reports a JSON \uD800-\uDFFF escape that is not half of a
+// high-then-low pair; a real U+FFFD in the text is not one.
+func loneSurrogateEscape(raw string) bool {
+	locs := surrogateEscape.FindAllStringIndex(raw, -1)
+	high := func(esc string) bool { c := strings.ToLower(esc[2:4]); return c >= "d8" && c <= "db" }
+	for i := 0; i < len(locs); i++ {
+		esc := raw[locs[i][0]:locs[i][1]]
+		if !high(esc) {
+			return true // a low half with no high half before it
+		}
+		if i+1 >= len(locs) || locs[i+1][0] != locs[i][1] || high(raw[locs[i+1][0]:locs[i+1][1]]) {
+			return true // a high half with no low half after it
+		}
+		i++ // the pair
+	}
+	return false
 }

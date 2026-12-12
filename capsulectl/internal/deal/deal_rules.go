@@ -530,8 +530,13 @@ type dealApproval struct {
 	// nonce, so its card_commitment (in typed records, rendering_commitment)
 	// equals the check's exactly when the card shown is the card checked.
 	ShownCard string `json:"shown_card,omitempty"`
-	Proceed   bool   `json:"proceed"`
-	Reason    string `json:"reason,omitempty"`
+	// ShownOptions are the labels the host showed for the card's one-tap
+	// options, by option id (deal note --shown-options): what the person saw,
+	// sealed beside the card's own ids (evidencebook#1569). The card's labels
+	// are the default when the host names none.
+	ShownOptions map[string]string `json:"shown_options,omitempty"`
+	Proceed      bool              `json:"proceed"`
+	Reason       string            `json:"reason,omitempty"`
 	// Limits is set on the user's confirm_limits answer to an intent note
 	// that proposed a higher limit or more actions: the limits in force
 	// before it and the new version it seals. Check then names that note.
@@ -2716,9 +2721,17 @@ func buildDealReport(events []sealedEvent, pin cli.ProfileRulesChecker) dealRepo
 				if e.Approval.Approver == "standing_intent" {
 					r.Did[i].Text += "; went ahead on what you already allowed"
 				} else if e.Approval.Approver == "agent_card" {
-					r.Did[i].Text += "; the card was answered " + e.Approval.Choice
+					answered := e.Approval.ShownOptions[e.Approval.Choice]
+					if answered == "" {
+						answered = e.Approval.Choice
+					}
+					r.Did[i].Text += "; the card was answered " + answered
 				} else {
-					r.Did[i].Text += "; you chose " + optionLabel(events, e.Approval.Check, e.Approval.Choice)
+					label := e.Approval.ShownOptions[e.Approval.Choice]
+					if label == "" {
+						label = optionLabel(events, e.Approval.Check, e.Approval.Choice)
+					}
+					r.Did[i].Text += "; you chose " + label
 				}
 			}
 		case "acceptance":
