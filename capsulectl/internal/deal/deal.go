@@ -2170,24 +2170,33 @@ func judgeLimitsConfirmation(events []sealedEvent, i int, a *dealApproval) error
 	return nil
 }
 
-// sentenceMarks are the marks wordsAlreadySaid trims from both ends of words:
-// sentence-ending punctuation, ASCII and full-width, and quotation marks.
-const sentenceMarks = ".,;:!?\"'`" + "。，；：！？…、" + "“”‘’「」『』«»"
+// sentenceMarks are the marks wordsAlreadySaid trims from the end of words:
+// sentence-ending punctuation, ASCII and full-width.
+const sentenceMarks = ".,;:!?" + "。，；：！？…、"
 
-// wordsAlreadySaid reports whether said, normalized (case, spacing and edge
-// punctuation ignored), equals any words of the user sealed in events: the
-// errand's opening words and the answer to its authority line, an intent
-// note's words, delegation and reason (the proposal's own included, since
-// those words are what caused the pause), an earlier answer and a user
-// message. Words that caused a pause cannot be the answer to it
-// (evidencebook#1572).
+// quotePairs are the quotation marks that may wrap the whole of the words.
+var quotePairs = [][2]rune{{'"', '"'}, {'\'', '\''}, {'“', '”'}, {'‘', '’'}, {'「', '」'}, {'『', '』'}, {'«', '»'}}
+
+// wordsAlreadySaid reports whether said equals any words of the user sealed
+// in events, ignoring case, spacing, one pair of quotation marks wrapping
+// the whole and sentence marks at the end (a sign, a decimal point or a
+// percent changes what was said): the errand's opening words and the answer
+// to its authority line, an intent note's words, delegation and reason (the
+// proposal's own included, since those words are what caused the pause), an
+// earlier answer, a platform's returned reply and a user message. Words that
+// caused a pause cannot be the answer to it (evidencebook#1572).
 func wordsAlreadySaid(events []sealedEvent, said string) bool {
 	norm := func(s string) string {
-		// Only the marks that end a sentence or wrap the words are ignored; a
-		// sign, a currency or a percent changes what was said.
-		return strings.ToLower(strings.TrimFunc(strings.Join(strings.Fields(s), " "), func(r rune) bool {
-			return unicode.IsSpace(r) || strings.ContainsRune(sentenceMarks, r)
-		}))
+		s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+		if r := []rune(s); len(r) >= 2 {
+			for _, q := range quotePairs {
+				if r[0] == q[0] && r[len(r)-1] == q[1] {
+					s = strings.TrimSpace(string(r[1 : len(r)-1]))
+					break
+				}
+			}
+		}
+		return strings.ToLower(strings.TrimRightFunc(s, func(r rune) bool { return strings.ContainsRune(sentenceMarks, r) || unicode.IsSpace(r) }))
 	}
 	want := norm(said)
 	if want == "" {

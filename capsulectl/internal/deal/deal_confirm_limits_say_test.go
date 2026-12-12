@@ -106,3 +106,12 @@ func TestWordsAlreadySaidIgnoresOnlySentenceMarks(t *testing.T) {
 	assert.False(t, wordsAlreadySaid(other, "-5"))
 	assert.False(t, wordsAlreadySaid(other, "5%"))
 }
+
+// A decimal point or a unit is part of the words; a wrapping pair of quotes is not.
+func TestWordsAlreadySaidKeepsPointsAndUnits(t *testing.T) {
+	five := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: "5"}}}}
+	assert.False(t, wordsAlreadySaid(five, ".5"))
+	assert.False(t, wordsAlreadySaid(five, `5"`))
+	quoted := []sealedEvent{{Event: dealEvent{Platform: &dealPlatformApproval{UserText: `"Pay 5"`}}}}
+	assert.True(t, wordsAlreadySaid(quoted, "pay 5."))
+}
