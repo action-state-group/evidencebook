@@ -160,6 +160,9 @@ func openDealStoreRead(ctx context.Context, p cli.Profile) (_ *dealSession, err 
 	if _, err = os.Stat(dbPath); err != nil {
 		return nil, cli.InputError("deal store does not exist; run `deal init`")
 	}
+	if err = checkSHOwner(p); err != nil {
+		return nil, err
+	}
 	s := &dealSession{p: p, shared: true}
 	defer func() {
 		if err != nil {

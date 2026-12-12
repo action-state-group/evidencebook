@@ -1,10 +1,12 @@
 package deal
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	cli "github.com/action-state-group/capsule-cli/cli"
 )
@@ -41,6 +43,32 @@ func checkSHOwner(p cli.Profile) error {
 	return err
 }
 
+// takeSHOwner replaces an owner whose database is gone. Two databases taking
+// over at once would both succeed, each holding only its own store lock, so
+// the takeover runs under a lock of the directory's own and rereads the owner
+// under it.
+func takeSHOwner(dir, path, db string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	unlock, err := lockDealStoreCtx(ctx, filepath.Join(dir, shOwnerFile))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	raw, err := readSetting(path)
+	if err != nil {
+		return err
+	}
+	owner := strings.TrimSuffix(string(raw), "\n")
+	if owner == db {
+		return nil
+	}
+	if _, e := os.Lstat(filepath.Join(dir, owner)); owner != "" && !errors.Is(e, os.ErrNotExist) {
+		return errSHOwner(dir, owner)
+	}
+	return cli.AtomicFile(path, []byte(db+"\n"), true)
+}
+
 // shOwnerDir returns p's settings directory after the owner check; with claim,
 // a directory nobody owns is claimed for p's database first. The claim is one
 // whole file published without replacing (a lost race rereads the winner), so a
@@ -55,7 +83,7 @@ func shOwnerDir(p cli.Profile, claim bool) (string, error) {
 	for range 2 {
 		raw, err := readSetting(path)
 		if err == nil {
-			owner := strings.TrimSpace(string(raw))
+			owner := strings.TrimSuffix(string(raw), "\n")
 			if owner == db {
 				return dir, nil
 			}
@@ -71,10 +99,7 @@ func shOwnerDir(p cli.Profile, claim bool) (string, error) {
 			if !claim {
 				return dir, nil
 			}
-			if err = cli.AtomicFile(path, []byte(db+"\n"), true); err != nil {
-				return "", err
-			}
-			return dir, nil
+			return dir, takeSHOwner(dir, path, db)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			return "", err

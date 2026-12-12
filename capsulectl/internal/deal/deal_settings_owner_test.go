@@ -184,3 +184,56 @@ func TestASettingsDirectoryFollowsItsOwnerAcrossAMove(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "other.db\n", string(owner))
 }
+
+// Databases taking over a directory whose owner is gone at once: one takes it,
+// the others are refused or find it taken by themselves.
+func TestConcurrentTakeoversOfASettingsDirectory(t *testing.T) {
+	for range 20 {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, shOwnerFile), []byte("gone.db\n"), 0o600))
+		names := []string{"b.db", "c.db", "d.db"}
+		errs := make([]error, len(names))
+		var wg sync.WaitGroup
+		for i, f := range names {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, f), nil, 0o600))
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				var p cli.Profile
+				p.Connection.Database = filepath.Join(dir, f)
+				_, errs[i] = shOwnerDir(p, true)
+			}()
+		}
+		wg.Wait()
+		ok := 0
+		for _, err := range errs {
+			if err == nil {
+				ok++
+			}
+		}
+		assert.Equal(t, 1, ok, "exactly one database takes the directory: %v", errs)
+	}
+}
+
+// A name with surrounding spaces is the owner it is: the owner file is not trimmed.
+func TestAnOwnerNameWithSpacesIsKept(t *testing.T) {
+	dir := t.TempDir()
+	var a, b cli.Profile
+	a.Connection.Database = filepath.Join(dir, " a.db")
+	b.Connection.Database = filepath.Join(dir, "b.db")
+	require.NoError(t, os.WriteFile(a.Connection.Database, nil, 0o600))
+	require.NoError(t, os.WriteFile(b.Connection.Database, nil, 0o600))
+	_, err := shOwnerDir(a, true)
+	require.NoError(t, err)
+	_, err = shOwnerDir(b, true)
+	require.ErrorIs(t, err, cli.ErrInput)
+}
+
+// A read-only open (deal list) refuses a database that does not own the directory.
+func TestAReadOnlyOpenRefusesANonOwner(t *testing.T) {
+	dir := dealFixture(t)
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	other := sharedDirProfile(t, dir, "other.db")
+	_, err := openDealStoreRead(t.Context(), other)
+	require.ErrorIs(t, err, cli.ErrInput)
+}
