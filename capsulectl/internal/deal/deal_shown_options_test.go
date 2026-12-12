@@ -1,0 +1,90 @@
+package deal
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func approvalWith(t *testing.T, check map[string]any, choice, shownOptions string) (map[string]any, error) {
+	t.Helper()
+	args := []string{"--profile", "deal", "deal", "note", "--deal", check["deal_id"].(string), "--kind", "approval",
+		"--check", check["check_id"].(string), "--choice", choice, "--said", "yes"}
+	if shownOptions != "" {
+		args = append(args, "--shown-options", shownOptions)
+	}
+	out, err := invoke(t, "", args...)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out), &m), out)
+	return m, nil
+}
+
+// An approval seals the labels the host showed beside the card's option ids,
+// each label resolving to an option the check offered (evidencebook#1569).
+func TestAnApprovalSealsTheLabelsTheHostShowed(t *testing.T) {
+	check := defenderShareCheck(t)
+	offered := optionLabels(check)
+	require.Len(t, offered, 2, "hold and share")
+	_, err := approvalWith(t, check, "proceed", `{"hold":"Don't buy","proceed":"Buy anyway"}`)
+	require.NoError(t, err)
+	bodies := recordBodies(t, check["deal_id"].(string), "approval")
+	require.Len(t, bodies, 1)
+	shown := bodies[0]["shown_options"].(map[string]any)
+	assert.Equal(t, map[string]any{"hold": "Don't buy", "proceed": "Buy anyway"}, shown)
+	ids := map[string]bool{}
+	for _, o := range check["options"].([]any) {
+		ids[o.(map[string]any)["id"].(string)] = true
+	}
+	for id := range shown {
+		assert.True(t, ids[id], "each shown label resolves to an option the check offered: %s", id)
+	}
+}
+
+// Without --shown-options the record carries none: the card's labels are the
+// default.
+func TestAnApprovalWithNoShownOptionsSealsNone(t *testing.T) {
+	check := defenderShareCheck(t)
+	_, err := approvalWith(t, check, "proceed", "")
+	require.NoError(t, err)
+	assert.NotContains(t, recordBodies(t, check["deal_id"].(string), "approval")[0], "shown_options")
+}
+
+func TestShownOptionsAreHeldToWhatTheCheckOffered(t *testing.T) {
+	for name, tc := range map[string]struct{ in, want string }{
+		"a label for an option the check did not offer": {`{"verify_contact":"Check first"}`, "not one of the options the check offered"},
+		"the same label on two options":                 {`{"hold":"OK","proceed":"ok"}`, "the same label"},
+		"an empty label":                                {`{"hold":"  "}`, "empty or longer than 80"},
+		"a label of 81 characters":                      {`{"hold":"` + strings.Repeat("é", 81) + `"}`, "empty or longer than 80"},
+		"not an object":                                 {`["Buy anyway"]`, "JSON object of option id"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			check := defenderShareCheck(t)
+			_, err := approvalWith(t, check, "proceed", tc.in)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, recordBodies(t, check["deal_id"].(string), "approval"), "nothing sealed")
+		})
+	}
+	t.Run("an 80-character label", func(t *testing.T) {
+		check := defenderShareCheck(t)
+		_, err := approvalWith(t, check, "proceed", `{"proceed":"`+strings.Repeat("é", 80)+`"}`)
+		assert.NoError(t, err)
+	})
+}
+
+// The receipt says what the person chose in the words the host showed.
+func TestTheReceiptNamesTheChoiceInTheHostsWords(t *testing.T) {
+	check := defenderShareCheck(t)
+	_, err := approvalWith(t, check, "proceed", `{"hold":"Don't buy","proceed":"Share anyway"}`)
+	require.NoError(t, err)
+	report := dealRun(t, "report", "--deal", check["deal_id"].(string))
+	raw, err := json.Marshal(report)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "you chose Share anyway")
+}

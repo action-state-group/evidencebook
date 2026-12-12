@@ -1353,6 +1353,13 @@ func buildDealRecord(ev dealEvent, events []sealedEvent, key []byte) (map[string
 				return nil, err
 			}
 		}
+		if len(a.ShownOptions) > 0 && a.Approver != "standing_intent" {
+			shown := map[string]interface{}{}
+			for id, label := range a.ShownOptions {
+				shown[id] = label
+			}
+			body["shown_options"] = shown
+		}
 		if a.ShownCard != "" {
 			// Under the check's own card nonce: equal commitments mean the
 			// card shown is the card checked, recomputable without the text.

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/capsule-cli/cli"
@@ -1541,6 +1542,14 @@ func dealNoteCommand() *cobra.Command {
 				}
 				ev.Approval.ShownCard = strings.TrimSuffix(string(shown), "\n")
 			}
+			if raw, _ := c.Flags().GetString("shown-options"); raw != "" {
+				if choice == "confirm_limits" {
+					return cli.InputError("--shown-options goes with an answer to a check's card, not with confirm_limits")
+				}
+				if err := json.Unmarshal([]byte(raw), &ev.Approval.ShownOptions); err != nil {
+					return cli.InputError("--shown-options is a JSON object of option id to the label the host showed, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}")
+				}
+			}
 		case kind == "platform_approval":
 			p := &dealPlatformApproval{}
 			p.Check, _ = c.Flags().GetString("check")
@@ -2069,6 +2078,7 @@ func dealNoteCommand() *cobra.Command {
 	cmd.Flags().String("check", "", "approval: the check_id being answered, or the capsule_id of an intent note whose proposed limits the user confirms; claim, where the user sells: the represent check the agent's claim was checked with")
 	cmd.Flags().String("choice", "", "approval: the option id the user chose, or confirm_limits for an intent note")
 	cmd.Flags().String("said", "", "approval: the user's own words")
+	cmd.Flags().String("shown-options", "", "approval: JSON object of option id to the label the host showed for it, such as {\"hold\":\"Don't buy\",\"proceed\":\"Buy anyway\"}; sealed beside the card's option ids (the card's own labels are the default)")
 	cmd.Flags().String("shown-card", "", "approval: a file holding the exact card text the answer was given on, as `deal check` returned it")
 	cmd.Flags().String("platform", "", "platform_approval: the platform whose own approval interaction you observed (a name you choose)")
 	cmd.Flags().String("mechanism", "", "platform_approval: that platform's approval mechanism (a name you choose)")
@@ -2104,6 +2114,9 @@ func judgeApproval(events []sealedEvent, a *dealApproval) error {
 		}
 		if !slices.ContainsFunc(check.Options, func(o dealOption) bool { return o.ID == a.Choice }) {
 			return cli.InputError("--choice is not one of the options the check offered")
+		}
+		if err := judgeShownOptions(check.Options, a.ShownOptions); err != nil {
+			return err
 		}
 		var answered, changed bool
 		for _, later := range events[i+1:] {
@@ -3161,4 +3174,28 @@ func dealWindowPeriod(policy *evidencebook.WindowPolicy) string {
 		return "none"
 	}
 	return string(policy.Period)
+}
+
+// judgeShownOptions holds the labels a host says it showed to what the check
+// offered: each is for an option of the check, no label is empty or longer than
+// the record allows, and no two options carry one label (the record could not
+// tell which one the person meant). evidencebook#1569.
+func judgeShownOptions(offered []dealOption, shown map[string]string) error {
+	seen := map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(shown)) {
+		if !slices.ContainsFunc(offered, func(o dealOption) bool { return o.ID == id }) {
+			return cli.InputError("--shown-options names " + id + ", which is not one of the options the check offered")
+		}
+		label := strings.TrimSpace(shown[id])
+		if label == "" || utf8.RuneCountInString(label) > 80 {
+			return cli.InputError("--shown-options gives " + id + " a label that is empty or longer than 80 characters")
+		}
+		key := itemFold.String(label)
+		if other, dup := seen[key]; dup {
+			return cli.InputError("--shown-options gives " + other + " and " + id + " the same label \"" + label + "\": the record could not tell which one the person meant")
+		}
+		seen[key] = id
+		shown[id] = label
+	}
+	return nil
 }
