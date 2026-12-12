@@ -301,6 +301,17 @@ func TestMarkNamedItem(t *testing.T) {
 		assert.EqualValues(t, 0, i.AskedOption)
 		assert.True(t, i.AskedItemCommitted)
 	})
+	t.Run("an option listed with no merchant, the intent names one", func(t *testing.T) {
+		st := dealState{options: []dealOptionShown{{Item: longChosen}}}
+		i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}, Who: &shop}
+		markNamedItem(&i, &st)
+		assert.EqualValues(t, 1, i.AskedOption)
+		two := dealState{options: []dealOptionShown{{Item: longChosen}, {Item: longChosen, Who: &other}}}
+		j := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}, Who: &shop}
+		markNamedItem(&j, &two)
+		assert.EqualValues(t, 0, j.AskedOption, "two of that name, neither the merchant named: a commitment")
+		assert.True(t, j.AskedItemCommitted)
+	})
 	t.Run("the opening has no list", func(t *testing.T) {
 		i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}}
 		markNamedItem(&i, nil)
@@ -323,4 +334,15 @@ func TestMarkNamedItem(t *testing.T) {
 		assert.NotContains(t, body, "asked_item_commitment")
 		assert.NotContains(t, dealTexts(dealEvent{Intent: &i}), "asked_item")
 	})
+}
+
+// A name written with spaces round it still reaches the pay check that states it.
+func TestAPayCheckTakesTheSelectionsNameWithSpacesRoundIt(t *testing.T) {
+	dealFixture(t)
+	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
+		"intent":{"verbatim":"show me fox stickers under $2","max_total_minor":200,"allowed":[]},
+		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+	note(t, id, "intent", `{"verbatim":"`+longChosen+`","asked":{"item":"  `+longChosen+` "},"who":{"name":"Stickershop","domain":"stickershop.example"},"allowed":["pay"]}`)
+	got := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, strings.Replace(longPayInput(longChosen), `"item":"`+longChosen+`"`, `"item":" `+longChosen+`  "`, 1)))
+	assert.NotEmpty(t, got["check_id"])
 }

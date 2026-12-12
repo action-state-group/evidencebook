@@ -192,27 +192,35 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 	for _, o := range s.options {
 		switch {
 		case who != nil && o.Who != nil && sameWho(*who, *o.Who):
-			if item == "" || sameItemName(item, o.Item) {
+			if item == "" || strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(o.Item)) {
 				return o, true
 			}
-		case who == nil && item != "" && sameItemName(item, o.Item):
+		case who == nil && item != "" && strings.EqualFold(strings.TrimSpace(item), strings.TrimSpace(o.Item)):
 			return o, true
 		}
 	}
 	return dealOptionShown{}, false
 }
 
-// shortlistPlace is the place (from 1) of the latest shortlist's option the
-// item or who names, or 0 when none.
+// shortlistPlace is the place (from 1) in the latest shortlist of the option
+// that the item names, as the record scan reads names (full Unicode folding),
+// or 0 when none. The option of the merchant who names is preferred; an option
+// listed with no merchant matches too when it is the only one of that name.
+// It decides only how a new step is recorded (markNamedItem): the move of a
+// stored step is derived with shortlisted, as it was sealed.
 func (s dealState) shortlistPlace(item string, who *dealWho) int64 {
-	opt, ok := s.shortlisted(item, who)
-	if !ok {
-		return 0
-	}
+	var byName []int
 	for i, o := range s.options {
-		if o.Item == opt.Item && ((o.Who == nil) == (opt.Who == nil)) && (o.Who == nil || *o.Who == *opt.Who) {
+		if !sameItemName(item, o.Item) {
+			continue
+		}
+		if who != nil && o.Who != nil && sameWho(*who, *o.Who) {
 			return int64(i + 1)
 		}
+		byName = append(byName, i)
+	}
+	if len(byName) == 1 && (who == nil || s.options[byName[0]].Who == nil) {
+		return int64(byName[0] + 1)
 	}
 	return 0
 }

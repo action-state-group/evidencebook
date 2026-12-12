@@ -308,11 +308,11 @@ func TestAV1OpeningAndPickInOnlyTheItemsName(t *testing.T) {
 				intents = append(intents, b)
 			}
 		}
-		require.GreaterOrEqual(t, len(intents), 1)
+		require.Len(t, intents, 2)
 		assert.Regexp(t, `^[0-9a-f]{64}$`, intents[0].AskedItemCommitment)
 		assert.Nil(t, intents[0].Asked, "no name in the clear")
-		if len(intents) > 1 {
-			assert.EqualValues(t, 1, intents[len(intents)-1].AskedOption, "the other listed option, by its place")
-		}
+		assert.EqualValues(t, 1, intents[1].AskedOption, "the other listed option, by its place")
+		assert.Empty(t, intents[1].AskedItemCommitment)
+		assert.Nil(t, intents[1].Asked)
 	})
 }

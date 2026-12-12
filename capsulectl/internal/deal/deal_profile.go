@@ -210,7 +210,7 @@ func localValuesBut(events []sealedEvent, ev dealEvent, item string) []string {
 			}
 		}
 		for name, text := range dealTexts(e) {
-			if item != "" && itemFold.String(text) == itemFold.String(item) && agentItemName(e, name) {
+			if item != "" && sameItemName(text, item) && agentItemName(e, name) {
 				continue
 			}
 			if len(text) >= 24 {
@@ -279,7 +279,7 @@ func scanLocalValues(payload []byte, events []sealedEvent, ev dealEvent) error {
 	found := false
 	for _, slot := range itemSlots {
 		m, _ := body[slot].(map[string]interface{})
-		if item, ok := m["item"].(string); ok && itemFold.String(item) == itemFold.String(selected) {
+		if item, ok := m["item"].(string); ok && sameItemName(item, selected) {
 			delete(m, "item")
 			found = true
 		}
