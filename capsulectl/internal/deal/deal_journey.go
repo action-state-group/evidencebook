@@ -207,6 +207,9 @@ func (s dealState) shortlisted(item string, who *dealWho) (dealOptionShown, bool
 // words), else the option its item or merchant names, as steps sealed before
 // that existed are read.
 func (s dealState) pickedOption(note dealIntent) (dealOptionShown, bool) {
+	if note.AskedItemCommitted {
+		return dealOptionShown{}, false // the tool found no shown option of that name
+	}
 	if note.AskedOption > 0 && note.AskedOption <= int64(len(s.options)) {
 		return s.options[note.AskedOption-1], true
 	}

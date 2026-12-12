@@ -352,12 +352,17 @@ func TestAPayCheckTakesTheSelectionsNameWithSpacesRoundIt(t *testing.T) {
 // takes it; a copy of the name in another field is refused, spaces round it or not.
 func TestAPickByAFoldedNameReachesThePayCheck(t *testing.T) {
 	dealFixture(t)
+	shop := `{"name":"Stickershop","domain":"stickershop.example"}`
 	id := dealRun(t, "open", "--input", writeJSON(t, `{"type":"purchase","channel":"web",
 		"intent":{"verbatim":"show me fox stickers under $2","max_total_minor":200,"allowed":[]},
-		"who":{},"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
+		"who":`+shop+`,"terms":{"currency":"USD"},"recourse":{}}`))["deal_id"].(string)
 	listed, named := "Straße Fox vinyl sticker sheet", "STRASSE FOX VINYL STICKER SHEET"
-	note(t, id, "options", `{"options":[{"item":"`+listed+`","price_minor":80,"who":{"name":"Stickershop","domain":"stickershop.example"}}]}`)
-	note(t, id, "intent", `{"verbatim":"`+named+`","asked":{"item":"`+named+`"},"who":{"name":"Stickershop","domain":"stickershop.example"},"allowed":["pay"]}`)
+	note(t, id, "options", `{"options":[{"item":"`+listed+`","price_minor":80,"who":`+shop+`}]}`)
+	note(t, id, "intent", `{"verbatim":"`+named+`","asked":{"item":"`+named+`"},"allowed":["pay"]}`)
+	intents := recordBodies(t, id, "intent")
+	last := intents[len(intents)-1]
+	assert.Equal(t, "picked", last["move"], "the recorded place is the pick")
+	assert.EqualValues(t, 1, last["asked_option"])
 	got := dealRun(t, "check", "--deal", id, "--input", writeJSON(t, longPayInput(listed)))
 	assert.NotEmpty(t, got["check_id"])
 }
@@ -370,3 +375,15 @@ func TestAPickedNameWithSpacesRoundItIsRefusedInAnotherField(t *testing.T) {
 	note(t, id, "intent", `{"verbatim":" `+longChosen+` ","asked":{"item":" `+longChosen+` "},"who":{"name":"Stickershop","domain":"stickershop.example"},"allowed":["pay"]}`)
 	payRefused(t, id, `{"action":"pay","amount_minor":80,"authorized_max_minor":80,"terms":{"item":"`+longChosen+`","price_minor":80,"conditions":{"note":"`+longChosen+`"}},"recourse":{"rail":"card","refundable":true}}`)
 }
+
+// A name two options share, with no merchant to tell them apart, is committed
+// and picks neither: the selection takes no price from the first.
+func TestANameTwoOptionsShareIsNoPick(t *testing.T) {
+	st := dealState{options: []dealOptionShown{{Item: longChosen, PriceMinor: ptrInt64(80)}, {Item: longChosen, PriceMinor: ptrInt64(90)}}}
+	i := dealIntent{Verbatim: longChosen, Asked: dealTerms{Item: longChosen}}
+	markNamedItem(&i, &st)
+	assert.True(t, i.AskedItemCommitted)
+	_, ok := st.pickedOption(i)
+	assert.False(t, ok)
+}
+
