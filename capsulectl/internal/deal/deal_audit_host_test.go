@@ -385,14 +385,18 @@ func TestDealReconcileIsADeprecatedAliasOfAuditHost(t *testing.T) {
 	assert.NotRegexp(t, `(?m)^\s+reconcile\s`, help, "the alias is hidden")
 }
 
-// The plugin's subcommand list is the deal command tree's, hidden alias
-// included, so `capsulectl plugin ls` names every verb the plugin answers.
-func TestDealMetadataListsEveryDealSubcommand(t *testing.T) {
+// The plugin's subcommand list, which `capsulectl --help` prints under deal and
+// `capsulectl plugin ls` names, is the visible commands `deal --help` lists:
+// the hidden `reconcile` alias is in neither (evidencebook#1606).
+func TestDealMetadataListsEveryVisibleDealSubcommand(t *testing.T) {
 	var names []string
 	for _, c := range dealCommands().Commands() {
-		names = append(names, c.Name())
+		if !c.Hidden && c.Name() != "help" {
+			names = append(names, c.Name())
+		}
 	}
 	assert.ElementsMatch(t, DealMetadata.Subcommands, names)
+	assert.NotContains(t, DealMetadata.Subcommands, "reconcile")
 }
 
 // An x-deal-v1 deal's own records account for the host's actions on it

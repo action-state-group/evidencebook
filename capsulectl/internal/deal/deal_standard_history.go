@@ -181,6 +181,24 @@ func readSHSettings(p cli.Profile) (s shSettings, ok bool, err error) {
 	return s, true, nil
 }
 
+// lockSHSettings takes the deal store's writer lock, the one a session
+// (`tick`, `respond`, `card`) holds while it reads these settings, for a
+// command that reads, changes and writes them: without it a tick or card
+// build can land between the writes, or a second writer can put back settings
+// it read before another one's change (evidencebook#1602). The caller must
+// not hold a session: the lock is not reentrant.
+func lockSHSettings(c *cobra.Command, p cli.Profile) (func() error, error) {
+	dbPath, err := filepath.Abs(p.Connection.Database)
+	if err != nil {
+		return nil, err
+	}
+	return lockDealStoreCtx(c.Context(), dbPath)
+}
+
+// shBetweenPolicyWrites is a test hook, called under the lock between the
+// change-time write and the policy write.
+var shBetweenPolicyWrites func()
+
 func writeSHSettings(p cli.Profile, s shSettings) error {
 	dir, err := shDir(p)
 	if err != nil {
@@ -268,7 +286,7 @@ func dealStandardHistoryCommand() *cobra.Command {
 }
 
 func shDeclareCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "declare", Short: "Declare once whether this profile is a person's or a node's, and whether `deal respond` answers a History card request", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "declare", Short: "Declare once whether this profile is a person's or a node's, and whether `deal respond` answers a History card request", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (runErr error) {
 		kind, _ := c.Flags().GetString("holder-kind")
 		answer, _ := c.Flags().GetBool("answer")
 		noAnswer, _ := c.Flags().GetBool("no-answer")
@@ -282,6 +300,11 @@ func shDeclareCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		unlock, err := lockSHSettings(c, p)
+		if err != nil {
+			return err
+		}
+		defer func() { runErr = errors.Join(runErr, unlock()) }()
 		s := shSettings{HolderKind: kind}
 		if old, declared, err := readSHSettings(p); err != nil {
 			return err
@@ -320,7 +343,7 @@ func shDeclareCommand() *cobra.Command {
 }
 
 func shPolicyCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "policy", Short: "Set the History card's window: the last N months (default 3) or all deals; with no flag, show it", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "policy", Short: "Set the History card's window: the last N months (default 3) or all deals; with no flag, show it", Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (runErr error) {
 		months, _ := c.Flags().GetInt("months")
 		all, _ := c.Flags().GetBool("all")
 		p, err := cli.Selected(c)
@@ -337,6 +360,11 @@ func shPolicyCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			unlock, err := lockSHSettings(c, p)
+			if err != nil {
+				return err
+			}
+			defer func() { runErr = errors.Join(runErr, unlock()) }()
 			// The same policy again changes nothing, so it makes no anchor stale.
 			if current, err := currentSHPolicyOctets(p); err != nil {
 				return err
@@ -354,6 +382,9 @@ func shPolicyCommand() *cobra.Command {
 				if err = writeSHSettings(p, old); err != nil {
 					return err
 				}
+			}
+			if shBetweenPolicyWrites != nil {
+				shBetweenPolicyWrites()
 			}
 			if err = writeSHPolicy(p, months, all); err != nil {
 				return err

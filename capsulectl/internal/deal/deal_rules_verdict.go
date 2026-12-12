@@ -2,6 +2,7 @@ package deal
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/action-state-group/capsule-cli/cli"
@@ -121,7 +122,7 @@ func rulesVerdictPolicyCommand() *cobra.Command {
 History card; a profile that has not declared its holder kind
 (` + "`deal standard-history declare`" + `) shares none. When it is not shared the copy
 lists the record as withheld, contents withheld, and says nothing of what it is: the other side's receipt
-has no verdict to read and says "not shared".`, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+has no verdict to read and says "not shared".`, Args: cli.NoArgs, RunE: func(c *cobra.Command, _ []string) (runErr error) {
 		share, _ := c.Flags().GetBool("share")
 		noShare, _ := c.Flags().GetBool("no-share")
 		if share && noShare {
@@ -130,6 +131,13 @@ has no verdict to read and says "not shared".`, Args: cli.NoArgs, RunE: func(c *
 		p, err := cli.Selected(c)
 		if err != nil {
 			return err
+		}
+		if share || noShare {
+			unlock, err := lockSHSettings(c, p)
+			if err != nil {
+				return err
+			}
+			defer func() { runErr = errors.Join(runErr, unlock()) }()
 		}
 		s, declared, err := readSHSettings(p)
 		if err != nil {
