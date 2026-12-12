@@ -386,4 +386,3 @@ func TestANameTwoOptionsShareIsNoPick(t *testing.T) {
 	_, ok := st.pickedOption(i)
 	assert.False(t, ok)
 }
-
