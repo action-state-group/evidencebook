@@ -252,6 +252,16 @@ func TestRespondStandardHistory5KeepsTheFirstCardForAPin(t *testing.T) {
 	assert.Equal(t, first.Envelope.Artifact, second.Envelope.Artifact, "one card for one pin")
 	assert.Equal(t, first.Envelope.ArtifactDigest, second.Envelope.ArtifactDigest)
 	assert.Equal(t, first.Envelope.Anchor.Digest, second.Envelope.Anchor.Digest)
+	// The holder's own export is the card the replies carried, with its deal
+	// entries formed from the handover kept (evidencebook#1600).
+	withSession(t, func(s *dealSession) {
+		own, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation5)
+		require.NoError(t, err)
+		assert.Equal(t, first.Envelope.Artifact, own.Card, "the export carries the card the replies carried")
+		assert.NotEmpty(t, own.Deals, "the deal entries are formed from the kept handover")
+	})
+	exported := filepath.Join(t.TempDir(), "card.json")
+	dealRun(t, "standard-history", "card", "--derivation", "standard_history/5", "--out", exported)
 	withSession(t, func(s *dealSession) {
 		cadence, cp, err := s.cadenceOf(t.Context())
 		require.NoError(t, err)

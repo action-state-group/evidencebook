@@ -86,6 +86,16 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	} else if newest.Tick.N != anchor.Tick.N {
 		return standardHistoryCard{}, fmt.Errorf("%w: %w", cli.InputError("a standard_history/3, /4 or /5 card is as of the newest checkpoint only"), errAnchorNotNewest)
 	}
+	// A /5 card the holder has answered with is the card of its anchor: the
+	// export and every reply carry the one kept, with the deal entries formed
+	// from the handover it was counted from (evidencebook#1600).
+	if derivation == standardhistory.Derivation5 {
+		if kept, ok, err := s.storedV1Card(ctx, anchor.Tick); err != nil {
+			return standardHistoryCard{}, err
+		} else if ok {
+			return kept, nil
+		}
+	}
 	handover, err := cadence.Handover(ctx, anchor.Tick.N)
 	if err != nil {
 		return standardHistoryCard{}, err
