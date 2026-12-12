@@ -44,9 +44,19 @@ func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Re
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, false, err
 	}
-	all, lastGone, err := s.journalV1Gap(ctx)
+	all, gaps, err := s.journalV1Gap(ctx)
 	if err != nil {
 		return nil, false, err
+	}
+	other, err := s.stepsOfOtherDeals(ctx, dealID)
+	if err != nil {
+		return nil, false, err
+	}
+	lastGone := -1
+	for _, g := range gaps {
+		if !other[g.digest] && g.pos > lastGone {
+			lastGone = g.pos
+		}
 	}
 	var out []xdealv1.Record
 	latestOptions := -1
@@ -61,6 +71,13 @@ func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Re
 	return out, lastGone > latestOptions, nil
 }
 
+// journalGapAt is a journal record whose payload is withheld or deleted: its
+// place in the journal and its payload commitment (its record digest).
+type journalGapAt struct {
+	pos    int
+	digest string
+}
+
 // journalRecordV1 is one x-deal-v1 record of the journal and its digest.
 type journalRecordV1 struct {
 	digest string
@@ -72,23 +89,23 @@ type journalRecordV1 struct {
 // place in the journal, and the place of the last record whose payload is
 // withheld or deleted (-1 for none). A payload that is no x-deal-v1 record is
 // skipped.
-func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, int, error) {
+func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, []journalGapAt, error) {
 	j, records, err := s.journalRecords(ctx)
 	if err != nil {
-		return nil, -1, err
+		return nil, nil, err
 	}
-	lastGone := -1
+	var gaps []journalGapAt
 	var out []journalRecordV1
 	for i, r := range records {
 		for _, c := range r.Header.PayloadCommitments {
 			payload, err := j.ResolvePayload(ctx, r.RecordID, c)
 			var gone *evidencebook.UnavailableError
 			if errors.As(err, &gone) {
-				lastGone = i
+				gaps = append(gaps, journalGapAt{pos: i, digest: c})
 				continue
 			}
 			if err != nil {
-				return nil, -1, err
+				return nil, nil, err
 			}
 			rec, err := xdealv1.Decode(payload)
 			if err != nil {
@@ -97,5 +114,23 @@ func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, int, error
 			out = append(out, journalRecordV1{digest: c, rec: rec, pos: i})
 		}
 	}
-	return out, lastGone, nil
+	return out, gaps, nil
+}
+
+// stepsOfOtherDeals is the set of record digests that other deals' steps
+// sealed: a withheld record among them is known not to be this deal's.
+func (s *Store) stepsOfOtherDeals(ctx context.Context, dealID string) (map[string]bool, error) {
+	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT record_digest FROM deal_v1_events WHERE deal_id != ?`, dealID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, errors.Join(err, rows.Close())
+		}
+		out[d] = true
+	}
+	return out, errors.Join(rows.Err(), rows.Close())
 }

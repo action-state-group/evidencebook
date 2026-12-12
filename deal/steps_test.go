@@ -431,6 +431,54 @@ func TestAnOlderWithheldRecordDoesNotBlockAPickByPlace(t *testing.T) {
 	assert.NoError(t, err, "the withheld record is older than the list the pick names")
 }
 
+// withholdLast withholds the journal's newest record and returns its payload
+// commitment.
+func withholdLast(t *testing.T, s *side) string {
+	t.Helper()
+	ctx := t.Context()
+	journal, err := s.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	records, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	last := records[len(records)-1]
+	_, err = journal.SetRetention(ctx, last.RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	return last.Header.PayloadCommitments[0]
+}
+
+// A list sealed in the same call is newer than a record the journal lacks:
+// the pick in that call is checked against it.
+func TestAListSealedWithThePickClearsAnOlderGap(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(1))
+	require.NoError(t, err)
+	withholdLast(t, seller)
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(1))
+	assert.Contains(t, inputReason(t, err), "cannot be checked")
+	seller.tick()
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(2), pickStep(2))
+	assert.NoError(t, err)
+}
+
+// A withheld record that another deal's step sealed is not this deal's gap.
+func TestAWithheldRecordOfAnotherDealDoesNotBlockAPick(t *testing.T) {
+	ctx := t.Context()
+	_, seller, dealID := agreedFull(t)
+	_, err := seller.store.SealJournal(ctx, dealID, optionsStep(2), pickStep(1))
+	require.NoError(t, err)
+	seller.tick()
+	digest := withholdLast(t, seller) // the pick, after the list
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	require.Error(t, err, "a withheld record of unknown deal blocks the pick")
+	_, err = seller.store.cfg.DB.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, ?, ?, ?, NULL)`,
+		"another-deal", int64(1), xdealv1.TypeAgentMove, "null", digest)
+	require.NoError(t, err)
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.NoError(t, err, "its step belongs to another deal")
+}
+
 // A pick is told apart from other intents by its place.
 func TestPickByPlace(t *testing.T) {
 	assert.True(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}))

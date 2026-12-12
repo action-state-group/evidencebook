@@ -208,6 +208,9 @@ func (s *Store) SealJournal(ctx context.Context, dealID string, steps ...Journal
 			if err := xdealv1.CheckJournal(journal); err != nil {
 				return nil, inputError("the " + rec.Block.RecordType + " record would leave the deal's journal one x-deal-v1's authorization refuses: " + err.Error())
 			}
+			if optionsStepRecord(rec) {
+				gap = false // a list sealed now is newer than any record the journal lacks
+			}
 			if gap && pickByPlace(rec) {
 				return nil, inputError("the " + rec.Block.RecordType + " record names an option by its place, which cannot be checked: a record of this deal's journal is withheld, deleted or was never appended, so the latest options step may not be the one it names")
 			}
@@ -415,4 +418,10 @@ func pickByPlace(rec xdealv1.Record) bool {
 		return b.AskedOption != 0
 	}
 	return false
+}
+
+// optionsStepRecord reports that rec is an agent move that shows a list.
+func optionsStepRecord(rec xdealv1.Record) bool {
+	m, ok := rec.Body.(*dealprofile.AgentMoveBody)
+	return ok && m.Move == "options"
 }
