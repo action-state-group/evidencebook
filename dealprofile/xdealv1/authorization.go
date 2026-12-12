@@ -891,7 +891,7 @@ func CheckNewPick(journal []Record) error {
 			shown = int64(len(m.Options))
 		}
 	}
-	if b.AskedOption > shown {
+	if b.AskedOption < 1 || b.AskedOption > shown {
 		return stageErr(StageAuthorization, "asked_option names no option of the latest options step")
 	}
 	return nil
