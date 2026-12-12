@@ -414,7 +414,7 @@ func (s *Store) storeSend(ctx context.Context, dealID string, producer any, v Se
 	if err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload) VALUES (?, ?, 'act', ?, ?, ?)`, dealID, n, string(local), digest, payload); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_events (deal_id, n, kind, local, record_digest, payload, record_type) VALUES (?, ?, 'act', ?, ?, ?, ?)`, dealID, n, string(local), digest, payload, xdealv1.TypeEvidence); err != nil {
 		return "", errors.Join(err, tx.Rollback())
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO deal_v1_sends (deal_id, check_digest, event_n, amount_minor, currency, ref_type, ref_value, ref_json, reverses, binding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

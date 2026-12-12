@@ -48,7 +48,7 @@ type JournalView struct {
 // is reported as missing (Steps appends it). Reading the shelf's journal
 // may itself finish a record the shelf stored but did not log (Shelf.Journal).
 func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView, error) {
-	steps, pending, err := s.storedSteps(ctx, dealID)
+	steps, pending, types, err := s.storedSteps(ctx, dealID)
 	if err != nil {
 		return JournalView{}, err
 	}
@@ -104,10 +104,6 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 	for _, es := range byDigest {
 		sort.Slice(es, func(i, j int) bool { return es[i].pos < es[j].pos })
 	}
-	types, err := s.stepRecordTypes(ctx, dealID)
-	if err != nil {
-		return JournalView{}, err
-	}
 	stored := map[int64]bool{} // the steps whose record is stored but not yet appended
 	for _, p := range pending {
 		stored[p.step.N] = true
@@ -153,25 +149,6 @@ func (s *Store) DealJournalView(ctx context.Context, dealID string) (JournalView
 		v.Gaps = append(v.Gaps, g.gap)
 	}
 	return v, nil
-}
-
-// stepRecordTypes is the type of the journal record each of a deal's steps
-// sealed, by step place ("" for none known).
-func (s *Store) stepRecordTypes(ctx context.Context, dealID string) (map[int64]string, error) {
-	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT n, record_type FROM deal_v1_events WHERE deal_id=?`, dealID)
-	if err != nil {
-		return nil, err
-	}
-	out := map[int64]string{}
-	for rows.Next() {
-		var n int64
-		var t string
-		if err := rows.Scan(&n, &t); err != nil {
-			return nil, errors.Join(err, rows.Close())
-		}
-		out[n] = t
-	}
-	return out, errors.Join(rows.Err(), rows.Close())
 }
 
 // dealJournalGap is DealJournal and whether a record it lacks stands after

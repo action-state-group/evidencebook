@@ -98,7 +98,7 @@ var appendJournalHook, appendJournalAfterHook func() error
 // Steps reads a deal's local step list in order. A record a stopped run
 // stored but did not append to the journal is appended first, once.
 func (s *Store) Steps(ctx context.Context, dealID string) ([]Step, error) {
-	out, pending, err := s.storedSteps(ctx, dealID)
+	out, pending, _, err := s.storedSteps(ctx, dealID)
 	if err != nil {
 		return nil, err
 	}
@@ -123,32 +123,36 @@ func (s *Store) Steps(ctx context.Context, dealID string) ([]Step, error) {
 // record a stopped run stored and did not append stays pending (Steps
 // appends it). For a reader that must not write, such as an audit.
 func (s *Store) StoredSteps(ctx context.Context, dealID string) ([]Step, error) {
-	out, _, err := s.storedSteps(ctx, dealID)
+	out, _, _, err := s.storedSteps(ctx, dealID)
 	return out, err
 }
 
 // storedSteps reads the step list as stored, writing nothing, with the
-// steps whose record is still pending an append.
-func (s *Store) storedSteps(ctx context.Context, dealID string) (out []Step, pending []preparedStep, err error) {
-	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT n, kind, local, record_digest, payload FROM deal_v1_events WHERE deal_id=? ORDER BY n`, dealID)
+// steps whose record is still pending an append, and the type of the record
+// each step sealed by its place ("" for none known), all from one read.
+func (s *Store) storedSteps(ctx context.Context, dealID string) (out []Step, pending []preparedStep, types map[int64]string, err error) {
+	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT n, kind, local, record_digest, payload, record_type FROM deal_v1_events WHERE deal_id=? ORDER BY n`, dealID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
+	types = map[int64]string{}
 	defer rows.Close()
 	for rows.Next() {
 		var st Step
 		var local string
 		var payload []byte
-		if err := rows.Scan(&st.N, &st.Kind, &local, &st.Digest, &payload); err != nil {
-			return nil, nil, err
+		var recordType string
+		if err := rows.Scan(&st.N, &st.Kind, &local, &st.Digest, &payload, &recordType); err != nil {
+			return nil, nil, nil, err
 		}
+		types[st.N] = recordType
 		st.Local = json.RawMessage(local)
 		out = append(out, st)
 		if len(payload) > 0 {
 			pending = append(pending, preparedStep{step: st, payload: payload})
 		}
 	}
-	return out, pending, rows.Err()
+	return out, pending, types, rows.Err()
 }
 
 // SealJournal adds steps to a deal's local step list and seals the journal
