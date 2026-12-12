@@ -1238,6 +1238,13 @@ func dealInitCommand() *cobra.Command {
 		if err = checkSHOwner(target); err != nil {
 			return err
 		}
+		// The new store claims its directory now, before any seed is written:
+		// a database claiming it in between is then refused, not the store
+		// half made. A failed init leaves an owner whose database is gone,
+		// which the next writer takes over.
+		if _, err = shOwnerDir(target, true); err != nil {
+			return err
+		}
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}

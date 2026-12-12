@@ -79,6 +79,11 @@ func shOwnerDir(p cli.Profile, claim bool) (string, error) {
 		return "", err
 	}
 	db := shDatabaseName(p)
+	if db == shOwnerFile {
+		// A database that happens to carry the owner file's name (a profile
+		// may name any file) keeps working as before: it has no owner record.
+		return dir, nil
+	}
 	path := filepath.Join(dir, shOwnerFile)
 	for range 2 {
 		raw, err := readSetting(path)

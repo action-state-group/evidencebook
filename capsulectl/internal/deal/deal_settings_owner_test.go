@@ -82,7 +82,9 @@ func TestASecondDatabaseInASettingsDirectoryIsRefused(t *testing.T) {
 // database with another file name is the owner of its own directory.
 func TestOneDatabasePerSettingsDirectoryIsUnchanged(t *testing.T) {
 	dir := dealFixture(t)
-	// A store from before the owner file: settings, no owner.
+	// A store from before the owner file: settings, no owner (deal init claims
+	// its directory now, so the claim is taken away).
+	require.NoError(t, os.Remove(filepath.Join(dir, shOwnerFile)))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, shSettingsFile), []byte(`{"holder_kind":"node"}`), 0o600))
 	_, err := os.Lstat(filepath.Join(dir, shOwnerFile))
 	require.ErrorIs(t, err, os.ErrNotExist)
@@ -236,4 +238,22 @@ func TestAReadOnlyOpenRefusesANonOwner(t *testing.T) {
 	other := sharedDirProfile(t, dir, "other.db")
 	_, err := openDealStoreRead(t.Context(), other)
 	require.ErrorIs(t, err, cli.ErrInput)
+}
+
+// A database named like the owner file keeps working: it has no owner record.
+func TestADatabaseNamedLikeTheOwnerFileKeepsWorking(t *testing.T) {
+	var p cli.Profile
+	p.Connection.Database = filepath.Join(t.TempDir(), shOwnerFile)
+	require.NoError(t, os.WriteFile(p.Connection.Database, []byte("SQLite format 3\x00"), 0o600))
+	require.NoError(t, checkSHOwner(p))
+	_, err := shOwnerDir(p, true)
+	require.NoError(t, err)
+}
+
+// deal init owns its directory from the start.
+func TestDealInitClaimsItsDirectory(t *testing.T) {
+	dir := dealFixture(t)
+	owner, err := os.ReadFile(filepath.Join(dir, shOwnerFile))
+	require.NoError(t, err)
+	assert.Equal(t, "deal.db\n", string(owner))
 }

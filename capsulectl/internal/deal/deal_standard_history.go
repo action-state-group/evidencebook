@@ -169,6 +169,11 @@ func readSHSettings(p cli.Profile) (s shSettings, ok bool, err error) {
 		return s, false, err
 	}
 	raw, err := readSetting(filepath.Join(dir, shSettingsFile))
+	// A claim by another database between the check and the read would show
+	// that database's settings: check again now the file is read.
+	if e := checkSHOwner(p); e != nil {
+		return s, false, e
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return s, false, nil
 	}
@@ -225,6 +230,9 @@ func readSHPolicy(p cli.Profile) (standardhistory.Policy, error) {
 		return standardhistory.Policy{}, err
 	}
 	raw, err := readSetting(filepath.Join(dir, shPolicyFile))
+	if e := checkSHOwner(p); e != nil {
+		return standardhistory.Policy{}, e
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		raw = []byte(shDefaultPolicy)
 	} else if err != nil {
@@ -266,6 +274,9 @@ func currentSHPolicyOctets(p cli.Profile) ([]byte, error) {
 		return nil, err
 	}
 	raw, err := readSetting(filepath.Join(dir, shPolicyFile))
+	if e := checkSHOwner(p); e != nil {
+		return nil, e
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return []byte(shDefaultPolicy), nil
 	}
