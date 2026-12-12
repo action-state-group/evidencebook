@@ -75,11 +75,20 @@ type Terms struct {
 	Handover     string            `json:"handover,omitzero"`
 }
 
+// NamesItem reports that the intent states the item the user asked for: in
+// asked.item, as the place of a shown option, or as a commitment to the
+// name (the user said only the name, which is their committed words).
+func (b *IntentBody) NamesItem() bool {
+	return (b.Asked != nil && b.Asked.Item != "") || b.AskedOption != 0 || b.AskedItemCommitment != ""
+}
+
 // IntentBody is body_intent in the schema.
 type IntentBody struct {
 	VerbatimCommitment     string   `json:"verbatim_commitment"`
 	PartyRole              string   `json:"party_role,omitzero"`
 	Asked                  *Terms   `json:"asked,omitzero"`
+	AskedOption            int64    `json:"asked_option,omitzero"`
+	AskedItemCommitment    string   `json:"asked_item_commitment,omitzero"`
 	MaxTotalMinor          *int64   `json:"max_total_minor,omitzero"`
 	BoundsCommitment       string   `json:"bounds_commitment,omitzero"`
 	Allowed                []string `json:"allowed,omitzero"`

@@ -83,7 +83,10 @@ fn mutated(c: &Value) -> Vec<Value> {
             node.as_object_mut().unwrap().shift_remove(s.as_str());
         }
         (_, Value::String(s)) => {
-            *node.get_mut(s.as_str()).unwrap() = c["value"].clone();
+            // A set also adds a member the record lacks (the vectors that add an item's place).
+            node.as_object_mut()
+                .unwrap()
+                .insert(s.clone(), c["value"].clone());
         }
         (_, n) => {
             *node.get_mut(n.as_u64().unwrap() as usize).unwrap() = c["value"].clone();

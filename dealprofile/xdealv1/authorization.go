@@ -319,6 +319,7 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 	confirmed := map[int]bool{}
 	var confirmations []int
 	firstIntent := -1
+	var options int64 // the places of the latest options step shown
 	var last time.Time
 	nonces := map[string]int{}
 	for i, r := range journal {
@@ -362,7 +363,22 @@ func walkJournal(journal []Record) (*journalWalk, error) {
 			return js[0], nil
 		}
 		switch r.Block.RecordType {
+		case TypeAgentMove:
+			if b, _ := bodyOf[dealprofile.AgentMoveBody](r.Body); b != nil && b.Move == "options" {
+				options = int64(len(b.Options))
+			}
 		case TypeIntent:
+			// An intent that states the item as a shown option's place or as
+			// a commitment declares its move, and a place is one the latest
+			// options step shows (x-deal-v0, section 6 rule 13).
+			if b := intentV0(r.Body); b != nil {
+				if (b.AskedOption != 0 || b.AskedItemCommitment != "") && b.Move == "" {
+					return nil, bad("an intent stating the item by option place or commitment carries its move")
+				}
+				if b.AskedOption != 0 && (b.AskedOption < 1 || b.AskedOption > options) {
+					return nil, bad("asked_option names no option of the latest options step")
+				}
+			}
 			lim.narrow(intentV0(r.Body))
 			if firstIntent < 0 {
 				firstIntent = i
@@ -495,7 +511,7 @@ func ChangesDetails(r Record) bool {
 		return r.Block.Counterparty != nil || (b != nil && b.CounterpartyFacts != nil)
 	case TypeIntent:
 		b := intentV0(r.Body)
-		return r.Block.Counterparty != nil || (b != nil && b.Move != "" && b.Asked != nil && b.Asked.Item != "")
+		return r.Block.Counterparty != nil || (b != nil && b.Move != "" && b.NamesItem())
 	case TypeAgentMove:
 		b, _ := bodyOf[dealprofile.AgentMoveBody](r.Body)
 		return b != nil && b.Move == "chose"
@@ -545,7 +561,7 @@ func (l *limits) narrow(b *dealprofile.IntentBody) {
 	}
 	// Naming the item, or picking an option, takes the item back from the
 	// agent's delegation.
-	if (b.Asked != nil && b.Asked.Item != "") || b.Move == "picked" {
+	if b.NamesItem() || b.Move == "picked" {
 		l.delegated = slices.DeleteFunc(slices.Clone(l.delegated), func(d string) bool { return d == "item" })
 	}
 }

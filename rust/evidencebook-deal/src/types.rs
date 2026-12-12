@@ -119,6 +119,19 @@ pub struct Terms {
     pub handover: Option<String>,
 }
 
+impl IntentBody {
+    /// Whether the intent states the item the user asked for: in `asked.item`,
+    /// as the place of a shown option, or as a commitment to the name.
+    pub fn names_item(&self) -> bool {
+        self.asked
+            .as_ref()
+            .and_then(|a| a.item.as_deref())
+            .is_some_and(|i| !i.is_empty())
+            || self.asked_option.is_some()
+            || self.asked_item_commitment.is_some()
+    }
+}
+
 /// IntentBody is `body_intent` in the schema.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -128,6 +141,10 @@ pub struct IntentBody {
     pub party_role: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked: Option<Terms>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_option: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_item_commitment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_total_minor: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

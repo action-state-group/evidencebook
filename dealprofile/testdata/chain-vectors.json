@@ -10534,6 +10534,32 @@
       "value": "0000000000000000000000000000000000000000000000000000000000000000",
       "stage": "chain",
       "error": "seq position 15: a sale cut names each opened thread at most once, and only opened threads"
+    },
+    {
+      "name": "mutation/positive/5/body.asked_item_commitment/set=\"aa00000000000000000000000000000000000000000000000000000000000001\"",
+      "chain": "positive",
+      "index": 4,
+      "path": [
+        "body",
+        "asked_item_commitment"
+      ],
+      "op": "set",
+      "value": "aa00000000000000000000000000000000000000000000000000000000000001",
+      "stage": "chain",
+      "error": "seq position 5: an intent stating the item by option place or commitment carries its move"
+    },
+    {
+      "name": "mutation/positive/5/body.asked_option/set=1",
+      "chain": "positive",
+      "index": 4,
+      "path": [
+        "body",
+        "asked_option"
+      ],
+      "op": "set",
+      "value": 1,
+      "stage": "chain",
+      "error": "seq position 5: an intent stating the item by option place or commitment carries its move"
     }
   ]
 }

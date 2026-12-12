@@ -1,0 +1,68 @@
+package dealprofile
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// An intent that states the item by a shown option's place or by a commitment
+// (evidencebook#1573) declares its move, and a place is one the latest options
+// step shows.
+func TestAnIntentStatingTheItemByPlaceOrCommitmentIsHeldToTheChain(t *testing.T) {
+	const hex = "aa00000000000000000000000000000000000000000000000000000000000001"
+	intent := func(t *testing.T, path, op string, value any) error {
+		t.Helper()
+		var docs []any
+		docs = mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", path}, Op: op, Value: value})
+		return CheckChain(docs)
+	}
+	t.Run("a commitment without its move", func(t *testing.T) {
+		err := intent(t, "asked_item_commitment", "set", hex)
+		require.Error(t, err)
+		assert.True(t, strings.Contains(err.Error(), "carries its move"), err.Error())
+	})
+	t.Run("a place with no options step shown", func(t *testing.T) {
+		docs := mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", "asked_option"}, Op: "set", Value: 1})
+		docs[4].(map[string]any)["body"].(map[string]any)["move"] = "picked"
+		err := CheckChain(docs[:5])
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "asked_option names no option of the latest options step")
+	})
+	t.Run("a place and a commitment together", func(t *testing.T) {
+		docs := mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", "asked_option"}, Op: "set", Value: 1})
+		docs[4].(map[string]any)["body"].(map[string]any)["asked_item_commitment"] = hex
+		err := Check(docs[4], nil)
+		require.Error(t, err)
+	})
+	t.Run("a commitment beside the item in the clear", func(t *testing.T) {
+		docs := mutated(t, chainCase{Chain: "positive", Index: 4, Path: []any{"body", "asked_item_commitment"}, Op: "set", Value: hex})
+		docs[4].(map[string]any)["body"].(map[string]any)["asked"] = map[string]any{"item": "a sticker"}
+		err := Check(docs[4], nil)
+		require.Error(t, err)
+	})
+}
+
+// The typed body reads and writes both fields back unchanged, and says the item is named.
+func TestIntentBodyCarriesTheItemsPlaceAndCommitment(t *testing.T) {
+	const hex = "aa00000000000000000000000000000000000000000000000000000000000001"
+	for name, in := range map[string]string{
+		"place":      `{"verbatim_commitment":"` + hex + `","asked_option":2,"move":"picked"}`,
+		"commitment": `{"verbatim_commitment":"` + hex + `","asked_item_commitment":"` + hex + `","move":"picked"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var b IntentBody
+			dec := json.NewDecoder(strings.NewReader(in))
+			dec.DisallowUnknownFields()
+			require.NoError(t, dec.Decode(&b))
+			assert.True(t, b.NamesItem())
+			out, err := json.Marshal(b)
+			require.NoError(t, err)
+			assert.JSONEq(t, in, string(out))
+		})
+	}
+	assert.False(t, (&IntentBody{VerbatimCommitment: hex}).NamesItem())
+}

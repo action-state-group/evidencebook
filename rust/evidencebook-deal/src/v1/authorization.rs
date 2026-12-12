@@ -257,6 +257,8 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
     let mut confirmed: BTreeMap<usize, bool> = BTreeMap::new();
     let mut confirmations: Vec<usize> = Vec::new();
     let mut first_intent: Option<usize> = None;
+    // The places of the latest options step shown.
+    let mut options: i64 = 0;
     // Go's zero Time: at never decreases from it, so a year-0 time is refused.
     let mut last: Option<(i64, u32)> = Some((super::gotime::ZERO, 0));
     let mut nonces: BTreeMap<String, usize> = BTreeMap::new();
@@ -303,7 +305,32 @@ fn walk_journal(journal: &[Record]) -> Result<JournalWalk, Error> {
             Ok(js[0])
         };
         match r.block.record_type.as_str() {
+            TYPE_AGENT_MOVE => {
+                if let Body::AgentMove(b) = &r.body {
+                    if b.r#move == "options" {
+                        options = b.options.as_ref().map_or(0, |o| o.len() as i64);
+                    }
+                }
+            }
             TYPE_INTENT => {
+                // An intent that states the item as a shown option's place or
+                // as a commitment declares its move, and a place is one the
+                // latest options step shows (x-deal-v0, section 6 rule 13).
+                if let Some(b) = intent_of(r) {
+                    if (b.asked_option.is_some() || b.asked_item_commitment.is_some())
+                        && b.r#move.as_deref().is_none_or(str::is_empty)
+                    {
+                        return Err(bad("an intent stating the item by option place or commitment carries its move".to_string()));
+                    }
+                    if let Some(place) = b.asked_option {
+                        if place < 1 || place > options {
+                            return Err(bad(
+                                "asked_option names no option of the latest options step"
+                                    .to_string(),
+                            ));
+                        }
+                    }
+                }
                 lim.narrow(intent_of(r));
                 if first_intent.is_none() {
                     first_intent = Some(i);
@@ -406,11 +433,7 @@ fn changes_details(r: &Record) -> bool {
         Body::Intent(b) => {
             let b = &b.v0;
             r.block.counterparty.is_some()
-                || (b.r#move.as_deref().is_some_and(|m| !m.is_empty())
-                    && b.asked
-                        .as_ref()
-                        .and_then(|a| a.item.as_deref())
-                        .is_some_and(|i| !i.is_empty()))
+                || (b.r#move.as_deref().is_some_and(|m| !m.is_empty()) && b.names_item())
         }
         Body::AgentMove(b) => b.r#move == "chose",
         _ => false,
@@ -461,12 +484,7 @@ impl Limits {
             self.allowed = next;
             self.set = true;
         }
-        let names_item = b
-            .asked
-            .as_ref()
-            .and_then(|a| a.item.as_deref())
-            .is_some_and(|i| !i.is_empty());
-        if names_item || b.r#move.as_deref() == Some("picked") {
+        if b.names_item() || b.r#move.as_deref() == Some("picked") {
             self.delegated.retain(|d| d != "item");
         }
     }

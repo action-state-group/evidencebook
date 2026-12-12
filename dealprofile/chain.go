@@ -542,6 +542,7 @@ type dealChain struct {
 	allowed       any
 	maxTotal      any
 	delegated     []any
+	options       int64 // the places of the latest options step shown
 	bounds        any
 	boundsKnown   bool
 	ordered       any
@@ -620,7 +621,7 @@ func (c *dealChain) changesDetails(k int) bool {
 	tk := str(kb["record_type"])
 	identity := (tk == TypeMessage || tk == TypeEvidence) && (has(kb, "counterparty") || has(kbody, "counterparty_facts"))
 	leg := tk == TypeIntent && has(kb, "counterparty")
-	pick := (tk == TypeIntent && has(kbody, "move") && has(mp(kbody["asked"]), "item")) ||
+	pick := (tk == TypeIntent && has(kbody, "move") && (has(mp(kbody["asked"]), "item") || has(kbody, "asked_option") || has(kbody, "asked_item_commitment"))) ||
 		(tk == TypeAgentMove && kbody["move"] == "chose")
 	return tk == TypeDetailChange || identity || leg || pick
 }
