@@ -62,3 +62,5 @@ require (
 )
 
 tool github.com/action-state-group/capsule-engine/go/cmd/capsule-engine
+
+// eb-1614 live check: remove
