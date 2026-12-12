@@ -2,6 +2,8 @@ package deal
 
 import (
 	"context"
+	"errors"
+	"os"
 	"slices"
 	"strings"
 
@@ -122,6 +124,15 @@ func dealOfferCommand() *cobra.Command {
 				body.CounterTo = &ref
 			}
 			out, _ := c.Flags().GetString("out")
+			// A file already at --out is refused before the offer is sealed,
+			// as `deal report` does: a refused ask seals nothing.
+			if out != "" {
+				if _, err := os.Lstat(out); err == nil {
+					return cli.InputError(out + " exists: --out names a new file")
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
 			// The request is the input and the flags that change the record.
 			request := v1Request([]byte("offer"), raw, []byte(counterTo), []byte(strings.Join(forums, "\x00")))
 			return runDeal(c, false, func(ctx context.Context, s *dealSession, _ string, _ []sealedEvent) error {

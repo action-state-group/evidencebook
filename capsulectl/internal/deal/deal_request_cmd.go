@@ -39,7 +39,19 @@ func respondCommand() *cobra.Command {
 		}
 		return dealRespond(c, p, in.Request, in.Requester, in.Output)
 	})
+	if cmd.Short == "" {
+		cmd.Short = "Answer a request: the History card, the counterparty copy of a deal, or an adjudicator's copy (--request FILE --requester ID --output FILE)"
+	}
 	cmd.Long += `
+
+A request for the History card names derivation standard_history/5 (your
+x-deal-v1 deals, over the full_history subject; standard_history/1 counts
+x-deal-v0 deals) and is answered with the card as a signed reply, as of your
+newest checkpoint: a request pinned to an older one is refused with
+coverage_unsatisfiable. Your declaration (deal standard-history declare)
+decides who is answered. With a witness configured, the answer waits until the
+witness has registered that checkpoint: the refusal then says to ask again
+after the next deal tick (the note in the output).
 
 An x-deal-v1 deal's adjudicator asks for the deal with derivation
 deal_adjudicator_copy/1 (subject: the deal id as correlation). Its answer is

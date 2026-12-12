@@ -190,6 +190,8 @@ func TestRespondStandardHistory5WaitsForTheWitnessReceipts(t *testing.T) {
 	request := request5(t, fullHistory, "")
 
 	assert.Equal(t, evidencebook.ReasonCoverageUnsatisfiable, refusedWith(t, respondCard(t, request)), "no receipt for any checkpoint")
+	res := dealRun(t, "respond", "--request", request, "--requester", "the asking party", "--output", filepath.Join(t.TempDir(), "r.json"))
+	assert.Contains(t, res["note"], "ask again after the next `deal tick`", "the refusal says what to do next")
 	deliver(t, p, cadenceSize(t, p), key)
 	first := respondCard(t, request)
 	require.NotNil(t, first.Envelope, "every receipt is held")

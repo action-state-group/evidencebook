@@ -909,14 +909,22 @@ func (s *dealSession) writeAnswerBytes(c *cobra.Command, dealID string, answered
 		return err
 	}
 	reason, _ := answered["reason"].(string)
+	note, _ := answered["note"].(string)
 	// The requester is named by the caller and checked against nothing, so
 	// it is identified, never a counterparty.
 	result := cli.EvidenceRespondResult{RecordID: id, RequestDigest: answered["request_digest"].(string), Outcome: answered["outcome"].(string), Reason: reason, Relationship: evidencebook.RelationshipIdentified, Output: path}
 	if err = cli.AtomicFile(path, encoded, false); err != nil {
 		result.Output, result.Response = "", encoded
-		return errors.Join(err, cli.Output(c, result))
+		return errors.Join(err, cli.Output(c, respondOutput{result, note}))
 	}
-	return cli.Output(c, result)
+	return cli.Output(c, respondOutput{result, note})
+}
+
+// respondOutput is the respond result with the note a refusal carries: what
+// to do next, which the signed reply has no member for.
+type respondOutput struct {
+	cli.EvidenceRespondResult
+	Note string `json:"note,omitempty"`
 }
 
 // -- composing -------------------------------------------------------------

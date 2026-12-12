@@ -48,7 +48,7 @@ func TestTheBundleHelpSaysTheAdjudicatorCopyCarriesNoOffer(t *testing.T) {
 	help, err := invoke(t, "", "--profile", "deal", "deal", "report", "--help")
 	require.NoError(t, err)
 	flat := strings.Join(strings.Fields(help), " ")
-	assert.Contains(t, flat, "an adjudicator's copy carries no offer record, so send the signed offer beside it")
+	assert.Contains(t, flat, "an adjudicator's copy carries no offer record: send the signed offer beside it")
 	assert.NotContains(t, flat, "an adjudicator sees all of it")
 }
 
