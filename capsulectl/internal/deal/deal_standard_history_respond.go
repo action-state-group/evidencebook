@@ -2,7 +2,10 @@ package deal
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -155,21 +158,38 @@ func (s *dealSession) answerStandardHistory(ctx context.Context, check evidencer
 		} else if err != nil {
 			return nil, nil, err
 		}
-		var settled bool
-		settled, err = s.receiptsSettled(ctx, cadence, tick.N)
-		if err != nil {
-			return nil, nil, err
-		}
-		if !settled {
-			// A receipt can still arrive for something the card reads, and
-			// would change the card for this very anchor: two signed replies
-			// to one pin must carry one card (SH §3, evidencebook#1594).
-			answered["note"] = "a witness receipt is still to come for this checkpoint or an earlier one: ask again after the next `deal tick`"
+		// A declaration changed after the anchor is no card to serve for it.
+		if settings.changedAfter(cutOf(s.p, tick.N, tick.At)) {
 			return refuse(evidencebook.ReasonCoverageUnsatisfiable)
 		}
-		h, err = s.standardHistoryV1(ctx, tick.N, standardhistory.Derivation5)
-		if reason, ok := v1CardRefusal(err); ok {
-			return refuse(reason)
+		// Two signed replies to one pin carry one card (SH §3,
+		// evidencebook#1594): the first reply's card and the handover it was
+		// counted from are kept, and every later reply to that anchor is made
+		// from them, so a receipt that lands in between, a same-witness time
+		// that changes or a host joined later cannot change what an answered
+		// pin carries.
+		var stored bool
+		if h, stored, err = s.storedV1Card(ctx, tick); err != nil {
+			return nil, nil, err
+		}
+		if !stored {
+			// The first reply waits until the receipts the card reads are
+			// held, so the card kept is the whole one.
+			var settled bool
+			if settled, err = s.receiptsSettled(ctx, cadence, tick.N); err != nil {
+				return nil, nil, err
+			}
+			if !settled {
+				answered["note"] = "a witness receipt is still to come for this checkpoint or an earlier one: ask again after the next `deal tick`"
+				return refuse(evidencebook.ReasonCoverageUnsatisfiable)
+			}
+			h, err = s.standardHistoryV1(ctx, tick.N, standardhistory.Derivation5)
+			if reason, ok := v1CardRefusal(err); ok {
+				return refuse(reason)
+			}
+			if err == nil {
+				h, err = s.keepV1Card(ctx, tick, h)
+			}
 		}
 	} else {
 		h, err = s.standardHistory(ctx, tick.N)
@@ -307,4 +327,62 @@ func configuredWitnessSets(p cli.Profile) ([][]string, error) {
 		sets = append(sets, own)
 	}
 	return sets, nil
+}
+
+// dealV1CardsSchema keeps, for the newest anchor a /5 request was answered at,
+// the card's octets and the handover it was counted from. One row per anchor
+// and token; a newer anchor's first answer replaces the older rows, since a
+// /5 card is as of the newest checkpoint only.
+const dealV1CardsSchema = `CREATE TABLE IF NOT EXISTS deal_v1_cards (
+	anchor TEXT NOT NULL,
+	derivation TEXT NOT NULL,
+	anchor_time TEXT NOT NULL,
+	card BLOB NOT NULL,
+	handover BLOB NOT NULL,
+	PRIMARY KEY (anchor, derivation)
+)`
+
+// storedV1Card is the card kept for the tick's anchor, if the holder has
+// answered at it before.
+func (s *dealSession) storedV1Card(ctx context.Context, tick evidencebook.CadenceTick) (standardHistoryCard, bool, error) {
+	if _, err := s.db.ExecContext(ctx, dealV1CardsSchema); err != nil {
+		return standardHistoryCard{}, false, err
+	}
+	anchor := evidencerequest.Digest(tick.Checkpoint)
+	var card, handover []byte
+	var anchorTime string
+	err := s.db.QueryRowContext(ctx, `SELECT anchor_time, card, handover FROM deal_v1_cards WHERE anchor = ? AND derivation = ?`, anchor, standardhistory.Derivation5).Scan(&anchorTime, &card, &handover)
+	if errors.Is(err, sql.ErrNoRows) {
+		return standardHistoryCard{}, false, nil
+	}
+	if err != nil {
+		return standardHistoryCard{}, false, err
+	}
+	var h evidencebook.Handover
+	if err := json.Unmarshal(handover, &h); err != nil {
+		return standardHistoryCard{}, false, fmt.Errorf("%w: the kept handover: %v", evidencebook.ErrCorrupt, err)
+	}
+	return standardHistoryCard{Card: card, AsOf: standardhistory.AsOf{Anchor: anchor, AnchorTime: anchorTime}, Tick: tick, Derivation: standardhistory.Derivation5, Handover: h}, true, nil
+}
+
+// keepV1Card keeps a freshly built card for its anchor and returns the card
+// held there: an answer another process kept first wins, so every reply to
+// one pin is made from one card.
+func (s *dealSession) keepV1Card(ctx context.Context, tick evidencebook.CadenceTick, h standardHistoryCard) (standardHistoryCard, error) {
+	handover, err := json.Marshal(h.Handover)
+	if err != nil {
+		return standardHistoryCard{}, err
+	}
+	anchor := evidencerequest.Digest(tick.Checkpoint)
+	if _, err := s.db.ExecContext(ctx, dealV1CardsSchema); err != nil {
+		return standardHistoryCard{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM deal_v1_cards WHERE anchor <> ? AND derivation = ?`, anchor, standardhistory.Derivation5); err != nil {
+		return standardHistoryCard{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, anchor_time, card, handover) VALUES (?, ?, ?, ?, ?)`, anchor, standardhistory.Derivation5, h.AsOf.AnchorTime, h.Card, handover); err != nil {
+		return standardHistoryCard{}, err
+	}
+	kept, _, err := s.storedV1Card(ctx, tick)
+	return kept, err
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"github.com/action-state-group/capsule-cli/cli"
 	"os"
@@ -203,6 +204,96 @@ func TestRespondStandardHistory5WaitsForTheWitnessReceipts(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, own.Card, first.Envelope.Artifact, "the holder's own card at that anchor")
 	})
+}
+
+// The first reply to the newest anchor keeps its card and the handover it was
+// counted from, and every later reply to that pin is made from them: a witness
+// receipt that changes after the first reply (here a same-witness receipt for
+// the same checkpoint stating another registration time, and a witness that
+// gains a later checkpoint is the newest anchor's own business) cannot change
+// what the answered pin carries (evidencebook#1594). The handover kept still
+// verifies against the pinned keys.
+func TestRespondStandardHistory5KeepsTheFirstCardForAPin(t *testing.T) {
+	h := bothAgreed(t)
+	h.seller.act(t)
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	endpoint, _ := countingWitness(t)
+	p, err := cli.LoadProfile("deal")
+	require.NoError(t, err)
+	p.Checkpoint.Endpoint, p.Checkpoint.PublicKey = endpoint, hex.EncodeToString(public)
+	require.NoError(t, cli.SaveProfile(p, true))
+	now := clockAt(t, time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	size := cadenceSize(t, p)
+	deliverAt(t, p, size, key, now.Add(-30*time.Minute))
+
+	first := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, first.Envelope)
+	var keptHandover []byte
+	withSession(t, func(s *dealSession) {
+		cadence, _, err := s.cadenceOf(t.Context())
+		require.NoError(t, err)
+		stored, ok, err := s.storedV1Card(t.Context(), mustTick(t, cadence, 0))
+		require.NoError(t, err)
+		require.True(t, ok, "the first reply kept its card")
+		assert.Equal(t, first.Envelope.Artifact, stored.Card)
+		keptHandover, err = json.Marshal(stored.Handover)
+		require.NoError(t, err)
+	})
+
+	// The same witness registers the checkpoint again at an earlier time: a
+	// card built now would resolve other times, but the pin's card is the kept one.
+	storeReceiptAt(t, p, size, key, now.Add(-50*time.Minute))
+	second := respondCard(t, request5(t, fullHistory, first.Envelope.Anchor.Digest))
+	require.NotNil(t, second.Envelope)
+	assert.Equal(t, first.Envelope.Artifact, second.Envelope.Artifact, "one card for one pin")
+	assert.Equal(t, first.Envelope.ArtifactDigest, second.Envelope.ArtifactDigest)
+	assert.Equal(t, first.Envelope.Anchor.Digest, second.Envelope.Anchor.Digest)
+	withSession(t, func(s *dealSession) {
+		cadence, cp, err := s.cadenceOf(t.Context())
+		require.NoError(t, err)
+		stored, ok, err := s.storedV1Card(t.Context(), mustTick(t, cadence, 0))
+		require.NoError(t, err)
+		require.True(t, ok)
+		again, err := json.Marshal(stored.Handover)
+		require.NoError(t, err)
+		assert.Equal(t, keptHandover, again, "the kept handover does not move with later receipts")
+		witnesses, err := pinnedWitnessDirectory(cp)
+		require.NoError(t, err)
+		checkpointKey, err := cli.PrivateKey(cp.Checkpoint.Signing)
+		require.NoError(t, err)
+		_, err = evidencebook.VerifyHandover(stored.Handover, hex.EncodeToString(checkpointKey.Public().(ed25519.PublicKey)), witnesses)
+		require.NoError(t, err, "the handover carried verifies")
+	})
+
+	// A new checkpoint is a new anchor: the older row is replaced by its first reply.
+	*now = now.Add(time.Hour)
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	deliverAt(t, p, cadenceSize(t, p), key, now.Add(-10*time.Minute))
+	third := respondCard(t, request5(t, fullHistory, ""))
+	require.NotNil(t, third.Envelope)
+	assert.NotEqual(t, first.Envelope.Anchor.Digest, third.Envelope.Anchor.Digest)
+	withSession(t, func(s *dealSession) {
+		var n int
+		require.NoError(t, s.db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM deal_v1_cards`).Scan(&n))
+		assert.Equal(t, 1, n, "only the newest anchor's card is kept")
+	})
+}
+
+func mustTick(t *testing.T, c *evidencebook.Cadence, n uint64) evidencebook.CadenceTick {
+	t.Helper()
+	if n == 0 {
+		last, ok, err := c.Last(t.Context())
+		require.NoError(t, err)
+		require.True(t, ok)
+		n = last.N
+	}
+	tick, err := c.Get(t.Context(), n)
+	require.NoError(t, err)
+	return tick
 }
 
 // The handover's anchor and each earlier checkpoint it carries must have a

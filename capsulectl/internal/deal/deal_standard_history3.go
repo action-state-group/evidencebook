@@ -141,7 +141,7 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 			return standardHistoryCard{}, fmt.Errorf("%w: standard history: the card fails %s against its own inputs", evidencebook.ErrInvalid, property)
 		}
 	}
-	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation}, nil
+	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation, Handover: handover}, nil
 }
 
 // canonicalCard is a derived card in its JCS octets.
