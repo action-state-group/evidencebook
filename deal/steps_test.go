@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/evidencebook"
 	"github.com/action-state-group/evidencebook/dealprofile"
 	"github.com/action-state-group/evidencebook/dealprofile/xdealv1"
 	"github.com/stretchr/testify/assert"
@@ -383,8 +384,8 @@ func pickStep(place int64) JournalStep {
 }
 
 // A new pick by place is checked against the latest options step; where the
-// deal's journal lacks a record of its own steps, the pick reports that it
-// cannot be checked instead of reading an older list.
+// journal has a withheld payload, the pick reports that it cannot be checked
+// instead of reading an older list (evidencebook#1573).
 func TestSealJournalChecksAPickByPlaceAgainstTheLatestList(t *testing.T) {
 	ctx := t.Context()
 	_, seller, dealID := agreedFull(t)
@@ -393,15 +394,25 @@ func TestSealJournalChecksAPickByPlaceAgainstTheLatestList(t *testing.T) {
 	seller.tick()
 	_, err = seller.store.SealJournal(ctx, dealID, pickStep(3))
 	assert.Contains(t, inputReason(t, err), "names no option of the latest options step")
+	seller.tick()
+	// A newer, shorter list, withheld after it was sealed.
+	_, err = seller.store.SealJournal(ctx, dealID, optionsStep(1))
+	require.NoError(t, err)
+	journal, err := seller.store.cfg.Shelf.Journal(ctx)
+	require.NoError(t, err)
+	records, err := journal.Query(ctx, evidencebook.Filter{})
+	require.NoError(t, err)
+	_, err = journal.SetRetention(ctx, records[len(records)-1].RecordID, evidencebook.Withheld, "test")
+	require.NoError(t, err)
+	seller.tick()
+	// The older list shows place 2, the withheld newer one does not: the pick
+	// is not checked against the older list.
+	_, err = seller.store.SealJournal(ctx, dealID, pickStep(2))
+	assert.Contains(t, inputReason(t, err), "cannot be checked")
 }
 
-// A deal whose sealed record is not in the held journal has a gap, which a pick
-// by place cannot be checked across (SealJournal refuses it, TestSealJournalChecksAPickByPlaceAgainstTheLatestList).
-func TestJournalLacksARecordTheDealSealed(t *testing.T) {
-	assert.False(t, journalLacks([]string{"a", "b"}, map[string]bool{"a": true, "b": true, "c": true}))
-	assert.True(t, journalLacks([]string{"a", "b"}, map[string]bool{"a": true}), "a withheld or deleted payload")
-	assert.False(t, journalLacks(nil, nil))
-	rec := xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}
-	assert.True(t, pickByPlace(rec))
+// A pick is told apart from other intents by its place.
+func TestPickByPlace(t *testing.T) {
+	assert.True(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{IntentBody: dealprofile.IntentBody{AskedOption: 2}}}))
 	assert.False(t, pickByPlace(xdealv1.Record{Body: &xdealv1.IntentBody{}}))
 }

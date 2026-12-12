@@ -22,10 +22,11 @@ func (s *Store) DealJournal(ctx context.Context, dealID string) ([]xdealv1.Recor
 	return out, err
 }
 
-// dealJournalGap is DealJournal and whether a journal record of the deal's own
-// steps is not in it (its payload is withheld or deleted, or it was stored and
-// never appended): the journal then lacks a record it should hold, and a check
-// that reads "the latest" of something may read an earlier one.
+// dealJournalGap is DealJournal and whether the journal has a record whose
+// payload is withheld or deleted. A withheld payload cannot be read, so its deal
+// is unknown: any such record counts, and a check that reads "the latest" of
+// something (a pick by place reads the latest options step) may then read an
+// earlier one.
 func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Record, bool, error) {
 	bound := map[string]bool{}
 	rows, err := s.cfg.DB.QueryContext(ctx, `SELECT record_digest FROM deal_v1_events WHERE deal_id=? AND kind != 'open'`, dealID)
@@ -42,45 +43,17 @@ func (s *Store) dealJournalGap(ctx context.Context, dealID string) ([]xdealv1.Re
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, false, err
 	}
-	all, err := s.journalV1(ctx)
+	all, gone, err := s.journalV1Gap(ctx)
 	if err != nil {
 		return nil, false, err
 	}
 	var out []xdealv1.Record
-	held := map[string]bool{}
 	for _, jr := range all {
-		held[jr.digest] = true
 		if jr.rec.Block.DealID == dealID || bound[jr.digest] {
 			out = append(out, jr.rec)
 		}
 	}
-	stored, err := s.cfg.DB.QueryContext(ctx, `SELECT record_digest FROM deal_v1_events WHERE deal_id=? AND payload IS NOT NULL AND length(payload) > 0`, dealID)
-	if err != nil {
-		return nil, false, err
-	}
-	var digests []string
-	for stored.Next() {
-		var d string
-		if err := stored.Scan(&d); err != nil {
-			return nil, false, errors.Join(err, stored.Close())
-		}
-		digests = append(digests, d)
-	}
-	if err := errors.Join(stored.Err(), stored.Close()); err != nil {
-		return nil, false, err
-	}
-	return out, journalLacks(digests, held), nil
-}
-
-// journalLacks reports whether any of the digests of records a deal sealed is
-// missing from the held journal: a payload withheld or deleted since.
-func journalLacks(sealed []string, held map[string]bool) bool {
-	for _, d := range sealed {
-		if !held[d] {
-			return true
-		}
-	}
-	return false
+	return out, gone, nil
 }
 
 // journalRecordV1 is one x-deal-v1 record of the journal and its digest.
@@ -92,20 +65,29 @@ type journalRecordV1 struct {
 // journalV1 reads the journal's x-deal-v1 records in order. A payload that
 // is withheld or deleted, or that is no x-deal-v1 record, is skipped.
 func (s *Store) journalV1(ctx context.Context) ([]journalRecordV1, error) {
+	out, _, err := s.journalV1Gap(ctx)
+	return out, err
+}
+
+// journalV1Gap is journalV1 and whether a payload was skipped because it is
+// withheld or deleted.
+func (s *Store) journalV1Gap(ctx context.Context) ([]journalRecordV1, bool, error) {
 	j, records, err := s.journalRecords(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	withheld := false
 	var out []journalRecordV1
 	for _, r := range records {
 		for _, c := range r.Header.PayloadCommitments {
 			payload, err := j.ResolvePayload(ctx, r.RecordID, c)
 			var gone *evidencebook.UnavailableError
 			if errors.As(err, &gone) {
+				withheld = true
 				continue
 			}
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 			rec, err := xdealv1.Decode(payload)
 			if err != nil {
@@ -114,5 +96,5 @@ func (s *Store) journalV1(ctx context.Context) ([]journalRecordV1, error) {
 			out = append(out, journalRecordV1{digest: c, rec: rec})
 		}
 	}
-	return out, nil
+	return out, withheld, nil
 }
