@@ -452,8 +452,8 @@ Every pull request merged since v0.26.0:
 - [#1601](https://github.com/action-state-group/evidencebook/pull/1601): fix(deal): clear a step's pending payload by its place, not its record digest (#1597)
 
 A minor version: x-deal-v0 approvals and intents gain members that a checker before this version refuses
-(#1569, #1573), and #1563, #1566 and #1570 change existing behavior (see their sections). Update verifiers
-before producers.
+(#1569, #1573), and other changes break existing behavior: see the sections marked **(breaking)** and the
+pull requests whose title carries `!`. Update verifiers before producers.
 
 ### API: the journal view (#1582)
 
