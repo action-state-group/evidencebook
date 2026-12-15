@@ -3,10 +3,10 @@ module github.com/action-state-group/evidencebook
 go 1.27.0
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.27.0
+	github.com/action-state-group/agent-action-capsule/go v0.28.0
 	github.com/action-state-group/capsule-emit/go v0.7.1-0.20261211140545-a5112f014c33
 	github.com/action-state-group/capsule-engine/go v0.9.1-0.20261208021541-11c53a5988ec
-	github.com/action-state-group/checkpointed-local-log/go v0.4.0
+	github.com/action-state-group/checkpointed-local-log/go v0.6.0
 	github.com/fxamacker/cbor/v2 v2.9.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1
