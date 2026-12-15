@@ -24,8 +24,8 @@ classifiers = [
 # direct reference.
 dependencies = [
     "capsule-emit-store>=0.0.2,<0.1",
-    "agent-action-capsule>=0.20,<0.21",
-    "checkpointed-local-log>=0.10,<0.11",
+    "agent-action-capsule>=0.20,<0.22",
+    "checkpointed-local-log>=0.10,<0.13",
     "capsule-emit>=0.21,<0.22",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
