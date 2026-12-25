@@ -248,6 +248,10 @@ type View struct {
 	// read them from its own records; they are never in the bundle. Refused
 	// without OwnerPage.
 	Exchanges []string
+	// Demo marks the page's data as sample data, stated by the publisher
+	// (#2420): nothing sealed carries it, and a page of real data never sets
+	// it. Such a page gets no permalink, which carries the bundle alone.
+	Demo bool
 }
 
 // CaseSet is what checking a report over a case set needs that the bundle
@@ -377,6 +381,8 @@ type Page struct {
 	worded, contracted, charted, receipted, covered, cased bool
 	// settlement marks a settlement report, which gets no permalink.
 	settlement bool
+	// demo is View.Demo.
+	demo bool
 }
 
 // Build verifies bundle, a held and disclosed Evidence Bundle (JSON) whose
@@ -665,6 +671,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 		options.Contract = &emitter.Contract{Text: view.Contract.Text, SHA256: view.Contract.SHA256}
 	}
 	options.Charts = charts
+	options.Demo, page.demo = view.Demo, view.Demo
 	// A bundle carries no ML-DSA key: the page checks with the keys this
 	// build was trusted with and says the page's writer supplied them.
 	options.CandidateKeys = pageRecordKeys(view.ProducerKeys, value)
@@ -788,6 +795,9 @@ func (p *Page) Permalink(base string) (string, error) {
 	}
 	if p.settlement {
 		return "", refusal("a settlement report gets no permalink: the permalink carries the bundle alone, and the viewer would say nothing about what it leaves out")
+	}
+	if p.demo {
+		return "", refusal("a page marked as sample data gets no permalink: the permalink carries the bundle alone, and the viewer would not say the data is a sample")
 	}
 	if p.cased {
 		return "", refusal("a page over case books gets no permalink: the permalink carries the bundle alone, and the viewer would state no case")

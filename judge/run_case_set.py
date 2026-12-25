@@ -1099,7 +1099,8 @@ def publish_report(ctl, args, result_path, presentation, card, work, out, plan=N
             page = run(ctl, "book", "report", "build", *sealing, "--bundle", str(bundle),
                        "--card", card, "--presentation", str(title_file),
                        "--holder-checkpoint-key", args.holder_checkpoint_key, "--out", str(built), *wording,
-                       *contract_args, *charts, *fetch, *(["--seal"] if seal else []))
+                       *contract_args, *charts, *fetch, *(["--seal"] if seal else []),
+                       *(["--demo"] if getattr(args, "demo", False) else []))
         except EvidenceUnavailable as e:
             # An older viewer's refusal of the calendar (a week or open month before capsule-viewer#819, an empty
             # lane before evidencebook#1226) stops the run and names the release that draws it; it is never rebuilt
@@ -1251,6 +1252,9 @@ def main(argv):
                          "with --wording-digest")
     ap.add_argument("--wording-digest", default=None, help="the SHA-256 of --wording's bytes")
     ap.add_argument("--title", default=None)
+    ap.add_argument("--demo", action="store_true",
+                    help="mark the page's data as sample data (stated by the publisher; nothing sealed carries it); "
+                         "never set for real data")
     ap.add_argument("--period-label", default=None,
                     help="what the title says the Result covers; default: the --from/--to period, else the selection "
                          "(all cases on the shelf, or one person's cases)")
