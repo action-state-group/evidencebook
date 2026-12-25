@@ -42,6 +42,16 @@ def seed(label: str) -> bytes:
     return hashlib.sha256(b"xdealv1 receive tests\x00" + label.encode()).digest()
 
 
+_OPEN_PARTIES: list["Party"] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_open_parties():
+    yield
+    while _OPEN_PARTIES:
+        _OPEN_PARTIES.pop().close()
+
+
 class Party:
     """A party of the Go tests (receive_test.go ``party``) on a Python shelf."""
 
@@ -57,6 +67,8 @@ class Party:
         self.profile = holder.ReceiveProfile()
         self.status = None  # a StatusProvider once use_status gives one
         self.shelf = None
+        self._db = None
+        _OPEN_PARTIES.append(self)
         self.open()
 
     def tick(self) -> None:
@@ -64,6 +76,7 @@ class Party:
 
     def open(self) -> None:
         db = script.open_db(str(self.path))
+        self._db = db
         originals = SqliteArtifactStore(db, "x-deal-v1", [self.signer.public_key()])
         originals.init()
         self.shelf = Shelf.open_sqlite(str(self.path), operator=self.name, signer=self.signer,
@@ -79,14 +92,22 @@ class Party:
             self.tick()
             self.cadence.migrate(self.now)
 
+    def close(self) -> None:
+        if self.shelf is not None:
+            self.shelf.release()
+            self.shelf = None
+        if self._db is not None:
+            self._db.close()
+            self._db = None
+
     def reopen(self) -> None:
-        self.shelf.release()
+        self.close()
         self.open()
 
     def reopen_as(self, other: "Party") -> None:
         # Go's sealOnNewShelf: the same party, another party's record key,
         # a new shelf file.
-        self.shelf.release()
+        self.close()
         self.signer = other.signer
         self.path = self.dir / "fork.db"
         self.open()

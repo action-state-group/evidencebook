@@ -55,14 +55,6 @@ done
 checksums aac/vectors/interop-profile-v0 || fail "§1 checksums"
 
 step "§2 Go and evidencebook"
-go version
-v=$(go env GOVERSION | sed 's/^go//')
-go_new_enough() {  # go_new_enough VERSION: 1.27.5 or newer, the go line of the modules the page builds
-  [[ "$1" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))? ]] || return 1
-  local major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[4]:-0}
-  ((major > 1 || minor > 27 || (minor == 27 && patch >= 5)))
-}
-go_new_enough "$v" || fail "Go $v; the page needs 1.27.5 or newer"
 if [ -n "${EB_DIR:-}" ]; then
   EB=$(cd "$EB_DIR" && pwd)
 else
@@ -70,6 +62,14 @@ else
   git -C evidencebook checkout -q "$EB_REF"
   EB=$WORK/evidencebook
 fi
+(cd "$EB/test/interop" && go version)
+v=$(cd "$EB/test/interop" && go env GOVERSION | sed 's/^go//')
+go_new_enough() {  # go_new_enough VERSION: 1.27.5 or newer, the go line of the modules the page builds
+  [[ "$1" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))? ]] || return 1
+  local major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[4]:-0}
+  ((major > 1 || minor > 27 || (minor == 27 && patch >= 5)))
+}
+go_new_enough "$v" || fail "Go $v; the page needs 1.27.5 or newer"
 cd "$EB"
 echo "evidencebook $(git rev-parse HEAD)"
 # The page writes its requests and replies to run/. A run/ from an earlier
