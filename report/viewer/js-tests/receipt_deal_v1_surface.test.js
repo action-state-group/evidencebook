@@ -3389,8 +3389,9 @@ describe("#556 step 2: the R1 template, one page with four modes", () => {
       adj.host.L0.textContent +
       adj.host.L1.textContent +
       adj.host.L2.textContent;
-    expect(text).toContain("It leaves out names, payees and contact details.");
-    expect(text).not.toContain("lists nothing as left out");
+    expect(text).toContain(
+      "A shared copy for an adjudicator. The file lists nothing as left out.",
+    );
     expect(text).not.toMatch(/Left out of this copy: ?\./);
   });
 

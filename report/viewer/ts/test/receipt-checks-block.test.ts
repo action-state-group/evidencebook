@@ -170,6 +170,216 @@ describe("the side the records are from", () => {
   });
 });
 
+const paidPage = (
+  edit: (model: any, leg: Obj) => void, // eslint-disable-line @typescript-eslint/no-explicit-any
+) =>
+  editedDealPage(fixture("buyer-paid", "keep-copy"), (model: any) => {
+    // eslint-disable-line @typescript-eslint/no-explicit-any
+    model.role = "buyer";
+    edit(
+      model,
+      model.sealed_steps.find((s: Obj) => s.leg !== null),
+    );
+  });
+
+/** The buyer-paid model with a row of *value* the seller owes, the payment turned into the given record of it or removed. */
+const cashback =
+  (
+    record: "received" | "paid" | "both" | "none",
+    role: "buyer" | "seller" = "buyer",
+  ) =>
+  (model: any, step: Obj): void => {
+    // eslint-disable-line @typescript-eslint/no-explicit-any
+    model.role = role;
+    const row = structuredClone(model.rows[0]);
+    row.id = "cashback";
+    row.owed_by = "seller";
+    // A sum of its own, so the purchase's record is not read as the cashback.
+    row.owed.amount_minor = 4000;
+    model.rows.push(row);
+    const amount = structuredClone(step.money.amount);
+    amount.value.value = String(row.owed.amount_minor);
+    amount.value.assetCode = row.owed.currency;
+    const leg = (side: "buyer" | "seller"): Obj => {
+      const s = structuredClone(step);
+      s.record = (side === "buyer" ? "ab" : "cd").repeat(32);
+      s.book = { value: side === role ? "holder" : "other", src: step.leg.src };
+      s.leg.value.leg = side === "buyer" ? "payee_observed" : "payer_observed";
+      s.leg.value.status = "settled";
+      s.money =
+        side === "buyer"
+          ? { received: structuredClone(amount) }
+          : { amount: structuredClone(amount) };
+      return s;
+    };
+    if (record === "received" || record === "both")
+      model.sealed_steps.push(leg("buyer"));
+    if (record === "paid" || record === "both")
+      model.sealed_steps.push(leg("seller"));
+  };
+
+const owesLine = (el: Element): string =>
+  el.querySelector('[data-seller-owes="cashback"]')?.textContent ?? "";
+
+describe("money the seller pays the buyer by the deal", () => {
+  it.each([
+    ["received", "buyer", "the seller pays you", "You recorded receiving it."],
+    ["paid", "buyer", "the seller pays you", "The seller recorded paying it."],
+    [
+      "received",
+      "seller",
+      "you pay the buyer",
+      "The buyer recorded receiving it.",
+    ],
+    ["paid", "seller", "you pay the buyer", "You recorded paying it."],
+    [
+      "none",
+      "buyer",
+      "the seller pays you",
+      "Nothing is recorded as paid yet.",
+    ],
+  ] as const)(
+    "says who recorded it (%s, the %s's own page)",
+    async (record, role, who, said) => {
+      const el = await paidPage(cashback(record, role));
+      expect(owesLine(el)).toMatch(
+        new RegExp(`^By this deal ${who} \\S+ \\(cashback\\)\\. `, "u"),
+      );
+      expect(owesLine(el).endsWith(said)).toBe(true);
+    },
+  );
+
+  it("says both records where the file holds both", async () => {
+    const el = await paidPage(cashback("both"));
+    expect(owesLine(el)).toContain(
+      "You recorded receiving it. The seller recorded paying it.",
+    );
+  });
+});
+
+describe("a balance left", () => {
+  const short = (value: string) => (model: any, step: Obj) => {
+    // eslint-disable-line @typescript-eslint/no-explicit-any
+    step.money.amount.value.value = value;
+    model.settled = false;
+    model.rows[0].status = "not_due";
+  };
+
+  it("says what is not recorded as paid", async () => {
+    const el = await paidPage(short("100"));
+    expect(el.textContent).toMatch(/\$[\d,.]+ not recorded as paid/u);
+  });
+
+  it("says no balance of a term both sides agreed", async () => {
+    const el = await paidPage((model: any, step: Obj) => {
+      // eslint-disable-line @typescript-eslint/no-explicit-any
+      short("100")(model, step);
+      model.rows[0].status = "agreed";
+    });
+    expect(el.textContent).not.toContain("not recorded as paid");
+  });
+
+  it("says nothing where the whole sum is recorded", async () => {
+    const el = await paidPage(() => {});
+    expect(el.textContent).not.toContain("not recorded as paid");
+  });
+});
+
+describe("a payment and its refund", () => {
+  const refunded = (value: string | null) => (model: any, step: Obj) => {
+    // eslint-disable-line @typescript-eslint/no-explicit-any
+    const back = structuredClone(step);
+    back.record = "ef".repeat(32);
+    back.refund = true;
+    back.reverses = true;
+    back.leg.value.leg = "payee_observed";
+    back.money = { received: structuredClone(step.money.amount) };
+    if (value !== null) back.money.received.value.value = value;
+    model.sealed_steps.push(back);
+  };
+
+  it("closes with both recorded as settled", async () => {
+    const el = await paidPage(refunded(null));
+    expect(el.textContent).toContain(
+      "The payment and its refund are recorded as settled; this page checks no payment proof.",
+    );
+  });
+
+  it.each([
+    [
+      null,
+      /^Payment recorded and refunded: the buyer recorded receiving \S+ back\.$/u,
+    ],
+    ["100", /^Payment recorded; the buyer recorded receiving \S+ back\.$/u],
+  ])("says it on a shared copy (%s)", async (value, line) => {
+    const el = await editedDealPage(
+      fixture("shop-unsigned", "seller-shared"),
+      (model: any) => {
+        // eslint-disable-line @typescript-eslint/no-explicit-any
+        const step = model.sealed_steps.find((s: Obj) => s.leg !== null);
+        refunded(value)(model, {
+          ...step,
+          money: { amount: step.money.received },
+        });
+        model.sealed_steps.at(-1).book = {
+          value: "other",
+          src: step.leg.src,
+        };
+      },
+    );
+    expect(headline(el)).toMatch(line);
+  });
+});
+
+describe("the step that records a cashback", () => {
+  it("is not worded as a payment for the purchase", async () => {
+    const el = await paidPage(cashback("both"));
+    expect(el.textContent).toMatch(/You recorded receiving \S+ \(cashback\)/u);
+    expect(el.textContent).toMatch(
+      /The seller recorded paying \S+ \(cashback\)/u,
+    );
+  });
+});
+
+// A refund's or a remedy's settle among the records a term rests on (#3473).
+describe("a leg that gives money back", () => {
+  it("is marked not checked in the records the term rests on", async () => {
+    const el = await editedDealPage(
+      fixture("cash", "cash-one"),
+      (model: any) => {
+        // eslint-disable-line @typescript-eslint/no-explicit-any
+        model.sealed_steps.find((s: Obj) => s.leg !== null).refund = true;
+      },
+    );
+    const marked = [...el.querySelectorAll("li[data-basis]")].filter((li) =>
+      li.querySelector("[data-not-checked]"),
+    );
+    expect(marked.map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/not checked$/u),
+    ]);
+  });
+
+  it.each(["reverses", "remedy_for"])(
+    "is not read as a payment of the row (%s)",
+    async (member) => {
+      const bundle = read("cash", "cash-one.bundle.json") as Obj;
+      const relied = bundle["extensions"]["x-deal-v1"]["book"]["relied_on"];
+      for (const entry of Object.values(relied) as Obj[])
+        if (entry["record"].settlement)
+          entry["payload"].body[member] = "ab".repeat(32);
+      let legs = -1;
+      await editedDealPage(
+        { ...fixture("cash", "cash-one"), bundle: () => bundle },
+        (model: any) => {
+          // eslint-disable-line @typescript-eslint/no-explicit-any
+          legs = model.rows.flatMap((r: Obj) => r.legs).length;
+        },
+      );
+      expect(legs).toBe(0);
+    },
+  );
+});
+
 describe("a payment step from the other side's records", () => {
   it.each([
     ["settled", /The buyer recorded paying \S+/u],
