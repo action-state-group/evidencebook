@@ -10,6 +10,7 @@ beside them the weaker case of a party that signs nothing for us; the agreement 
 This is also the one "signed input" design Steven ruled for a carrier's event (#3408), a mandate, a signed email and a party
 that signs but keeps no book: it follows the [seven choices](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8081171253)
 and [Sherlock's answers](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8100241039).
+Steven's rulings of 26 December 18:33Z (Buzz `c4ebd3d9`) are taken in as rulings, not questions.
 Code read at `7113b0da6`. `P` is `deal/go/dealprofile/x-deal-v1/PROFILE.md`, `P0` is the x-deal-v0 one, `I/` is
 `deal/go/internal/deal/`.
 
@@ -96,10 +97,16 @@ A signed object, named or not, whose key or domain is a party's, or bound to a p
 independent", as a referee is (`I/deal_v1_independence.go`). It is shown, never dropped.
 
 **What a signed object is.** The signer's own JWS or COSE object unchanged (for email, what DKIM signed), never a company
-format. Its key is one the agreement pins, or one in a directory the reader trusts; for a signer with a web address, the
-key file is read and sealed when the deal is agreed. A key the object itself points at shows only unaltered bytes.
+format. Its key comes by one of three routes: the agreement pins it; the agreement names a web address, whose key file is read and
+sealed when the deal is agreed; or it is in a directory the reader trusts. A role named in a sharing term (#3416) is
+recognised by the same routes. A key the object itself points at shows only unaltered bytes.
 The email's signature is checked and sealed when the email arrives, since those keys are replaced.
 The profile text of this member goes to Steven at its exact head.
+
+Each kind of signed object is declared with what its signature covers. Two more to declare: a signed HTTP message
+([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421): the components it lists; a body only through `Content-Digest`) and
+[Poppy's](https://github.com/action-state-group/agent-action-capsule/issues/1183) Session token (which agent made which
+request; the operation and the approval are unsigned, so they are only held).
 
 **Tying a message to a payment.** Only what the signature covers is read: for email, the signed headers and the signed
 body (DKIM need not sign `Subject`, and may sign only part of a body; an amount found outside the signed bytes is not
@@ -142,15 +149,22 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 
 ## 6. Two more cases, and the other users of this record
 
-**The carrier saw the complaint.** The buyer's claim is a deal record. Whoever carried it signs "saw this record" over its
-digest. The record holds that object as an `outside` input from the carrier: "signed by them; signed over this deal". It
-shows that the carrier states it saw the claim, at its stated time; not that the claim reached the shop or was read,
-unless the signed object itself says it was delivered there. With only a delivery email, it
-reads as that email, checked or not.
+**The carrier saw the complaint (ruled).** The buyer's claim is a deal record. A carrier signs "saw this record" over
+its digest: the proof a notice reached the other side, and a signed input like the rest ("signed by them; signed over
+this deal"). The page states what was signed: the carrier saw it, at its stated time; not that anyone read it. With only
+a delivery email, it reads as that email, checked or not.
 
-**The provider's mandate.** An agent provider or wallet signs that this agent may act, over the agreement digest. Each
-side's mandate is sealed in its own deal book and travels in its own copy: "signed by them; signed over this deal". An
-absent one reads "no mandate from this side", never a failed check. The mandate's fields are not designed here.
+**The provider's mandate (ruled).** A reader may rely on the person's own signature, or on a mandate from a provider or
+wallet the agreement names. The page always says which: "your agent recorded your yes", "approved through {provider}" or
+"approved with your own key"; the person's signature still reads as missing until it is there. Each side's mandate is
+sealed in its own deal book and travels in its own copy; an absent one reads "no mandate from this side", never a failed
+check. An AP2 mandate signs a checkout, not our agreement: it is "signed over this deal" only where the agreement carries
+that checkout's digest, which x-deal-v1 has no member for today; until then it is matched by the checkout's number. The
+adapter reads a plain JWS mandate and not yet the selective-disclosure (SD-JWT) form
+(`examples/ard/ucp/ap2.py:7-9`). A mandate's other fields are not designed here.
+
+A standing permission (ruled) shows the seller's side, before the agreement, at most that this seller and these items
+are allowed, never an amount range or a budget; after it, only what the payment rail requires.
 
 **A carrier's event (#3408)** is this record with `role: carrier`; its format is the carrier's own, not designed here.
 Until a carrier signs, its email is `source: email`. **A party that signs but keeps no book** (#3407) is the "signed by
