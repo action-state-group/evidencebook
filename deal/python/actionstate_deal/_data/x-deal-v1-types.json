@@ -3324,6 +3324,13 @@
     "omitempty": true
    },
    {
+    "name": "other_terms",
+    "type": {
+     "slice": "string"
+    },
+    "omitempty": true
+   },
+   {
     "name": "proof_held",
     "type": "bool"
    },

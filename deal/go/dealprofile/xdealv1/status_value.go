@@ -100,7 +100,11 @@ type StatusBooks struct {
 	CaseBook                []StatusRecord           `json:"case_book"`
 	ConflictingFinalRulings []string                 `json:"conflicting_final_rulings,omitempty"`
 	Payments                map[string]PaymentResult `json:"payments,omitempty"`
-	ProofHeld               bool                     `json:"proof_held"`
+	// OtherTerms are the record digests of the settles held that do not
+	// answer the offer's terms leg, which only the holder of the pairs can
+	// read: a report follows no supersedes into one (actionstate#3473).
+	OtherTerms []string `json:"other_terms,omitempty"`
+	ProofHeld  bool     `json:"proof_held"`
 	// RulingsUnnamed is how many counted rulings of the deal's adjudicator
 	// the holder holds that neither book names yet (#527): the receive call
 	// names each, so a nonzero count is a naming that failed or waits.

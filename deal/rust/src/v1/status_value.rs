@@ -134,6 +134,11 @@ pub struct StatusBooks {
     pub conflicting_final_rulings: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub payments: BTreeMap<String, PaymentResult>,
+    /// The settles held that do not answer the offer's terms leg (Go
+    /// `StatusBooks.OtherTerms`; actionstate#3473).
+    #[serde(default, deserialize_with = "null_as_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_terms: Vec<String>,
     #[serde(default)]
     pub proof_held: bool,
     #[serde(default, skip_serializing_if = "is_zero_usize")]

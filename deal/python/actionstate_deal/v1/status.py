@@ -150,6 +150,7 @@ class _Books:
     proof_held: bool = False
     rulings_unnamed: int = 0
     challenge_decisions_unnamed: int = 0
+    other_terms: list[str] = field(default_factory=list)  # Go ``StatusBooks.OtherTerms``
 
 
 def _read_books(b: Any) -> _Books:
@@ -169,6 +170,7 @@ def _books_of(d: dict) -> _Books:
         checks={row: p["check"] for row, p in payments.items() if p["check"]},
         proof_held=d["proof_held"], rulings_unnamed=d["rulings_unnamed"],
         challenge_decisions_unnamed=d["challenge_decisions_unnamed"],
+        other_terms=d.get("other_terms") or [],
     )
 
 
