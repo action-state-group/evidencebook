@@ -226,7 +226,7 @@ func dealDeadlines(events []sealedEvent, now time.Time, remindDays int) []dealDe
 				d.Status, d.ResolvedBy = "resolved", later.CapsuleID
 				how := "recorded by the agent"
 				if r.Email != nil && r.Verified {
-					how = emailNamed(r.Email.DKIM, dealShop(events)) + ", signature checked"
+					how = emailNamedUnsigned(r.Email.DKIM, dealShop(events)) + ", signature checked"
 				}
 				d.Holds = fmt.Sprintf("Resolved: a record sealed at %s resolves it (%s).", later.Event.At, how)
 				break
@@ -400,7 +400,7 @@ func dealCancellations(events []sealedEvent) []dealCancellation {
 			c.ConfirmedAt = at
 			c.Merchant = "confirmed"
 			c.Steps = append(c.Steps, confirmed.CapsuleID)
-			c.Proven = append(c.Proven, sentenceStart(emailNamed(m.DKIM, dealShop(events)))+", dated "+at+", says the cancellation went through ("+emailVerdictWordsFor(m.DKIM, dealShop(events))+").")
+			c.Proven = append(c.Proven, sentenceStart(emailNamedUnsigned(m.DKIM, dealShop(events)))+", dated "+at+", says the cancellation went through ("+emailVerdictWordsFor(m.DKIM, dealShop(events))+").")
 			if c.CancelBy != "" && len(at) >= 10 && at[:10] > c.CancelBy {
 				c.NotProven = append(c.NotProven, "The email is dated after the cancel-by date; it does not show the shop received the cancel in time.")
 			}

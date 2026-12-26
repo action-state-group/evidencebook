@@ -768,7 +768,33 @@ func TestAnotherSendersAmountIsShownWithoutAConclusion(t *testing.T) {
 				text = f.Text
 			}
 		}
-		assert.Equal(t, "shop.example's email gives $64.00. This deal says $48.00.", text)
+		assert.Equal(t, "Another sender's signed email gives $64.00. This deal says $48.00.", text)
 		assert.Equal(t, "shop.example's email gives $64.00. This deal says $48.00.", lateReceiptLine(events, last))
 	})
+}
+
+// A copy for the decider or the other side withholds the signing domain, so no
+// sentence it repeats may name a sender that is not the shop.
+func TestASharedCopyDoesNotNameAnotherSender(t *testing.T) {
+	dealFixture(t)
+	setDealClock(t, "2026-10-03T21:00:00Z")
+	stubDNS(t, map[string]string{merchantSelector + "._domainkey.shop.example": merchantKeyTXT(t), dmarcName: merchantDMARC(t)})
+	id := dealRun(t, "open", "--input", writeJSON(t, `{
+		"type": "purchase", "channel": "web",
+		"intent": {"verbatim": "Buy stickers, no more than $100", "max_total_minor": 10000, "allowed": ["pay"]},
+		"who": {"name": "Kettle", "domain": "kettle.example"},
+		"terms": {"item": "sticker pack", "quantity": 1, "price_minor": 4800, "currency": "USD"},
+		"recourse": {"rail": "card", "refundable": true}
+	}`))["deal_id"].(string)
+	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":4800,"authorized_max_minor":4800}`))
+	dealRun(t, "note", "--deal", id, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":4800,"rail":"card","reference":"card ending 4242"}`))
+	dealRun(t, "note", "--deal", id, "--kind", "evidence", "--email", filepath.Join(merchantFixture, "confirmation.eml"))
+	for _, audience := range []string{"adjudicator", "counterparty"} {
+		page := filepath.Join(t.TempDir(), audience+".html")
+		dealRun(t, "report", "--deal", id, "--share", audience, "--to", "the reader", "--html", page)
+		body, err := os.ReadFile(page)
+		require.NoError(t, err)
+		assert.NotContains(t, string(body), "shop.example's email", audience)
+		assert.NotContains(t, string(body), "names shop.example", audience)
+	}
 }

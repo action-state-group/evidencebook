@@ -971,9 +971,21 @@ func emailNamed(v merchantEmailVerdict, shop dealWho) string {
 	return "an email that names " + v.FromDomain + " as its sender"
 }
 
+// emailNamedUnsigned is emailNamed with no domain in it, for the sentences a
+// shared copy repeats: such a copy withholds the signing domain.
+func emailNamedUnsigned(v merchantEmailVerdict, shop dealWho) string {
+	switch {
+	case signedByShop(v, shop):
+		return "the shop's email"
+	case v.Result == "pass" && v.Merchant:
+		return "another sender's signed email"
+	}
+	return "an email whose sender is not confirmed"
+}
+
 // sentenceStart capitalizes a leading article; a domain name is left as written.
 func sentenceStart(s string) string {
-	for _, article := range []string{"the ", "an "} {
+	for _, article := range []string{"the ", "an ", "another "} {
 		if strings.HasPrefix(s, article) {
 			return strings.ToUpper(s[:1]) + s[1:]
 		}
@@ -1029,7 +1041,7 @@ func merchantDidSources(events []sealedEvent) []string {
 	var out []string
 	for _, se := range events {
 		if e := se.Event.Evidence; e != nil && e.Email != nil && e.Verified {
-			out = append(out, emailNamed(e.Email.DKIM, dealShop(events))+", its signature checked against the signing domain's key sealed at "+se.Event.At)
+			out = append(out, emailNamedUnsigned(e.Email.DKIM, dealShop(events))+", its signature checked against the signing domain's key sealed at "+se.Event.At)
 		}
 	}
 	return out
@@ -1343,7 +1355,7 @@ func merchantReport(events []sealedEvent, state dealState) ([]dealMerchantRow, [
 		// Only the shop's own signed email is stated as a conclusion; any other
 		// email is named and its numbers are set beside the deal's.
 		shop := dealShop(events)
-		own, named := signedByShop(m.DKIM, shop), emailNamed(m.DKIM, shop)
+		own, named := signedByShop(m.DKIM, shop), emailNamedUnsigned(m.DKIM, shop)
 		if approved != nil {
 			row.Approved, row.ApprovedBasis = formatMoney(*approved, approvedCur), basis
 		}
