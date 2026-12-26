@@ -973,15 +973,24 @@ describe("a card that leaves deals out (input.incomplete, #2597)", () => {
 });
 
 describe("an owner's store with no deals yet says its times as a page with a deal does (#2838)", () => {
-  it("marks each time with its instant, so the scripted page puts it in the reader's zone", () => {
+  it("puts every time the scripted page shows in the reader's zone; the static page keeps UTC", () => {
     const input = clone(cases["owner-deals-buyer"] as Json);
     input["rows"] = [];
-    const page = pageOf(input);
-    expect(page.textContent).toContain("There are no deals in this store yet.");
-    const div = document.createElement("div");
-    div.innerHTML = historyViewHtml(input);
-    expect(
-      div.querySelectorAll('data[data-derive="minute"][data-time]').length,
-    ).toBeGreaterThan(0);
+    expect(pageOf(input).textContent).toContain("02:30 UTC");
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Asia/Kathmandu";
+    try {
+      const div = document.createElement("div");
+      expect(renderHistoryView(input, div)).toBe(true);
+      div.querySelector("[data-technical-details]")?.remove();
+      expect(div.textContent).toContain(
+        "There are no deals in this store yet.",
+      );
+      expect(div.textContent).not.toMatch(/\d{2}:\d{2} UTC/u);
+      expect(div.textContent!.match(/GMT\+5:45/gu)!.length).toBeGreaterThan(1);
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
   });
 });

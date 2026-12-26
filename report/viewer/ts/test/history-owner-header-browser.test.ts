@@ -105,6 +105,39 @@ describe.skipIf(executablePath === undefined)(
         }
       });
 
+    it("keeps a long title and a long local time apart (#2905)", async () => {
+      for (const width of [560, 1280]) {
+        const tab = await browser.newPage({
+          viewport: { width, height: 900 },
+        });
+        try {
+          await tab.emulateMedia({ media: "screen" });
+          await tab.goto(
+            pathToFileURL(join(DIR, "owner-deals-buyer.html")).href,
+          );
+          await tab.locator(".cvh-header .cvh-title").evaluate((e) => {
+            e.textContent = "History · " + "Kestrel Print and Sons ".repeat(6);
+          });
+          await tab.locator(".cvh-header time").evaluate((e) => {
+            e.textContent = "Sep 29, 2026, 3:45 PM GMT+5:45";
+          });
+          // The text's own boxes, not the elements': a run that cannot wrap spills past its column.
+          const gap = (await tab.evaluate(`(() => {
+            const box = (s) => {
+              const r = document.createRange();
+              r.selectNodeContents(document.querySelector(s));
+              return [...r.getClientRects()];
+            };
+            const title = Math.max(...box(".cvh-header .cvh-title").map((r) => r.right));
+            return Math.min(...box(".cvh-header-side").map((r) => r.left)) - title;
+          })()`)) as number;
+          expect(gap, String(width)).toBeGreaterThanOrEqual(0);
+        } finally {
+          await tab.close();
+        }
+      }
+    });
+
     it("keeps one header layout at 1280px for a short and a long title (#2905)", async () => {
       const tab = await browser.newPage({
         viewport: { width: 1280, height: 900 },
