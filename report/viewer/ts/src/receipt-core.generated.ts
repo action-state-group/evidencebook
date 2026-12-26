@@ -6093,6 +6093,23 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
   // paidByBuyer for the lines that say how the payment went: where the copy does not say the holder's side (a withheld
   // agreement), the holder is read as the buyer, as ownLegs reads it, so only money the holder paid counts.
   function holdersPayment(model, s) { return paidByBuyer({ role: model.role === "seller" ? "seller" : "buyer" }, s); }
+  // A whole number of 10^-from units written in 10^-to units, to >= from.
+  function atScale(value, from, to) { return (value + "0".repeat(to - from)).replace(/^0+(?=.)/, ""); }
+  // What a leg settles (x-deal-v1 section 8): a payer's amount; a payee's received plus its receive_fee, since received
+  // is net of the fee (#3502). A fee that cannot be added to it (another unit, not a whole number) leaves no amount.
+  function legSettles(s) {
+    var one = function (m) { return m === null ? null : { money: m, summed: false }; };
+    if (own(s.money, "amount")) return one(s.money.amount.value);
+    if (!own(s.money, "received")) return null;
+    var received = s.money.received.value;
+    if (!own(s.money, "receive_fee")) return one(received);
+    var parts = [received, s.money.receive_fee.value];
+    var whole = function (m) { return m !== null && isMap(m) && /^\d+$/.test(str(get(m, "value")) || "") && int(get(m, "assetScale")) !== null && get(m, "assetScale") >= 0 && get(m, "assetScale") <= 255; };
+    if (!parts.every(whole) || str(get(parts[0], "assetCode")) !== str(get(parts[1], "assetCode"))) return null;
+    var scale = Math.max(get(parts[0], "assetScale"), get(parts[1], "assetScale"));
+    var sum = parts.reduce(function (acc, m) { return addDigits(acc, atScale(get(m, "value"), get(m, "assetScale"), scale)); }, "0");
+    return { money: { value: sum, assetCode: get(parts[0], "assetCode"), assetScale: scale }, summed: true };
+  }
   // Each such term with the records of the one payment it is settled by.
   function settledByTerm(model, wanted) {
     var fit = termPayments(model, wanted);
@@ -6134,17 +6151,23 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
       if (!paidByBuyer(model, s)) return;
       // The failed payment is the page's own side's attempts (payer's for a buyer, payee's for a seller), read at their own scale.
       if (wanted === "failed" && ownLegs(model).indexOf(s) < 0) return;
-      var money = own(s.money, "amount") ? s.money.amount.value : own(s.money, "received") ? s.money.received.value : null;
+      var settles = legSettles(s);
+      var money = settles === null ? null : settles.money;
       if (money === null || !isMap(money)) return;
       // The payment's legs may state its amount in different scales (a payer's msat, a payee's sat): each is one reading of it.
       // Cash with no value has no reference to share (#3433): each such record is its own payment, however equal the amounts.
       var ref = leg.payment_ref;
       var key = ref !== null && !(ref.type === CASH_REF && ref.value === "") ? ref.type + ":" + ref.value : "record:" + s.record;
       // Retries of one amount are one payment (each retry has its own reference); another amount is another payment.
-      if (wanted === "failed") key = "failed:" + String(get(money, "value")) + "|" + str(get(money, "assetCode")) + "|" + int(get(money, "assetScale"));
+      if (wanted === "failed") {
+        // One amount written at two scales is one amount: compare it in its shortest form.
+        var digits = String(get(money, "value")), places = int(get(money, "assetScale"));
+        while (places > 0 && /[0-9]0$/.test(digits)) { digits = digits.slice(0, -1); places--; }
+        key = "failed:" + digits + "|" + str(get(money, "assetCode")) + "|" + places;
+      }
       if (!own(payments, key)) payments[key] = { readings: [], steps: [] };
       payments[key].steps.push(s);
-      payments[key].readings.push({ value: String(get(money, "value")), unit: str(get(money, "assetCode")), scale: int(get(money, "assetScale")) });
+      payments[key].readings.push({ value: String(get(money, "value")), unit: str(get(money, "assetCode")), scale: int(get(money, "assetScale")), summed: settles.summed });
     });
     // The scale the report's `owed.amount_minor` counts in: BTC in msat (scale 11, formatAmount); another currency's own exponent.
     var minorScale = function (currency) { return currency === "BTC" ? 11 : own(EXPONENT, currency) ? EXPONENT[currency] : currency === null ? null : 2; };
@@ -6152,7 +6175,14 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     var candidates = rows.map(function (r) {
       if (r.owed_by !== "buyer" || r.owed.amount_minor === null || r.owed.currency === null) return [];
       var want = String(r.owed.amount_minor), scale = minorScale(r.owed.currency);
-      return list.filter(function (p) { return p.readings.some(function (m) { return m.value === want && m.unit === r.owed.currency && m.scale === scale; }); });
+      // A single recorded amount matches in the term's own scale only. A payee's sum is compared as integers at the
+      // larger scale (section 8), since its two parts need not share the term's.
+      var same = function (m) {
+        if (!m.summed) return m.value === want && m.scale === scale;
+        var at = Math.max(m.scale, scale);
+        return atScale(m.value, m.scale, at) === atScale(want, scale, at);
+      };
+      return list.filter(function (p) { return p.readings.some(function (m) { return m.unit === r.owed.currency && same(m); }); });
     });
     return { rows: rows, candidates: candidates };
   }
@@ -9188,7 +9218,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "b5b709290a688b031966765db24a9e9c39a432755d0ea6d5e6c54a30ce3ea8ec",
+      "script_sha256": "c8f9e291d60507c4dd22d75ea182075ab715e2ed948a5d113d36b162837320fb",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9235,7 +9265,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "37ecedb9d7741d678ad67771e3743656c275b20ba49034eda96093aa882e5bc7",
+      "script_sha256": "491a4c6ac01e8b1e2f79534aea99a52b06f1e673fb6f34de1f0f27a327f4f202",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9281,7 +9311,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "4dc234c681dc27e5f2756ec3d8a1975beb19e7744b31cd37c2a8cefbf780e4d1",
+      "script_sha256": "211cb840c7d64cbc81f46c8092d57a5be173ade096e59d0b5c4342ba11f0981b",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9329,7 +9359,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "f17507a7568c1a790acde148833a2aeeba41a993903699ac2f5cd7ac948811a9",
+      "script_sha256": "c1b96ddfe99ac0b5ca03c784b6306f36bd526708b245b93a868d945ae4a7eb52",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9371,7 +9401,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "35dccadc1e09af096db8f3882e8dc54dafae8ce58dcdd749772913c00f258239",
+      "script_sha256": "9d7ebc8e2b81f0d722be977152b92db12671587fd874a4584d80a3187856b097",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",

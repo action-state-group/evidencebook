@@ -6089,6 +6089,23 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
   // paidByBuyer for the lines that say how the payment went: where the copy does not say the holder's side (a withheld
   // agreement), the holder is read as the buyer, as ownLegs reads it, so only money the holder paid counts.
   function holdersPayment(model, s) { return paidByBuyer({ role: model.role === "seller" ? "seller" : "buyer" }, s); }
+  // A whole number of 10^-from units written in 10^-to units, to >= from.
+  function atScale(value, from, to) { return (value + "0".repeat(to - from)).replace(/^0+(?=.)/, ""); }
+  // What a leg settles (x-deal-v1 section 8): a payer's amount; a payee's received plus its receive_fee, since received
+  // is net of the fee (#3502). A fee that cannot be added to it (another unit, not a whole number) leaves no amount.
+  function legSettles(s) {
+    var one = function (m) { return m === null ? null : { money: m, summed: false }; };
+    if (own(s.money, "amount")) return one(s.money.amount.value);
+    if (!own(s.money, "received")) return null;
+    var received = s.money.received.value;
+    if (!own(s.money, "receive_fee")) return one(received);
+    var parts = [received, s.money.receive_fee.value];
+    var whole = function (m) { return m !== null && isMap(m) && /^\d+$/.test(str(get(m, "value")) || "") && int(get(m, "assetScale")) !== null && get(m, "assetScale") >= 0 && get(m, "assetScale") <= 255; };
+    if (!parts.every(whole) || str(get(parts[0], "assetCode")) !== str(get(parts[1], "assetCode"))) return null;
+    var scale = Math.max(get(parts[0], "assetScale"), get(parts[1], "assetScale"));
+    var sum = parts.reduce(function (acc, m) { return addDigits(acc, atScale(get(m, "value"), get(m, "assetScale"), scale)); }, "0");
+    return { money: { value: sum, assetCode: get(parts[0], "assetCode"), assetScale: scale }, summed: true };
+  }
   // Each such term with the records of the one payment it is settled by.
   function settledByTerm(model, wanted) {
     var fit = termPayments(model, wanted);
@@ -6130,17 +6147,23 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
       if (!paidByBuyer(model, s)) return;
       // The failed payment is the page's own side's attempts (payer's for a buyer, payee's for a seller), read at their own scale.
       if (wanted === "failed" && ownLegs(model).indexOf(s) < 0) return;
-      var money = own(s.money, "amount") ? s.money.amount.value : own(s.money, "received") ? s.money.received.value : null;
+      var settles = legSettles(s);
+      var money = settles === null ? null : settles.money;
       if (money === null || !isMap(money)) return;
       // The payment's legs may state its amount in different scales (a payer's msat, a payee's sat): each is one reading of it.
       // Cash with no value has no reference to share (#3433): each such record is its own payment, however equal the amounts.
       var ref = leg.payment_ref;
       var key = ref !== null && !(ref.type === CASH_REF && ref.value === "") ? ref.type + ":" + ref.value : "record:" + s.record;
       // Retries of one amount are one payment (each retry has its own reference); another amount is another payment.
-      if (wanted === "failed") key = "failed:" + String(get(money, "value")) + "|" + str(get(money, "assetCode")) + "|" + int(get(money, "assetScale"));
+      if (wanted === "failed") {
+        // One amount written at two scales is one amount: compare it in its shortest form.
+        var digits = String(get(money, "value")), places = int(get(money, "assetScale"));
+        while (places > 0 && /[0-9]0$/.test(digits)) { digits = digits.slice(0, -1); places--; }
+        key = "failed:" + digits + "|" + str(get(money, "assetCode")) + "|" + places;
+      }
       if (!own(payments, key)) payments[key] = { readings: [], steps: [] };
       payments[key].steps.push(s);
-      payments[key].readings.push({ value: String(get(money, "value")), unit: str(get(money, "assetCode")), scale: int(get(money, "assetScale")) });
+      payments[key].readings.push({ value: String(get(money, "value")), unit: str(get(money, "assetCode")), scale: int(get(money, "assetScale")), summed: settles.summed });
     });
     // The scale the report's `owed.amount_minor` counts in: BTC in msat (scale 11, formatAmount); another currency's own exponent.
     var minorScale = function (currency) { return currency === "BTC" ? 11 : own(EXPONENT, currency) ? EXPONENT[currency] : currency === null ? null : 2; };
@@ -6148,7 +6171,14 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     var candidates = rows.map(function (r) {
       if (r.owed_by !== "buyer" || r.owed.amount_minor === null || r.owed.currency === null) return [];
       var want = String(r.owed.amount_minor), scale = minorScale(r.owed.currency);
-      return list.filter(function (p) { return p.readings.some(function (m) { return m.value === want && m.unit === r.owed.currency && m.scale === scale; }); });
+      // A single recorded amount matches in the term's own scale only. A payee's sum is compared as integers at the
+      // larger scale (section 8), since its two parts need not share the term's.
+      var same = function (m) {
+        if (!m.summed) return m.value === want && m.scale === scale;
+        var at = Math.max(m.scale, scale);
+        return atScale(m.value, m.scale, at) === atScale(want, scale, at);
+      };
+      return list.filter(function (p) { return p.readings.some(function (m) { return m.unit === r.owed.currency && same(m); }); });
     });
     return { rows: rows, candidates: candidates };
   }
