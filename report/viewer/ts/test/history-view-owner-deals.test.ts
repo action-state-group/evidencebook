@@ -971,3 +971,37 @@ describe("a card that leaves deals out (input.incomplete, #2597)", () => {
     expect(reasons(theirs).join("\n")).toContain("input.incomplete");
   });
 });
+
+describe("an owner's store with no deals yet says its times as a page with a deal does (#2838)", () => {
+  it("puts every time the scripted page shows in the reader's zone; the static page keeps UTC", () => {
+    const input = clone(cases["owner-deals-buyer"] as Json);
+    input["rows"] = [];
+    expect(pageOf(input).textContent).toContain("02:30 UTC");
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Asia/Kathmandu";
+    try {
+      const div = document.createElement("div");
+      expect(renderHistoryView(input, div)).toBe(true);
+      div.querySelector("[data-technical-details]")?.remove();
+      expect(div.textContent).toContain(
+        "There are no deals in this store yet.",
+      );
+      // The words the page's own formatter gives, in whatever locale the tests run under.
+      const local = new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(new Date("2026-11-30T02:30:00Z"));
+      expect(div.textContent).not.toContain("02:30 UTC,");
+      expect(div.textContent).not.toContain("02:30 UTC ");
+      // Both places that say the time: the header's "as of" line and the closing line of the checks.
+      expect(div.textContent!.split(local).length - 1).toBe(2);
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+});

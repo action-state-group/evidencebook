@@ -82,11 +82,11 @@ describe.skipIf(executablePath === undefined)(
             await tab.emulateMedia({ media: "screen" });
             await tab.goto(pathToFileURL(join(DIR, page)).href);
             const r = (await tab.evaluate(READ)) as Read;
-            // One row wherever the title and the tag line fit (Maya's); a longer pair wraps by width and never clips.
-            if (width >= 1280 && page === "owner-deals-buyer.html")
+            // At 1280 the title and the tag line share a row on every page, however long the title is (#2905); nothing clips.
+            if (width >= 1280) {
               expect(r.sameRow, page).toBe(true);
-            else if (width >= 1280) expect(r.fits, page).toBe(true);
-            else expect(r.stacked, page).toBe(true);
+              expect(r.fits, page).toBe(true);
+            } else expect(r.stacked, page).toBe(true);
             expect(r.h1, page).toMatch(MONO);
             if (r.h2 !== null) expect(r.h2, page).toMatch(MONO);
             if (r.tile !== null) expect(r.tile, page).toMatch(MONO);
@@ -104,5 +104,63 @@ describe.skipIf(executablePath === undefined)(
           }
         }
       });
+
+    it("keeps a long title and a long local time apart (#2905)", async () => {
+      for (const width of [560, 1280]) {
+        const tab = await browser.newPage({
+          viewport: { width, height: 900 },
+        });
+        try {
+          await tab.emulateMedia({ media: "screen" });
+          await tab.goto(
+            pathToFileURL(join(DIR, "owner-deals-buyer.html")).href,
+          );
+          await tab.locator(".cvh-header .cvh-title").evaluate((e) => {
+            e.textContent = "History · " + "Kestrel Print and Sons ".repeat(6);
+          });
+          await tab.locator(".cvh-header time").evaluate((e) => {
+            e.textContent = "Sep 29, 2026, 3:45 PM GMT+5:45";
+          });
+          // The text's own boxes, not the elements': a run that cannot wrap spills past its column.
+          const gap = (await tab.evaluate(`(() => {
+            const box = (s) => {
+              const r = document.createRange();
+              r.selectNodeContents(document.querySelector(s));
+              return [...r.getClientRects()];
+            };
+            const title = Math.max(...box(".cvh-header .cvh-title").map((r) => r.right));
+            return Math.min(...box(".cvh-header-side").map((r) => r.left)) - title;
+          })()`)) as number;
+          expect(gap, String(width)).toBeGreaterThanOrEqual(0);
+        } finally {
+          await tab.close();
+        }
+      }
+    });
+
+    it("keeps one header layout at 1280px for a short and a long title (#2905)", async () => {
+      const tab = await browser.newPage({
+        viewport: { width: 1280, height: 900 },
+      });
+      try {
+        await tab.emulateMedia({ media: "screen" });
+        await tab.goto(pathToFileURL(join(DIR, "owner-deals-buyer.html")).href);
+        for (const title of [
+          "History · Maya",
+          "History · Kestrel Print",
+          "History · " + "Kestrel Print and Sons ".repeat(6),
+        ]) {
+          await tab.locator(".cvh-header .cvh-title").evaluate((e, text) => {
+            e.textContent = text;
+          }, title);
+          const r = (await tab.evaluate(READ)) as Read;
+          expect(r.sameRow, title).toBe(true);
+          expect(r.fits, title).toBe(true);
+          expect(r.overflow, title).toBeLessThanOrEqual(0);
+        }
+      } finally {
+        await tab.close();
+      }
+    });
   },
 );
