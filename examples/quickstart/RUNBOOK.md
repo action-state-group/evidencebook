@@ -39,7 +39,7 @@ repository. If a step fails on a
 release newer than the one this page was last run on, say so in an issue on
 this repository instead of trying an older release by hand.
 
-Status: run by hand on 2026-12-10 on released capsulectl v0.1.10 (commit a070227a), with the mock judge and a fresh `HOME`: step 1's block for another commit, at this repository's commit a1335e1a, then steps 2, 3, 6, 7, 8, 8a, 8b and 9, with Codex drafting step 8a's pack and a model session as step 9's rater. `gh` was signed in by a token in the environment, not by `gh auth login`. Step 10's record counts and calendar were read from the rendered pages. Not run: `--main`, a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
+Status: run by hand on 2026-12-26 before the v0.47.0 release, with the mock judge and a fresh `HOME`: step 1's `--main` block at this repository's commit 19694c28 (capsulectl built from capsule-evidence 75dc14e), then steps 2, 3, 6, 7, 8, 8a, 8b, 8c and 9, with Codex drafting step 8a's pack (`codex exec`: its terminal UI did not start in the fresh `HOME`) and a model session as step 9's rater. The pages were read in headless Chrome. Not run: the released set-up, a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
 
 ## 1. Set up, once
 
