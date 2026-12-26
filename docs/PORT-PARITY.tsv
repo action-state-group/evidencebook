@@ -186,6 +186,7 @@ dealprofile/xdealv1	func	HeldCounterpartyHalfLog	x-deal-v1	frozen #2240	frozen #
 dealprofile/xdealv1	func	HeldCounterpartyHalfSeen	x-deal-v1	frozen #882	frozen #883
 dealprofile/xdealv1	func	HeldDispute	x-deal-v1	frozen #2190	frozen #2191
 dealprofile/xdealv1	func	HeldRuling	x-deal-v1	ported	ported
+dealprofile/xdealv1	func	HeldStatement	x-deal-v1	frozen #3488	frozen #3489
 dealprofile/xdealv1	func	KnownTime	x-deal-v1	ported	frozen #653
 dealprofile/xdealv1	func	MakeCounterpartyHalf	x-deal-v1	frozen #882	frozen #883
 dealprofile/xdealv1	func	MatchAsk	x-deal-v1	ported	ported
