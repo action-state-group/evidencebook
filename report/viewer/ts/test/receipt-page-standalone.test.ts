@@ -98,4 +98,40 @@ describe("a receipt page and a deal copy's standalone report (#412)", () => {
       "failed",
     );
   });
+
+  it("names the failed check ahead of every list of passed ones, and counts it among the checks run (#3366)", async () => {
+    const b = keep();
+    const x = (b["extensions"] as Obj)["x-deal-report/v0"] as Obj;
+    (x["agent_input"] as Obj)["audience"] = "adjudicator";
+    const root = await page(b);
+    const section = root.querySelector("[data-checked]")!;
+    const failed = section.querySelector('[data-check="deal-report-capsule"]')!;
+    // In the result box at the top, outside every fold.
+    expect(failed.closest("[data-overview]")).not.toBeNull();
+    expect(failed.closest("[data-overview] details")).toBeNull();
+    expect(failed.closest("[hidden]")).toBeNull();
+    // Anywhere on the page, not only in the checked section.
+    const passed = [
+      ...root.querySelectorAll(
+        'li[data-check-status="pass"], ul[data-checks="page"] > li',
+      ),
+    ];
+    expect(passed.length).toBeGreaterThan(0);
+    for (const item of passed)
+      expect(
+        failed.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING,
+        item.textContent ?? "",
+      ).not.toBe(0);
+    const total = (key: string): number =>
+      Number(
+        section.querySelector(`[data-total="${key}"] strong`)?.textContent,
+      );
+    // The ten numbered checks all passed; the report's check is the eleventh.
+    expect(
+      section.querySelectorAll('ol > li[data-check-status="pass"]'),
+    ).toHaveLength(10);
+    expect([total("run"), total("passed"), total("failed")]).toEqual([
+      11, 10, 1,
+    ]);
+  });
 });
