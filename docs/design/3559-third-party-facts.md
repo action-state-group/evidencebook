@@ -85,10 +85,12 @@ named adjudicator). It is sent to the other side, which must receive it to count
 name the same commitment. The row's `relied_on` lists it, so a copy of that row carries it. Readers from before the
 member refuse it: both sides and the adjudicator update first. It is a one-way door.
 
-**Opening.** A dispute copy made for a named reader carries the opening with the record: the bytes, the key and DMARC
-records and the nonce, with who supplied them (the sealing side) and when (the record's `at`). So it checks alone
-(#3542 requirements 4 and 10), with nothing asked of the holder afterwards. Every other copy carries the record only,
-and its reader shows the source, `checked` and `tie` as the holder's statement, without checking a signature.
+**What a copy carries.** The record travels with its row (`relied_on`); one with no row (a mandate) travels with the
+agreement, in every copy. The signer's object travels with it where it holds no private text (a mandate, a carrier's
+event), so any reader of the copy checks it. An email, or anything that names a person, travels only when the holder
+chooses to open it to a named reader: then that copy carries the bytes, the key and DMARC records and the nonce, with who
+supplied them (the sealing side) and when (the record's `at`), and checks alone (#3542 requirements 4 and 10). A copy
+without the object never says "signed by them": it shows the source, `checked` and `tie` as the holder's statement.
 
 A signed object, named or not, whose key or domain is a party's, or bound to a party's operator, is shown as "not
 independent", as a referee is (`I/deal_v1_independence.go`). It is shown, never dropped.
@@ -131,7 +133,7 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 3. The email is forwarded to the buyer's other address and noted again. Attached: same signature, nothing new is
    sealed. Inline: a second record, "the holder's record only"; it adds nothing.
 4. It arrives twice from the processor: same signature, nothing new is sealed.
-5. Dispute: the buyer's dispute copy for the adjudicator carries the record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
+5. Dispute: the buyer chooses to open the email to the adjudicator, so that copy carries the record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
    signature matches the key the buyer disclosed for the processor's domain (that the domain published it is the
    buyer's word, unless DNS still shows it). It does not read: the money reached the card. The adjudicator weighs it;
    for the bank's own word they need another message, today again an email.
@@ -140,9 +142,10 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 
 ## 6. Two more cases, and the other users of this record
 
-**A complaint reached the shop.** The buyer's claim is a deal record. Whoever carried it signs "saw this record" over its
+**The carrier saw the complaint.** The buyer's claim is a deal record. Whoever carried it signs "saw this record" over its
 digest. The record holds that object as an `outside` input from the carrier: "signed by them; signed over this deal". It
-shows the carrier saw the claim, at the carrier's stated time; not that the shop read it. With only a delivery email, it
+shows that the carrier states it saw the claim, at its stated time; not that the claim reached the shop or was read,
+unless the signed object itself says it was delivered there. With only a delivery email, it
 reads as that email, checked or not.
 
 **The provider's mandate.** An agent provider or wallet signs that this agent may act, over the agreement digest. Each
@@ -168,6 +171,6 @@ required to be named (naming it tells the seller who it is); no format of ours i
 signed object and their ordinary email are taken as they are.
 
 1. **Is an outside word shown and weighed, and never moves the status by itself?** Recommend **yes**.
-2. **May the record travel to the other side as a commitment, the bytes opened only to a named reader?** Recommend
+2. **May the record travel to the other side as a commitment, private text opened only to a named reader?** Recommend
    **yes**. Older readers refuse it, so readers ship first. The alternative, the holder's journal only, never reaches a
    dispute.
