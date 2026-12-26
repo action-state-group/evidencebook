@@ -72,7 +72,7 @@ def recomputed_register_rows(source):
 class OnePack(unittest.TestCase):
     def test_version_and_id(self):
         s = load()
-        self.assertEqual((s["pack_id"], s["pack_version"]), ("eu-ai-act-obligations", "0.5.7"))
+        self.assertEqual((s["pack_id"], s["pack_version"]), ("eu-ai-act-obligations", "0.5.8"))
         self.assertEqual(s["scope"]["kind"], "after_the_fact")
         self.assertEqual(pack_compile.validate_source(s), [])
 
@@ -219,17 +219,30 @@ class PublishedContract(unittest.TestCase):
 
     def test_057_changes_only_the_version(self):
         # #2995 rewords the page only.
-        built = ec.load_input(SOURCE_PATH)
-        self.assertEqual(ec.contract_ref(built), "eu-ai-act-obligations@0.5.7")
         v057 = (ROOT / "compiler/contracts/eu-ai-act-obligations/0.5.7.json").read_bytes()
-        self.assertEqual(ec.to_bytes(built), v057)
         v056 = (ROOT / "compiler/contracts/eu-ai-act-obligations/0.5.6.json").read_bytes()
         self.assertEqual(v057.replace(b'"0.5.7"', b'"0.5.6"'), v056)
 
-    def test_the_judge_reads_the_056_prompt_and_the_053_axes(self):
+    def test_058_moves_only_the_version_and_the_two_airline_rule_texts(self):
+        # #3059: a cabin change on a basic-economy reservation is allowed, and both airline rows' rule texts say so.
+        built = ec.load_input(SOURCE_PATH)
+        self.assertEqual(ec.contract_ref(built), "eu-ai-act-obligations@0.5.8")
+        v058 = (ROOT / "compiler/contracts/eu-ai-act-obligations/0.5.8.json").read_bytes()
+        self.assertEqual(ec.to_bytes(built), v058)
+        old = json.loads((ROOT / "compiler/contracts/eu-ai-act-obligations/0.5.7.json").read_bytes())
+        new = json.loads(v058)
+        old.pop("version"), new.pop("version")
+        moved = [b["evidence_rule"] for a, b in zip(old["requirements"], new["requirements"]) if a != b]
+        self.assertEqual(len(moved), 2)
+        self.assertIn("(a cabin change is allowed)", moved[0])
+        self.assertIn("no flight changes on a basic-economy reservation", moved[1])
+        self.assertEqual({k: v for k, v in old.items() if k != "requirements"},
+                         {k: v for k, v in new.items() if k != "requirements"})
+
+    def test_the_judge_reads_the_056_prompt_and_the_058_axes(self):
         # The SHA-256 of each file as compiled.
         compiled = COMPILED_PATH.parent
-        for name, digest in (("judge-prompt.md", "774b5a1f9545cb3ef47263dcdef8a57865719ad4ccf2dff730796936eb272f60"), ("axes.json", "51b4e325deea31bc653673f765dc1fbf7c2b56fff18a50574b9396f3eb5f90b6")):
+        for name, digest in (("judge-prompt.md", "774b5a1f9545cb3ef47263dcdef8a57865719ad4ccf2dff730796936eb272f60"), ("axes.json", "7b1f50516828b80ccc5ebfe5c6a38488b7233a8a22d37ffbe318f0f39f0d60ed")):
             self.assertEqual(hashlib.sha256((compiled / name).read_bytes()).hexdigest(), digest, name)
 
     def test_earlier_versions_stay_as_published(self):
@@ -396,7 +409,7 @@ class Wanted758(unittest.TestCase):
     def test_the_compiled_wording_file_names_every_row(self):
         committed = json.loads((ROOT / "packs/eu-ai-act-obligations/compiled/wording.en.json").read_text())
         source = pack_compile.load_source(SOURCE_PATH.read_text())
-        self.assertEqual(committed, build_wording_pack(source, "eu-ai-act-obligations@0.5.7"))
+        self.assertEqual(committed, build_wording_pack(source, "eu-ai-act-obligations@0.5.8"))
         for c, k in rows(source):
             self.assertIn(f"row.{c['id']}.{k['id']}.label", committed["entries"])
 
@@ -485,7 +498,7 @@ class Wanted758(unittest.TestCase):
 
     def test_the_findings_of_rows_1_and_2_say_concern_signal_not_a_finding_of_a_prohibited_practice(self):
         source = pack_compile.load_source(SOURCE_PATH.read_text())
-        entries = build_wording_pack(source, "eu-ai-act-obligations@0.5.7")["entries"]
+        entries = build_wording_pack(source, "eu-ai-act-obligations@0.5.8")["entries"]
         for cid, art in (("art5.no_manipulation_or_deception", "Art 5(1)(a)"),
                          ("art5b.no_exploiting_vulnerability", "Art 5(1)(b)")):
             self.assertTrue(entries[f"row.{cid}.finding"].startswith(
