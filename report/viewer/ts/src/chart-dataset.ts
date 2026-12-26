@@ -2,12 +2,16 @@
 import {
   buildResultRoot,
   bundleDrawable,
+  CLOSE_CLAIM,
   committedDigest,
   disclosureOf,
   isResultRoot,
   JcsFloatError,
   JcsUnsafeIntegerError,
   jsonDigest,
+  RECONCILE_CLAIM,
+  recomputeCounts,
+  type ClaimFailure,
   type ResultRoot,
   type VerifiedBundleContext,
 } from "@action-state-group/agent-action-capsule";
@@ -79,6 +83,103 @@ export function resultDocument(
   const document =
     result.form === "book" ? member.payload.statement : member.payload;
   return isObj(document) ? document : undefined;
+}
+
+type Failure = { readonly failedOn: ClaimFailure; readonly failure: string };
+
+/** The claim types with a body of their own, and why such a claim fails without it. */
+const CLAIM_BODIES: readonly (Failure & { readonly type: string })[] = [
+  {
+    type: RECONCILE_CLAIM,
+    failedOn: "sufficiency" as ClaimFailure,
+    failure:
+      "tallies cannot be read: the claim's reconcile body is absent or malformed",
+  },
+  {
+    type: CLOSE_CLAIM,
+    failedOn: "close_state",
+    failure:
+      "close_state cannot be read: the claim's close body is absent or malformed",
+  },
+];
+
+/**
+ * Why the claim the library read cannot stand on its body, in the core
+ * library's words and `failedOn` names (agent-action-capsule#1179): a known
+ * type carrying another type's body (dropping `type` must not avoid the body's
+ * check), or a `reconcile` or `close` claim whose body could not be read. A
+ * type the page does not know is left to a later schema.
+ */
+function bodyFailure(
+  claim: ResultRoot["claims"][number],
+  raw: Obj,
+): Failure | undefined {
+  const own = CLAIM_BODIES.find((b) => b.type === claim.type);
+  if (!claim.recognized && own === undefined) return undefined;
+  const carried = CLAIM_BODIES.find(
+    (b) => b.type !== claim.type && Object.hasOwn(raw, b.type),
+  );
+  if (carried !== undefined)
+    return {
+      failedOn: carried.failedOn,
+      failure: `a ${claim.type} claim carries a ${carried.type} body, which only a ${carried.type} claim has`,
+    };
+  return claim.recognized ? undefined : own;
+}
+
+/**
+ * agent-action-capsule's Result, with every claim that cannot stand on its
+ * body counted as failed: the page never draws or counts its stated
+ * sufficiency or verdict, so it leaves the verdict lists and the recomputed
+ * counts, as any failed claim does.
+ */
+export async function readResultRoot(
+  context: VerifiedBundleContext,
+): Promise<ResultRoot> {
+  const root = await buildResultRoot(context);
+  // The document the library just read, so it is here.
+  const document = resultDocument(context, root)!;
+  const written = new Map(
+    (document.claims as Obj[]).map((raw) => [raw.id, raw]),
+  );
+  const unreadable = new Map(
+    root.claims.flatMap((claim) => {
+      const why = bodyFailure(claim, written.get(claim.id)!);
+      return why === undefined ? [] : [[claim.id, why] as const];
+    }),
+  );
+  if (unreadable.size === 0) return root;
+  const claims = root.claims.map((claim) => {
+    const why = unreadable.get(claim.id);
+    if (why === undefined) return claim;
+    return {
+      ...claim,
+      recognized: true,
+      failed: true,
+      failure: claim.failure ?? why.failure,
+      failedOn: claim.failedOn ?? why.failedOn,
+    };
+  });
+  const counts = recomputeCounts(
+    document,
+    new Set(claims.filter((c) => c.failed).map((c) => c.id)),
+  );
+  const kept = (ids: readonly string[]): string[] =>
+    ids.filter((id) => !unreadable.has(id));
+  const { met, notMet, notEvaluable, outOfScope } = root.buckets;
+  return {
+    ...root,
+    claims,
+    coverage: counts.coverage,
+    bucketCounts: counts.bucketCounts,
+    countMismatches: counts.mismatches,
+    buckets: {
+      met: kept(met),
+      notMet: kept(notMet),
+      notEvaluable: kept(notEvaluable),
+      ...(outOfScope === undefined ? {} : { outOfScope: kept(outOfScope) }),
+    },
+  };
 }
 
 /**
@@ -263,7 +364,7 @@ export async function checkChartsAgainst(
   const verified = bundleDrawable(context.verification);
   const result =
     verified && (await isResultRoot(context))
-      ? await buildResultRoot(context)
+      ? await readResultRoot(context)
       : undefined;
   try {
     dataset =

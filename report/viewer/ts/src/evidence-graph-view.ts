@@ -108,7 +108,11 @@ import {
   JcsUnsafeIntegerError,
   jsonDigest,
 } from "@action-state-group/agent-action-capsule";
-import { chartDatasetOf, resultDocument } from "./chart-dataset.js";
+import {
+  chartDatasetOf,
+  readResultRoot,
+  resultDocument,
+} from "./chart-dataset.js";
 import { markUnusableValues, unusableLine } from "./not-evaluable.js";
 import { claimReasons } from "./claim-reasons.js";
 import { ChartRefusal, checkChart, type ChartDataset } from "./chart-spec.js";
@@ -280,7 +284,6 @@ import {
   type ReportRows,
 } from "@action-state-group/agent-action-capsule";
 import {
-  buildResultRoot,
   isResultRoot,
   UNVERIFIED_KEY_LABEL,
   type CountField,
@@ -5632,7 +5635,7 @@ const reportRowsOf = memo(buildReportRows);
 // before the registry: a malformed Result is refused, never rendered as one.
 const resultRootOf = memoByKeys(async (context, keys) => {
   if (!(await isResultRoot(context))) return undefined;
-  const built = await buildResultRoot(context);
+  const built = await readResultRoot(context);
   // A case-set Result cites each case's `case_bundle`: its reports and
   // conversation are read from the nested bundle (case-nested.ts, #862).
   const root = markCaseTextWithheld(
