@@ -264,7 +264,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// what the answers to each sent one state about them, by row.
 	disputed := map[string]map[string]bool{}
 	said := map[string]map[string]map[string]bool{} // claim, row, value
-	refused, accepted := false, false // the seller's answers to a cancel request
+	refused, accepted := false, false               // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
 		switch b := e.rec.Body.(type) {
@@ -528,57 +528,55 @@ func supersededLegs(entries []entry) map[string]bool {
 	return out
 }
 
-// saidOfClaims says what the answers state, claim by claim: one sentence
-// when every answered claim reads the same.
+// saidOfClaims says in words what the answers state about the terms
+// claimed, "" when they state nothing about them. Each claim is read apart,
+// and claims whose answers state different things are not merged.
 func saidOfClaims(said map[string]map[string]map[string]bool, disputed map[string]map[string]bool) string {
-	words := map[string]bool{}
+	var first map[string]bool
+	plural := false
 	for claim, rows := range said {
-		words[saidWords(rows, len(disputed[claim]))] = true
-	}
-	if len(words) > 1 {
-		return "it holds different answers to different claims"
-	}
-	for w := range words {
-		return w
-	}
-	return ""
-}
-
-// saidWords says in words what the answers to one claim state about the
-// terms it claims, of which there are claimed.
-func saidWords(said map[string]map[string]bool, claimed int) string {
-	values := map[string]bool{}
-	for _, row := range said {
-		if len(row) > 1 {
-			return "it holds different answers on the same term"
+		states := map[string]bool{}
+		for _, row := range rows {
+			if len(row) > 1 {
+				return "it holds different answers on the same term"
+			}
+			maps.Copy(states, row)
 		}
-		maps.Copy(values, row)
+		// A claim answered in part never reads as answered in whole.
+		if len(rows) < len(disputed[claim]) {
+			states[unanswered] = true
+		}
+		if first != nil && !maps.Equal(first, states) {
+			return "it holds different answers to different claims"
+		}
+		first = states
+		plural = plural || len(disputed[claim]) > 1
 	}
 	words := []struct{ value, one, all, some string }{
 		{"met", "it says the term was met", "it says the terms were met", "some were met"},
 		{"not_met", "it says the term was not met", "it says the terms were not met", "some were not met"},
 		{"cannot_tell", "it says it cannot tell whether the term was met", "it says it cannot tell whether the terms were met", "of some it cannot tell"},
+		{unanswered, "", "", "some it does not answer"},
 	}
 	var only string
 	var some []string
 	for _, w := range words {
-		if values[w.value] {
+		if first[w.value] {
 			only = w.one
-			if claimed > 1 {
+			if plural {
 				only = w.all
 			}
 			some = append(some, w.some)
 		}
-	}
-	// A claim answered in part never reads as answered in whole.
-	if len(said) < claimed {
-		some = append(some, "some it does not answer")
 	}
 	if len(some) > 1 {
 		return "it says of the terms that " + strings.Join(some, ", ")
 	}
 	return only
 }
+
+// unanswered marks a claimed term no answer states.
+const unanswered = "unanswered"
 
 // A side's typed carrier and tracking are not repeated: they are whatever that
 // side wrote, and an answer prints none of it.

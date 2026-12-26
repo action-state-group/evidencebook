@@ -455,6 +455,17 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		}
 		return answer("reply", items...)
 	}
+	claimOf := func(digest string, rows ...string) entry {
+		body := &xdealv1.StatementBody{ReachedBy: "email"}
+		for _, row := range rows {
+			body.Statements = append(body.Statements, item(row, "not_met"))
+		}
+		return sealed(xdealv1.RoleBuyer, digest, body)
+	}
+	answerTo := func(claim, digest string, items ...xdealv1.StatementItem) entry {
+		return sealed(xdealv1.RoleSeller, digest, &xdealv1.StatementBody{Statements: items,
+			Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: claim}}})
+	}
 	const cancelled = "your cancel request counts as the attempt; the seller's own record "
 	const answered = "the seller's own record answers your claim: "
 	for _, c := range []struct {
@@ -472,6 +483,11 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		{[]entry{sent, answer("other", item("paid", "met"))}, "the seller's own record answers your claim"},
 		{[]entry{sent, cancel, yes, reply("met", "met", "met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the terms were met"},
 		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
+		// Claims of one term and of two, each answered met, read as one.
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit", "pack"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("fit", "met"), item("pack", "met"))}, answered + "it says the terms were met"},
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("fit", "not_met"))}, answered + "it holds different answers to different claims"},
 	} {
 		facts := factsOf(agreement(xdealv1.RoleBuyer), nil, c.entries)
 		facts.Rails = []string{"card"}
