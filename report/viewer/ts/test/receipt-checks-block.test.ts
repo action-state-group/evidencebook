@@ -381,55 +381,35 @@ describe("the step that records a cashback", () => {
 
 // A refund's or a remedy's settle among the records a term rests on (#3473).
 describe("a leg that gives money back", () => {
-  // Run 3470's sealed sample: a refund the report carries only because the payment check did not read it.
-  const marked = async (
-    name: string,
-    edit: (entry: Obj, report: Obj) => void = () => {},
-  ): Promise<number[]> => {
-    const bundle = read("refund-leg", `${name}.bundle.json`) as Obj;
-    const relied = bundle["extensions"]["x-deal-v1"]["book"]["relied_on"];
-    const report = bundle["extensions"]["x-deal-report/v0"]["agent_input"];
-    for (const entry of Object.values(relied) as Obj[])
-      if (entry["payload"].body.reverses) edit(entry, report);
-    const el = await editedDealPage(
-      {
-        name,
-        bundle: () => bundle,
-        report: () => ({}),
-      },
-      () => {},
-    );
-    const rows = [...el.querySelectorAll("li[data-basis]")];
-    return [
-      rows.length,
-      rows.filter((li) => li.querySelector("[data-not-checked]")).length,
-    ];
-  };
-
-  it.each(["buyer-keep", "buyer-shared"])(
-    "marks a refund the payment check did not read (%s)",
-    async (name) => {
-      expect(await marked(name)).toEqual([3, 1]);
+  // Sealed samples (tests/testdata/deal-v1/refund-leg): each row lists a seller's refund among what it rests on.
+  it.each([
+    ["not-checked-buyer-keep", 3, 1],
+    ["not-checked-buyer-shared", 3, 1],
+    ["old-remedy-buyer-keep", 1, 0],
+    ["old-remedy-buyer-shared", 1, 0],
+    ["old-states-row-buyer-keep", 1, 0],
+    ["old-states-row-buyer-shared", 1, 0],
+  ])(
+    "marks only a refund the payment check did not read (%s)",
+    async (name, rows, marks) => {
+      const el = await editedDealPage(
+        {
+          name,
+          bundle: () => read("refund-leg", `${name}.bundle.json`),
+          report: () => ({}),
+        },
+        () => {},
+      );
+      const basis = [...el.querySelectorAll("li[data-basis]")];
+      expect(basis).toHaveLength(rows);
+      expect(
+        basis.filter((li) => li.querySelector("[data-not-checked]")),
+      ).toHaveLength(marks);
+      expect(el.textContent).toContain(
+        "The seller recorded refunding $45.00 to the buyer.",
+      );
     },
   );
-
-  it("does not mark a refund that states the row", async () => {
-    const got = await marked("buyer-keep", (entry) => {
-      entry["payload"].body.statements = [
-        { row: "paid_as_agreed", value: "met" },
-      ];
-    });
-    expect(got).toEqual([3, 0]);
-  });
-
-  it("does not mark the row's remedy", async () => {
-    const got = await marked("buyer-keep", (entry, report) => {
-      delete entry["payload"].body.reverses;
-      entry["payload"].body.remedy_for = { row: "paid_as_agreed" };
-      report["rows"][0].owed_by = "seller";
-    });
-    expect(got).toEqual([3, 0]);
-  });
 
   it.each(["reverses", "remedy_for"])(
     "is not read as a payment of the row (%s)",
