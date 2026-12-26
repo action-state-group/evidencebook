@@ -25,13 +25,20 @@ describe("the middle as one list", () => {
   it("says the holder's own words are not in the file, above the list", async () => {
     const el = list(await page("cash", "cash-one"));
     expect(el.querySelector("[data-own-words]")?.textContent).toBe(
-      "The holder's words are not in this file.",
+      "The holder's own words are not in this file.",
     );
     const words = el.querySelector("[data-own-words]")!;
     expect(
       words.compareDocumentPosition(el.querySelector("ol")!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("says your own words are not in the file, on your own page", async () => {
+    const el = list(await page("cash", "cash-one", null));
+    expect(el.querySelector("[data-own-words]")?.textContent).toBe(
+      "Your own words are not in this file.",
+    );
   });
 
   it("counts sealed steps, and says once that it holds one side's records", async () => {
