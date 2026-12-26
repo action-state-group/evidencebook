@@ -565,7 +565,7 @@ func dealStatementCommand() *cobra.Command {
 	return cmd
 }
 
-const reachedByUsage = "On a claim: how you say you sent it to the other side (deal_channel, email, phone_call, marketplace, web, sms, app_chat, whatsapp, telegram, signal, in_person, other)"
+const reachedByUsage = "On a claim: how you send it to the other side (deal_channel, email, phone_call, marketplace, web, sms, app_chat, whatsapp, telegram, signal, in_person, other)"
 
 const cancelRequestMeans = "It records that you asked to cancel. By itself it does not cancel the order or refund anything."
 
