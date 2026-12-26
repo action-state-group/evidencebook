@@ -685,6 +685,13 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 // leg does not carry. No Args.
 const CodeCashStatement Code = "cash-statement"
 
+// CodeCashMark: a repeated cash receipt carries a mark the recorded leg does
+// not. Args: the recorded leg's marks joined by NUL ("" for none), the mark
+// it lacks, the leg's digest.
+const CodeCashMark Code = "cash-mark"
+
+func quotedMarks(marks []string) string { return "`" + strings.Join(marks, "`, `") + "`" }
+
 // cashAlready decides a settled cash receipt against the same money already
 // in the book: a receipt, not a refund, for the same remedy, with an equal
 // settlement member but for its observed time. The person is asked about the
@@ -763,8 +770,17 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with Store.Statement.")
 		}
 	}
-	if slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }) {
-		return Acted{}, false, inputError("this cash is already recorded, without that mark: nothing was recorded. A mark goes on a second payment only when the person says this is another payment")
+	if i := slices.IndexFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }); i >= 0 {
+		d, err := xdealv1.Digest(rec)
+		if err != nil {
+			return Acted{}, false, err
+		}
+		on := "with no mark"
+		if len(rec.Block.Marks) > 0 {
+			on = "with the mark " + quotedMarks(rec.Block.Marks)
+		}
+		return Acted{}, false, coded(CodeCashMark, "", "Not recorded: this cash is already on the deal "+on+", not "+quotedMarks(marks[i:i+1])+". If this is another payment, say so. To change the mark, record the payment again superseding "+d+".",
+			strings.Join(rec.Block.Marks, "\x00"), marks[i], d)
 	}
 	acted, err := s.again(ctx, a.d, seqs[found], rec)
 	if err == nil && after == "" {

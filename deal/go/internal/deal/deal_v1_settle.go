@@ -777,6 +777,9 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashStatement {
 		return cli.InputError("Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with `deal statement`.")
 	}
+	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashMark && len(refused.Args) == 3 {
+		return cli.InputError(cashMarkRefusal(in, refused.Args[0], refused.Args[1], refused.Args[2]))
+	}
 	if err != nil {
 		return libErr(err)
 	}
@@ -833,6 +836,29 @@ func (a legAmount) said() (amount string, ok bool, err error) {
 		return "", false, err
 	}
 	return spokenMoney(minor, a.AssetCode), true, nil
+}
+
+// cashMarkRefusal words a repeated cash receipt that carries a new mark, and
+// gives the call that changes the mark on the recorded payment: the same
+// call superseding it, which records no second payment.
+func cashMarkRefusal(in settleIn, held, added, digest string) string {
+	on := "with no mark"
+	if held != "" {
+		on = "with the mark `" + strings.Join(strings.Split(held, "\x00"), "`, `") + "`"
+	}
+	amount := "$" + fmt.Sprintf("%d.%02d", in.received/100, in.received%100)
+	cmd := []string{"deal settle --deal", in.dealID}
+	if in.row != "" {
+		cmd = append(cmd, "--row", in.row)
+	}
+	cmd = append(cmd, "--payment-ref-type", xdealv1.CashType, "--received", strconv.FormatInt(in.received, 10),
+		"--receive-fee", strconv.FormatInt(in.receiveFee, 10), "--status", in.status)
+	for _, m := range in.marks {
+		cmd = append(cmd, "--mark", m)
+	}
+	cmd = append(cmd, "--supersedes", digest, "--out NEW-FILE")
+	return "Not recorded: this cash is already on the deal " + on + ", not `" + added + "`. If this is another " + strings.TrimSuffix(amount, ".00") +
+		" payment, say so. To change the mark on the recorded payment, correct it with `" + strings.Join(cmd, " ") + "`."
 }
 
 // cashWhen says when a cash receipt was recorded: the time alone when it was

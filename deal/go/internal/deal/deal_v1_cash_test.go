@@ -163,7 +163,26 @@ func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
 	first := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "1.json"), "--mark", "paid")...)
 	bare := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "2.json"))...)
 	assert.Equal(t, first["digest"], bare["digest"])
-	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "3.json"), "--mark", "kept")...), "without that mark")
+	refused := v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "3.json"), "--mark", "kept")...)
+	assert.Contains(t, refused, "Not recorded: this cash is already on the deal with the mark `paid`, not `kept`. If this is another $20 payment, say so.")
+
+	// The command the refusal gives corrects the mark and records no second
+	// payment.
+	_, command, _ := strings.Cut(refused, "correct it with `deal ")
+	command, _, _ = strings.Cut(command, "`")
+	args := strings.Fields(strings.Replace(command, "NEW-FILE", filepath.Join(dir, "4.json"), 1))
+	fixed := dealRun(t, args...)
+	assert.NotContains(t, fixed, "recorded")
+	assert.NotEqual(t, first["digest"], fixed["digest"])
+	asked := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "5.json"), "--mark", "kept")...)
+	assert.Equal(t, fixed["digest"], asked["digest"])
+	assert.NotContains(t, asked["say"], "twice")
+
+	// A first receipt with no mark.
+	cash := dealRun(t, cashArgs(h.dealID, "3000", filepath.Join(dir, "6.json"))...)
+	assert.NotContains(t, cash, "recorded")
+	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "3000", filepath.Join(dir, "7.json"), "--mark", "kept")...),
+		"already on the deal with no mark, not `kept`. If this is another $30 payment")
 }
 
 func TestCashSaidWhenItWasRecorded(t *testing.T) {
