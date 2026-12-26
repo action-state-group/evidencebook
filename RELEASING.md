@@ -44,7 +44,8 @@ registry). The old names get a final pointer release each (see "Final releases o
    [The viewer's packages](#the-viewers-packages).
 3. **Review and merge.** Open the pull request from the run summary yourself (a pull request opened by the
    workflow would not start CI). Its dry run (below) runs on it when it touches the release machinery. The
-   merge commit is the release commit; merging tags and publishes nothing, because no company package is in
+   merge commit is the release commit, unless the viewer hold below puts pin pull requests after it; merging
+   tags and publishes nothing, because no company package is in
    `.github/releases.json`, which `tag-release.yml` reads.
 
    **The viewer hold.** A release that publishes the viewer is three pull requests, with a module tag between them
@@ -60,9 +61,9 @@ registry). The old names get a final pointer release each (see "Final releases o
    company tag exists.
 
    **Check what the launchers actually ship.** A pin PR can leave a module on an old viewer, and a new module with
-   an old committed runtime draws nothing new. On the pin PR's head, with no `replace` and `GOWORK=off`:
+   an old committed runtime draws nothing new. On the last pin PR's head, with no `replace` and `GOWORK=off`:
    `go list -m github.com/action-state-group/actionstate/report/viewer/go` in every launcher module that links the
-   viewer (`deal/go`, `report/go`, `internal/plugin`) names the new version; and a page each launcher builds from that head (`capsulectl deal report --html`,
+   viewer (`deal/go`, `report/go`) names the new version; and a page each launcher builds from that head (`capsulectl deal report --html`,
    `capsulectl book report build`) shows something this release added. Put both outputs in the PR.
 4. **Dry run.** `release.yml` run by hand (Actions, Run workflow, `version` = `V`) on the release branch or
    commit runs phases 0 and 1 only, with a read-only token and no environment: the plan prints every
@@ -341,7 +342,8 @@ the same at the release commit (`release_plan.py tag-accepts`); a change to it a
 
 ### The viewer's Go module
 
-The company release pushes `report/viewer/go/v<version>` on a `main` commit whose CI passed, after
+`report/viewer/go/v<version>` is pushed on a `main` commit whose CI passed, by `release-engine.yml` ahead of the company
+release or else by the company release itself, after
 [`scripts/go-release-check.sh`](report/viewer/scripts/go-release-check.sh) `<version>` passes on it (phase 1's `viewer-check` runs it; on a
 dry run `--dry-run` skips the check that the commit is on `main`). The version is fetchable as soon
 as the tag exists, so a bad release can only be withdrawn with a `retract` directive in a later version. The check

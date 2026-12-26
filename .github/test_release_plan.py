@@ -1483,6 +1483,10 @@ def test_a_deal_tag_needs_every_published_sibling_at_a_tag(tmp_path):
     assert any("which is not a tag" in p for p in found)
     subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
     assert rp.module_tag_problems(repo, "deal/go/v1.1.0", untagged, "main", lambda w: [untagged]) == []
+    subprocess.run(["git", "tag", "report/viewer/go/v1.0.0"], cwd=repo, check=True)
+    old = change(repo, "deal/go/go.mod", head + f"require {viewer} v1.0.0\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", old, "main", lambda w: [old])
+    assert any("this release's viewer is v1.1.0" in p for p in found)
 
 
 def test_an_engine_tag_never_takes_the_version_a_release_is_being_prepared_at(tmp_path):
@@ -1490,6 +1494,12 @@ def test_an_engine_tag_never_takes_the_version_a_release_is_being_prepared_at(tm
     subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
     found = rp.module_tag_problems(repo, "engine/go/v1.1.0", sha, "main", lambda w: [sha])
     assert any("being prepared holds that version" in p for p in found)
+    repo2 = tmp_path / "two"
+    repo2.mkdir()
+    repo2, sha2 = viewer_repo(repo2)
+    subprocess.run(["git", "tag", "engine/go/v1.1.0"], cwd=repo2, check=True)
+    found = rp.module_tag_problems(repo2, "report/viewer/go/v1.1.0", sha2, "main", lambda w: [sha2])
+    assert any("already holds that version" in p for p in found)
 
 
 def test_a_published_sibling_taken_by_commit_is_refused(tmp_path):

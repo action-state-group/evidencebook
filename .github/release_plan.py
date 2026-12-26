@@ -1180,6 +1180,8 @@ def module_tag_problems(repo: Path, tag: str, sha: str, main_ref: str,
         if held:  # a release prepared at this version: its modules are tagged, and engine's could not be reused
             problems.append(f"the company release being prepared holds that version ({held[0]}/v{dotted})")
     else:
+        if version in engine_versions(repo):
+            problems.append(f"engine/go/v{dotted} already holds that version, so no company release can take it")
         # What this module requires of the others must already be tags: its own tag is permanent.
         needs = release.git(repo, "show", f"{sha}:{module_dir}/go.mod").stdout
         for required, at in go_requires(needs):
@@ -1188,6 +1190,8 @@ def module_tag_problems(repo: Path, tag: str, sha: str, main_ref: str,
                 continue
             if PSEUDO.fullmatch(at):
                 problems.append(f"{module_dir}/go.mod at {sha} takes {sub} by commit: move that pin to its tag first")
+            elif sub == "report/viewer/go" and at != f"v{dotted}":
+                problems.append(f"{module_dir}/go.mod at {sha} takes {sub} {at}: this release's viewer is v{dotted}")
             elif release.git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{sub}/{at}").returncode != 0:
                 problems.append(f"{module_dir}/go.mod at {sha} requires {sub} {at}, which is not a tag")
         manifest = release.git(repo, "show", f"{sha}:{COMPANY_VERSION_MANIFEST}")
