@@ -616,3 +616,16 @@ fn own_words_vectors() {
         assert_eq!(got.is_ok(), c["ok"] == true, "{}: {got:?}", c["name"]);
     }
 }
+
+/// One whole keep copy with words, the file every reader and the page accept
+/// (actionstate#3405).
+#[test]
+fn own_words_shared_copy() {
+    let copied = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/deal-v1/own-words/copy.json"),
+    );
+    let bytes = |name: &str| serde_json::to_vec(&copied["extensions"][name]).unwrap();
+    let ext = bytes("x-deal-v1");
+    assert!(String::from_utf8_lossy(&ext).contains("\"words\""));
+    v1::verify_report_bundle(&bytes("x-deal-report/v0"), &ext).unwrap();
+}

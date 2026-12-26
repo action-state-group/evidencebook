@@ -39,7 +39,7 @@ __all__ = ["ReportBook", "ReportBundle", "verify_report_bundle", "verify_words"]
 _EXTENSION = {"sealed_report": None, "book": None}
 _OPENED = {"nonce": None, "text": None}
 _OPENING = {"intent": None, "seller": {"name": _OPENED, "domain": _OPENED}}
-_BOOK = {"agreement": None, "relied_on": None, "offer": None, "opening": _OPENING}
+_BOOK = {"agreement": None, "relied_on": None, "offer": None, "opening": _OPENING, "words": None}
 _NONCE_HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -63,6 +63,9 @@ class ReportBook:
     # buyer's opening intent record, "seller": {"name": {nonce, text},
     # "domain": {nonce, text}}}``; None for none.
     opening: bytes | None = None
+    # A keep copy's words (Go ``ReportBook.Words``; actionstate#3405): the
+    # member's JSON; None for none.
+    words: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class ReportBundle:
         offer = "" if self.book.offer is None else f',"offer":{text(self.book.offer)}'
         if self.book.opening is not None:
             offer += f',"opening":{text(self.book.opening)}'
+        if self.book.words is not None:
+            offer += f',"words":{text(self.book.words)}'
         out = (f'{{"sealed_report":{key(self.sealed_report)},"book":{{"agreement":{text(self.book.agreement)},'
                f'"relied_on":{{{relied}}}{offer}}}}}')
         return out.encode("utf-8", "surrogateescape")
@@ -101,7 +106,7 @@ def _bad(detail: str) -> StageError:
     return _err(STAGE_REPORT, f"the x-deal-v1 extension: {detail}")
 
 
-def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | None, str | None]:
+def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | None, str | None, str | None]:
     """The extension as Go's ``strictUnmarshal`` into ``ReportBundle`` and
     ``exactObject`` read it: the sealed report id, the agreement's text (a
     null kept as the text ``null``, as ``json.RawMessage`` keeps it) and the
@@ -114,8 +119,9 @@ def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | Non
         sealed = "" if top["sealed_report"] is None else rawjson.string_value(top["sealed_report"])
         book = top["book"]
         book_members = rawjson.strict_struct(book, {"agreement": "raw", "relied_on": "map", "offer": "raw",
-                                                      "opening": "raw"}) \
-            if book is not None else {"agreement": None, "relied_on": None, "offer": None, "opening": None}
+                                                      "opening": "raw", "words": "raw"}) \
+            if book is not None else {"agreement": None, "relied_on": None, "offer": None, "opening": None,
+                                      "words": None}
         opening = book_members["opening"]
         if opening == "null":
             opening = None
@@ -141,7 +147,9 @@ def _read(ext: bytes) -> tuple[str, str | None, dict[str, str] | None, str | Non
         raise _bad(str(exc)) from None
     if why:
         raise _bad(why)
-    return sealed, book_members["agreement"], book_members["relied_on"], book_members["offer"], opening
+    words = book_members["words"]
+    return (sealed, book_members["agreement"], book_members["relied_on"], book_members["offer"], opening,
+            None if words == "null" else words)
 
 
 def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
@@ -182,7 +190,7 @@ def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
     adjudicator's records have no log bound, and in an adjudicator's copy,
     which names no counterparty prefix, the counterparty's records are bound
     only to one log. Raises :class:`StageError` where Go refuses."""
-    sealed, agreement, relied_on, offer, opening = _read(ext)
+    sealed, agreement, relied_on, offer, opening, words = _read(ext)
     if agreement is None or relied_on is None:
         raise _bad("the book carries an agreement and a relied_on object")
     first_bytes = rawjson._b(agreement)
@@ -211,6 +219,13 @@ def verify_report_bundle(report: bytes, ext: bytes) -> ReportRead:
     ag = first.record.body  # verify_report checked it is the agreement
     if opening is not None:
         _verify_opening(opening, r["audience"], ag)
+    if words is not None:
+        try:
+            parsed = json.loads(words)
+            intent = (ag.get("intent") or {}).get("digest", "")
+            verify_words(parsed, r["audience"], first.record.block["deal_id"], ag.get("checkpoint_key", ""), intent)
+        except ValueError as exc:
+            raise _bad(str(exc)) from None
     other = ROLE_SELLER if ag["role"] == ROLE_BUYER else ROLE_BUYER
     term_names = None  # the terms', None when the copy carries no offer
     side_of = {first.key_id: ag["role"]}

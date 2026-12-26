@@ -215,3 +215,17 @@ func TestAConfirmationApprovesOnlyTheCitedIntent(t *testing.T) {
 	assert.False(t, approvesOnly(rec(RelRef{Rel: "approves", Digest: cited}, RelRef{Rel: "approves", Digest: other}), cited))
 	assert.False(t, approvesOnly(rec(), cited))
 }
+
+// copy.json is one whole keep copy with words, as a holder's writer made it:
+// every reader and the page accept the same file (actionstate#3405).
+func TestTheSharedCopyWithWordsIsRead(t *testing.T) {
+	raw, err := os.ReadFile(wordsVectors + "copy.json")
+	require.NoError(t, err)
+	var copied struct {
+		Extensions map[string]json.RawMessage `json:"extensions"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &copied))
+	require.Contains(t, string(copied.Extensions[Profile]), `"words"`)
+	_, err = VerifyReportBundle(copied.Extensions["x-deal-report/v0"], copied.Extensions[Profile])
+	require.NoError(t, err)
+}

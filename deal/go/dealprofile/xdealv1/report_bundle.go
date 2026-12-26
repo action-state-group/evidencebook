@@ -55,6 +55,7 @@ type ReportBook struct {
 	// there is no second agreement.
 	ReceivedOther []ReportReceived `json:"received_other,omitempty"`
 	Opening       *ReportOpening   `json:"opening,omitempty"`
+	Words         *ReportWords     `json:"words,omitempty"`
 }
 
 // ReportWords is the member only a holder's stand-alone keep copy may carry
@@ -392,6 +393,11 @@ func verifyReportBundle(report, ext []byte) (ReportRead, *FullCopy, error) {
 	}
 	if x.Book.Opening != nil {
 		if err := verifyOpening(*x.Book.Opening, r.Audience, ag); err != nil {
+			return bad("%v", err)
+		}
+	}
+	if x.Book.Words != nil {
+		if err := verifyWords(*x.Book.Words, r.Audience, first.Record.Block.DealID, ag); err != nil {
 			return bad("%v", err)
 		}
 	}

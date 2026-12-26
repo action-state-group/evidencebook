@@ -590,3 +590,13 @@ def test_own_words_vectors(case):
         return
     with pytest.raises(ValueError):
         verify_words(*args)
+
+
+def test_the_shared_copy_with_words_is_read():
+    from actionstate_deal.v1 import verify_report_bundle
+
+    copied = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/copy.json").read_text())
+    report, ext = (json.dumps(copied["extensions"][name], separators=(",", ":"), ensure_ascii=False).encode()
+                   for name in ("x-deal-report/v0", "x-deal-v1"))
+    assert b'"words"' in ext
+    verify_report_bundle(report, ext)

@@ -60,6 +60,9 @@ pub struct ReportBook {
     /// A keep copy's opening (Go `ReportBook.Opening`; evidencebook#1174).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<ReportOpening>,
+    /// A keep copy's words (Go `ReportBook.Words`; actionstate#3405).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<Value>,
 }
 
 /// The member only a holder's stand-alone keep copy may carry (Go
@@ -213,6 +216,7 @@ const EXTENSION: Spec = Spec::Obj(&[
             ("agreement", Spec::Leaf),
             ("relied_on", Spec::Leaf),
             ("offer", Spec::Leaf),
+            ("words", Spec::Leaf),
             (
                 "opening",
                 Spec::Obj(&[
@@ -355,6 +359,17 @@ pub fn verify_report_bundle(report: &[u8], ext: &[u8]) -> Result<ReportRead, Err
     };
     if let Some(op) = &book.opening {
         verify_opening(op, &r.audience, &ag).map_err(bad)?;
+    }
+    if let Some(words) = &book.words {
+        let intent = ag.intent.as_ref().map_or("", |i| i.digest.as_str());
+        verify_words(
+            words,
+            &r.audience,
+            &first.record.block.deal_id,
+            &ag.checkpoint_key,
+            intent,
+        )
+        .map_err(bad)?;
     }
     // The terms' named records, None when the copy carries no offer.
     let mut term_names = None;
