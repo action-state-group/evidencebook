@@ -117,7 +117,7 @@ func wordsCases(t *testing.T) []wordsCase {
 		delete(compute, "agent_input_digest")
 	})
 	add("a text that is not a string", false, func(_ *wordsCase, w map[string]any) { opening(w, 0)["text"] = 7 })
-	add("a checkpoint index past 32 bits", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["checkpoint"] = 4294967296 })
+	add("a checkpoint index past 32 bits", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["checkpoint"] = uint64(4294967296) })
 	add("a line under no checkpoint", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["checkpoint"] = 1 })
 	add("one record twice", false, func(_ *wordsCase, w map[string]any) { w["lines"] = append(lines(w), line(w, 0)) })
 	add("no line", false, func(_ *wordsCase, w map[string]any) { w["lines"] = []any{} })
@@ -244,4 +244,14 @@ func TestTheSharedCopyWithWordsIsRead(t *testing.T) {
 	require.Contains(t, string(copied.Extensions[Profile]), `"words"`)
 	_, err = VerifyReportBundle(copied.Extensions["x-deal-report/v0"], copied.Extensions[Profile])
 	require.NoError(t, err)
+}
+
+// A member that differs only in case is another member, to every reader. The
+// vector of this is refused by the Capsule's id too, so it is checked here.
+func TestTheCommitmentMemberIsReadByItsExactName(t *testing.T) {
+	capsule := func(name string) map[string]any {
+		return map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{name: "aa"}}}
+	}
+	assert.Equal(t, "aa", committedInput(capsule("agent_input_digest")))
+	assert.Nil(t, committedInput(capsule("AGENT_INPUT_DIGEST")))
 }

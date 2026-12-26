@@ -97,6 +97,14 @@ func plainCheckpoint(raw []byte) ([]byte, error) {
 	return json.Marshal(stated)
 }
 
+// committedInput is the capsule's agent_input_digest, its members looked up
+// by their exact names, as the other readers look them up.
+func committedInput(capsule map[string]any) any {
+	attestation, _ := capsule["model_attestation"].(map[string]any)
+	compute, _ := attestation["compute_attestation"].(map[string]any)
+	return compute["agent_input_digest"]
+}
+
 func verifyWordsLine(line WordsLine, cp evidencebook.Checkpoint, dealID string, ag AgreeBody) error {
 	if err := Check(line.Record); err != nil {
 		return fmt.Errorf("its record: %w", err)
@@ -139,10 +147,7 @@ func verifyWordsLine(line WordsLine, cp evidencebook.Checkpoint, dealID string, 
 			return fmt.Errorf("its Capsule carries %q, which its id does not commit to", name)
 		}
 	}
-	// By their exact names, as the other readers look them up.
-	attestation, _ := capsule["model_attestation"].(map[string]any)
-	compute, _ := attestation["compute_attestation"].(map[string]any)
-	if compute["agent_input_digest"] != headerDigest {
+	if committedInput(capsule) != headerDigest {
 		return fmt.Errorf("its Capsule does not commit to its header")
 	}
 	id, err := canonical.ComputeCapsuleID(capsule)
