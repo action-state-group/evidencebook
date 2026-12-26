@@ -44,25 +44,26 @@ registry). The old names get a final pointer release each (see "Final releases o
    [The viewer's packages](#the-viewers-packages).
 3. **Review and merge.** Open the pull request from the run summary yourself (a pull request opened by the
    workflow would not start CI). Its dry run (below) runs on it when it touches the release machinery. The
-   merge commit is the release commit; merging tags and publishes nothing, because no company package is in
+   merge commit is the release commit, unless the viewer hold below puts pin pull requests after it; merging
+   tags and publishes nothing, because no company package is in
    `.github/releases.json`, which `tag-release.yml` reads.
 
-   **The viewer hold.** A release that publishes the viewer is two pull requests: the prep pull request, then the
-   pin pull request that points `report/go` and `deal/go` at the prep merge. Whoever merges the prep pull request
-   opens the hold and says so to everyone with viewer work: from that merge until the pin pull request merges, no
-   pull request that changes `report/viewer/ts` merges. Merging the pin pull request ends it, and the tag goes on
-   that merge commit. To keep it short, run the hand runs, the review and the full checks on the two stacked, before
-   the prep merge; afterwards change only the pin's SHA and check that the tree is equal.
+   **The viewer hold.** A release that publishes the viewer is three pull requests, with a module tag between them
+   ([Module tags ahead of a release](#module-tags-ahead-of-a-release)): the prep pull request; a pin pull request
+   that moves `deal/go` to `report/viewer/go v<V>`; a pin pull request that moves `report/go` to `deal/go v<V>` and
+   `report/viewer/go v<V>`. Whoever merges the prep pull request opens the hold and says so to everyone with viewer
+   work: until the last pin pull request merges, no pull request that changes `report/viewer/ts`,
+   `report/viewer/go` or, once it is tagged, `deal/go` merges. The company tag goes on the last merge commit.
 
-   The dry run of step 4 is used twice for this. Run it on the stacked pair before the prep merge: there the `plan`
-   job refuses the viewer pins of `deal/go` and `report/go` as `commit ... is not on origin/main` and the later jobs are skipped, which is
-   expected when nothing else is refused (the runtime is checked by `scripts/pageruntime.sh`). Run it again on the pin pull request's merge commit, and **tag only if it passes**. It refuses a
-   `ts/` that changed since the runtime was built, naming the files, before any tag exists.
+   The dry run of step 4 runs on that commit, with `version` set to `V` (left empty it plans the release after
+   `V`), and **tag only if it passes**. It refuses a `ts/` that changed since the runtime was built, a `go.mod`
+   that still takes a published module by commit, and a module tag whose module has changed since, all before any
+   company tag exists.
 
    **Check what the launchers actually ship.** A pin PR can leave a module on an old viewer, and a new module with
-   an old committed runtime draws nothing new. On the pin PR's head, with no `replace` and `GOWORK=off`:
+   an old committed runtime draws nothing new. On the last pin PR's head, with no `replace` and `GOWORK=off`:
    `go list -m github.com/action-state-group/actionstate/report/viewer/go` in every launcher module that links the
-   viewer (`deal/go`, `report/go`, `internal/plugin`) names the new version; and a page each launcher builds from that head (`capsulectl deal report --html`,
+   viewer (`deal/go`, `report/go`) names the new version; and a page each launcher builds from that head (`capsulectl deal report --html`,
    `capsulectl book report build`) shows something this release added. Put both outputs in the PR.
 4. **Dry run.** `release.yml` run by hand (Actions, Run workflow, `version` = `V`) on the release branch or
    commit runs phases 0 and 1 only, with a read-only token and no environment: the plan prints every
@@ -324,9 +325,28 @@ capsule-viewer repository, and the `ts/v*` and `go/v*` tags) is closed, and its 
 If a publish fails after the tag exists, [If a run stops](#if-a-run-stops) says what to re-run. A
 defect in the code or the workflow needs a new version: a re-run uses the tagged commit again.
 
+### Module tags ahead of a release
+
+A released `go.mod` takes this repository's published modules by tag: `plan` refuses a commit version, because
+proxy.golang.org gives up fetching a commit of this repository (actionstate#3491). A module that needs a new
+sibling is therefore tagged ahead, with `release-engine.yml` (run on `main`; a reviewer of `engine-go-release`
+approves), in the dependency's order, at the version the prep pull request set:
+
+1. Merge the prep pull request, then tag `report/viewer/go/v<V>` at its merge (refresh the page runtime in the prep
+   pull request: the tag runs `go-release-check.sh`).
+2. Merge the pin pull request for `deal/go`, then tag `deal/go/v<V>` at its merge.
+3. Merge the pin pull request for `report/go`, then tag `actionstate/v<V>` there.
+
+For each module tag, whoever merged the commit to tag runs the workflow and sends the run's link to the
+coordinator, a reviewer of `engine-go-release`, who checks the tag name and commit and approves it.
+
+The release accepts an earlier module tag only when the module (and the root `LICENSE` it carries) is byte for byte
+the same at the release commit (`release_plan.py tag-accepts`); a change to it after its tag needs the next version.
+
 ### The viewer's Go module
 
-The company release pushes `report/viewer/go/v<version>` on a `main` commit whose CI passed, after
+`report/viewer/go/v<version>` is pushed on a `main` commit whose CI passed, by `release-engine.yml` ahead of the company
+release or else by the company release itself, after
 [`scripts/go-release-check.sh`](report/viewer/scripts/go-release-check.sh) `<version>` passes on it (phase 1's `viewer-check` runs it; on a
 dry run `--dry-run` skips the check that the commit is on `main`). The version is fetchable as soon
 as the tag exists, so a bad release can only be withdrawn with a `retract` directive in a later version. The check

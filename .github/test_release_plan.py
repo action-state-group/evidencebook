@@ -1015,7 +1015,16 @@ def test_the_real_tree_sibling_pins_pass(monkeypatch):
     """Every sibling pin of the real go.mod files is a published tag or an allowed pseudo-version
     (ancestry on main is checked by the plan itself, which needs full history)."""
     monkeypatch.setattr(rp, "check_pseudo", lambda *a: [])
-    assert rp.check_go(REPO_ROOT, rp.load_packages(REPO_ROOT), lambda t: True) == []
+    # The commit versions of published modules still to move to a tag (actionstate#3491): a release refuses
+    # them, and each line here goes when its pin moves.
+    pending = {("deal/go", "report/viewer/go"), ("report/go", "deal/go"), ("report/go", "report/viewer/go")}
+    problems = rp.check_go(REPO_ROOT, rp.load_packages(REPO_ROOT), lambda t: True)
+    found = set()
+    for problem in problems:
+        assert problem.endswith("require its tag"), problem
+        name, module = problem.split(":", 1)[0], problem.split()[2]
+        found.add((name, module.removeprefix("github.com/action-state-group/actionstate/")))
+    assert found <= pending
 
 
 def test_tags_lists_every_company_package_but_the_launchers_at_v_in_file_order(mini, capsys):
@@ -1426,6 +1435,85 @@ def test_the_real_install_page_can_be_rewritten(tmp_path):
     assert set(re.findall(r"v[0-9]+\.[0-9]+\.[0-9]+", section)) <= {"v9.9.9", "v8.8.8", "v0.44.0", "v0.44.1"}
 
 
+# ---------------------------------------------------------------- a module tagged ahead of the release (actionstate#3491)
+
+def viewer_repo(tmp_path: Path, prepared: str = "1.1.0") -> tuple[Path, str]:
+    repo, _ = engine_repo(tmp_path)
+    change(repo, "report/viewer/ts/package.json", json.dumps({"version": prepared}))
+    return repo, change(repo, "report/viewer/go/go.mod", "module github.com/action-state-group/actionstate/report/viewer/go\n")
+
+
+def test_a_viewer_tag_needs_its_own_workflow_and_the_prepared_version(tmp_path):
+    repo, sha = viewer_repo(tmp_path)
+    asked = []
+    assert rp.module_tag_problems(repo, "report/viewer/go/v1.1.0", sha, "main", lambda w: asked.append(w) or [sha]) == []
+    assert asked == ["viewer.yml"]
+    found = rp.module_tag_problems(repo, "report/viewer/go/v1.2.0", sha, "main", lambda w: [sha])
+    assert any("prepared for company version 1.1.0, not 1.2.0" in p for p in found)
+    subprocess.run(["git", "tag", "actionstate/v1.1.0"], cwd=repo, check=True)
+    found = rp.module_tag_problems(repo, "report/viewer/go/v1.1.0", sha, "main", lambda w: [sha])
+    assert any("the company release holds that version" in p for p in found)
+
+
+def test_a_tag_holds_the_release_on_the_same_commit_or_with_the_same_module(tmp_path):
+    repo, sha = viewer_repo(tmp_path)
+    tagged = change(repo, "LICENSE", "one\n")
+    tag = "report/viewer/go/v1.1.0"
+    subprocess.run(["git", "tag", tag], cwd=repo, check=True)
+    assert rp.tag_holds_release(repo, tag, tagged)  # the same commit
+    later = change(repo, "docs/x.md", "x\n")
+    assert rp.tag_holds_release(repo, tag, later)  # earlier, the module byte for byte the same
+    assert not rp.tag_holds_release(repo, tag, sha)  # a tag after the release commit is not an earlier one
+    assert not rp.tag_holds_release(repo, "report/go/v1.1.0", later)  # no tag
+    assert not rp.tag_holds_release(repo, tag, change(repo, "LICENSE", "two\n"))  # the module zip carries it
+    subprocess.run(["git", "checkout", "-q", "-b", "other", tagged], cwd=repo, check=True)
+    moved = change(repo, "report/viewer/go/x.go", "package x\n")
+    assert not rp.tag_holds_release(repo, tag, moved)  # earlier, another module tree
+
+
+def test_a_deal_tag_needs_every_published_sibling_at_a_tag(tmp_path):
+    repo, _ = viewer_repo(tmp_path)
+    viewer = "github.com/action-state-group/actionstate/report/viewer/go"
+    head = "module github.com/action-state-group/actionstate/deal/go\n"
+    by_commit = change(repo, "deal/go/go.mod", head + f"require {viewer} v0.45.1-0.20261226112829-1494151bc049\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", by_commit, "main", lambda w: [by_commit])
+    assert any("by commit" in p for p in found)
+    untagged = change(repo, "deal/go/go.mod", head + f"require {viewer} v1.1.0\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", untagged, "main", lambda w: [untagged])
+    assert any("which is not a tag" in p for p in found)
+    subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
+    assert rp.module_tag_problems(repo, "deal/go/v1.1.0", untagged, "main", lambda w: [untagged]) == []
+    subprocess.run(["git", "tag", "report/viewer/go/v1.0.0"], cwd=repo, check=True)
+    old = change(repo, "deal/go/go.mod", head + f"require {viewer} v1.0.0\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", old, "main", lambda w: [old])
+    assert any("this release's viewer is v1.1.0" in p for p in found)
+
+
+def test_an_engine_tag_never_takes_the_version_a_release_is_being_prepared_at(tmp_path):
+    repo, sha = viewer_repo(tmp_path)
+    subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
+    found = rp.module_tag_problems(repo, "engine/go/v1.1.0", sha, "main", lambda w: [sha])
+    assert any("being prepared holds that version" in p for p in found)
+    repo2 = tmp_path / "two"
+    repo2.mkdir()
+    repo2, sha2 = viewer_repo(repo2)
+    subprocess.run(["git", "tag", "engine/go/v1.1.0"], cwd=repo2, check=True)
+    found = rp.module_tag_problems(repo2, "report/viewer/go/v1.1.0", sha2, "main", lambda w: [sha2])
+    assert any("already holds that version" in p for p in found)
+
+
+def test_a_published_sibling_taken_by_commit_is_refused(tmp_path):
+    repo, _ = engine_repo(tmp_path)
+    change(repo, "deal/go/go.mod", "module github.com/action-state-group/actionstate/deal/go\n"
+           "require github.com/action-state-group/actionstate/engine/go v0.0.0-20261223035900-0dd8dab7db06\n")
+    packages = {"engine/go": {"kind": "go", "path": "engine/go", "tag_prefix": "engine/go/v", "company": True,
+                              "allowed_pins": ["0dd8dab7db06"]},
+                "deal/go": {"kind": "go", "path": "deal/go", "tag_prefix": "deal/go/v", "company": True}}
+    assert rp.check_go(repo, packages, lambda t: True) == [
+        "deal/go: pin github.com/action-state-group/actionstate/engine/go v0.0.0-20261223035900-0dd8dab7db06 "
+        "is a commit version of a published module: require its tag"]
+
+
 # ---------------------------------------------------------------- the engine module alone (actionstate#3199)
 
 def engine_repo(tmp_path: Path) -> tuple[Path, str]:
@@ -1452,7 +1540,7 @@ def change(repo: Path, path: str, text: str) -> str:
 
 
 def engine_problems(repo: Path, sha: str, green: list[str], tag: str = "engine/go/v0.46.0") -> list[str]:
-    return rp.engine_tag_problems(repo, tag, sha, "main", lambda: green)
+    return rp.module_tag_problems(repo, tag, sha, "main", lambda workflow: green)
 
 
 def test_engine_tag_at_a_green_commit_alone(tmp_path):
@@ -1464,9 +1552,9 @@ def test_engine_tag_at_a_green_commit_alone(tmp_path):
 
 
 @pytest.mark.parametrize("tag, words", [
-    ("engine/go/v0.46.0-rc.1", "is not engine/go/v"),
-    ("engine/go/0.46.0", "is not engine/go/v"),
-    ("deal/go/v0.46.0", "is not engine/go/v"),
+    ("engine/go/v0.46.0-rc.1", "is not <module>/v"),
+    ("engine/go/0.46.0", "is not <module>/v"),
+    ("report/go/v0.46.0", "is not <module>/v"),
     ("engine/go/v0.45.0", "already exists"),
     ("engine/go/v0.44.9", "not above the newest"),
     ("engine/go/v2.0.0", "needs a new module path"),
@@ -1512,12 +1600,12 @@ def test_engine_green_runs_counts_only_full_runs_on_main_at_the_commit(fake):
     fake.put(f"{base}push&status=success&per_page=100", {"workflow_runs": [run, *others]})
     for event in ("schedule", "workflow_dispatch"):
         fake.put(f"{base}{event}&status=success&per_page=100", {"workflow_runs": others})
-    assert rp.engine_green_runs("o/r", fake.url, COMMIT) == [COMMIT]
+    assert rp.green_runs_at("o/r", fake.url, "engine.yml", COMMIT) == [COMMIT]
 
 
 def test_engine_green_runs_refuses_what_it_cannot_read(fake):
     with pytest.raises(rp.PlanError):
-        rp.engine_green_runs("o/r", fake.url, COMMIT)
+        rp.green_runs_at("o/r", fake.url, "engine.yml", COMMIT)
 
 
 def test_engine_environment_must_already_require_review_from_main(fake):

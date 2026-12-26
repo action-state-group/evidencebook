@@ -650,7 +650,7 @@ jobs:
             tag=$(jq -r .tag <<<"$row"); module=$(jq -r .module <<<"$row")
             if remote_tag_exists "$tag"; then
               git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
-              test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA" || { echo "::error::$tag already exists on another commit"; exit 1; }
+              python3 .github/release_plan.py tag-accepts --tag "$tag" --commit "$GITHUB_SHA"
             else
               git tag "$tag" "$GITHUB_SHA"
               git push --quiet origin "refs/tags/$tag"
@@ -692,7 +692,7 @@ jobs:
           python3 .github/release_plan.py tags --version "$VERSION" | while read -r row; do
             tag=$(jq -r .tag <<<"$row")
             git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
-            test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA" || { echo "::error::$tag is not on $GITHUB_SHA"; exit 1; }
+            python3 .github/release_plan.py tag-accepts --tag "$tag" --commit "$GITHUB_SHA"
           done
           test "$(git rev-list -n 1 "$TAG")" = "$GITHUB_SHA" || { echo "::error::$TAG is not on $GITHUB_SHA"; exit 1; }
       - name: The draft holds exactly the built files, and every attested one verifies with the new identity
