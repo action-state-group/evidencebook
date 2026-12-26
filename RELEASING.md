@@ -32,7 +32,7 @@ registry). The old names get a final pointer release each (see "Final releases o
    holds for each package that is not yet published at `V` (a version already there with the same files is resumed,
    not refused), so run the dry run with that `V` before pushing the tag, which cannot be moved.
    It raises every company manifest and lockfile to `V` (`release_plan.py prepare`), folds the pending
-   `changelog.d/` fragments, commits with a sign-off and pushes `release/company-v<V>`. It tags and
+   `changelog.d/` fragments, moves the install lines (README.md, docs/GUIDE.md, plugin/go/README.md), commits with a sign-off and pushes `release/company-v<V>`. It tags and
    publishes nothing.
 2. **The viewer, once per release.** The same `company` run also moves the viewer's own version stamp
    (`viewerVersion` in `report/viewer/ts/src/viewer-build.ts`, read back by phase 0) and redraws the receipt

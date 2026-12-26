@@ -311,6 +311,34 @@ INSTALL_DOCS = ("README.md", "docs/GUIDE.md")
 INSTALL_PIN = re.compile(r"(go get\s+github\.com/action-state-group/actionstate/(?:report/go|deal/go/agentact))@(\S*)")
 INSTALL_VERSION = re.compile(
     r"v(?:0\.0\.0-[0-9]{14}-[0-9a-f]{12}|(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))")
+# The page that installs a release's launchers: its "Install a release" section names the release as V and the
+# core its plugins are built for as C.
+INSTALL_PAGE = "plugin/go/README.md"
+INSTALL_PAGE_SECTION = re.compile(r"^## Install a release\n.*?^Another release of[^\n]*", re.M | re.S)
+INSTALL_PAGE_PINS = re.compile(r"^V=(v[0-9]+\.[0-9]+\.[0-9]+) C=(v[0-9]+\.[0-9]+\.[0-9]+)$", re.M)
+
+
+def rewrite_install_page(repo: Path, version: str, core: str | None) -> list[str]:
+    """Every V and C the install section names become this release and the core it requires. A tree without the page
+    changes nothing; a page whose section or V= line cannot be read is an error."""
+    path = repo / INSTALL_PAGE
+    if not path.exists():
+        return []
+    text = path.read_text()
+    section = INSTALL_PAGE_SECTION.search(text)
+    pins = section and INSTALL_PAGE_PINS.search(section.group(0))
+    if not pins:
+        raise PlanError(f"{INSTALL_PAGE}: no 'Install a release' section with a V=vX.Y.Z C=vX.Y.Z line")
+    old_version, old_core = pins.group(1), pins.group(2)
+    new = {old_version: f"v{version}", old_core: f"v{core}" if core else old_core}
+    both = re.compile("|".join(rf"{re.escape(v)}(?![0-9])" for v in new))
+    updated = text[:section.start()] + both.sub(lambda m: new[m.group(0)], section.group(0)) + text[section.end():]
+    if updated == text:
+        return []
+    path.write_text(updated)
+    return [f"{INSTALL_PAGE}: install release -> v{version}"]
+
+
 PSEUDO_SENTENCE = "The version is a commit on `main` until the first actionstate release; it then becomes that release's tag."
 
 
@@ -369,6 +397,7 @@ def prepare(repo: Path, packages: dict, version: str) -> list[str]:
         changes.append(f"{name}: {manifest_version(repo, entry)} -> {version}")
         set_version(repo, entry, version, lockfiles)
     changes += rewrite_install_pins(repo, version)
+    changes += rewrite_install_page(repo, version, core_version(repo, packages))
     problems = check_versions(repo, packages, version, None, None)
     if problems:
         raise PlanError("after the edit: " + "; ".join(problems))
