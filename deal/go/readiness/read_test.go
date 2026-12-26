@@ -488,6 +488,10 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 			answerTo("b", "y", item("fit", "met"), item("pack", "met"))}, answered + "it says the terms were met"},
 		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met")),
 			answerTo("b", "y", item("fit", "not_met"))}, answered + "it holds different answers to different claims"},
+		// Both kinds of difference held: one term's comes first.
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), claimOf("c", "pack"), answerTo("a", "x", item("ship", "met")),
+			answerTo("a", "w", item("ship", "not_met")), answerTo("b", "y", item("fit", "met")),
+			answerTo("c", "z", item("pack", "not_met"))}, answered + "it holds different answers on the same term"},
 	} {
 		facts := factsOf(agreement(xdealv1.RoleBuyer), nil, c.entries)
 		facts.Rails = []string{"card"}
