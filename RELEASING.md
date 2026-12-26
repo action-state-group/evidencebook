@@ -255,10 +255,11 @@ proxy.golang.org only, with every setting that would skip it or sum.golang.org c
 
 ```bash
 cd "$(mktemp -d)" && go mod init probe && GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/mod" go get github.com/action-state-group/actionstate/report/go/...@vX.Y.Z
-GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/mod" go mod download -json github.com/action-state-group/actionstate/report/go@vX.Y.Z
+GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/proxy-only" go mod download -json github.com/action-state-group/actionstate/report/go@vX.Y.Z
 ```
 
-Run it for each module, each in its own directory. Both must succeed, which verifies the module and what it requires
+The first command is what a consumer does, and may fall back to the repository itself. The second asks the proxy alone,
+from a second empty cache. Run both for each module, each module in its own directory. Both must succeed, verified
 against sum.golang.org, and the second's `Origin.Hash` must equal
 `git rev-parse report/go/vX.Y.Z^{commit}` (for an annotated tag, `git ls-remote` shows the tag object first).
 A bad Go release is withdrawn only with a `retract` directive in a later version.
