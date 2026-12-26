@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	emit "github.com/action-state-group/capsule-evidence/go"
 )
@@ -95,34 +94,9 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	if err := exactObject(pair, reflect.TypeOf(p), false, "the pair"); err != nil {
 		return bad("not a pair {record, agent_input}: %v", err)
 	}
-	var sigHex, keyID string
-	if err := errors.Join(json.Unmarshal(p.Record["signature"], &sigHex), json.Unmarshal(p.Record["key_id"], &keyID)); err != nil || sigHex == "" || keyID == "" {
-		return bad("the Capsule carries no signature and key_id")
-	}
-	delete(p.Record, "signature")
-	delete(p.Record, "key_id")
-	capsule, err := json.Marshal(p.Record)
+	capsule, capsuleID, signer, err := verifyCapsule(StageSent, p.Record, p.PublicKey)
 	if err != nil {
 		return Sent{}, err
-	}
-	doc, err := decodeJSON(capsule)
-	if err != nil {
-		return bad("the Capsule: %v", err)
-	}
-	if capsule, err = canonical.JCS(doc); err != nil {
-		return bad("the Capsule: %v", err)
-	}
-	result, err := emit.VerifyCapsule(capsule)
-	if err != nil || !result.OK || result.CapsuleID == nil {
-		return bad("the Capsule does not verify: %v", err)
-	}
-	envelope, err := hex.DecodeString(sigHex)
-	if err != nil {
-		return bad("the signature is not hex")
-	}
-	signer, err := verifySignature(*result.CapsuleID, envelope, keyID, p.PublicKey)
-	if err != nil {
-		return bad("%v", err)
 	}
 	c, err := readCapsule(capsule)
 	if err != nil {
@@ -168,7 +142,7 @@ func VerifySent(pair []byte, offer *OfferContext) (Sent, error) {
 	default:
 		return bad("a %s is not sent whole: only an offer, a message, a decline or a cancellation is", r.Block.RecordType)
 	}
-	out := Sent{Record: r, Digest: digest, CapsuleID: *result.CapsuleID, KeyID: signer}
+	out := Sent{Record: r, Digest: digest, CapsuleID: capsuleID, KeyID: signer}
 	if offer == nil || !isAgree {
 		return out, nil
 	}
