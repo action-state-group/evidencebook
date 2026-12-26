@@ -161,6 +161,8 @@ func TestAShopThatSignedNothingNeverGetsADisputeDeadlineInTheReport(t *testing.T
 	row, notes := rowOf()
 	assert.Equal(t, "not_met", row["value"], "%v", row)
 	assert.Contains(t, notes, shopSignedNothingNote)
+	// The sentence itself (actionstate#3531), not the constant against itself.
+	assert.Equal(t, "Only you have said how this went. No signed records from the shop are part of this purchase, so no answer from it will appear here.", shopSignedNothingNote)
 	assert.NotContains(t, notes, "uncontested if")
 	assert.NotContains(t, notes, "dispute window ends")
 }
