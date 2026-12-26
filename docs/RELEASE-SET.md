@@ -77,7 +77,7 @@ invalid. Exit 2: something could not be read, so a check never passes without co
 | `resolve --main SET OUT` | reads each repository's `main` once (two components of one repository get one commit) and writes the same shape: each entry a full commit on `main`, `go_module` kept, the packs read from the catalog at the new commit |
 | `pins SET PINS [--root DIR]` | compares a product's own files with the set (see below) |
 | `artifacts SET FILE... [--pins PINS]` | compares installed assets and npm files by sha256, and Go binaries by their module versions (`go version -m`): a binary must link at least one module the set names and every one it links must match (a resolved `main` set accepts any pseudo-version of the commit); a replaced module fails; a file that is neither a listed asset nor a Go binary exits 2. With `--pins` the product's set pin is checked too, and a component's binaries may link newer modules (below) |
-| `pack SET PRINTED.json` | compares a compiled pack, as `scripts/pack_compile.py compile` prints it (`pack_id`, `definition_digest`), with the set's packs |
+| `pack SET PRINTED.json` | compares a compiled pack, as `capsule-engine pack compile SOURCE --out DIR` (engine/go) prints it (`pack_id`, `definition_digest`; an after-the-fact summary carries `pack_source_digest` instead and exits 2), with the set's packs |
 
 ### The two ways a run resolves
 
