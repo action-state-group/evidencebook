@@ -50,7 +50,8 @@ const readinessNote = "The bank decides a dispute. This only checks which record
 const readinessReadyNote = "Your file holds every record this rule asks from your side. Nothing more is claimed."
 
 // readinessLimits are what a reason's answer does not cover, said with it.
-var readinessLimits = map[string]string{"13.3": "This version covers goods only under 13.3."}
+var readinessLimits = map[string]string{"13.3": "This version covers goods only under 13.3.",
+	"13.6": "This pack does not take an accepted cancel request as proof that a credit is due; the bank may."}
 
 func addReadinessFlag(cmd *cobra.Command) {
 	cmd.Flags().String(readinessFlag, "", "Which records an x-deal-v1 deal's file holds of what the card rules ask in one kind of dispute: `REASON` is a code or a word ("+readinessNames()+"). Writes nothing")

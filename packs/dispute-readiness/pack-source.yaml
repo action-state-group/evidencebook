@@ -12,7 +12,7 @@ statement: >-
   disputes; under 13.3 a return not tried or not arrived, or an attempted return; under 13.1 a late delivery, the
   seller's own cancellation date, or a dispute before the due date; under 13.6 the explanation for a credit asked over
   120 days on; under 13.7 goods sent before the cancellation, timeshares and guaranteed reservations; the Europe rows;
-  whether the bank reported an earlier purchase as fraud.
+  whether the bank reported an earlier purchase as fraud. This pack does not take an accepted cancel request as proof that a credit is due; the bank may.
 evaluator: dispute_readiness
 rulebook_edition: Visa Core Rules and Visa Product and Service Rules, 24 October 2026
 rows:

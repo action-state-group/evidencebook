@@ -258,7 +258,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// asked are the claims that can be answered, sent or not.
 	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
-	refused := false // the seller refused a cancel request
+	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
 		switch b := e.rec.Body.(type) {
@@ -355,6 +355,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	}
 	if len(claims) > 0 {
 		f.Held["attempt_to_resolve"] = Held
+		f.ClaimUnanswered = true
 		// What a side records about reaching the other is its own statement,
 		// never that the other was reached.
 		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and how they say they sent it; you recorded no answer"
@@ -378,6 +379,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				}
 				// The attempt counts only a claim whose sending is recorded.
 				if claims[ref.Digest] {
+					f.ClaimUnanswered = false
 					f.Notes["attempt_to_resolve"] = "as " + whose(e.role) + " record answers it: " + strings.Join(values, ", ")
 				}
 			}
@@ -388,18 +390,29 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		refused = refused || b.Names.CancelRequest != nil && cancels[b.Names.CancelRequest.Digest] && b.Answer == "refused"
 		// A refund chosen as a remedy is not read: a remedy is an id the
 		// offer names freely, so it does not say "refund".
-		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] && b.Answer == "accepted" {
-			// The record states an acceptance, not an amount or that money
-			// is owed: a payment the seller signed says more, and stays.
-			if f.Held["credit_due"] != Held {
-				f.Held["credit_due"] = Held
-				f.Notes["credit_due"] = "the seller accepted your cancel request"
-				if agreement.Role == xdealv1.RoleSeller {
-					f.Notes["credit_due"] = "you accepted the buyer's cancel request"
-				}
-				f.Named["credit_due"] = true
+		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
+			who := "the seller"
+			if agreement.Role == xdealv1.RoleSeller {
+				who = "you"
+			}
+			switch b.Answer {
+			case "accepted":
+				// An acceptance says the cancellation was agreed, not that a
+				// credit is due: credit_due stays as it is.
+				accepted = true
+				f.CancelAnswer = who + " accepted the cancel request"
+			case "refused":
+				f.CancelAnswer = who + " refused the cancel request"
 			}
 		}
+	}
+	if accepted && f.Held["credit_due"] != Held {
+		who := "the seller accepted your cancel request"
+		if agreement.Role == xdealv1.RoleSeller {
+			who = "you accepted the buyer's cancel request"
+		}
+		f.Notes["credit_due"] = who
+		f.Gets["credit_due"] = "the seller's signed word that money is owed back, or the seller's record of the refund"
 	}
 	// A record from the seller is read only under the key the agreement
 	// names: without one, nothing they say can reach this deal.
@@ -434,7 +447,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		if len(cancels) > 0 {
 			f.CancelRequested = true
 			switch {
-			case f.Held["credit_due"] == Held:
+			case f.Held["credit_due"] == Held, accepted:
 			case refused:
 				f.Notes["credit_due"] = "the seller refused your cancel request"
 				f.Gets["credit_due"] = "the seller's signed word that money is owed back"

@@ -43,6 +43,11 @@ type Facts struct {
 	CancelReached bool
 	// CancelRequested is that the holder's own cancel request is in the file.
 	CancelRequested bool
+	// CancelAnswer says how the seller answered the cancel request, "" when
+	// the file holds no answer.
+	CancelAnswer string
+	// ClaimUnanswered is that the attempt's note reads a claim with no answer.
+	ClaimUnanswered bool
 	// Named are the facts whose note names what the file holds, rather than
 	// saying whose record states it.
 	Named map[string]bool
@@ -235,11 +240,22 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 		if verdict != Met && row.Check == checkAttempt && f.CancelReached && slices.Contains(cancelIsAttempt, reason) {
 			verdict, say = Met, SayCancelAttempt
 		}
+		// The answer is shown once it exists, whatever met the row. A claim's
+		// "no answer" note would contradict it, so it gives way.
+		claimNote := f.Notes[row.Check]
+		if row.Check == checkAttempt && f.CancelAnswer != "" && slices.Contains(cancelIsAttempt, reason) {
+			if f.ClaimUnanswered {
+				claimNote = ""
+			}
+			// Beside the cancel request, "it" would read as the request.
+			claimNote = strings.Replace(claimNote, "answers it:", "answers the claim:", 1)
+			verdict, say = Met, join(SayCancelAttempt, f.CancelAnswer)
+		}
 		// 13.7 (11.11.8.5) asks the day it was expected or received.
 		if verdict != Met && row.Check == checkDateReceived && reason == reasonCancelled && f.ExpectedDate {
 			verdict, say = Met, SayExpectedDate
 		}
-		say = join(say, f.Notes[row.Check])
+		say = join(say, claimNote)
 		get := row.Get
 		// The request is sent: only the seller's answer is left to get.
 		sent := verdict != Met && row.Check == checkAttempt && f.CancelRequested && slices.Contains(cancelIsAttempt, reason)
