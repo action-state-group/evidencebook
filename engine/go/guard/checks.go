@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/action-state-group/actionstate/engine/go/canon"
+	"github.com/action-state-group/actionstate/engine/go/internal/pyrepr"
 )
 
 func strOrNull(s *string) canon.Value {
@@ -812,44 +812,7 @@ func passingRoles(allowed []string, limited map[string][]string) string {
 
 // pyRepr is Python's repr of a str, as the engine's reasons quote a value
 // with !r: single quotes unless the text holds one and no double quote.
-func pyRepr(s string) string {
-	q := byte('\'')
-	if strings.Contains(s, "'") && !strings.Contains(s, "\"") {
-		q = '"'
-	}
-	var b strings.Builder
-	b.WriteByte(q)
-	for _, r := range s {
-		switch {
-		case r == '\\':
-			b.WriteString("\\\\")
-		case r == rune(q):
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r == '\n':
-			b.WriteString("\\n")
-		case r == '\r':
-			b.WriteString("\\r")
-		case r == '\t':
-			b.WriteString("\\t")
-		case r < 0x20 || r == 0x7f:
-			fmt.Fprintf(&b, "\\x%02x", r)
-		case !unicode.IsPrint(r) && r > 0x7f:
-			switch {
-			case r <= 0xff:
-				fmt.Fprintf(&b, "\\x%02x", r)
-			case r <= 0xffff:
-				fmt.Fprintf(&b, "\\u%04x", r)
-			default:
-				fmt.Fprintf(&b, "\\U%08x", r)
-			}
-		default:
-			b.WriteRune(r)
-		}
-	}
-	b.WriteByte(q)
-	return b.String()
-}
+func pyRepr(s string) string { return pyrepr.String(s) }
 
 // upfrontBps is 100% in basis points (upfront_amount.py _BPS).
 const upfrontBps = 10000
