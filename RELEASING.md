@@ -47,17 +47,17 @@ registry). The old names get a final pointer release each (see "Final releases o
    merge commit is the release commit; merging tags and publishes nothing, because no company package is in
    `.github/releases.json`, which `tag-release.yml` reads.
 
-   **The viewer hold.** A release that publishes the viewer is two pull requests: the prep pull request, then the
-   pin pull request that points `report/go` and `deal/go` at the prep merge. Whoever merges the prep pull request
-   opens the hold and says so to everyone with viewer work: from that merge until the pin pull request merges, no
-   pull request that changes `report/viewer/ts` merges. Merging the pin pull request ends it, and the tag goes on
-   that merge commit. To keep it short, run the hand runs, the review and the full checks on the two stacked, before
-   the prep merge; afterwards change only the pin's SHA and check that the tree is equal.
+   **The viewer hold.** A release that publishes the viewer is three pull requests, with a module tag between them
+   ([Module tags ahead of a release](#module-tags-ahead-of-a-release)): the prep pull request; a pin pull request
+   that moves `deal/go` to `report/viewer/go v<V>`; a pin pull request that moves `report/go` to `deal/go v<V>` and
+   `report/viewer/go v<V>`. Whoever merges the prep pull request opens the hold and says so to everyone with viewer
+   work: until the last pin pull request merges, no pull request that changes `report/viewer/ts`,
+   `report/viewer/go` or, once it is tagged, `deal/go` merges. The company tag goes on the last merge commit.
 
-   The dry run of step 4 is used twice for this. Run it on the stacked pair before the prep merge: there the `plan`
-   job refuses the viewer pins of `deal/go` and `report/go` as `commit ... is not on origin/main` and the later jobs are skipped, which is
-   expected when nothing else is refused (the runtime is checked by `scripts/pageruntime.sh`). Run it again on the pin pull request's merge commit, and **tag only if it passes**. It refuses a
-   `ts/` that changed since the runtime was built, naming the files, before any tag exists.
+   The dry run of step 4 runs on that commit, with `version` set to `V` (left empty it plans the release after
+   `V`), and **tag only if it passes**. It refuses a `ts/` that changed since the runtime was built, a `go.mod`
+   that still takes a published module by commit, and a module tag whose module has changed since, all before any
+   company tag exists.
 
    **Check what the launchers actually ship.** A pin PR can leave a module on an old viewer, and a new module with
    an old committed runtime draws nothing new. On the pin PR's head, with no `replace` and `GOWORK=off`:
@@ -331,7 +331,8 @@ proxy.golang.org gives up fetching a commit of this repository (actionstate#3491
 sibling is therefore tagged ahead, with `release-engine.yml` (run on `main`; a reviewer of `engine-go-release`
 approves), in the dependency's order, at the version the prep pull request set:
 
-1. Merge the prep pull request, then tag `report/viewer/go/v<V>` at its merge.
+1. Merge the prep pull request, then tag `report/viewer/go/v<V>` at its merge (refresh the page runtime in the prep
+   pull request: the tag runs `go-release-check.sh`).
 2. Merge the pin pull request for `deal/go`, then tag `deal/go/v<V>` at its merge.
 3. Merge the pin pull request for `report/go`, then tag `actionstate/v<V>` there.
 

@@ -1175,7 +1175,21 @@ def module_tag_problems(repo: Path, tag: str, sha: str, main_ref: str,
     company_tag = f"actionstate/v{dotted}"
     if release.git(repo, "tag", "--list", company_tag, f"{company_tag}-*").stdout.strip():
         problems.append(f"the company release holds that version ({company_tag})")
-    if module_dir != "engine/go":
+    if module_dir == "engine/go":
+        held = [d for d in MODULE_WORKFLOWS if d != "engine/go" and version in module_versions(repo, d)]
+        if held:  # a release prepared at this version: its modules are tagged, and engine's could not be reused
+            problems.append(f"the company release being prepared holds that version ({held[0]}/v{dotted})")
+    else:
+        # What this module requires of the others must already be tags: its own tag is permanent.
+        needs = release.git(repo, "show", f"{sha}:{module_dir}/go.mod").stdout
+        for required, at in go_requires(needs):
+            sub = module_dir_of(required)
+            if sub is None or sub.startswith("internal/"):
+                continue
+            if PSEUDO.fullmatch(at):
+                problems.append(f"{module_dir}/go.mod at {sha} takes {sub} by commit: move that pin to its tag first")
+            elif release.git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{sub}/{at}").returncode != 0:
+                problems.append(f"{module_dir}/go.mod at {sha} requires {sub} {at}, which is not a tag")
         manifest = release.git(repo, "show", f"{sha}:{COMPANY_VERSION_MANIFEST}")
         prepared = json.loads(manifest.stdout).get("version") if manifest.returncode == 0 else None
         if prepared != dotted:
@@ -1303,6 +1317,7 @@ def run_plan(args: argparse.Namespace, regs: Registries) -> int:
                 print("\n".join(name_lines))
         if args.release:
             problems += check_main(repo, commit, args.main)
+        if not args.candidate:  # a dry run too: a tag made ahead that no longer holds the module stops it here
             problems += tags_elsewhere(repo, packages, version, commit, rc)
         if args.state or args.verify:
             states = package_states(repo, packages, version, commit, regs, args.artifacts if args.verify else None, names, rc)

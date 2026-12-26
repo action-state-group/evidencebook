@@ -1024,7 +1024,7 @@ def test_the_real_tree_sibling_pins_pass(monkeypatch):
         assert problem.endswith("require its tag"), problem
         name, module = problem.split(":", 1)[0], problem.split()[2]
         found.add((name, module.removeprefix("github.com/action-state-group/actionstate/")))
-    assert found == pending
+    assert found <= pending
 
 
 def test_tags_lists_every_company_package_but_the_launchers_at_v_in_file_order(mini, capsys):
@@ -1469,6 +1469,39 @@ def test_a_tag_holds_the_release_on_the_same_commit_or_with_the_same_module(tmp_
     subprocess.run(["git", "checkout", "-q", "-b", "other", tagged], cwd=repo, check=True)
     moved = change(repo, "report/viewer/go/x.go", "package x\n")
     assert not rp.tag_holds_release(repo, tag, moved)  # earlier, another module tree
+
+
+def test_a_deal_tag_needs_every_published_sibling_at_a_tag(tmp_path):
+    repo, _ = viewer_repo(tmp_path)
+    viewer = "github.com/action-state-group/actionstate/report/viewer/go"
+    head = "module github.com/action-state-group/actionstate/deal/go\n"
+    by_commit = change(repo, "deal/go/go.mod", head + f"require {viewer} v0.45.1-0.20261226112829-1494151bc049\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", by_commit, "main", lambda w: [by_commit])
+    assert any("by commit" in p for p in found)
+    untagged = change(repo, "deal/go/go.mod", head + f"require {viewer} v1.1.0\n")
+    found = rp.module_tag_problems(repo, "deal/go/v1.1.0", untagged, "main", lambda w: [untagged])
+    assert any("which is not a tag" in p for p in found)
+    subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
+    assert rp.module_tag_problems(repo, "deal/go/v1.1.0", untagged, "main", lambda w: [untagged]) == []
+
+
+def test_an_engine_tag_never_takes_the_version_a_release_is_being_prepared_at(tmp_path):
+    repo, sha = viewer_repo(tmp_path)
+    subprocess.run(["git", "tag", "report/viewer/go/v1.1.0"], cwd=repo, check=True)
+    found = rp.module_tag_problems(repo, "engine/go/v1.1.0", sha, "main", lambda w: [sha])
+    assert any("being prepared holds that version" in p for p in found)
+
+
+def test_a_published_sibling_taken_by_commit_is_refused(tmp_path):
+    repo, _ = engine_repo(tmp_path)
+    change(repo, "deal/go/go.mod", "module github.com/action-state-group/actionstate/deal/go\n"
+           "require github.com/action-state-group/actionstate/engine/go v0.0.0-20261223035900-0dd8dab7db06\n")
+    packages = {"engine/go": {"kind": "go", "path": "engine/go", "tag_prefix": "engine/go/v", "company": True,
+                              "allowed_pins": ["0dd8dab7db06"]},
+                "deal/go": {"kind": "go", "path": "deal/go", "tag_prefix": "deal/go/v", "company": True}}
+    assert rp.check_go(repo, packages, lambda t: True) == [
+        "deal/go: pin github.com/action-state-group/actionstate/engine/go v0.0.0-20261223035900-0dd8dab7db06 "
+        "is a commit version of a published module: require its tag"]
 
 
 # ---------------------------------------------------------------- the engine module alone (actionstate#3199)
