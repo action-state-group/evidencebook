@@ -185,6 +185,15 @@ func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
 		"already on the deal with no mark, not `kept`. If this is another $30 payment")
 }
 
+// The correction command keeps what the refused call carried, and the money
+// is said in the recorded leg's currency.
+func TestTheCashMarkCorrectionKeepsTheCall(t *testing.T) {
+	said := cashMarkRefusal(settleIn{dealID: "deal-1", row: "paid_as_agreed", remedyRow: "item_delivered", status: "settled",
+		received: 2000, statements: []string{"paid_as_agreed=met"}, marks: []string{"kept"}}, "paid\x00sent", "kept", "abc", "JPY")
+	assert.Contains(t, said, "with the mark `paid`, `sent`, not `kept`. If this is another "+spokenMoney(2000, "JPY")+" payment")
+	assert.Contains(t, said, "--remedy-row item_delivered --statement paid_as_agreed=met --mark kept --supersedes abc --out NEW-FILE`")
+}
+
 func TestCashSaidWhenItWasRecorded(t *testing.T) {
 	pack := cli.BuiltinWording()
 	now := time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
