@@ -3,6 +3,7 @@ package deal
 import (
 	"github.com/action-state-group/actionstate/deal/go/dealprofile"
 	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
+	"slices"
 )
 
 func typedRef(digest string) map[string]interface{} {
@@ -349,6 +350,14 @@ func shownCommitment(events []sealedEvent, check, shown string) (string, error) 
 // sealed when the deal opened, or the latest confirmed new version of it.
 func taskAuthorityAt(events []sealedEvent, upTo string) string {
 	task := ""
+	// An x-deal-v1 deal has no task_authority record: its intent is the task
+	// authority (actionstate#3564). A later intent only narrows, or proposes
+	// what a confirm_limits puts in force.
+	if !slices.ContainsFunc(events, func(se sealedEvent) bool { return se.Event.Kind == "task_authority" }) {
+		if i := slices.IndexFunc(events, func(se sealedEvent) bool { return se.Event.Kind == "intent" }); i >= 0 {
+			task = events[i].Digest
+		}
+	}
 	for _, se := range events {
 		if upTo != "" && se.CapsuleID == upTo {
 			break
