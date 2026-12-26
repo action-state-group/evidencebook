@@ -250,7 +250,8 @@ type View struct {
 	Exchanges []string
 	// Demo marks the page's data as sample data, stated by the publisher
 	// (#2420): nothing sealed carries it, and a page of real data never sets
-	// it. Such a page gets no permalink, which carries the bundle alone.
+	// it. Only an Outcomes page over a case set with conversations shows the
+	// mark. Such a page gets no permalink, which carries the bundle alone.
 	Demo bool
 }
 

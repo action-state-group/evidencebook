@@ -1254,7 +1254,7 @@ def main(argv):
     ap.add_argument("--title", default=None)
     ap.add_argument("--demo", action="store_true",
                     help="mark the page's data as sample data (stated by the publisher; nothing sealed carries it); "
-                         "never set for real data")
+                         "only an Outcomes page with conversations shows it; never set for real data")
     ap.add_argument("--period-label", default=None,
                     help="what the title says the Result covers; default: the --from/--to period, else the selection "
                          "(all cases on the shelf, or one person's cases)")

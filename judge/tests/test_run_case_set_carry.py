@@ -165,6 +165,17 @@ class CarryExamples(unittest.TestCase):
         # A measuring build leaves every case off; it names no book, so `report build` does not size them.
         self.assertEqual(["--profile" in b for b in builds], [False, False, False, True])
 
+    def test_the_sample_data_mark_reaches_every_build_only_when_asked_for(self):
+        for demo in (False, True):
+            self.log.write_text("")
+            self.args.demo = demo
+            with mock.patch.object(run_case_set, "PAGE_LIMIT_BYTES", 2000):
+                self.publish()
+            builds = [json.loads(line) for line in self.log.read_text().splitlines()]
+            builds = [c for c in builds if c[:3] == ["book", "report", "build"]]
+            self.assertTrue(builds)
+            self.assertEqual({"--demo" in b for b in builds}, {demo})
+
     def test_a_sealed_page_over_the_limit_is_not_handed_over(self):
         self.args.seal = True
         with mock.patch.dict(os.environ, {"FAKE_BASE": "100"}), mock.patch.object(run_case_set, "PAGE_LIMIT_BYTES", 2800):
