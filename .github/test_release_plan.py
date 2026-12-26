@@ -8,10 +8,12 @@ import hashlib
 import http.server
 import io
 import json
+import os
 import re
 import subprocess
 import sys
 import tarfile
+import textwrap
 import threading
 from pathlib import Path
 
@@ -1677,3 +1679,32 @@ def test_the_candidate_is_above_an_engine_tag(tmp_path):
     repo, _ = engine_repo(tmp_path)
     subprocess.run(["git", "tag", "engine/go/v0.46.0"], cwd=repo, check=True)
     assert rp.candidate_version(repo, {}) == "0.47.0"
+
+
+@pytest.mark.parametrize("unfetchable", [None, "example.com/m/b"])
+def test_go_tags_step_go_gets_every_module_from_an_empty_cache(tmp_path, unfetchable):
+    """actionstate#3577: every Go module is tagged first, then `go get`-ed as a consumer would; one failure stops the job."""
+    workflow = (REPO_ROOT / ".github/workflows/release.yml").read_text()
+    block = workflow.split("then go get each from an empty module cache\n        run: |\n", 1)[1].split("\n  # Phase 6.", 1)[0]
+    script = textwrap.dedent(block)
+    log = tmp_path / "calls"
+    rows = "".join(json.dumps({"kind": "go", "tag": f"{m}/v1.2.3", "module": f"example.com/m/{m}"}) + "\n" for m in "ab")
+    stubs = {
+        "python3": f"cat <<'ROWS'\n{rows}ROWS",
+        "git": f'[ "$1" = ls-remote ] && exit 2; echo "git $*" >> {log}',
+        "go": f'[ "$1" = get ] || exit 0; echo "go $* proxy=$GOPROXY sumdb=$GOSUMDB nosum=$GONOSUMDB" >> {log}\n'
+              f'[ "$2" != "{unfetchable}/...@v1.2.3" ]',
+        "sleep": "exit 0",
+    }
+    for name, body in stubs.items():
+        (tmp_path / name).write_text(f"#!/bin/bash\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "VERSION": "1.2.3",
+           "RUNNER_TEMP": str(tmp_path), "GITHUB_SHA": "0" * 40, "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")}
+    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=tmp_path)
+    calls = log.read_text().splitlines()
+    assert [c.split()[1] for c in calls[:4]] == ["tag", "push", "tag", "push"]  # both tags exist before any fetch
+    gets = [c for c in calls if c.startswith("go get")]
+    assert gets[0] == "go get example.com/m/a/...@v1.2.3 proxy=https://proxy.golang.org,direct sumdb=sum.golang.org nosum="
+    assert (done.returncode == 0) == (unfetchable is None), done.stdout + done.stderr
+    assert unfetchable is None or f"cannot go get {unfetchable}@v1.2.3" in done.stdout

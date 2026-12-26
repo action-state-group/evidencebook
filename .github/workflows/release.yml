@@ -635,7 +635,7 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
-      - name: Tag every Go module at the commit, then fetch each through the proxy
+      - name: Tag every Go module at the commit, then go get each from an empty module cache
         run: |
           set -euo pipefail
           # Only exit code 2 means "no such tag"; any other failure (the network) stops the run before a write.
@@ -647,7 +647,7 @@ jobs:
           python3 .github/release_plan.py tags --version "$VERSION" > "$RUNNER_TEMP/rows.jsonl"
           while read -r row <&3; do
             [ "$(jq -r .kind <<<"$row")" = go ] || continue
-            tag=$(jq -r .tag <<<"$row"); module=$(jq -r .module <<<"$row")
+            tag=$(jq -r .tag <<<"$row")
             if remote_tag_exists "$tag"; then
               git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
               python3 .github/release_plan.py tag-accepts --tag "$tag" --commit "$GITHUB_SHA"
@@ -655,14 +655,26 @@ jobs:
               git tag "$tag" "$GITHUB_SHA"
               git push --quiet origin "refs/tags/$tag"
             fi
-            # From an empty module cache, through the proxy (module-paths.md section 3): the proxy may take a minute to see a new tag.
+          done 3< "$RUNNER_TEMP/rows.jsonl"
+          # Then, with every tag in place, fetch each module as a consumer does: an empty module cache, Go's default proxy
+          # and checksum database, and every package it holds, so that what it requires is fetched too (actionstate#3577:
+          # `go list -m` passed for a module whose pinned sibling commit the proxy and sum.golang.org never served).
+          while read -r row <&3; do
+            [ "$(jq -r .kind <<<"$row")" = go ] || continue
+            module=$(jq -r .module <<<"$row")
             fetched=""
+            # The proxy may take a minute to see a new tag.
             for _ in $(seq 1 20); do
-              if GOMODCACHE="$(mktemp -d)" GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org GONOSUMDB= go list -m "$module@v$VERSION" >/dev/null 2>&1; then fetched=1; break; fi
+              probe=$(mktemp -d)
+              if (cd "$probe" && go mod init probe >/dev/null 2>&1 &&
+                  GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org \
+                  GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$probe/mod" go get "$module/...@v$VERSION") >"$RUNNER_TEMP/go-get.log" 2>&1; then
+                fetched=1; break
+              fi
               sleep 30
             done
-            [ -n "$fetched" ] || { echo "::error::the proxy did not serve $module@v$VERSION"; exit 1; }
-            echo "- $tag served by the proxy as $module@v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+            [ -n "$fetched" ] || { grep -v 'downloading' "$RUNNER_TEMP/go-get.log" | tail -20 || true; echo "::error::a clean module cache cannot go get $module@v$VERSION"; exit 1; }
+            echo "- go get $module/...@v$VERSION passed from an empty module cache" >> "$GITHUB_STEP_SUMMARY"
           done 3< "$RUNNER_TEMP/rows.jsonl"
 
   # Phase 6. Verify the exact tags and the attestations, old identity and new, then publish the one release.

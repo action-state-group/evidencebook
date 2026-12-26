@@ -94,7 +94,7 @@ registry). The old names get a final pointer release each (see "Final releases o
 | 2 owner bootstrap | `registries` | stops while a crate is not on crates.io at all (`release_plan.py bootstrap`) |
 | 3 registries | `registries` | for each non-Go package in the order of the packages file: refuse a tag on another commit (all of them first, before any write), push the tag, dispatch its publisher with the REST API and wait for that run; a failed publisher stops the phases after it |
 | 4 launchers | `launchers` | attest the launchers, add the core's published binaries, compare the whole set with an existing release, write and attest `pairing.json`, verify the new attestations, upload a draft release |
-| 5 Go | `go-tags` | push each Go module tag at the commit (refusing one on another commit) and fetch it through the proxy from an empty module cache |
+| 5 Go | `go-tags` | push each Go module tag at the commit (refusing one on another commit), then `go get` every package of each from an empty module cache with Go's default proxy and checksum database |
 | 6 publish | `publish` | every package tag is on the commit; the draft holds exactly what `SHA256SUMS` lists (the manifest checked against phase 4's digest); each attested file verifies for this tag and commit; `capsulectl/v0.1.19` verifies with the old repository name and the newest earlier release with the current one; then the draft is published, and immutable from then on |
 
 Each publisher also checks its own package: it compares the version with its registry before the upload (a PyPI
@@ -247,8 +247,10 @@ launcher from the downloaded assets, with no mismatch override).
 ## The Go modules
 
 A Go release is the pushed tag itself; `release.yml` pushes it in phase 5, after every registry publish, because the
-Go proxy keeps a tag for good. It refuses a tag that exists on another commit and then fetches the module through the
-proxy from an empty module cache. To check by hand, from an empty directory and module cache, through
+Go proxy keeps a tag for good. It refuses a tag that exists on another commit. When every tag is in place, it runs
+`go get <module>/...@v<V>` for each module in a new module with an empty module cache and Go's default proxy and
+checksum database, so that what a module requires is fetched too (actionstate#3577), and the release is not published
+if one fails. To check by hand, from an empty directory and module cache, through
 proxy.golang.org only, with every setting that would skip it or sum.golang.org cleared:
 
 ```bash
