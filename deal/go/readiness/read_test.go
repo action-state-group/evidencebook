@@ -483,6 +483,9 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		{[]entry{sent, answer("other", item("paid", "met"))}, "the seller's own record answers your claim, but says nothing on these terms"},
 		{[]entry{sent, cancel, yes, reply("met", "met", "met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the terms were met"},
 		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
+		{[]entry{sent, reply("cannot_tell")}, answered + "it says it cannot tell whether some of the terms were met; it does not answer the rest"},
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("paid", "met"))}, answered + "it holds different answers to different claims"},
 		// Claims of one term and of two, each answered met, read as one.
 		{[]entry{claimOf("a", "ship"), claimOf("b", "fit", "pack"), answerTo("a", "x", item("ship", "met")),
 			answerTo("b", "y", item("fit", "met"), item("pack", "met"))}, answered + "it says the terms were met"},

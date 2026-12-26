@@ -389,13 +389,15 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				// The attempt counts only a claim whose sending is recorded.
 				if claims[ref.Digest] {
 					f.ClaimUnanswered = false
+					// A claim answered only on other rows is still read, as
+					// answered on none of its own.
+					if said[ref.Digest] == nil {
+						said[ref.Digest] = map[string]map[string]bool{}
+					}
 					// A statement on another row answers nothing claimed.
 					for _, item := range b.Statements {
 						if !disputed[ref.Digest][item.Row] {
 							continue
-						}
-						if said[ref.Digest] == nil {
-							said[ref.Digest] = map[string]map[string]bool{}
 						}
 						if said[ref.Digest][item.Row] == nil {
 							said[ref.Digest][item.Row] = map[string]bool{}
@@ -591,8 +593,11 @@ func mixedWords(states map[string]bool) string {
 	case states["not_met"]:
 		said = append(said, "some of the terms were not met")
 	}
-	if states["cannot_tell"] {
+	switch {
+	case states["cannot_tell"] && len(said) > 0:
 		said = append(said, "it cannot tell for others")
+	case states["cannot_tell"]:
+		said = append(said, "it cannot tell whether some of the terms were met")
 	}
 	if len(said) == 0 {
 		return ""
