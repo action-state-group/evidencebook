@@ -125,7 +125,7 @@ func dealAdmitCommand() *cobra.Command {
 			for _, p := range packs {
 				if digest, ok := publishedAdmissionPacks[p.ID]; strings.HasPrefix(p.ID, "asg/") && (!ok || digest != p.Digest) {
 					return cli.InputError("--input was decided under " + p.ID + " at digest " + p.Digest + ", which this plugin knows no published pack by: " +
-						"an edited copy takes a name of its own (`capsule-engine admission pack`); a newer published pack needs a newer capsulectl-deal")
+						"an edited copy takes a name of its own: change its pack_id to one that does not start with asg/; a newer published pack needs a newer capsulectl-deal")
 				}
 			}
 			// The decision is read before the store is opened, at the deal
