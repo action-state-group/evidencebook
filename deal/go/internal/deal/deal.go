@@ -1492,7 +1492,13 @@ func dealInitCommand() *cobra.Command {
 		}
 		// Said at setup, to the person (actionstate#3567): one profile signs
 		// with the same keys for every seller.
-		out = cli.Speak(out, p, func(w cli.Wording) cli.Narration { return line(w.Line("say.init.sellers", nil)) })
+		out = cli.Speak(out, p, func(w cli.Wording) cli.Narration {
+			said := []string{w.Line("say.init.sellers", nil)}
+			if signingFrom != "" || checkpointFrom != "" {
+				said = append(said, w.Line("say.init.kept_keys", nil))
+			}
+			return line(said...)
+		})
 		return cli.Output(c, out)
 	}}
 	cmd.Flags().String("dir", "", "Directory for the store and seeds (created 0700)")
