@@ -20,6 +20,7 @@ any other turn.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from inspect import signature
 
 from capsule_evidence.checkpoint import MemoryNodeStore, core
 
@@ -56,6 +57,15 @@ def turn_inclusion_proof(turn_capsule_ids: Sequence[str], turn_index: int) -> co
     return core.inclusion_proof(store, turn_index, store.size())
 
 
+def _turn_leaf() -> dict[str, str]:
+    """The turn tree is built with ``core.leaf_hash``, the ``cll-02`` leaf. Name
+    it where the installed checkpointed-local-log takes the name; a release
+    without the argument computes that leaf only."""
+    if "leaf_format" in signature(core.verify_inclusion).parameters:
+        return {"leaf_format": "cll-02"}
+    return {}
+
+
 def verify_turn_inclusion(
     *,
     session_digest: str,
@@ -77,4 +87,4 @@ def verify_turn_inclusion(
     if not isinstance(turn_count, int) or turn_count < 1:
         return False
     size = core.node_count(turn_count)
-    return core.verify_inclusion(root, size, turn_index, body_digest, proof)
+    return core.verify_inclusion(root, size, turn_index, body_digest, proof, **_turn_leaf())

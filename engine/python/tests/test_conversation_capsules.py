@@ -417,3 +417,35 @@ def test_turn_reference_requires_at_least_one_referenced_capsule(signer):
         build_turn_reference_capsule(
             turn_capsule_id="a" * 64, referenced_capsule_ids=[], operator=OPERATOR, developer=DEVELOPER, signer=signer,
         )
+
+
+def test_a_session_digest_over_the_cll_02_leaf_still_verifies():
+    """The digest is computed by hand from the ``cll-02`` leaf,
+    SHA-256(0x00 || entry), as every session closed so far has it."""
+    ids = [hashlib.sha256(bytes([i])).hexdigest() for i in range(2)]
+    digest = "bfd8ce7056f4b1915ab870444a18610fb83311470f3007501d39afd239448108"
+    assert session_root(ids) == digest
+    for i in range(2):
+        assert verify_turn_inclusion(
+            session_digest=digest,
+            turn_count=2,
+            turn_index=i,
+            turn_capsule_id=ids[i],
+            proof=turn_inclusion_proof(ids, i),
+        )
+
+
+@pytest.mark.parametrize("takes_the_name", [True, False])
+def test_the_turn_leaf_is_named_where_the_library_takes_the_name(monkeypatch, takes_the_name):
+    """checkpointed-local-log 0.18 has no ``leaf_format`` argument and computes
+    the ``cll-02`` leaf; a later release is told."""
+    from capsule_engine.conversation import merkle
+
+    def with_name(root, size, leaf_index, body_digest, proof, *, leaf_format=None):
+        return True
+
+    def without_name(root, size, leaf_index, body_digest, proof):
+        return True
+
+    monkeypatch.setattr(merkle.core, "verify_inclusion", with_name if takes_the_name else without_name)
+    assert merkle._turn_leaf() == ({"leaf_format": "cll-02"} if takes_the_name else {})
