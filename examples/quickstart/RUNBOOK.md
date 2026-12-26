@@ -16,7 +16,7 @@ conversations through both packs on your own Claude login.
 
 You need macOS on Apple silicon or Linux (amd64 or arm64), with `git`, `curl`, `jq`,
 `python3` 3.10 or later (with its `venv` module), `shasum` and `tar`. `gh` 2.68 or later is
-optional: with it, the set-up also checks the release's signature (no sign-in needed). On a Mac with [Homebrew](https://brew.sh), `brew install gh python@3.12 jq` installs the tools macOS does not
+optional: with it, the set-up also checks the release's signature (no sign-in needed); to install or update it, see <https://github.com/cli/cli#installation>. On a Mac with [Homebrew](https://brew.sh), `brew install gh python@3.12 jq` installs the tools macOS does not
 ship (it may ask you to confirm with `y`, and upgrades `gh` if you have an older one); the `python3` macOS ships is often 3.9, too old, and step 1 then stops and says how to put the Homebrew Python first. Do the steps in order; each gives the commands to
 paste and what to expect. A command block holds only what you paste; output is
 shown apart from it, with the lines to check. A command may print a JSON summary before them, which the step names
@@ -39,7 +39,7 @@ repository. If a step fails on a
 release newer than the one this page was last run on, say so in an issue on
 this repository instead of trying an older release by hand.
 
-Status: run by hand on 2026-12-10 on released capsulectl v0.1.10 (commit a070227a), with the mock judge and a fresh `HOME`: step 1's block for another commit, at this repository's commit a1335e1a, then steps 2, 3, 6, 7, 8, 8a, 8b and 9, with Codex drafting step 8a's pack and a model session as step 9's rater. `gh` was signed in by a token in the environment, not by `gh auth login`. Step 10's record counts and calendar were read from the rendered pages. Not run: `--main`, a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
+Status: run by hand on 2026-12-26, first before the v0.47.0 release, with the mock judge and a fresh `HOME`: step 1's `--main` block at this repository's commit 19694c28 (capsulectl built from capsule-evidence 75dc14e), then steps 2, 3, 6, 7, 8, 8a, 8b, 8c (with its default arguments, which drew no withheld claim; the one-record form below was run on a rebuild of the same commit) and 9, with Codex drafting step 8a's pack (`codex exec`: its terminal UI did not start in the fresh `HOME`) and a model session as step 9's rater. The pages were read in headless Chrome. After the release, step 1's default block was run by hand in another fresh `HOME`: release actionstate/v0.47.0, capsulectl v0.1.27, this repository's commit 2e8815c; the later steps were not run again on the released binaries. Not run: a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
 
 ## 1. Set up, once
 
@@ -49,13 +49,13 @@ Run the one block whose label fits you; Action State's own runs use the
 Latest release (default):
 
 ```bash
-f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/evidencebook/main/examples/quickstart/setup.sh -o "$f" && /bin/bash "$f"
+f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/actionstate/main/examples/quickstart/setup.sh -o "$f" && /bin/bash "$f"
 ```
 
 Built from main (`--main`, needs Go, Node and npm):
 
 ```bash
-f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/evidencebook/main/examples/quickstart/setup.sh -o "$f" && /bin/bash "$f" --main
+f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/actionstate/main/examples/quickstart/setup.sh -o "$f" && /bin/bash "$f" --main
 ```
 
 On a machine that already has `~/outcome-report/evidencebook-skills`, run one
@@ -73,11 +73,11 @@ Built from main (`--main`, needs Go, Node and npm):
 ~/outcome-report/evidencebook-skills/examples/quickstart/setup.sh --main
 ```
 
-A checkout made before evidencebook-skills moved into evidencebook still points at the old repository, which holds no `examples/` folder: run one of the two download commands above once first. It moves the checkout's `origin` to `actionstate` (the files and their history are carried over, with new commit ids; the folder keeps the name `evidencebook-skills` so existing checkouts and paths keep working) and updates it; the two commands here work after that. A commit from before this repository's set-up cloned `actionstate` refuses such a checkout when you run its own script: run a download command again instead, with that commit.
+A checkout made before evidencebook-skills moved into actionstate still points at the old repository, which holds no `examples/` folder: run one of the two download commands above once first. It moves the checkout's `origin` to `actionstate` (the files and their history are carried over, with new commit ids; the folder keeps the name `evidencebook-skills` so existing checkouts and paths keep working) and updates it; the two commands here work after that. A commit from before this repository's set-up cloned `actionstate` refuses such a checkout when you run its own script: run a download command again instead, with that commit.
 
 The first two blocks run a script from the `main` branch of this repository;
 read it first at
-<https://github.com/action-state-group/evidencebook/blob/main/examples/quickstart/setup.sh>
+<https://github.com/action-state-group/actionstate/blob/main/examples/quickstart/setup.sh>
 if you want to.
 
 The script checks the tools above, clones this repository into
@@ -92,9 +92,9 @@ release, checks each download against the digest in the release's `pairing.json`
 installing nothing, if GitHub cannot say which release is the latest, there is no company release, or a
 file does not match.
 
-With `--main`, the set-up resolves evidencebook at its
+With `--main`, the set-up resolves actionstate at its
 current `origin/main`, builds `capsulectl` (from capsule-evidence's `main`), its book plugin (with
-the page of the viewer in evidencebook's `report/viewer/`), `capsule-engine` (from `engine/go`) and evidencebook's own plugins (`judge`, `contract`,
+the page of the viewer in actionstate's `report/viewer/`), `capsule-engine` (from `engine/go`) and actionstate's own plugins (`judge`, `contract`,
 `result` and the rest, installed in `~/.local/lib/capsulectl/plugins`) from it
 instead of installing a release, and records
 the commits in `~/outcome-report/resolved.txt`. A main that cannot be fetched or
@@ -103,7 +103,7 @@ release or an older main. The builds' own output (go and npm
 downloads, notices) goes to `build.log` in an `evidencebook-setup.<random>` folder of its own in the temp folder (`$TMPDIR`, or `/tmp`), one folder per run; the set-up names it in one line, and a
 failed step prints its last 40 distinct lines and the log's path. Running it again resolves main again and rebuilds.
 
-**Expect:** the last lines say `Set-up is done at evidencebook <commit>, capsulectl <version> (commit <commit>).`, then the two lines to type next. With `--main` only: an earlier line says `Built from (main, recorded in …/resolved.txt): …`, naming the commits. If it stops with `Set-up stopped: <reason>`, fix what it says and run the same block again: it skips what is already done, and the default set-up installs a newer release when one has been published.
+**Expect:** the last lines say `Set-up is done at actionstate <commit>, capsulectl <version> (commit <commit>).`, then the two lines to type next. With `--main` only: an earlier line says `Built from (main, recorded in …/resolved.txt): …`, naming the commits. If it stops with `Set-up stopped: <reason>`, fix what it says and run the same block again: it skips what is already done, and the default set-up installs a newer release when one has been published.
 
 To set up another commit or branch of this repository instead of `main`, such
 as a pull request's head before it merges, run one of the two blocks below. It
@@ -117,13 +117,13 @@ than what you read.
 Latest release (default):
 
 ```bash
-printf 'commit: ' && read -r commit && f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/evidencebook/main/examples/quickstart/setup.sh -o "$f" && QUICKSTART_REF="$commit" /bin/bash "$f"
+printf 'commit: ' && read -r commit && f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/actionstate/main/examples/quickstart/setup.sh -o "$f" && QUICKSTART_REF="$commit" /bin/bash "$f"
 ```
 
 Built from main (`--main`, needs Go, Node and npm):
 
 ```bash
-printf 'commit: ' && read -r commit && f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/evidencebook/main/examples/quickstart/setup.sh -o "$f" && QUICKSTART_REF="$commit" /bin/bash "$f" --main
+printf 'commit: ' && read -r commit && f=$(mktemp) && curl -fsSL https://raw.githubusercontent.com/action-state-group/actionstate/main/examples/quickstart/setup.sh -o "$f" && QUICKSTART_REF="$commit" /bin/bash "$f" --main
 ```
 
 Give the same commit on every later run of the set-up too: a run without it
@@ -279,7 +279,7 @@ input tokens in all. Jev's
 price per token is not published (OpenRouter lists `typesafe/jev-router` with a
 variable price), so no dollar figure is stated here, and `run_case_set.py`
 does not record what each call cost: read the spend from your Jev or OpenRouter
-account. For scale, with the mock judge and the `--jobs 8` of steps 8 and 9, one run each on one Mac (Apple M5 Pro, capsulectl v0.1.10): judging the 50 conversations took 40 seconds for the airline pack and 76 seconds for the EU pack (measured on an earlier run of the same 50 conversations). One conversation at a time, the EU report once took about 40 minutes on one Mac, for a reason not yet found ([#1075](https://github.com/action-state-group/evidencebook-skills/issues/1075)). A real judge adds its own time for each call: with a live judge, or with `--jobs 1`, plan on minutes to tens of minutes for the EU report. Do not start a real run before you have accepted its cost.
+account. For scale, with the mock judge and the `--jobs 8` of steps 8 and 9, one run each on one Mac (Apple M5 Pro): judging the 50 conversations took 40 seconds for the airline pack and 76 seconds for the EU pack (measured on an earlier run of the same 50 conversations). One conversation at a time, the EU report once took about 40 minutes on one Mac, for a reason not yet found ([#1075](https://github.com/action-state-group/evidencebook-skills/issues/1075)). A real judge adds its own time for each call: with a live judge, or with `--jobs 1`, plan on minutes to tens of minutes for the EU report. Do not start a real run before you have accepted its cost.
 
 ## 6. Set up a book
 
@@ -337,7 +337,7 @@ writes the rows, `capsulectl book backfill run --case-books` imports them in
 one pass, and each conversation becomes a **case book** (one book per source
 case, here one per support conversation) with `provenance_mode` `backfilled`,
 and the evidence states that they were imported; the page's proofs say so
-("Every case holds records the holder marks as added later from older logs, not recorded as they happened.", as capsule-viewer go/v0.40.0 words it; later releases may word it differently).
+("Every case holds records the holder marks as added later from older logs, not recorded as they happened.", or in words close to these).
 A real producer seals its own agent
 interactions here instead.
 
@@ -400,11 +400,7 @@ does not come from the bundle. `--payloads selected` seals each conversation's
 text into its case bundle, so the sealed bundle carries the conversation
 text; the default, `--payloads none`, withholds the text by digest. The
 airline report uses `selected`. Its bundle, with the text
-of 50 conversations, is about 9 MiB, over the old 8 MiB limit; it needs a
-`capsulectl` that carries the raised limit (64 MiB,
-[evidencebook#1224](https://github.com/action-state-group/evidencebook/issues/1224)),
-which every `capsulectl` built from evidencebook#1225 on has; an older
-release refuses it. The mock backend needs no key and makes no
+of 50 conversations, is about 9 MiB. The mock backend needs no key and makes no
 network call. These commands are the same for the default set-up and `--main`.
 All 50 conversations, over the one day they were recorded:
 
@@ -492,6 +488,15 @@ this guide does not set one up:
   cd ~/outcome-report/evidencebook-skills && codex
   ```
 
+  If Codex's terminal UI stops with `account/read failed` (seen in a new
+  `HOME`), run it without the UI, from the same folder:
+
+  ```bash
+  cd ~/outcome-report/evidencebook-skills && codex exec -s workspace-write -
+  ```
+
+  Then paste the prompt below, press Return, and press Control-D.
+
 Send it this. The sentence after `What should improve:` is an example: say what
 you want judged.
 
@@ -548,8 +553,8 @@ capsulectl book report check --profile tau2 --page ./my-report/report.html
 
 It prints `"page":"match"` and `"bundle_verification":"VALID"`.
 The new page's title starts `my-airline-outcomes/v1`, and it says "These totals
-count every rule in force: no contract was given to separate the must-have
-ones." On the mock backend its verdicts are placeholders too, so they say
+count every rule in force. No rule is marked must-have, so none is counted
+separately." On the mock backend its verdicts are placeholders too, so they say
 nothing about your criteria or the agent. With step 5's live judge, the new
 pack's run adds judge calls: at most 50 when its source says `judge_batch:
 true`, and otherwise up to one for each judged criterion of each conversation.
@@ -642,7 +647,7 @@ On another system, open `tfr-report/report.html` in any browser.
 
 **Expect:** "10 rules in 4 groups", the fourth "Funds transfers carried the
 required details?", and in "Results rule by rule" the row "Transfer carries
-payer and payee". The page says "no contract was given to separate the must-have ones", as a pack version
+payer and payee". The page says "No rule is marked must-have, so none is counted separately.", as a pack version
 of your own does. On the mock backend the row's counts are placeholders like
 every other; a live judge should find the rule out of scope, since no transfer
 happens.
@@ -660,17 +665,17 @@ The second command prints nothing when the checkout is as it was.
 ## 8c. Optional: a page where the holder withheld content
 
 One script takes the case set of step 8, discloses it with the records'
-payloads withheld, judges it with the `everyday-rules` pack and the mock judge
-(no key; its verdicts are placeholders) and builds the page. It prints each
-command before it runs it:
+payloads withheld, asks the `everyday-rules` pack about one record whose text is
+not in the bundle and builds the page. No judge runs, since there is nothing to
+read. It prints each command before it runs it:
 
 ```bash
-examples/quickstart/withheld_page.sh
+examples/quickstart/withheld_page.sh ./airline-report ./withheld-report one-record
 ```
 
 It ends with `The page is at ./withheld-report/report.html.` Open it: the trust
-section lists each claim that rests on a withheld payload as **Withheld by the
-holder**, with what it cites.
+section lists every judged rule as **Withheld by the holder**, with what it
+cites.
 
 ## 9. The EU AI Act report, with a rater's re-grades
 
@@ -698,8 +703,7 @@ python3 judge/run_case_set.py --profile tau2 \
   --from 2025-06-05 --to 2025-06-05 --seal --out ./eu-report --jobs 8 "${judge_args[@]}"
 ```
 
-The report's bundle is about 11.7 MiB, over the old 8 MiB limit, so it needs a
-`capsulectl` built from evidencebook#1225 on, as the airline report does.
+The report's bundle is about 11.7 MiB.
 
 ### The rater re-grades a sample
 
@@ -822,10 +826,9 @@ the report's judged claims and the rater's re-grade of the report it rests on,
 and this sealed Result cites the re-grades as calibration claims. The first
 report, sealed before any rating, states `"state": "none"`.
 
-The calendar draws a re-grade on the UTC day it was rated, and only one where
-both the rater and the judge said met or not met. Ratings given now fall
-long after 5 June 2025, outside this page's calendar, so the page draws
-none; `./eu-rated/run.json` counts them under `adjudication_rows`
+A report's calendar draws a re-grade on the UTC day it was rated, and only one
+where both the rater and the judge said met or not met. Ratings given now fall
+long after 5 June 2025, outside this report's period, so none is drawn; `./eu-rated/run.json` counts them under `adjudication_rows`
 (`outside_window`, and `left_out` for the rest).
 
 ## 10. What the pages show
@@ -852,16 +855,15 @@ Verdicts and counts always come from the signed claims.
   listed under "Not yet in force" (the pack's README says which). The EU page's
   finding texts are the pack's sample placeholders: presentation text, not
   evidence.
-- **The calendar.** Each page covers one day, 5 June 2025, because the source
-  recorded every conversation on that day. Its calendar entry reads "Thursday,
-  June 5 · 50 conversations · judged" followed by the day's verdict counts. The calendar dates records
-  by day, with no clock time, and says so above it: "Records are dated by day."
+- **Days.** Each page covers one day, 5 June 2025, because the source
+  recorded every conversation on that day. A page that covers one day offers no
+  calendar: the "By day / week" grouping appears only when a report covers more.
   The dates are the results file's own timestamps, self-attested.
 - **The record counts.** The footnote on records counts the sealed records the
   bundle carries and says how many this copy shows ("This copy shows X of these
   records. The other Y are included sealed, with nothing of them shown"). The
-  numbers depend on the records your run sealed: one run on capsulectl v0.1.15
-  with viewer go/v0.37.0 read 108 carried and 105 shown, so expect numbers of that
+  numbers depend on the records your run sealed: one run
+  read 108 carried and 105 shown, so expect numbers of that
   size, not those digits. The pack card states the period ("Selection
   period" 2025-06-05).
 - **Conversation text.** The airline report is sealed with
@@ -885,7 +887,7 @@ Verdicts and counts always come from the signed claims.
   (`jev-1.13.0`, this rubric) returned 6 false passes; see
   [`jev-judge.md`](../../docs/skills/jev-judge.md). A judged `met` is the judge's reading, not
   ground truth.
-- **A tagged release of these folders.** evidencebook's tags and releases cover
+- **A tagged release of these folders.** actionstate's tags and releases cover
   its Go module, its crate and capsulectl, not `compiler/`, `judge/`, `packs/`,
   `skills/` or `examples/`, so step 1 takes `main`. Someone who must hold a fixed
   version of them checks out a commit of their own choosing and keeps it.
