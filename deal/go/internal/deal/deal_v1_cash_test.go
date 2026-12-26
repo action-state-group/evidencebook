@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,6 +151,19 @@ func TestCashSettledAfterPendingIsAskedAbout(t *testing.T) {
 	dealRun(t, args("settled", "2.json", "--supersedes", pending["digest"].(string))...)
 	asked := dealRun(t, args("settled", "3.json")...)
 	assert.Equal(t, false, asked["recorded"])
+}
+
+// A repeat may leave out a mark the recorded receipt carries, never add one.
+func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
+	h := agreedBoth(t, func(key string) string {
+		return strings.Replace(paymentOffer(key), `"named": {}`,
+			`"named": {"paid": {"side": "seller", "latest": "2099-12-01T00:00:00Z"}, "kept": {"side": "seller", "latest": "2099-12-01T00:00:00Z"}}`, 1)
+	})
+	dir := t.TempDir()
+	first := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "1.json"), "--mark", "paid")...)
+	bare := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "2.json"))...)
+	assert.Equal(t, first["digest"], bare["digest"])
+	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "3.json"), "--mark", "kept")...), "without that mark")
 }
 
 func TestCashSaidWhenItWasRecorded(t *testing.T) {
