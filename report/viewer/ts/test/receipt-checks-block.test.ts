@@ -343,6 +343,63 @@ describe("a payment and its refund", () => {
     );
   });
 
+  // The seller's copy: the seller paid the refund, so only the seller's own settled record of it closes the page as one.
+  const sellersRefund =
+    (book: "holder" | "other", status: string) => (model: any, step: Obj) => {
+      // eslint-disable-line @typescript-eslint/no-explicit-any
+      model.role = "seller";
+      step.leg.value.leg = "payee_observed";
+      step.money = { received: structuredClone(step.money.amount) };
+      const back = structuredClone(step);
+      back.record = "ef".repeat(32);
+      back.refund = true;
+      back.reverses = true;
+      back.book = { value: book, src: step.leg.src };
+      back.leg.value.leg =
+        book === "holder" ? "payer_observed" : "payee_observed";
+      back.leg.value.status = status;
+      back.money =
+        book === "holder"
+          ? { amount: structuredClone(step.money.received) }
+          : { received: structuredClone(step.money.received) };
+      model.sealed_steps.push(back);
+    };
+  const note = (el: HTMLElement) =>
+    el.querySelector('[data-surface="payment-note"]')?.textContent;
+
+  it.each([
+    [
+      "its own, settled",
+      "holder",
+      "settled",
+      " The payment and its refund are recorded as settled; this page checks no payment proof.",
+    ],
+    [
+      "its own, pending",
+      "holder",
+      "pending",
+      " The payment is recorded as settled; this page checks no payment proof.",
+    ],
+    [
+      "its own, failed",
+      "holder",
+      "failed",
+      " The payment is recorded as settled; this page checks no payment proof.",
+    ],
+    [
+      "the buyer's record only",
+      "other",
+      "settled",
+      " The payment is recorded as settled; this page checks no payment proof.",
+    ],
+  ] as const)(
+    "closes the seller's copy by the refund record it holds (%s)",
+    async (_, book, status, line) => {
+      const el = await paidPage(sellersRefund(book, status));
+      expect(note(el)).toBe(line);
+    },
+  );
+
   it.each([
     [
       null,
@@ -370,6 +427,22 @@ describe("a payment and its refund", () => {
 });
 
 describe("the step that records a cashback", () => {
+  it("says a cashback paid and received in cash was in cash", async () => {
+    const el = await paidPage((model: any, step: Obj) => {
+      // eslint-disable-line @typescript-eslint/no-explicit-any
+      cashback("both")(model, step);
+      for (const s of model.sealed_steps.filter((x: Obj) => x.leg !== null))
+        if (s.record !== step.record)
+          s.leg.value.payment_ref = { type: "x-deal-v1.cash", value: "" };
+    });
+    expect(el.textContent).toMatch(
+      /You recorded receiving \S+ in cash \(cashback\)/u,
+    );
+    expect(el.textContent).toMatch(
+      /The seller recorded paying \S+ in cash \(cashback\)/u,
+    );
+  });
+
   it("is not worded as a payment for the purchase", async () => {
     const el = await paidPage(cashback("both"));
     expect(el.textContent).toMatch(/You recorded receiving \S+ \(cashback\)/u);

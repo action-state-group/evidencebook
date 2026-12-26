@@ -301,7 +301,9 @@ describe("cash legs", () => {
       );
       expect(el.querySelector('[data-tile="amount"]')).toBeNull();
       expect(el.textContent).not.toMatch(/seller('s agent)? recorded/iu);
-      expect(el.textContent).toContain(`${who} receiving $5.00 (cashback)`);
+      expect(el.textContent).toContain(
+        `${who} receiving $5.00 in cash (cashback)`,
+      );
     },
   );
 

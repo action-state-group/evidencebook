@@ -6608,9 +6608,9 @@
   };
   // The one settled payment of the page's side and the one settled refund that gives it back (#3457), and whether it
   // gives all of it back; null otherwise.
-  P.refundOf = function (model) {
+  P.refundOf = function (model, among) {
     var legs = ownLegs(model).filter(function (s) { return vof(s.leg).status === "settled"; });
-    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
+    var refunds = (among || model.sealed_steps).filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
     if (legs.length !== 1 || refunds.length !== 1) return null;
     var side = function (step) { return vof(step.leg).leg.indexOf("payee") === 0 ? "received" : "amount"; };
     var paid = this.rawMoney(legs[0], side(legs[0])), money = this.rawMoney(refunds[0], side(refunds[0]));
@@ -6841,8 +6841,12 @@
       }
       // Money the seller pays by the deal is never worded as a payment for the purchase (#3476).
       var owedRow = this.sellerOwedRow(model, step);
-      if (owedRow !== null)
-        return w("deal.step.owed." + (payee ? "received" : "paid") + (mine ? ".own" : "." + side) + (owedRow.id === "cashback" ? ".cashback" : ""), { amount: amount });
+      if (owedRow !== null) {
+        // A cashback in cash says so (#3433), whichever side's record of it this is.
+        var ref = leg.payment_ref, inCash = ref !== null && ref.type === CASH_REF && ref.value === "";
+        var named = owedRow.id === "cashback" ? (inCash ? ".cashback.cash" : ".cashback") : "";
+        return w("deal.step.owed." + (payee ? "received" : "paid") + (mine ? ".own" : "." + side) + named, { amount: amount });
+      }
       if (vof(step.book) === "other" && side !== null && !leg.cash)
         return leg.status === "settled" ? w("deal.step.settle.other." + (payee ? "received." : "paid.") + side, { amount: amount }) : w("deal.step.settle.other.status." + side, { amount: amount, status: status });
       // "Paid" only for a leg recorded as settled: a pending, failed or reversed one says its status.
@@ -8227,9 +8231,10 @@
     var own = this.ownPage(model), side = cash === null ? null : cashSide(model, cash, own);
     if (side !== null && model.sealed_steps.every(function (s) { return s.leg === null || (!s.refund && vof(s.leg).cash && vof(s.leg).status === "settled" && cashSide(model, s, own) === side); }))
       return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.cash" + side)]);
-    // A payment and its refund both recorded as settled (#3457).
-    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null; });
-    if (words.length === 1 && this.refundOf(model) !== null && refunds.every(function (s) { return vof(s.leg).status === "settled"; }))
+    // A payment and its refund both recorded as settled (#3457). The seller paid the refund, so on the seller's copy only
+    // the seller's own record of it counts: the buyer's record of it, which this page does not check, changes nothing.
+    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && (model.role !== "seller" || vof(s.book) === "holder"); });
+    if (words.length === 1 && this.refundOf(model, refunds) !== null && refunds.every(function (s) { return vof(s.leg).status === "settled"; }))
       return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.refunded")]);
     if (words.length === 1 && depositLeg(model) !== null) return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.deposit")]);
     var status = words.length === 1 ? words[0] : d.el("span", {}, words.reduce(function (acc, wd, i) { return acc.concat(i ? [" and ", wd] : [wd]); }, []));
