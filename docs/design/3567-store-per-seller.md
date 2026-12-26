@@ -79,7 +79,7 @@ hold the old keys.
 ## The History card (a separate question for Steven)
 
 A card is counted from one shelf's deals (`deal/go/internal/deal/deal_standard_history3.go:117-137`) and signed by that
-shelf's signer. With a store per seller, one card covers one seller. A card over several stores has to name the keys it counts as its holder's,
+shelf's signer. With a store per seller, one card covers one seller. So a seller the person has not bought from is shown an empty card. A card over several stores has to name the keys it counts as its holder's,
 which shows those sellers' deals are one person's: the person's own choice when they show it. Whether such a card
 exists, and its format, is **not decided here**.
 
