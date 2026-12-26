@@ -30,7 +30,7 @@ from capsule_evidence_store.signer import Ed25519Signer
 from capsule_evidence_store._gojson import Ordered
 from capsule_evidence_store._random import deterministic_stream
 
-from shelf_support import script
+from shelf_support import OPEN_PARTIES, script
 
 TRANSCRIPTS = Path(__file__).resolve().parents[3] / "testdata" / "deal-v1" / "holder" / "transcripts.json"
 CASES = json.loads(TRANSCRIPTS.read_text())["transcripts"]
@@ -40,16 +40,6 @@ START = datetime(2026, 11, 1, 9, 0, 0, tzinfo=timezone.utc)
 
 def seed(label: str) -> bytes:
     return hashlib.sha256(b"xdealv1 receive tests\x00" + label.encode()).digest()
-
-
-_OPEN_PARTIES: list["Party"] = []
-
-
-@pytest.fixture(autouse=True)
-def _close_open_parties():
-    yield
-    while _OPEN_PARTIES:
-        _OPEN_PARTIES.pop().close()
 
 
 class Party:
@@ -68,7 +58,7 @@ class Party:
         self.status = None  # a StatusProvider once use_status gives one
         self.shelf = None
         self._db = None
-        _OPEN_PARTIES.append(self)
+        OPEN_PARTIES.append(self)
         self.open()
 
     def tick(self) -> None:
@@ -93,12 +83,22 @@ class Party:
             self.cadence.migrate(self.now)
 
     def close(self) -> None:
+        first_err: Exception | None = None
         if self.shelf is not None:
-            self.shelf.release()
-            self.shelf = None
+            shelf, self.shelf = self.shelf, None
+            try:
+                shelf.release()
+            except Exception as exc:
+                first_err = exc
         if self._db is not None:
-            self._db.close()
-            self._db = None
+            db, self._db = self._db, None
+            try:
+                db.close()
+            except Exception as exc:
+                if first_err is None:
+                    first_err = exc
+        if first_err is not None:
+            raise first_err
 
     def reopen(self) -> None:
         self.close()

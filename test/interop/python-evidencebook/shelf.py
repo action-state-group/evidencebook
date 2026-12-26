@@ -91,9 +91,13 @@ class Clock:
 
 def open_db(path: str) -> sqlite3.Connection:
     db = sqlite3.connect(path, timeout=5.0, isolation_level=None, check_same_thread=False)
-    for statement in ("PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL",
-                      "PRAGMA foreign_keys=ON"):
-        db.execute(statement)
+    try:
+        for statement in ("PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA synchronous=FULL",
+                          "PRAGMA foreign_keys=ON"):
+            db.execute(statement)
+    except Exception:
+        db.close()
+        raise
     return db
 
 
