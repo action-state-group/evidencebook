@@ -92,8 +92,8 @@ dispute, and sending it shows one is being prepared) and an unsigned API answer.
   captured key records, the key's source (`dns` | `supplied`) and the DMARC records. With a key the holder supplied, the
   sender is never shown as checked.
 - A copy for a named reader carries it in one new member beside `book.words`, `book.attachments`, on a recorded
-  yes that lists that record. The same yes that opens it to a bank or other decider in a dispute can open it to the other
-  side before a dispute (#3542 requirement 5); the same holds for a shop with its processor's refund confirmation. The copy
+  yes that lists that record. The same kind of yes that opens it to a bank or other decider in a dispute can open it to
+  the other side before a dispute (#3542 requirement 5), and each yes covers only the reader it names; the same holds for a shop with its processor's refund confirmation. The copy
   carries the record with its journal inclusion and checkpoint, its openings, and the content only
   where the yes opens it. The reader recomputes the commitment and re-checks the signature offline, with who supplied
   the bytes (the holder) and when (the record's `at`). The copy lists these beside the rows, each naming its row; one with
