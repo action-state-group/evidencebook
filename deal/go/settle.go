@@ -681,6 +681,10 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 	return 0, nil
 }
 
+// CodeCashStatement: a repeated cash receipt states something the recorded
+// leg does not carry. No Args.
+const CodeCashStatement Code = "cash-statement"
+
 // cashAlready decides a settled cash receipt against the same money already
 // in the book: a receipt, not a refund, for the same remedy, with an equal
 // settlement member but for its observed time. The person is asked about the
@@ -756,7 +760,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 	held, _ := settleOf(rec)
 	for _, st := range body.Statements {
 		if !slices.ContainsFunc(held.Statements, func(h xdealv1.StatementItem) bool { return reflect.DeepEqual(h, st) }) {
-			return Acted{}, false, inputError("this cash is already recorded, without that statement: nothing was recorded. Say how the row went with `deal statement`")
+			return Acted{}, false, coded(CodeCashStatement, "", "this cash is already recorded, without that statement: nothing was recorded. Say how the row went with Store.Statement")
 		}
 	}
 	if slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }) {

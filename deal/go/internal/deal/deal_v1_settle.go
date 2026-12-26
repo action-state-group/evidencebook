@@ -773,6 +773,10 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow, Rail: in.rail,
 		Before: func(xdealv1.Record, *xdealv1.ActAuthorization) error { return refuseExistingOut(in.out) },
 	})
+	var refused *dealapi.InputError
+	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashStatement {
+		return cli.InputError("this cash is already recorded, without that statement: nothing was recorded. Say how the row went with `deal statement`")
+	}
 	if err != nil {
 		return libErr(err)
 	}
