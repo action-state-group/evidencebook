@@ -108,7 +108,12 @@ import {
   JcsUnsafeIntegerError,
   jsonDigest,
 } from "@action-state-group/agent-action-capsule";
-import { chartDatasetOf, resultDocument } from "./chart-dataset.js";
+import {
+  chartDatasetOf,
+  readResultRoot,
+  resultDocument,
+  wordTier,
+} from "./chart-dataset.js";
 import { markUnusableValues, unusableLine } from "./not-evaluable.js";
 import { claimReasons } from "./claim-reasons.js";
 import { ChartRefusal, checkChart, type ChartDataset } from "./chart-spec.js";
@@ -280,7 +285,6 @@ import {
   type ReportRows,
 } from "@action-state-group/agent-action-capsule";
 import {
-  buildResultRoot,
   isResultRoot,
   UNVERIFIED_KEY_LABEL,
   type CountField,
@@ -5054,7 +5058,12 @@ function notEvaluableLabel(
 ): string {
   // A failed claim stays listed but is not counted, so it names nothing here.
   const tiers = new Set<string | undefined>(
-    ids.filter((id) => !byId.get(id)?.failed).map((id) => byId.get(id)?.tier),
+    ids
+      .filter((id) => !byId.get(id)?.failed)
+      .map((id) => {
+        const claim = byId.get(id);
+        return claim === undefined ? undefined : wordTier(claim);
+      }),
   );
   const [tier] = tiers;
   return tiers.size === 1 && (tier === "recomputed" || tier === "judged")
@@ -5069,8 +5078,8 @@ function appendVerdict(parent: HTMLElement, claim: ResultClaim): HTMLElement {
   const cell = element(
     parent.tagName === "TR" ? "td" : "dd",
     claim.later
-      ? `${claimWord("verdict", shown, claim.tier)} (readiness)`
-      : claimWord("verdict", shown, claim.tier),
+      ? `${claimWord("verdict", shown, wordTier(claim))} (readiness)`
+      : claimWord("verdict", shown, wordTier(claim)),
   );
   cell.dataset.verdict = shown;
   cell.dataset.support = claim.support;
@@ -5350,7 +5359,7 @@ function renderResultPage(result: ResultRoot, root: HTMLElement): void {
     // The sentence says "could not be checked" itself: it stands alone.
     if (reason.length > 0) {
       if (
-        claimWord("verdict", shownVerdict(claim), claim.tier) ===
+        claimWord("verdict", shownVerdict(claim), wordTier(claim)) ===
         "could not be checked"
       )
         verdictCell.textContent = "";
@@ -5647,7 +5656,7 @@ const reportRowsOf = memo(buildReportRows);
 // before the registry: a malformed Result is refused, never rendered as one.
 const resultRootOf = memoByKeys(async (context, keys) => {
   if (!(await isResultRoot(context))) return undefined;
-  const built = await buildResultRoot(context);
+  const built = await readResultRoot(context);
   // A case-set Result cites each case's `case_bundle`: its reports and
   // conversation are read from the nested bundle (case-nested.ts, #862).
   const root = markCaseTextWithheld(

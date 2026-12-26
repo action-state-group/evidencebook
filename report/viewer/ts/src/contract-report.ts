@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import { wordTier } from "./chart-dataset.js";
 import { readPresentationBlock } from "@action-state-group/agent-action-capsule";
 import { stripMarks } from "./history-marks.js";
 import { spotCheckGaps } from "./spot-check.js";
@@ -243,6 +244,8 @@ export interface MustHaveTotals {
   readonly unstated: number;
   /** Must-have claims that failed verification: still counted under the verdict the Result seals for them. */
   readonly failed: number;
+  /** The must-have ones among `failed` that no verdict list holds (#3541). */
+  readonly failedUnlisted: number;
 }
 
 /**
@@ -260,14 +263,18 @@ export function mustHaveTotals(
   if (tierOf === undefined) return undefined;
   const { met, notMet, notEvaluable, outOfScope } = result.buckets;
   const byId = new Map(result.claims.map((claim) => [claim.id, claim]));
-  const listed = [met, notMet, notEvaluable, outOfScope ?? []].flatMap((ids) =>
-    ids.flatMap((id) => {
-      const claim = byId.get(id);
-      return claim === undefined || claim.type === "calibration"
-        ? []
-        : [{ claim, tier: tierOf(claim.contractRef, claim.requirementRef) }];
-    }),
-  );
+  const bucketed = [met, notMet, notEvaluable, outOfScope ?? []].flat();
+  // A claim whose body could not be read is in no verdict list, and is still an
+  // evaluation that failed.
+  const unlisted = result.claims
+    .filter((c) => c.failed && !c.later && !bucketed.includes(c.id))
+    .map((c) => c.id);
+  const listed = [...bucketed, ...unlisted].flatMap((id) => {
+    const claim = byId.get(id);
+    return claim === undefined || claim.type === "calibration"
+      ? []
+      : [{ claim, tier: tierOf(claim.contractRef, claim.requirementRef) }];
+  });
   const inList = (ids: readonly string[], tier: string): number =>
     ids.filter((id) => {
       const claim = byId.get(id);
@@ -287,7 +294,7 @@ export function mustHaveTotals(
       return (
         claim !== undefined &&
         claim.type !== "calibration" &&
-        claim.tier === "recomputed" &&
+        wordTier(claim) === "recomputed" &&
         tierOf(claim.contractRef, claim.requirementRef) === "must_have"
       );
     }).length,
@@ -297,6 +304,9 @@ export function mustHaveTotals(
     informational: ofTier("informational").length,
     unstated: ofTier("unstated").length,
     failed: ofTier("must_have").filter((e) => e.claim.failed).length,
+    failedUnlisted: ofTier("must_have").filter((e) =>
+      unlisted.includes(e.claim.id),
+    ).length,
   };
 }
 
@@ -618,12 +628,17 @@ export async function renderContractReport(
               : w.t(`${frame.words}.rtier.totals.unstated`, {
                   n: fmtCount(totals.unstated),
                 }),
-          failed:
-            totals.failed === 0
-              ? ""
-              : w.t(`${frame.words}.rtier.totals.failed`, {
-                  n: fmtCount(totals.failed),
-                }),
+          failed: (
+            [
+              ["failed", totals.failed - totals.failedUnlisted],
+              ["failed-unlisted", totals.failedUnlisted],
+            ] as const
+          )
+            .filter(([, n]) => n > 0)
+            .map(([key, n]) =>
+              w.t(`${frame.words}.rtier.totals.${key}`, { n: fmtCount(n) }),
+            )
+            .join(""),
         });
     // A 64-character digest has no break point; let it wrap on a phone.
     note.style.overflowWrap = "anywhere";
