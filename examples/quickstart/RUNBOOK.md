@@ -489,8 +489,13 @@ this guide does not set one up:
   ```
 
   If Codex's terminal UI stops with `account/read failed` (seen in a new
-  `HOME`), run it without the UI from the same folder: `codex exec -s
-  workspace-write "..."`, with the prompt below between the quotes.
+  `HOME`), run it without the UI, from the same folder:
+
+  ```bash
+  cd ~/outcome-report/evidencebook-skills && codex exec -s workspace-write -
+  ```
+
+  Then paste the prompt below, press Return, and press Control-D.
 
 Send it this. The sentence after `What should improve:` is an example: say what
 you want judged.
