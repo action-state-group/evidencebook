@@ -196,6 +196,7 @@ import {
   coreStripModel,
   drawStatusLine,
   fillCoreCounts,
+  eachUnitIsACase,
   fillStatusLine,
   type NotMetClaimMark,
   NOT_MET_ROW_ATTRIBUTE,
@@ -6345,6 +6346,13 @@ function isCaseSetWith(
   return isCaseSet(result);
 }
 
+/** The total the exceptions table's shares are of: the headline's conversations, or null where one is not one case (#3496). */
+function shareTotalOf(result: ResultRoot): number | null {
+  const model = outcomeModelOf(result, { percentages: false });
+  const judged = new Set(model.conversations.map((c) => c.conversationId));
+  return eachUnitIsACase(result, judged) ? model.totalCount : null;
+}
+
 /** The Result's dating statement on a case-set page, or undefined when its days need none. */
 function caseDatingNote(
   sealed: ResultRoot,
@@ -9605,12 +9613,12 @@ async function drawVerifiedContext(
       countsNode,
       totals,
       await notMetRowLinks(root, CHECKED_SECTION_ID, strip!.result),
-      // The Outcomes report's exceptions read against its conversations
-      // (#2416 D): the case records its claims cite, not the days the builder
-      // keyed. Other case-set pages (the EU report) keep their own layout.
+      // The Outcomes report's exceptions read against the conversations its
+      // headline counts (#2416 D, #3496). Other case-set pages (the EU report)
+      // keep their own layout.
       outcomePage &&
         isCaseSetWith(strip!.result, readCaseDays(options.caseDays))
-        ? caseCount(strip!.result)
+        ? shareTotalOf(strip!.result)
         : undefined,
       {
         // The Origin label reads the case-set notice's own fields, so the

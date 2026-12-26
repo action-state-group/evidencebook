@@ -134,8 +134,7 @@ ${S} :is(.oi, .cc) details.lv2 > summary{font-weight: 650; color: var(--rpt-bran
 ${S} :is(.oi, .cc) .footnotes p{margin: 0;}
 ${S} :is(.oi, .cc) .trust-rows details.trust-row{border-radius: 0;}
 ${S} :is(.oi, .cc) .cv-legend{padding: 0 4px; margin-bottom: var(--rpt-gap); font-size: var(--rpt-fs-2xs); color: var(--rpt-muted);}
-${S} :is(.oi, .cc) .cv-legend-note{text-align: left;}
-${S} :is(.oi, .cc) :is(.cv-legend-toggles, .cv-legend-note, .cv-legend-sources){margin: 0 0 var(--rpt-gap-sm);}
+${S} :is(.oi, .cc) :is(.cv-legend-toggles, .cv-legend-sources){margin: 0 0 var(--rpt-gap-sm);}
 ${S} :is(.oi, .cc) .cv-legend-sources{margin-bottom: 0;}
 /* The closing line a contract report moves under [data-region="L2"] keeps no trailing margin: the page-end gap is the shell's (#1078). */
 ${S} :is(.oi, .cc) [data-src="producer"]:not(.cv-src){font-style: normal;}

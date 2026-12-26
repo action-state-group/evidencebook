@@ -80,6 +80,7 @@ export const CORE_STRIP_CSS =
 .cv-counts .counts-failed li{margin:0 0 4px;overflow-wrap:anywhere}
 .cv-counts[data-exceptions] .counts-failed{list-style:none;padding:0}
 .cv-counts[data-exceptions] .counts-failed li{display:grid;grid-template-columns:minmax(0,1fr) 6.5em 10.5em;gap:0 14px;overflow-wrap:normal;padding:6px 0;border-bottom:1px solid #E3E5EA;align-items:baseline}
+.cv-counts[data-exceptions][data-no-share] .counts-failed li{grid-template-columns:minmax(0,1fr) 6.5em}
 .cv-counts[data-exceptions] .counts-failed li.ex-head{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--slate);border-bottom:2px solid currentColor}
 .cv-counts[data-exceptions] .ex-n,.cv-counts[data-exceptions] .ex-share{text-align:right;font-variant-numeric:tabular-nums}
 .cv-counts[data-exceptions] li.ex-head span:not(:first-child){text-align:right;line-height:1.2;min-width:0;overflow-wrap:anywhere}
@@ -197,6 +198,46 @@ export function notMetClaimIds(result: ResultRoot): string[] {
     .map((claim) => claim.id);
 }
 
+/**
+ * Whether each unit the Result judged (the `<unit>` of its claim ids,
+ * `<unit>::<rule>`) is one case, so that a share of the conversations may be
+ * stated (#3496). Not so when a unit is the case set judged as a whole, its
+ * claims cite more than one case record, or it shares one with another unit.
+ */
+export function eachUnitIsACase(
+  result: ResultRoot,
+  /** The conversations the headline counts; a unit outside them is not looked at. */
+  judged: ReadonlySet<string>,
+): boolean {
+  const typeOf = (digest: string): unknown => {
+    const input = result.records.get(digest)?.agentInput;
+    return input?.state === "disclosed"
+      ? (input.payload as { record_type?: unknown } | null)?.record_type
+      : undefined;
+  };
+  const units = new Map<string, Set<string>>();
+  for (const claim of result.claims) {
+    const sep = claim.id.indexOf("::");
+    if (sep === -1 || isCalibration(claim)) continue;
+    const unit = claim.id.slice(0, sep);
+    if (!judged.has(unit)) continue;
+    if (typeOf(unit) === "case_set") return false;
+    const cases = units.get(unit) ?? new Set<string>();
+    for (const ref of claim.evidence)
+      if (typeOf(ref.digest) === "case_bundle") cases.add(ref.digest);
+    units.set(unit, cases);
+  }
+  const taken = new Set<string>();
+  for (const cases of units.values()) {
+    if (cases.size > 1) return false;
+    for (const digest of cases) {
+      if (taken.has(digest)) return false;
+      taken.add(digest);
+    }
+  }
+  return units.size > 0;
+}
+
 /** A failed row the counts link to: the row's words and its element's id, and how many not_met claims it holds (verification-display 6.2, #769). */
 export interface FailedRowLink {
   readonly text: string;
@@ -218,8 +259,12 @@ export function fillCoreCounts(
     readonly notChecked: number;
   },
   failedRows: readonly FailedRowLink[],
-  /** A case-set page's conversation total: the Not met links then read as an exceptions table (#2416 D). */
-  conversations?: number,
+  /**
+   * A case-set page's conversation total: the Not met links then read as an
+   * exceptions table (#2416 D). Null on such a page whose judged units are not
+   * its cases (`eachUnitIsACase`): the table then states no share (#3496).
+   */
+  conversations?: number | null,
   /** What the page itself states about its evidence, said in the evidence status and the labels (#2416 B, C). */
   status: StatusFacts = {},
 ): void {
@@ -243,20 +288,18 @@ export function fillCoreCounts(
           ? `${mockWord} · ${standinWord}`
           : "";
   node.dataset.evaluation = judged;
-  if (conversations !== undefined && conversations > 0)
-    drawEvidenceStatus(node, status);
+  if (conversations !== undefined) drawEvidenceStatus(node, status);
   const label = node.querySelector<HTMLElement>(".counts-notmet")!;
   const list = node.querySelector<HTMLElement>(".counts-failed")!;
   if (failedRows.length === 0) {
     label.remove();
     list.remove();
     // A conversation page with nothing missed keeps its layout and print (#2416).
-    if (conversations !== undefined && conversations > 0)
-      node.dataset.exceptions = "";
+    if (conversations !== undefined) node.dataset.exceptions = "";
     return;
   }
   label.textContent = node.dataset.notMetWord ?? "";
-  if (conversations !== undefined && conversations > 0) {
+  if (conversations !== undefined) {
     fillExceptions(node, label, list, failedRows, conversations);
     return;
   }
@@ -287,17 +330,19 @@ function fillExceptions(
   label: HTMLElement,
   list: HTMLElement,
   failedRows: readonly FailedRowLink[],
-  conversations: number,
+  conversations: number | null,
 ): void {
-  let heads: [string, string, string];
+  let heads: string[];
   try {
     heads = [
       node.dataset.ruleWord!,
       node.dataset.missedWord!,
-      node.dataset.shareWord!.replace("{n}", fmt(conversations)),
+      ...(conversations === null
+        ? []
+        : [node.dataset.shareWord!.replace("{n}", fmt(conversations))]),
     ];
   } catch {
-    heads = ["", "", ""];
+    heads = [""];
   }
   if (heads.some((h) => h === undefined || h === "")) {
     failedRows.forEach((row, at) => {
@@ -313,6 +358,7 @@ function fillExceptions(
     return;
   }
   node.dataset.exceptions = "";
+  if (conversations === null) node.dataset.noShare = "";
   label.remove();
   const sorted = [...failedRows].sort((a, b) => b.count - a.count);
   const head = document.createElement("li");
@@ -340,8 +386,14 @@ function fillExceptions(
     // A row with its own judge, when the page has more than one, says so.
     if (oneJudge === "" && judgeOf(row) !== "")
       n.append(el("small", "", judgeOf(row)));
-    const share = Math.min(100, Math.round((row.count / conversations) * 100));
-    item.append(n, el("span", "ex-share", `${share}%`));
+    item.append(n);
+    if (conversations !== null) {
+      const share = Math.min(
+        100,
+        Math.round((row.count / conversations) * 100),
+      );
+      item.append(el("span", "ex-share", `${share}%`));
+    }
     list.append(item);
   });
 }
