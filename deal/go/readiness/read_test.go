@@ -578,20 +578,25 @@ func TestAClaimIsAnAttemptOnlyOnASignTheSellerGotIt(t *testing.T) {
 			entries = append(entries, seen("x"))
 		}
 		facts := factsOf(agreed, nil, entries)
+		facts.Rails = []string{"card"}
 		assert.Equal(t, got, facts.CancelReached)
+		rows := 0
 		for _, reason := range []string{"13.3", "13.7", "13.6"} {
 			for _, r := range Evaluate(pack, facts, reason, "cardholder").Rows {
 				if !strings.HasSuffix(r.ID, "_attempt_to_resolve") {
 					continue
 				}
+				rows++
+				require.NotEqual(t, "13.6", reason)
 				if got {
 					assert.Contains(t, r.Say, "your cancel request counts as the attempt", reason)
 				} else {
 					assert.Contains(t, r.Say, "your cancel request is in your file", reason)
-					assert.Contains(t, r.Say, keepSentGet, reason)
+					assert.Contains(t, r.Get, keepSentGet, reason)
 				}
 			}
 		}
+		assert.Equal(t, 2, rows, "13.3 and 13.7 ask the attempt")
 		assert.NotEqual(t, Held, facts.Held["credit_due"])
 	}
 }
