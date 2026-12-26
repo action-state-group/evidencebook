@@ -139,17 +139,10 @@ func verifyWordsLine(line WordsLine, cp evidencebook.Checkpoint, dealID string, 
 			return fmt.Errorf("its Capsule carries %q, which its id does not commit to", name)
 		}
 	}
-	var committed struct {
-		ModelAttestation struct {
-			ComputeAttestation struct {
-				AgentInputDigest string `json:"agent_input_digest"`
-			} `json:"compute_attestation"`
-		} `json:"model_attestation"`
-	}
-	if err := json.Unmarshal(line.Capsule, &committed); err != nil {
-		return fmt.Errorf("its Capsule: %w", err)
-	}
-	if committed.ModelAttestation.ComputeAttestation.AgentInputDigest != headerDigest {
+	// By their exact names, as the other readers look them up.
+	attestation, _ := capsule["model_attestation"].(map[string]any)
+	compute, _ := attestation["compute_attestation"].(map[string]any)
+	if compute["agent_input_digest"] != headerDigest {
 		return fmt.Errorf("its Capsule does not commit to its header")
 	}
 	id, err := canonical.ComputeCapsuleID(capsule)

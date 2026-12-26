@@ -567,5 +567,6 @@ def _words_line(line: dict, checkpoint, deal_id: str, intent: str) -> None:
         raise ValueError(f"a line opens something other than the record's {member}")
     o = _object(openings[0], {"member", "nonce", "text"}, "opening")
     if o["member"] != member or not isinstance(o["nonce"], str) or not _NONCE_HEX.fullmatch(o["nonce"]) \
+            or not isinstance(o["text"], str) \
             or commit_text(o["nonce"], o["text"]) != body.get(member):
         raise ValueError(f"a line's text does not open the record's {member}")

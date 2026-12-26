@@ -1077,7 +1077,7 @@ from a shelf; the vectors are in `testdata/deal-v1/report/` and `testdata/deal-v
   agreement in the same copy, after checking that agreement's signature. `header` and `capsule` carry
   no other deal's records: the Capsule carries no `signature` or `key_id`, which its id does not
   commit to. The member, its lines, proofs and openings state every member of theirs, none
-  `null`; a proof is in the default leaf format (`leaf` left out, or `cll-02`). A reader
+  `null` (a `words` member that is itself `null` reads as left out, as `opening` does); a proof is in the default leaf format (`leaf` left out, or `cll-02`). A reader
   (`VerifyReportBundle`, `verify_report_bundle` in Rust and Python) checks all of it and refuses the
   copy when any line fails. A copy of another audience that carries the member, and a receipt that
   would, are refused. A reader older than the member refuses the copy by its name. The words are the holder's

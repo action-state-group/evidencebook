@@ -791,7 +791,8 @@ pub fn verify_words(
         )?;
         let checkpoint = line["checkpoint"]
             .as_u64()
-            .and_then(|i| checkpoints.get(i as usize))
+            .and_then(|i| usize::try_from(i).ok())
+            .and_then(|i| checkpoints.get(i))
             .ok_or("a line of the words names no checkpoint")?;
         if !seen.insert(line["record_id"].as_str().unwrap_or_default().to_string()) {
             return Err("the words repeat a record".into());
@@ -982,8 +983,12 @@ fn words_inclusion(
     ) {
         return Err(NOT_INCLUDED.into());
     }
+    // Lowercase hex only, as the other readers take a proof's hashes.
     let list = |name: &str| -> Result<Vec<String>, String> {
-        serde_json::from_value(o[name].clone()).map_err(|_| NOT_INCLUDED.into())
+        serde_json::from_value::<Vec<String>>(o[name].clone())
+            .ok()
+            .filter(|l| l.iter().all(|h| !h.bytes().any(|c| c.is_ascii_uppercase())))
+            .ok_or_else(|| NOT_INCLUDED.into())
     };
     let number = |name: &str| o[name].as_u64().ok_or_else(|| NOT_INCLUDED.to_string());
     let built = cll::mmr::InclusionProof {
@@ -998,6 +1003,7 @@ fn words_inclusion(
     let hash = |h: &str| -> Result<cll::mmr::Hash, String> {
         hex::decode(h)
             .ok()
+            .filter(|b| hex::encode(b) == h)
             .and_then(|b| b.try_into().ok())
             .ok_or_else(|| NOT_INCLUDED.into())
     };

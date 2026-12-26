@@ -102,6 +102,22 @@ func wordsCases(t *testing.T) []wordsCase {
 	})
 	add("a Capsule whose id does not recompute", false, func(_ *wordsCase, w map[string]any) { member(line(w, 0), "capsule")["operator"] = "someone else" })
 	add("an inclusion proof of another place", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["inclusion"] = line(w, 1)["inclusion"] })
+	add("a proof hash in upper case", false, func(_ *wordsCase, w map[string]any) {
+		for _, name := range []string{"witness", "peaks_left", "peaks_right"} {
+			if list, ok := member(line(w, 0), "inclusion")[name].([]any); ok && len(list) > 0 {
+				list[0] = strings.ToUpper(list[0].(string))
+				return
+			}
+		}
+		panic("the first line's proof has no hash")
+	})
+	add("a commitment member named in upper case", false, func(_ *wordsCase, w map[string]any) {
+		compute := member(member(line(w, 0), "capsule"), "model_attestation")["compute_attestation"].(map[string]any)
+		compute["AGENT_INPUT_DIGEST"] = compute["agent_input_digest"]
+		delete(compute, "agent_input_digest")
+	})
+	add("a text that is not a string", false, func(_ *wordsCase, w map[string]any) { opening(w, 0)["text"] = 7 })
+	add("a checkpoint index past 32 bits", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["checkpoint"] = 4294967296 })
 	add("a line under no checkpoint", false, func(_ *wordsCase, w map[string]any) { line(w, 0)["checkpoint"] = 1 })
 	add("one record twice", false, func(_ *wordsCase, w map[string]any) { w["lines"] = append(lines(w), line(w, 0)) })
 	add("no line", false, func(_ *wordsCase, w map[string]any) { w["lines"] = []any{} })
