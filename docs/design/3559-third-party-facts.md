@@ -203,7 +203,7 @@ are allowed, never an amount range or a budget; after it, only what the payment 
 input follows the same rule when it is opened to the other side.
 
 **A carrier's event (#3408)** is this record with `role: carrier`; its format is the carrier's own, not designed here.
-Until a carrier signs, its email is `source: email`. **A party that signs but keeps no book** (#3407) is the "signed by
+Until a carrier signs, its email is `basis: email`. **A party that signs but keeps no book** (#3407) is the "signed by
 them" case. No link between deals is added.
 
 ## 7. Order of work, if ruled
