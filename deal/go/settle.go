@@ -741,6 +741,11 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 			return Acted{}, false, nil
 		}
 		found = n + 1
+		if !slices.Contains(live, found) {
+			// What that call recorded no longer stands, so its repeat is not
+			// answered as a receipt.
+			return Acted{}, false, inputError("the cash that call recorded was later corrected: nothing new was recorded")
+		}
 	}
 	if found < 0 {
 		return Acted{}, false, nil

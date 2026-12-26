@@ -127,13 +127,29 @@ func TestACorrectedSecondCashPaymentIsNotRecordedTwice(t *testing.T) {
 	second := cash("--second-payment-after", first["digest"].(string))
 	dealRun(t, "settle", "--deal", h.dealID, "--row", "paid_as_agreed", "--payment-ref-type", xdealv1.CashType, "--received", "2000",
 		"--receive-fee", "0", "--status", "failed", "--supersedes", second["digest"].(string), "--out", filepath.Join(dir, "failed.json"))
-	assert.Equal(t, second["digest"], cash("--second-payment-after", first["digest"].(string))["digest"])
+	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "stale.json"), "--second-payment-after", first["digest"].(string))...), "later corrected")
+	require.NoFileExists(t, filepath.Join(dir, "stale.json"))
 	asked := cash()
 	assert.Equal(t, false, asked["recorded"])
 	assert.NotContains(t, asked["say"], "twice")
 	third := cash("--second-payment-after", asked["second_payment_after"].(string))
 	assert.NotContains(t, third, "recorded")
 	assert.NotEqual(t, second["digest"], third["digest"])
+}
+
+// Cash pending and then settled is money received: the same amount again is
+// asked about.
+func TestCashSettledAfterPendingIsAskedAbout(t *testing.T) {
+	h := agreedBoth(t, paymentOffer)
+	dir := t.TempDir()
+	args := func(status, out string, extra ...string) []string {
+		return append([]string{"settle", "--deal", h.dealID, "--row", "paid_as_agreed", "--payment-ref-type", xdealv1.CashType,
+			"--received", "2000", "--receive-fee", "0", "--status", status, "--out", filepath.Join(dir, out)}, extra...)
+	}
+	pending := dealRun(t, args("pending", "1.json")...)
+	dealRun(t, args("settled", "2.json", "--supersedes", pending["digest"].(string))...)
+	asked := dealRun(t, args("settled", "3.json")...)
+	assert.Equal(t, false, asked["recorded"])
 }
 
 func TestCashSaidWhenItWasRecorded(t *testing.T) {
