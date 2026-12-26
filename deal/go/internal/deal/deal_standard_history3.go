@@ -98,6 +98,11 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 			if err != nil {
 				return kept, err
 			}
+			var stored bool
+			kept.LaterRecords, stored, err = s.keptLaterRecords(ctx, anchor.Tick, derivation)
+			if err != nil || stored {
+				return kept, err
+			}
 			replay, err := s.replayHandover(ctx, kept.Handover)
 			if err != nil {
 				return kept, err
@@ -227,11 +232,12 @@ func (s *dealSession) dealsWithLaterRecords(ctx context.Context, latest []eviden
 		for _, w := range v.Witnesses {
 			keys = append(keys, w.KeyID)
 		}
-		stamps := map[uint64]string{}
+		stamps, asked := map[uint64]string{}, map[uint64]bool{}
 		for _, t := range cardTimes(v, derivation) {
-			if _, done := stamps[t.Stamp]; done || t.Stamp == 0 || t.Known != "" {
+			if asked[t.Stamp] || t.Stamp == 0 || t.Known != "" {
 				continue
 			}
+			asked[t.Stamp] = true
 			when, ok, err := stampTime(ctx, s, t.Stamp, keys)
 			if err != nil {
 				return nil, err

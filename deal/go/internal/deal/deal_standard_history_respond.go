@@ -376,6 +376,12 @@ const dealV1CardsSchema = `CREATE TABLE IF NOT EXISTS deal_v1_cards (
 	card BLOB NOT NULL,
 	handover BLOB NOT NULL,
 	PRIMARY KEY (anchor, derivation)
+);
+CREATE TABLE IF NOT EXISTS deal_v1_card_later (
+	anchor TEXT NOT NULL,
+	derivation TEXT NOT NULL,
+	deals TEXT NOT NULL,
+	PRIMARY KEY (anchor, derivation)
 )`
 
 // keptCard says whether a derivation's card is kept at its anchor once a
@@ -447,7 +453,18 @@ func (s *dealSession) keepV1Card(ctx context.Context, tick evidencebook.CadenceT
 	if _, err := s.db.ExecContext(ctx, dealV1CardsSchema); err != nil {
 		return standardHistoryCard{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM deal_v1_cards WHERE anchor <> ? AND derivation = ?`, anchor, h.Derivation); err != nil {
+	for _, q := range []string{`DELETE FROM deal_v1_cards WHERE anchor <> ? AND derivation = ?`, `DELETE FROM deal_v1_card_later WHERE anchor <> ? AND derivation = ?`} {
+		if _, err := s.db.ExecContext(ctx, q, anchor, h.Derivation); err != nil {
+			return standardHistoryCard{}, err
+		}
+	}
+	// What the card left out is fixed with it: a receipt read later could give
+	// a record another time (actionstate#3555).
+	later, err := json.Marshal(h.LaterRecords)
+	if err != nil {
+		return standardHistoryCard{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_card_later (anchor, derivation, deals) VALUES (?, ?, ?)`, anchor, h.Derivation, string(later)); err != nil {
 		return standardHistoryCard{}, err
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, as_of, deals, policy, card, handover) VALUES (?, ?, ?, ?, ?, ?, ?)`, anchor, h.Derivation, string(asOf), string(deals), h.Policy.Digest, h.Card, handover); err != nil {
@@ -455,4 +472,22 @@ func (s *dealSession) keepV1Card(ctx context.Context, tick evidencebook.CadenceT
 	}
 	kept, _, err := s.storedV1Card(ctx, tick, h.Derivation)
 	return kept, err
+}
+
+// keptLaterRecords is the deals the kept card left a record out of, as they
+// were when it was kept; false when none was stored with it.
+func (s *dealSession) keptLaterRecords(ctx context.Context, tick evidencebook.CadenceTick, derivation string) ([]string, bool, error) {
+	var stored string
+	err := s.db.QueryRowContext(ctx, `SELECT deals FROM deal_v1_card_later WHERE anchor = ? AND derivation = ?`, evidencerequest.Digest(tick.Checkpoint), derivation).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(stored), &ids); err != nil {
+		return nil, false, fmt.Errorf("%w: the kept card's left-out records: %v", evidencebook.ErrCorrupt, err)
+	}
+	return ids, true, nil
 }

@@ -354,6 +354,14 @@ func TestTheCardNamesADealWithAReturnItsTimeLeftOut(t *testing.T) {
 		again, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
 		require.NoError(t, err)
 		assert.Equal(t, []string{h.dealID}, again.LaterRecords, "read from the kept card")
+		// A receipt read later that times the record earlier changes neither
+		// the kept card nor what it says it left out.
+		stampTime = func(context.Context, *dealSession, uint64, []string) (time.Time, bool, error) {
+			return minute.Add(-time.Hour), true, nil
+		}
+		still, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
+		require.NoError(t, err)
+		assert.Equal(t, []string{h.dealID}, still.LaterRecords)
 	})
 }
 
