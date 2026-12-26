@@ -20,14 +20,14 @@ from agent_action_capsule.canonical import jcs
 from capsule_evidence_store.errors import BusyError, CorruptError
 from ..names import AUDIENCE_ADJUDICATOR
 from .check import Record, StageError, digest, encode
-from .names import (KIND_AGREEMENT, KIND_CHALLENGE, PROFILE, TYPE_AGREE, TYPE_CHALLENGE_DECISION, TYPE_DISPUTE, TYPE_PROPOSE, TYPE_RULING,
+from .names import (KIND_AGREEMENT, KIND_CHALLENGE, PROFILE, TYPE_AGREE, TYPE_CHALLENGE_DECISION, TYPE_DISPUTE, TYPE_PROPOSE, TYPE_RULING, TYPE_SETTLE,
                     TYPE_STATEMENT)
 from .naming import (_named_by_adjudicator, agreement_record_id, choose_counterparty_log, counted, counted_with, logs_of,
                      name_all_rulings, named_branch)
-from .payment import PaymentInput, payment_check
+from .payment import PaymentInput, _settlement_member, payment_check
 from .report import build_report_rows
 from .report_bundle import ReportBook
-from .sent import SENT_LOG_PREFIX, book_pair, payment_rows, verify_book, verify_sent
+from .sent import SENT_LOG_PREFIX, SETTLEMENT_MEMBER, _record_members, book_pair, payment_rows, verify_book, verify_sent
 from .status import _decisions_in, build_status
 
 __all__ = ["StatusProvider"]
@@ -126,7 +126,7 @@ class StatusProvider:
         if isinstance(adj, dict):
             case_book, conflicting, unnamed, decisions_unnamed = _case_book(self.shelf, held, adj["key_id"], [o.rec for o in own],
                                                          counterpart)
-        payments = self._payments(offer, ag, own, theirs)
+        payments, other_terms = self._payments(offer, ag, own, theirs)
         over = sorted({d for r in payments.values() for d in r.checked_over})
         link["checked_over"] = over
         books: dict = {"offer": _value(offer), "own": [_status_record(o.rec) for o in own],
@@ -136,6 +136,8 @@ class StatusProvider:
             books["conflicting_final_rulings"] = conflicting
         if payments:
             books["payments"] = {row: r.value() for row, r in payments.items()}
+        if other_terms:
+            books["other_terms"] = other_terms
         if unnamed:
             books["rulings_unnamed"] = unnamed
         if decisions_unnamed:
@@ -215,16 +217,17 @@ class StatusProvider:
         n = self.shelf.received_record_stamp(inp.book_id, log_id, pos)
         return _stamp(n if n is not None else inp.n)
 
-    def _payments(self, offer: Record, ag: dict, own: list[_Own], theirs: list) -> dict:
+    def _payments(self, offer: Record, ag: dict, own: list[_Own], theirs: list) -> tuple[dict, list[str]]:
         """Each payment row's check over both books, when the host gives the
-        offer's sent pair (Go ``payments``)."""
+        offer's sent pair (Go ``payments``), and the settles held under other
+        terms (Go ``otherTermsSettles``)."""
         rows = payment_rows(offer.body["terms_rows"])
         if self.offer_pair is None or not rows:
-            return {}
+            return {}, []
         od = digest(offer)
         pair = self.offer_pair(od)
         if pair is None:
-            return {}
+            return {}, []
         acceptor = ""
         if ag["side"] == _SIDE_OFFERER:
             if isinstance(ag["counterparty_key"], str):
@@ -244,7 +247,8 @@ class StatusProvider:
                     continue  # no acceptor key known yet: not run
                 raise
             out[row] = res
-        return out
+        # Only a report row with a payment check follows supersedes (Go).
+        return out, other_terms_settles(pair, legs) if out else []
 
     # -- the report ----------------------------------------------------------------------
 
@@ -517,3 +521,18 @@ def _go_value(v: Any) -> Any:
     if isinstance(v, list):
         return [_go_value(e) for e in v]
     return None if v is ABSENT else v
+
+
+def other_terms_settles(offer_pair: bytes, legs: list[bytes]) -> list[str]:
+    """The record digests, sorted, of the settles among legs that do not
+    answer the terms leg of offer_pair (Go ``otherTermsSettles``)."""
+    terms = verify_sent(offer_pair).capsule_id
+    out = set()
+    for raw in legs:
+        read = verify_book(raw)
+        if read.record.record_type != TYPE_SETTLE:
+            continue
+        member = _settlement_member(_record_members(raw).get(SETTLEMENT_MEMBER))
+        if member is None or member["terms_ref"] != terms:
+            out.add(read.digest)
+    return sorted(out)

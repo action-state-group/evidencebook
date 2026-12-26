@@ -270,6 +270,7 @@ func TestHolderTranscripts(t *testing.T) {
 		{"name-rulings-only-the-deals-rulings", testNameRulingsOnlyTheDealsRulings},
 		{"name-rulings-retried-on-a-duplicate", testNameRulingsRetriedOnADuplicate}, {"name-all-rulings", testNameAllRulings},
 		{"status-provider-at-a-stamp", testStatusProviderAtAStamp}, {"status-provider-report", testStatusProviderReport},
+		{"status-provider-report-across-terms", testStatusProviderReportAcrossTerms},
 		{"name-rulings-at-the-next-stamp", testNameRulingsAtTheNextStamp},
 		{"name-rulings-unreadable-book-is-counted", testNameRulingsUnreadableBookIsCounted},
 		{"genesis-fork-named-branch", testGenesisForkNamedBranch},

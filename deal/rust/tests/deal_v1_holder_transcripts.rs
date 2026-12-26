@@ -6,11 +6,11 @@
 //! and every answer of the shelf and the profile). Python's
 //! `test_deal_v1_holder.py` replays the same file.
 //!
-//! Two scenarios are expected skips (`EXPECTED_SKIPS`): their `seal` steps
+//! Three scenarios are expected skips (`EXPECTED_SKIPS`): their `seal` steps
 //! carry Capsule members on a book record, which the Rust book does not
 //! carry yet (`BookEntry` has no members). That is
 //! <https://github.com/action-state-group/evidencebook/issues/857>, an
-//! acceptance gap of #774; when it lands the list is emptied and all 35
+//! acceptance gap of #774; when it lands the list is emptied and all 36
 //! scenarios replay.
 
 #![cfg(feature = "shelf")]
@@ -44,6 +44,7 @@ const CADENCE_LOG: &str = "deal-cadence/0123456789abcdef";
 const EXPECTED_SKIPS: &[&str] = &[
     concat!("status-", "prov", "ider-at-a-stamp"),
     concat!("status-", "prov", "ider-report"),
+    concat!("status-", "prov", "ider-report-across-terms"),
 ];
 
 /// Whether a scenario seals a book record with Capsule members.
@@ -616,7 +617,7 @@ fn replay(case: &Value) {
 #[test]
 fn holder_transcripts_replay_as_go_recorded_them() {
     let cases = load();
-    assert_eq!(cases.len(), 35);
+    assert_eq!(cases.len(), 36);
     let mut replayed = 0;
     let mut skipped: Vec<String> = Vec::new();
     for case in &cases {

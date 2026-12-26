@@ -172,6 +172,13 @@ func (p *StatusProvider) statusBooks(ctx context.Context, in evidencebook.Status
 	if b.Payments, err = p.payments(ctx, offer, ag, own, theirs); err != nil {
 		return fail(err)
 	}
+	// Only a report row with a payment check follows supersedes, so without
+	// one the offer's pair is not read again.
+	if len(b.Payments) > 0 {
+		if b.OtherTerms, err = p.otherTerms(ctx, offer, own, theirs); err != nil {
+			return fail(err)
+		}
+	}
 	for _, r := range b.Payments {
 		link.CheckedOver = append(link.CheckedOver, r.CheckedOver...)
 	}
@@ -738,6 +745,45 @@ func forkedFinals(held []evidencebook.HeldRecord, adjudicator, logID string) ([]
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// otherTerms are the record digests, sorted, of the settles held that do not
+// answer the offer's terms leg (StatusBooks.OtherTerms).
+func (p *StatusProvider) otherTerms(ctx context.Context, offer Record, own []ownRecord, theirs []heldBookRecord) ([]string, error) {
+	if p.OfferPair == nil {
+		return nil, nil
+	}
+	od, err := Digest(offer)
+	if err != nil {
+		return nil, err
+	}
+	pair, err := p.OfferPair(ctx, od)
+	if err != nil || pair == nil {
+		return nil, err
+	}
+	sent, err := VerifySent(pair, nil)
+	if err != nil {
+		return nil, err
+	}
+	var legs [][]byte
+	for _, o := range own {
+		legs = append(legs, o.pair)
+	}
+	for _, t := range theirs {
+		legs = append(legs, t.pair)
+	}
+	var out []string
+	for _, raw := range legs {
+		read, err := VerifyBook(raw)
+		if err != nil {
+			return nil, err
+		}
+		if body, ok := bodyOf[SettleBody](read.Record.Body); ok && body != nil && termsRefOf(raw) != sent.CapsuleID {
+			out = append(out, read.Digest)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // payments runs each payment row's check over both books, when the host

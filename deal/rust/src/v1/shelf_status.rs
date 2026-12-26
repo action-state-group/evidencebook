@@ -17,7 +17,7 @@ use super::book::{book_pair, verify_book, BookRead};
 use super::check::{check, encode, record_digest, ref_to};
 use super::holder::{v1_payload, Payload, SENT_LOG_PREFIX};
 use super::names::*;
-use super::payment::{payment_check, PaymentInput};
+use super::payment::{member_of, payment_check, PaymentInput};
 use super::record::{Body, Record};
 use super::report::{
     build_report_rows, Report, ReportBooks, ReportCheckpoint, ReportConflict, ReportCopy,
@@ -25,7 +25,7 @@ use super::report::{
     CONFLICT_NAMED,
 };
 use super::report_bundle::ReportBook;
-use super::sent::{payment_rows, verify_sent};
+use super::sent::{payment_rows, verify_sent, SETTLEMENT_MEMBER};
 use super::status_value::{build_status, PaymentResult, StatusBooks, StatusRecord, StatusTime};
 use super::types::*;
 use crate::Error;
@@ -1019,6 +1019,7 @@ impl DealStatus {
             case_book: Vec::new(),
             conflicting_final_rulings: Vec::new(),
             payments: BTreeMap::new(),
+            other_terms: Vec::new(),
             proof_held: false,
             rulings_unnamed: 0,
             challenge_decisions_unnamed: 0,
@@ -1097,7 +1098,7 @@ impl DealStatus {
             b.rulings_unnamed = unnamed;
             b.challenge_decisions_unnamed = decisions_unnamed;
         }
-        b.payments = self.payments(&offer, &ag, &own, &theirs)?;
+        (b.payments, b.other_terms) = self.payments(&offer, &ag, &own, &theirs)?;
         let mut checked_over: Vec<String> = b
             .payments
             .values()
@@ -1133,21 +1134,22 @@ impl DealStatus {
         ag: &AgreeBody,
         own: &[OwnRecord],
         theirs: &[HeldBook],
-    ) -> Result<BTreeMap<String, PaymentResult>, ShelfError> {
+    ) -> Result<(BTreeMap<String, PaymentResult>, Vec<String>), ShelfError> {
         let mut out = BTreeMap::new();
+        let none = (BTreeMap::new(), Vec::new());
         let Some(of) = offer.propose() else {
-            return Ok(out);
+            return Ok(none);
         };
         let rows = payment_rows(&of.terms_rows);
         let Some(offer_pair) = &self.offer_pair else {
-            return Ok(out);
+            return Ok(none);
         };
         if rows.is_empty() {
-            return Ok(out);
+            return Ok(none);
         }
         let od = record_digest(offer).map_err(deal_err)?;
         let Some(pair) = offer_pair(&od).map_err(ShelfError::Profile)? else {
-            return Ok(out);
+            return Ok(none);
         };
         let acceptor = if ag.side == SIDE_OFFERER {
             ag.counterparty_key.value().cloned().unwrap_or_default()
@@ -1178,7 +1180,13 @@ impl DealStatus {
                 Err(e) => return Err(deal_err(e)),
             }
         }
-        Ok(out)
+        // Only a report row with a payment check follows supersedes (Go).
+        let other = if out.is_empty() {
+            Vec::new()
+        } else {
+            other_terms_settles(&pair, &legs).map_err(deal_err)?
+        };
+        Ok((out, other))
     }
 
     /// The report of the holder's v1 deal book `log_id` (design §8.2; Go
@@ -1408,6 +1416,26 @@ fn report_with_book(
         opening: None,
     };
     Ok((r, book))
+}
+
+/// The record digests, sorted, of the settles among `legs` that do not answer
+/// the terms leg of `offer_pair` (Go `otherTermsSettles`).
+fn other_terms_settles(offer_pair: &[u8], legs: &[Vec<u8>]) -> Result<Vec<String>, Error> {
+    let sent = verify_sent(offer_pair, None)?;
+    let mut out = std::collections::BTreeSet::new();
+    for raw in legs {
+        let read = verify_book(raw)?;
+        if !matches!(read.record.body, Body::Settle(_)) {
+            continue;
+        }
+        let member = serde_json::from_slice::<Value>(raw)
+            .ok()
+            .and_then(|pair| member_of(pair.get("record")?.get(SETTLEMENT_MEMBER)?));
+        if member.is_none_or(|m| m.terms_ref != sent.capsule_id) {
+            out.insert(read.digest);
+        }
+    }
+    Ok(out.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -1836,5 +1864,43 @@ mod tests {
             counterparty_agreement_log(&[], &key_id, &[]),
             (None, vec![])
         );
+    }
+
+    /// The status names the settles under other terms (Go
+    /// `StatusBooks.OtherTerms`; actionstate#3473), on the shared vector.
+    #[test]
+    fn payments_names_the_settles_under_other_terms() {
+        let v: Value = serde_json::from_str(include_str!(
+            "../../../../testdata/deal-v1/report/other-terms.json"
+        ))
+        .unwrap();
+        let bytes = |s: &Value| hex::decode(s.as_str().unwrap()).unwrap();
+        let offer_pair = bytes(&v["offer"]);
+        let offer = verify_sent(&offer_pair, None).unwrap().record;
+        let agreement = bytes(&v["agreement"]);
+        let first = verify_book(&agreement).unwrap();
+        let ag = first.record.agree().unwrap().clone();
+        let held = |pair: Vec<u8>| HeldBook {
+            rec: StatusRecord {
+                record: first.record.clone(),
+                record_id: String::new(),
+                time: Default::default(),
+            },
+            pair,
+        };
+        let own = [OwnRecord {
+            rec: held(Vec::new()).rec,
+            pair: agreement.clone(),
+        }];
+        let theirs: Vec<HeldBook> = v["legs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| held(bytes(l)))
+            .collect();
+        let sent = offer_pair.clone();
+        let status = DealStatus::new(Some(Arc::new(move |_| Ok(Some(sent.clone())))));
+        let (_, other) = status.payments(&offer, &ag, &own, &theirs).unwrap();
+        assert_eq!(serde_json::to_value(other).unwrap(), v["other_terms"]);
     }
 }
