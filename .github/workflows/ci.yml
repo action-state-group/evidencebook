@@ -119,16 +119,16 @@ jobs:
             echo "::error::cite the issue or PR comment that records the message, not a chat link"
           fi
           ((st == 1))
-      # One version of each of our libraries, and the documents' pins (actionstate#2915).
-      - name: Library versions agree
-        run: |
-          python3 .github/scripts/check-library-pins_test.py
-          python3 .github/scripts/check-library-pins.py
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # One version of each of our libraries, and the documents' pins (actionstate#2915).
+      - name: Library versions agree
+        run: |
+          python3 .github/scripts/check-library-pins_test.py
+          python3 .github/scripts/check-library-pins.py
       # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
       - name: A GOPROXY for this repository's pinned modules
         env:

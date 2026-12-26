@@ -11,10 +11,12 @@ Two checks, over the files git tracks:
 Usage: check-library-pins.py [REPOSITORY]
 """
 
+import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 GO_LIBRARIES = {
     "github.com/action-state-group/agent-action-capsule/go": "agent-action-capsule",
@@ -38,7 +40,7 @@ EXCEPTIONS = {
 }
 
 DOCS = ("README.md", "docs/GUIDE.md")
-DOC_PIN = re.compile(r"\bgo get github\.com/action-state-group/capsule-evidence/go/store@v([0-9][0-9A-Za-z.+-]*)")
+DOC_PIN = re.compile(r"^[ \t]*go get github\.com/action-state-group/capsule-evidence/go/store@v([0-9][0-9A-Za-z.+-]*)", re.M)
 
 
 def version_key(version):
@@ -51,23 +53,15 @@ def version_key(version):
 
 
 def go_pins(text):
-    """What a go.mod requires, in a require line or block; replace and exclude are not pins."""
-    block = None
-    for line in text.splitlines():
-        words = line.split("//")[0].split()
-        if not words:
-            continue
-        if words[-1] == "(":
-            block = words[0]
-        elif words[0] == ")":
-            block = None
-        else:
-            if block is None and words[0] == "require":
-                words = words[1:]
-            elif block != "require":
-                continue
-            if len(words) == 2 and words[0] in GO_LIBRARIES:
-                yield GO_LIBRARIES[words[0]], words[1].removeprefix("v")
+    """What a go.mod requires, as Go itself reads it."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "go.mod")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        mod = subprocess.run(["go", "mod", "edit", "-json", path], check=True, capture_output=True, text=True).stdout
+    for need in json.loads(mod).get("Require") or []:
+        if need["Path"] in GO_LIBRARIES:
+            yield GO_LIBRARIES[need["Path"]], need["Version"].removeprefix("v")
 
 
 def lock_pins(text):

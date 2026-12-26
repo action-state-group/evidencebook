@@ -55,15 +55,17 @@ class Check(unittest.TestCase):
         )
 
     def test_only_what_is_required_is_read(self):
-        text = "require (\n  %s v0.1.0\n)\nexclude (\n\t%s v0.2.0\n)\nreplace %s v0.3.0 => ../x\n" % (CLL, CLL, CLL)
+        self.assertEqual(list(pins.go_pins('module x\nrequire "%s" v0.1.0\n' % CLL)), [("checkpointed-local-log", "0.1.0")])
+        text = "module x\nrequire (\n  %s v0.1.0\n)\nexclude (\n\t%s v0.2.0\n)\nreplace %s v0.3.0 => ../x\n" % (CLL, CLL, CLL)
         self.assertEqual(list(pins.go_pins(text)), [("checkpointed-local-log", "0.1.0")])
 
     def test_pre_releases_compare_by_number(self):
         self.assertGreater(pins.version_key("1.0.0-rc.10"), pins.version_key("1.0.0-rc.2"))
 
     def test_a_document_without_the_command_fails(self):
-        got = pins.check(files(**{"README.md": STORE.replace("go get", "go list -m")}), LAG)
-        self.assertEqual(got, ["README.md: no capsule-evidence/go/store pin found"])
+        for text in (STORE.replace("go get", "go list -m"), "# " + STORE):
+            got = pins.check(files(**{"README.md": text}), LAG)
+            self.assertEqual(got, ["README.md: no capsule-evidence/go/store pin found"])
 
     def test_a_release_is_newer_than_its_pseudo_version(self):
         self.assertGreater(pins.version_key("0.11.0"), pins.version_key("0.11.0-20260101000000-abcdefabcdef"))
