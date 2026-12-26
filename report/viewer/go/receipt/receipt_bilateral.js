@@ -7987,7 +7987,7 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     var cash = null;
     if (model.rows_state === "listed") model.rows.forEach(function (r) { if (cash === null && shownStatus(model, r) === "payment_recorded") cash = cashPaid(model, r); });
     var own = this.ownPage(model), side = cash === null ? null : cashSide(model, cash, own);
-    if (side !== null && model.sealed_steps.every(function (s) { return s.leg === null || (!s.refund && vof(s.leg).cash && vof(s.leg).status === "settled" && cashSide(model, s, own) === side); }))
+    if (side !== null && model.sealed_steps.every(function (s) { return s.leg === null || (!s.refund && !holdersPayment(model, s)) || (!s.refund && vof(s.leg).cash && vof(s.leg).status === "settled" && cashSide(model, s, own) === side); }))
       return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.cash" + side)]);
     var status = words.length === 1 ? words[0] : d.el("span", {}, words.reduce(function (acc, wd, i) { return acc.concat(i ? [" and ", wd] : [wd]); }, []));
     return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.paid", { status: status })]);

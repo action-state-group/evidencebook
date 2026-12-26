@@ -326,6 +326,18 @@ describe("cash legs", () => {
     expect(tile).not.toContain("$5.00");
   });
 
+  it.each(["cash-owed-both-buyer", "cash-owed-both-seller"])(
+    "%s: a cashback the seller paid does not change the cash closing line",
+    async (name) => {
+      const el = await draw("cash", name);
+      const said = el.querySelector(
+        '[data-surface="payment-note"]',
+      )!.textContent;
+      expect(said).toContain("cash");
+      expect(said).not.toContain("recorded as settled");
+    },
+  );
+
   it("a sale the buyer signed: the headline names cash", async () => {
     const el = await editedDealPage(
       {
