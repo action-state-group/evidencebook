@@ -2386,6 +2386,19 @@
       .map(function (k) { return readLeg(get(relied[k], "record"), k, null); });
   }
 
+  function markNotChecked(row, relied) {
+    var read = row.relied_on.filter(function (e) { return own(relied, e.record); }).map(function (e) {
+      var payload = map(get(get(relied, e.record), "payload")), body = map(get(payload, "body"));
+      return { e: e, body: body, seq: int(get(map(get(payload, EXTENSION_V1)), "seq")) };
+    });
+    var remedies = read.filter(function (r) { return r.e.side === row.owed_by && str(get(map(get(r.body, "remedy_for")), "row")) === row.id; });
+    var remedy = remedies.sort(function (a, b) { return a.seq - b.seq; })[0];
+    read.forEach(function (r) {
+      var states = seq(get(r.body, "statements")).some(function (st) { return str(get(map(st), "row")) === row.id; });
+      r.e.not_checked = givesBack(get(relied, r.e.record)) && own(get(get(relied, r.e.record), "record"), "settlement") && !states && r !== remedy;
+    });
+  }
+
   function legsOf(rows, rowsState, relied) {
     // Rows listed: the book holds exactly the records they name (section 9).
     if (rowsState === "listed") {
@@ -2393,6 +2406,7 @@
       rows.forEach(function (row) { row.relied_on.forEach(function (e) { named[e.record] = true; }); });
       Object.keys(relied).forEach(function (k) { if (!own(named, k)) throw new Unavailable("the x-deal-v1 extension's book holds a record no row relies on: " + k); });
     }
+    rows.forEach(function (row) { markNotChecked(row, relied); });
     return rows.map(function (row) {
       var legs = [];
       row.relied_on.forEach(function (e) {
@@ -4726,7 +4740,8 @@
   P.sharedLine = function (model, audience) {
     // An x-deal-v1 shared copy leaves names, payees and contact out by construction (PROFILE), whatever its report
     // lists as withheld, so it never says nothing is left out (#3457).
-    if (model.report.withheld.length === 0) return w(audience !== "adjudicator" && (model.role === "seller" || model.role === "buyer") ? "shared.file." + model.role : "shared." + audience + ".none");
+    var sided = model.role === "seller" || model.role === "buyer";
+    if (model.report.withheld.length === 0) return w(!sided ? "shared." + audience + ".none" : audience === "adjudicator" ? "shared.adjudicator.file." + model.role : "shared.file." + model.role);
     return w("shared." + audience, { kinds: this.withheldKinds(model) });
   };
   // The kinds of record a shared copy withholds, as its sealed report lists them; in a marked draw, each read from
@@ -5871,7 +5886,7 @@
         var cells = [d.el("span", { class: "cv-mono" }, [self.val(e.record, at(e.src, "/record"))]), self.sideWord(e.side, at(e.src, "/side"))];
         if (witnessColumns) cells.push(e.time !== null ? self.v1Time(e.time, at(e.src, "/time")) : w("deal.no_time"),
           d.el("span", { "data-named-witness": e.named_witness ? "yes" : "no" }, [w(e.named_witness ? "deal.named_witness.report.own" : "deal.named_witness.no")]));
-        if (model.sealed_steps.some(function (step) { return step.record === e.record && step.refund && step.leg !== null; }))
+        if (e.not_checked)
           cells.push(d.el("span", { "data-not-checked": "" }, [w("deal.basis.not_checked")]));
         return d.el("li", { "data-basis": e.record }, [self.joined(cells, "dot")]);
       });
@@ -5903,7 +5918,7 @@
         d.el("div", { class: "td-rb" }, twice.concat([self.fields(facts)], paid, [d.el("p", { class: "cv-rcpt-sub" }, [w("deal.section.basis")]), basis.length ? d.el("ul", { class: "cv-rcpt-list" }, basis) : self.note(w("deal.basis.none"))])),
       ]));
     });
-    out.push(this.note(w("deal.rows.note.shown")));
+    out.push(this.note(w(this.ownPage(model) ? "deal.rows.note.shown" : "deal.rows.note.shown.report")));
     return out;
   };
   // "About this file": the books, the copy's own facts and the notes that are about the file as a whole.
@@ -6503,6 +6518,8 @@
   P.refundLine = function (model, verdict) {
     if (["ruled_not_met", "in_dispute", "in_disagreement", "other_not_met"].indexOf(verdict.line) >= 0) return null;
     var self = this;
+    var paidBack = this.paidBackLine(model);
+    if (paidBack !== null) return paidBack;
     var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
     if (refunds.length !== 1) return null;
     var step = refunds[0], payee = vof(step.leg).leg.indexOf("payee") === 0, side = self.stepRole(model, step);
@@ -6573,6 +6590,22 @@
     return { row: row.id, line: w("deal.tile.balance", { amount: amount }) };
   };
 
+  // The buyer's one settled record of paying money back to the seller: who recorded paying it, then what the file holds of
+  // the seller receiving it (the seller's own record is said only on the seller's own page). Null otherwise.
+  P.paidBackLine = function (model) {
+    var self = this;
+    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
+    var sent = refunds.filter(function (s) { return vof(s.leg).leg.indexOf("payee") !== 0 && self.stepRole(model, s) === "buyer"; });
+    var received = refunds.filter(function (s) { return vof(s.leg).leg.indexOf("payee") === 0 && self.stepRole(model, s) === "seller"; });
+    if (sent.length !== 1 || refunds.length !== sent.length + received.length || received.length > 1) return null;
+    var money = this.rawMoney(sent[0], "amount");
+    if (money === null) return null;
+    var mine = this.ownPage(model);
+    var parts = [w(mine && model.role === "buyer" ? "deal.top.paid_back.own" : "deal.top.paid_back", { amount: this.val(money.value, money.src, "amount") })];
+    if (!received.length) parts.push(" ", w("deal.top.paid_back.no_receipt"));
+    else if (mine && model.role === "seller") parts.push(" ", w("deal.top.paid_back.received.own"));
+    return this.d.el("span", { "data-paid-back": "" }, parts);
+  };
   // The one settled payment of the page's side and the one settled refund that gives it back (#3457), and whether it
   // gives all of it back; null otherwise.
   P.refundOf = function (model) {
@@ -6798,10 +6831,11 @@
         var whose = from === ".own" && model.role === "buyer" ? ".own" : from === ".buyer" ? ".buyer" : null;
         if (whose !== null) return w("deal.step.settle.refund.cash" + whose, { amount: amount });
         // The words name who recorded the refund; a pending or failed one keeps the line that states its status (#3457).
-        // The buyer's own record of sending money back has no agreed "you" form: it keeps the line that states its status.
-        if (step.reverses && leg.status === "settled" && side !== null && !(mine && !payee && side === "buyer")) {
+        if (step.reverses && leg.status === "settled" && side !== null) {
           var sent = payee ? "received" : "sent";
-          return w("deal.step.refund." + sent + (mine ? ".own" : "." + side), { amount: amount });
+          // The buyer's own record of sending money back says who it went to: the seller.
+          var whose = !mine ? "." + side : !payee && side === "buyer" ? ".own.buyer" : ".own";
+          return w("deal.step.refund." + sent + whose, { amount: amount });
         }
         return w("deal.step.settle.refund", { amount: amount, status: status });
       }

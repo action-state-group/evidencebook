@@ -884,9 +884,9 @@ export function layoutLadderOverview(root: HTMLElement, oneLine = false): void {
       unchecked.length;
     const classes = (
       [
-        ["passed", passed.length],
-        ["partial", partial.length],
         ["failed", failed.length],
+        ["partial", partial.length],
+        ["passed", passed.length],
         ["not-checked", unchecked.length],
         ["absent", absent],
       ] as const

@@ -35,7 +35,8 @@ const refund =
     step.refund = true;
     step.reverses = true;
     step.leg.value.leg = leg;
-    if (leg === "payer_observed") step.money.amount = step.money.received;
+    if (leg === "payer_observed" && step.money.received)
+      step.money.amount = step.money.received;
   };
 
 describe("the Checks list", () => {
@@ -117,11 +118,42 @@ describe("a refund only one side recorded", () => {
     expect(el.textContent).toContain("You recorded receiving a $40.00 refund.");
   });
 
-  it("never tells the buyer they refunded the buyer", async () => {
+  it("tells the buyer they paid money back to the seller", async () => {
     const el = await editedDealPage(own(), refund("payer_observed", "buyer"));
+    expect(headline(el)).toBe(
+      "You recorded paying $40.00 back to the seller. This file holds no record of the seller receiving it.",
+    );
     expect(el.textContent).not.toContain("to the buyer.");
-    expect(el.textContent).toContain("Refund recorded as settled: $40.00");
   });
+
+  it.each([
+    [false, "This file holds no record of the seller receiving it."],
+    [true, "You recorded receiving it."],
+  ])(
+    "on the seller's page, says what the file holds of receiving the buyer's money back (%s)",
+    async (received, second) => {
+      const el = await editedDealPage(
+        fixture("buyer-paid", "keep-copy"),
+        (model: any) => {
+          // eslint-disable-line @typescript-eslint/no-explicit-any
+          const step = model.sealed_steps.find((s: Obj) => s.leg !== null);
+          const mine = structuredClone(step);
+          refund("payer_observed", "seller")(model);
+          step.book = { value: "other", src: step.leg.src };
+          if (!received) return;
+          mine.record = "ef".repeat(32);
+          mine.refund = true;
+          mine.reverses = true;
+          mine.leg.value.leg = "payee_observed";
+          mine.money = { received: structuredClone(mine.money.amount) };
+          model.sealed_steps.push(mine);
+        },
+      );
+      expect(headline(el)).toBe(
+        `The buyer recorded paying $45.00 back to the seller. ${second}`,
+      );
+    },
+  );
 
   it("keeps the status in the line, and no such headline, for a refund not settled", async () => {
     const el = await editedDealPage(own(), (model: any) => {
@@ -349,20 +381,54 @@ describe("the step that records a cashback", () => {
 
 // A refund's or a remedy's settle among the records a term rests on (#3473).
 describe("a leg that gives money back", () => {
-  it("is marked not checked in the records the term rests on", async () => {
+  // Run 3470's sealed sample: a refund the report carries only because the payment check did not read it.
+  const marked = async (
+    name: string,
+    edit: (entry: Obj, report: Obj) => void = () => {},
+  ): Promise<number[]> => {
+    const bundle = read("refund-leg", `${name}.bundle.json`) as Obj;
+    const relied = bundle["extensions"]["x-deal-v1"]["book"]["relied_on"];
+    const report = bundle["extensions"]["x-deal-report/v0"]["agent_input"];
+    for (const entry of Object.values(relied) as Obj[])
+      if (entry["payload"].body.reverses) edit(entry, report);
     const el = await editedDealPage(
-      fixture("cash", "cash-one"),
-      (model: any) => {
-        // eslint-disable-line @typescript-eslint/no-explicit-any
-        model.sealed_steps.find((s: Obj) => s.leg !== null).refund = true;
+      {
+        name,
+        bundle: () => bundle,
+        report: () => ({}),
       },
+      () => {},
     );
-    const marked = [...el.querySelectorAll("li[data-basis]")].filter((li) =>
-      li.querySelector("[data-not-checked]"),
-    );
-    expect(marked.map((li) => li.textContent)).toEqual([
-      expect.stringMatching(/not checked$/u),
-    ]);
+    const rows = [...el.querySelectorAll("li[data-basis]")];
+    return [
+      rows.length,
+      rows.filter((li) => li.querySelector("[data-not-checked]")).length,
+    ];
+  };
+
+  it.each(["buyer-keep", "buyer-shared"])(
+    "marks a refund the payment check did not read (%s)",
+    async (name) => {
+      expect(await marked(name)).toEqual([3, 1]);
+    },
+  );
+
+  it("does not mark a refund that states the row", async () => {
+    const got = await marked("buyer-keep", (entry) => {
+      entry["payload"].body.statements = [
+        { row: "paid_as_agreed", value: "met" },
+      ];
+    });
+    expect(got).toEqual([3, 0]);
+  });
+
+  it("does not mark the row's remedy", async () => {
+    const got = await marked("buyer-keep", (entry, report) => {
+      delete entry["payload"].body.reverses;
+      entry["payload"].body.remedy_for = { row: "paid_as_agreed" };
+      report["rows"][0].owed_by = "seller";
+    });
+    expect(got).toEqual([3, 0]);
   });
 
   it.each(["reverses", "remedy_for"])(

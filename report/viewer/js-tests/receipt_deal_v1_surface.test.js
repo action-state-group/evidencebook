@@ -3389,9 +3389,10 @@ describe("#556 step 2: the R1 template, one page with four modes", () => {
       adj.host.L0.textContent +
       adj.host.L1.textContent +
       adj.host.L2.textContent;
-    expect(text).toContain(
-      "A shared copy for an adjudicator. The file lists nothing as left out.",
+    expect(text).toMatch(
+      /A copy from the (buyer|seller)'s file, for an adjudicator\. It leaves out names\./,
     );
+    expect(text).not.toContain("lists nothing as left out");
     expect(text).not.toMatch(/Left out of this copy: ?\./);
   });
 
