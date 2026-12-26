@@ -17,9 +17,10 @@ and the per-seller path does not use them.
 The offerer's evidence address (`ask.url`, `ask.digest`, `deal/go/dealprofile/xdealv1/types.go:188-193`) is a fifth
 value that can repeat: a buyer who makes offers must give each seller its own address, or none.
 
-Test of the built thing: two sellers put their full copies of a deal with the same buyer side by side and find no value
-that identifies the buyer in both, apart from what the buyer gave each to deliver and to pay. Protocol constants, roles
-and a shared pack digest are the same for any buyer and do not count. It is described as "your records do not match
+Test of the built thing: two sellers put their full copies of a deal with the same buyer side by side and find none of the
+five (record key, checkpoint key, log id, operator name, evidence address) in both, nor any other value that identifies
+the buyer, apart from what the buyer gave each to deliver and to pay. Protocol constants, roles and a shared pack digest
+are the same for any buyer and do not count. It is described as "your records do not match
 across sellers", never "sellers cannot match you": the paying account can still show.
 
 The test covers: the first enquiry, offers in both directions, a kept key, an ML-DSA store, the evidence address, a
@@ -76,12 +77,24 @@ moved. The line is per deal, not per seller: a new deal goes to a seller store b
 store, and keeping the old identity is the person's explicit choice. Old deals stay matchable among the sellers who
 hold the old keys.
 
-## The History card (a separate question for Steven)
+## The History card
 
 A card is counted from one shelf's deals (`deal/go/internal/deal/deal_standard_history3.go:117-137`) and signed by that
-shelf's signer. With a store per seller, one card covers one seller. So a seller the person has not bought from is shown an empty card. A card over several stores has to name the keys it counts as its holder's,
-which shows those sellers' deals are one person's: the person's own choice when they show it. Whether such a card
-exists, and its format, is **not decided here**.
+shelf's signer. With a store per seller, one card covers one seller.
+
+The person chooses per card (Sherlock, 2026-12-26); which choices exist is asked of Steven:
+
+- "This shop only": the deals in that shop's store. A new shop has none, so there the real choice is all or nothing.
+- "All my deals": the person is told, "The shop that gets this card can then match you with your records at your other
+  sellers." Only the shop that gets the card learns it.
+
+No card that picks some sellers in version 1. Every card says what it covers, to the shop too: "covers this person's
+deals with {n} sellers they chose to show; other deals may exist." No card reads as a whole history.
+
+**Today's card format has no place for this.** A card's members are a fixed list per derivation and any other member is
+refused (`internal/plugin/standardhistory/standardhistory.go:246-266,1570-1578`); none holds a number of sellers or a
+sentence. It needs a new derivation (`standard_history/10`), with `{n}` as a member and the sentence as the reader's
+wording, and a way to count a card over several stores, which does not exist either.
 
 ## Not covered
 
