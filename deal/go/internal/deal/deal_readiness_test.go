@@ -51,7 +51,7 @@ func TestDisputeReadinessMissingThenReady(t *testing.T) {
 	missing := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", "13.6")
 	assert.True(t, strings.HasPrefix(missing, "Rules: Visa "), missing)
 	for _, want := range []string{"13.6 (the buyer says a refund they are owed was not paid), you are the seller (the rules say merchant): missing",
-		readinessNote, "rule 11.11.7.6, the refund was paid: missing (not in this file). Get: if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was paid without --sent, keep the rail's proof outside the record; if it was not, there is no record to add"} {
+		readinessNote, "rule 11.11.7.6, the refund was paid: missing (not in this file). Get: if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled, or failed if it did not go through); if it was paid without --sent, keep the rail's proof outside the record; if it was never paid or sent, there is no record to add"} {
 		assert.Contains(t, missing, want)
 	}
 	assert.NotContains(t, missing, readinessReadyNote)
