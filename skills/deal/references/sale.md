@@ -47,7 +47,7 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   recorded. Tell the user that line and ask whether this is another payment;
   never decide it, and ask every time. Only after the user says yes, run the
   command again with `--second-payment-after` and the answer's
-  `second_payment_after`.
+  `second_payment_after`, writing to a new `--out` file.
 - **A Lightning payment the user received** can also seal its proof of
   payment: the preimage whose SHA-256 is the payment hash, which the payer also
   holds once it has paid (never the invoice).

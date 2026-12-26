@@ -44,9 +44,9 @@ type Acted struct {
 	CashRecorded *CashRecorded
 }
 
-// CashRecorded is the cash legs a call is the same money as: how many, and
-// the latest one's time and payload digest, which [SettleIn.SecondAfter]
-// names once the person says this is another payment.
+// CashRecorded is the cash legs a call is the same money as: how many stand,
+// when the latest of them was recorded, and the payload digest
+// [SettleIn.SecondAfter] names once the person says this is another payment.
 type CashRecorded struct {
 	Count      int
 	ObservedAt string

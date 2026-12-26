@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/action-state-group/actionstate/deal/go/dealprofile/xdealv1"
+	"github.com/action-state-group/capsule-evidence/capsulectl/cli"
 )
 
 func cashArgs(dealID, amount, out string, extra ...string) []string {
@@ -64,7 +66,9 @@ func TestASecondCashPaymentOfTheSameAmountNeedsThePersonsYes(t *testing.T) {
 	second := cash("2000", after(first)...)
 	assert.NotContains(t, second, "recorded")
 	assert.NotEqual(t, first["digest"], second["digest"])
-	assert.Equal(t, second["digest"], cash("2000", after(first)...)["digest"], "the confirmed call run again")
+	confirmed := cash("2000", after(first)...)
+	assert.Equal(t, second["digest"], confirmed["digest"], "the confirmed call run again")
+	assert.NotContains(t, confirmed, "recorded", "the payment the yes named is recorded")
 
 	// Another amount in between, and a row stated since, change nothing.
 	cash("3000")
@@ -82,13 +86,61 @@ func TestASecondCashPaymentOfTheSameAmountNeedsThePersonsYes(t *testing.T) {
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", out, "--statement", "paid_as_agreed=met")...), "deal statement")
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "5000", out, "--second-payment-after", first["digest"].(string))...), "no cash receipt of this amount")
 	assert.Contains(t, v1Err(t, "settle", "--deal", h.dealID, "--payment-ref-type", "ln.payment_hash", "--payment-ref", v1LnHash,
-		"--received", "2000", "--receive-fee", "0", "--status", "settled", "--second-payment-after", first["digest"].(string), "--out", out), "goes with cash")
+		"--received", "2000", "--receive-fee", "0", "--status", "settled", "--second-payment-after", first["digest"].(string), "--out", out), "goes with a settled cash receipt")
 	require.NoFileExists(t, out)
 
 	// The other side takes each leg the holder's book carries, once.
 	for _, file := range []string{"1.json", "3.json", "5.json", "7.json"} {
 		assert.Equal(t, map[string]any{"type": xdealv1.CashType, "value": ""}, legRef(t, filepath.Join(dir, file)), file)
 	}
+}
+
+// A pending or failed cash receipt is retried as any leg is.
+func TestCashNotYetSettledIsRetriedPlainly(t *testing.T) {
+	h := agreedBoth(t, paymentOffer)
+	dir := t.TempDir()
+	for _, status := range []string{"pending", "failed"} {
+		args := func(out string) []string {
+			return []string{"settle", "--deal", h.dealID, "--row", "paid_as_agreed", "--payment-ref-type", xdealv1.CashType,
+				"--received", "700", "--receive-fee", "0", "--status", status, "--out", filepath.Join(dir, status+out)}
+		}
+		first := dealRun(t, args("1.json")...)
+		again := dealRun(t, args("2.json")...)
+		assert.Equal(t, first["digest"], again["digest"], status)
+		assert.NotContains(t, again, "recorded", status)
+		assert.Contains(t, v1Err(t, append(args("3.json"), "--second-payment-after", first["digest"].(string))...), "settled cash receipt", status)
+	}
+}
+
+// A second payment later corrected to failed is not counted, its confirmed
+// call run again records nothing more, and a new one is asked about and
+// recorded.
+func TestACorrectedSecondCashPaymentIsNotRecordedTwice(t *testing.T) {
+	h := agreedBoth(t, paymentOffer)
+	dir := t.TempDir()
+	n := 0
+	cash := func(extra ...string) map[string]any {
+		n++
+		return dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, strconv.Itoa(n)+".json"), extra...)...)
+	}
+	first := cash()
+	second := cash("--second-payment-after", first["digest"].(string))
+	dealRun(t, "settle", "--deal", h.dealID, "--row", "paid_as_agreed", "--payment-ref-type", xdealv1.CashType, "--received", "2000",
+		"--receive-fee", "0", "--status", "failed", "--supersedes", second["digest"].(string), "--out", filepath.Join(dir, "failed.json"))
+	assert.Equal(t, second["digest"], cash("--second-payment-after", first["digest"].(string))["digest"])
+	asked := cash()
+	assert.Equal(t, false, asked["recorded"])
+	assert.NotContains(t, asked["say"], "twice")
+	third := cash("--second-payment-after", asked["second_payment_after"].(string))
+	assert.NotContains(t, third, "recorded")
+	assert.NotEqual(t, second["digest"], third["digest"])
+}
+
+func TestCashSaidWhenItWasRecorded(t *testing.T) {
+	pack := cli.BuiltinWording()
+	now := time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
+	assert.Equal(t, "today at 14:02", cashWhen(pack, now.Add(-58*time.Minute), now))
+	assert.Equal(t, "on Dec 25, 2026 at 14:02", cashWhen(pack, now.Add(-24*time.Hour-58*time.Minute), now))
 }
 
 // Cash takes no reference and no qualifier, is never paid under a check, and

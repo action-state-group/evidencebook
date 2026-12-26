@@ -831,6 +831,16 @@ func (a legAmount) said() (amount string, ok bool, err error) {
 	return spokenMoney(minor, a.AssetCode), true, nil
 }
 
+// cashWhen says when a cash receipt was recorded: the time alone when it was
+// today, on this computer's clock, else with the full date.
+func cashWhen(w cli.Wording, at, now time.Time) string {
+	local := at.In(time.Local)
+	if local.Format(time.DateOnly) == now.In(time.Local).Format(time.DateOnly) {
+		return w.Line("say.cash_when.today", cli.V{"time": local.Format("15:04")})
+	}
+	return w.Line("say.cash_when.date", cli.V{"date": local.Format("Jan 2, 2006"), "time": local.Format("15:04")})
+}
+
 // cashNotRecorded answers a cash receipt the book already holds: nothing was
 // sealed. The recorded leg's file is written again, so a call that stopped
 // before writing it still gets it.
@@ -851,11 +861,7 @@ func (s *dealSession) cashNotRecorded(ctx context.Context, c *cobra.Command, st 
 		"second_payment_after": res.CashRecorded.Digest, "digest": res.Digest, "seq": res.Seq}
 	if ok {
 		cli.Speak(result, s.p, func(w cli.Wording) cli.Narration {
-			local, now := at.In(time.Local), cli.Clock().In(time.Local)
-			when := w.Line("say.cash_when.today", cli.V{"time": local.Format("15:04")})
-			if local.Format(time.DateOnly) != now.Format(time.DateOnly) {
-				when = w.Line("say.cash_when.date", cli.V{"date": local.Format("Jan 2, 2006"), "time": local.Format("15:04")})
-			}
+			when := cashWhen(w, at, cli.Clock())
 			v := cli.V{"amount": amount, "when": when}
 			switch n := res.CashRecorded.Count; n {
 			case 1:

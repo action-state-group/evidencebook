@@ -619,13 +619,16 @@ func (s *Store) settlePayee(ctx context.Context, dealID string, in SettleIn) (Ac
 	if err != nil {
 		return Acted{}, err
 	}
-	if ref["type"] == xdealv1.CashType {
+	// A settled receipt of new money is the only cash call that needs the
+	// person's yes to be repeated: a pending or failed one, a later
+	// observation and a refund are retried as any leg is.
+	if ref["type"] == xdealv1.CashType && in.Status == LegSettled && in.Supersedes == "" && in.Reverses == "" {
 		acted, done, err := s.cashAlready(ctx, a, body, marks, member, in.SecondAfter)
 		if err != nil || done {
 			return acted, err
 		}
 	} else if in.SecondAfter != "" {
-		return Acted{}, fieldError("second-payment-after", " goes with cash: another payment type's reference tells its payments apart")
+		return Acted{}, fieldError("second-payment-after", " goes with a settled cash receipt: another payment type's reference tells its payments apart")
 	} else if seq, err := s.sealedPayeeLike(ctx, a, body, marks, member); err != nil {
 		return Acted{}, err
 	} else if seq > 0 {
@@ -678,17 +681,27 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 	return 0, nil
 }
 
-// cashAlready decides a cash receipt against the same money already in the
-// book: an equal settlement member but for its observed time, reversing,
-// remedying and superseding the same. Statements and marks do not tell two
-// receipts apart. done is false when the call seals a new leg.
+// cashAlready decides a settled cash receipt against the same money already
+// in the book: a receipt, not a refund, for the same remedy, with an equal
+// settlement member but for its observed time. The person is asked about the
+// ones no later leg replaced; a call that names the leg it follows is matched
+// against all of them, so its repeat finds what it sealed even after that was
+// replaced. Statements and marks do not tell two receipts apart. done is false
+// when the call seals a new leg.
 func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.SettleBody, marks []string, member json.RawMessage, after string) (Acted, bool, error) {
+	replaced := map[string]bool{}
+	for _, r := range a.book {
+		if b, isSettle := settleOf(r); isSettle && b.Supersedes != nil {
+			replaced[b.Supersedes.Digest] = true
+		}
+	}
 	var seqs []int
 	var digests []string
 	var times []string
+	var live []int // places in the slices above of the legs not replaced
 	for i, r := range a.book {
 		b, isSettle := settleOf(r)
-		if !isSettle || !reflect.DeepEqual([]any{b.Reverses, b.RemedyFor, b.Supersedes}, []any{body.Reverses, body.RemedyFor, body.Supersedes}) {
+		if !isSettle || b.Reverses != nil || !reflect.DeepEqual(b.RemedyFor, body.RemedyFor) {
 			continue
 		}
 		held, err := s.SettlementAt(ctx, a.d, i+1)
@@ -708,11 +721,17 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if err := json.Unmarshal(held, &at); err != nil {
 			return Acted{}, false, err
 		}
+		if !replaced[d] {
+			live = append(live, len(seqs))
+		}
 		seqs, digests, times = append(seqs, i+1), append(digests, d), append(times, at.ObservedAt)
 	}
 	// found is the recorded leg the call answers with: the first after the
-	// one it names, else the latest.
-	found := len(seqs) - 1
+	// one it names, else the latest not replaced.
+	found := -1
+	if len(live) > 0 {
+		found = live[len(live)-1]
+	}
 	if after != "" {
 		n := slices.Index(digests, after)
 		if n < 0 {
@@ -735,14 +754,14 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 			return Acted{}, false, inputError("this cash is already recorded, without that statement: nothing was recorded. Say how the row went with `deal statement`")
 		}
 	}
-	if same, err := sameRecordInput(rec, *held, marks, ""); err != nil {
-		return Acted{}, false, err
-	} else if !same {
+	if slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }) {
 		return Acted{}, false, inputError("this cash is already recorded, without that mark: nothing was recorded. A mark goes on a second payment only when the person says this is another payment")
 	}
 	acted, err := s.again(ctx, a.d, seqs[found], rec)
 	if err == nil && after == "" {
-		acted.CashRecorded = &CashRecorded{Count: len(seqs), ObservedAt: times[found], Digest: digests[found]}
+		// The yes names the last leg of this money, replaced or not: the call
+		// that follows it seals a new one.
+		acted.CashRecorded = &CashRecorded{Count: len(live), ObservedAt: times[found], Digest: digests[len(digests)-1]}
 	}
 	return acted, true, err
 }
