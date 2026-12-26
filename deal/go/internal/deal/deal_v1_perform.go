@@ -602,4 +602,4 @@ func statementNames(r xdealv1.Record) *xdealv1.StatementNames {
 	return nil
 }
 
-const trackingNeedsConfirm = "nothing was sealed. A tracking number stays in the record and goes along with every copy that carries the record, copies made for someone else included, and it can identify a person: tell the person, and if they agree run it again with --confirm"
+const trackingNeedsConfirm = "Nothing was sealed. A tracking number can identify a person. It stays in the record and goes with every copy that carries the record, copies made for someone else included. Tell the person this, and if they agree run it again with --confirm."

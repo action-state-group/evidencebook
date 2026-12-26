@@ -53,8 +53,8 @@ func TestEachFactComesFromItsOwnSideAndField(t *testing.T) {
 			assert.NotContains(t, note, typed, "an answer repeats nothing a side typed")
 		}
 	}
-	assert.Equal(t, "as the seller's record states carrier and tracking; "+notByCarrier, f.Notes["delivery_proof"])
-	assert.Equal(t, "as your own record states carrier and tracking; "+notByCarrier, f.Notes["return_details"])
+	assert.Equal(t, "the seller's record states the carrier and tracking number; "+notByCarrier, f.Notes["delivery_proof"])
+	assert.Equal(t, "your own record states the carrier and tracking number; "+notByCarrier, f.Notes["return_details"])
 	assert.Equal(t, "as the seller's record answers it: met", f.Notes["attempt_to_resolve"])
 	assert.Equal(t, NotOpened, f.Held["item_description"])
 	assert.Equal(t, Unseen, f.Held["participation_denied"])
@@ -132,7 +132,7 @@ func TestAClaimNobodyWasReachedWithIsNotAnAttempt(t *testing.T) {
 	f = factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleBuyer}, nil, []entry{
 		sealed(buyer, "claim", &xdealv1.DisputeBody{Kind: "dispute", ReachedBy: "deal_channel"}),
 	})
-	assert.Equal(t, "you recorded a claim and how you sent it; no answer recorded", f.Notes["attempt_to_resolve"])
+	assert.Equal(t, "you recorded a claim and how you say you sent it; no answer from the seller recorded", f.Notes["attempt_to_resolve"])
 }
 
 func TestMoneyOwedBackIsNotMoneyPaidBack(t *testing.T) {
@@ -406,5 +406,29 @@ func TestAnAnsweredClaimAndAReturnWithoutItsCarrier(t *testing.T) {
 		}
 		assert.True(t, found, reason)
 	}
-	assert.Equal(t, "say it in a claim on this deal, with how you reached the seller", f.Gets["attempt_to_resolve"], "no key of the seller's")
+	assert.Equal(t, claimGet, f.Gets["attempt_to_resolve"], "no key of the seller's")
+}
+
+// A first step already in the file is not asked for again.
+func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
+	agreement := func(role string) *xdealv1.AgreeBody {
+		return &xdealv1.AgreeBody{Role: role, CounterpartyKey: xdealv1.Some("k")}
+	}
+	claim := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{Statements: []xdealv1.StatementItem{{Row: "ship", Value: "not_met"}}})
+	cancel := sealed(xdealv1.RoleBuyer, "cancel", &xdealv1.StatementBody{CancelRequest: true})
+	refusal := sealed(xdealv1.RoleSeller, "no", &xdealv1.StatementBody{Names: &xdealv1.StatementNames{CancelRequest: &xdealv1.Ref{Digest: "cancel"}}, Answer: "refused"})
+
+	f := factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{claim})
+	assert.Contains(t, f.Gets["attempt_to_resolve"], "record the claim again")
+
+	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel})
+	assert.True(t, f.CancelRequested)
+	assert.Contains(t, f.Gets["credit_due"], "the seller's answer accepting it")
+
+	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel, refusal})
+	assert.Equal(t, "the seller refused your cancel request", f.Notes["credit_due"])
+	assert.NotEqual(t, Held, f.Held["credit_due"])
+
+	f = factsOf(agreement(xdealv1.RoleSeller), nil, []entry{claim})
+	assert.Equal(t, "your answer to it (`capsulectl deal statement --answer DIGEST`)", f.Gets["claim_answered"])
 }

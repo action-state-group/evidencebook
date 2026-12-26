@@ -226,7 +226,11 @@ func readinessLines(a readiness.Answer, words string) []string {
 		case r.Say == "":
 		case r.Verdict == readiness.Met:
 			// Whose record it is.
-			line += ", " + r.Say + "."
+			sep := ", "
+			if r.Named {
+				sep = ": "
+			}
+			line += sep + r.Say + "."
 		default:
 			line += " (" + r.Say + ")"
 		}

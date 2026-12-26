@@ -41,6 +41,11 @@ type Facts struct {
 	// CancelReached is a cancel request that reached the seller or that the
 	// seller answered.
 	CancelReached bool
+	// CancelRequested is that the holder's own cancel request is in the file.
+	CancelRequested bool
+	// Named are the facts whose note names what the file holds, rather than
+	// saying whose record states it.
+	Named map[string]bool
 	// ExpectedDate is a day the agreed offer states the delivery was due.
 	ExpectedDate bool
 	// PaidAt is when the disputed payment was made; zero when unknown.
@@ -134,8 +139,10 @@ type RowAnswer struct {
 	Statement string `json:"statement"`
 	Verdict   string `json:"verdict"`
 	Say       string `json:"say,omitempty"`
-	Get       string `json:"get,omitempty"`
-	Rule      string `json:"rule"`
+	// Named is that Say names what the file holds.
+	Named bool   `json:"-"`
+	Get   string `json:"get,omitempty"`
+	Rule  string `json:"rule"`
 	// Answer names the answer the row is part of: any one answer is enough.
 	Answer string `json:"answer,omitempty"`
 }
@@ -144,13 +151,15 @@ type RowAnswer struct {
 // only; the others need a claim or a dispute.
 var cancelIsAttempt = []string{"13.3", "13.7"}
 
+const answerGet = "receive the seller's answer to your cancel request (`capsulectl deal receive`)"
+
 const (
 	checkAttempt            = "attempt_to_resolve"
 	checkReturnDetails      = "return_details"
 	factReturnMade          = "return_made"
 	factPurchaseDescription = "purchase_description"
 	// SayCancelAttempt is the attempt row met by a cancellation.
-	SayCancelAttempt = "the cancellation counts as the attempt"
+	SayCancelAttempt = "the cancel request counts as the attempt"
 	// SayExpectedDate is the 13.7 date row met by the day it was due.
 	SayExpectedDate = "the agreed offer states the day it was expected"
 )
@@ -224,7 +233,7 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 		}
 		verdict, say := answerRow(row, f)
 		if verdict != Met && row.Check == checkAttempt && f.CancelReached && slices.Contains(cancelIsAttempt, reason) {
-			verdict, say = Met, join(SayCancelAttempt, f.Notes["cancellation_date"])
+			verdict, say = Met, SayCancelAttempt
 		}
 		// 13.7 (11.11.8.5) asks the day it was expected or received.
 		if verdict != Met && row.Check == checkDateReceived && reason == reasonCancelled && f.ExpectedDate {
@@ -232,6 +241,8 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 		}
 		say = join(say, f.Notes[row.Check])
 		get := row.Get
+		// The request is sent: only the seller's answer is left to get.
+		sent := verdict != Met && row.Check == checkAttempt && f.CancelRequested && slices.Contains(cancelIsAttempt, reason)
 		if own, ok := f.Gets[row.Check]; ok && verdict != Met {
 			// The file says why it is short, in place of the pack's words.
 			say, get = f.Notes[row.Check], own
@@ -239,7 +250,11 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 				get += ", " + neverArrived
 			}
 		}
-		r := RowAnswer{ID: row.ID, Statement: row.Statement, Verdict: verdict, Say: say, Rule: row.Rule, Answer: row.Answer}
+		if sent {
+			say, get = "your cancel request is in your file", answerGet
+		}
+		r := RowAnswer{ID: row.ID, Statement: row.Statement, Verdict: verdict, Say: say, Rule: row.Rule, Answer: row.Answer,
+			Named: verdict == Met && f.Named[row.Check]}
 		if verdict != Met {
 			r.Get = get
 		}

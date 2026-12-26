@@ -204,12 +204,14 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
-const referenceGet = "the refund's reference from your payment provider, and record it."
+const referenceGet = "the refund's reference from your payment provider, and record it (`capsulectl deal settle --reverses LEG --payment-ref REF`)."
+
+const claimGet = "say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 
 // factsOf is the field table Sherlock accepted (actionstate#3420,
 // issuecomment-8084475558): where it is not plain, a fact is not held.
 func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) Facts {
-	f := Facts{Held: map[string]State{}, Notes: map[string]string{}, Gets: map[string]string{}, Why: map[string]string{}}
+	f := Facts{Held: map[string]State{}, Notes: map[string]string{}, Gets: map[string]string{}, Why: map[string]string{}, Named: map[string]bool{}}
 	// Nothing a deal file carries can hold these today: each is a gap in the
 	// format (a statement says a row and met or not, no words; a carrier's
 	// confirmation and an authentication result have no record). The two
@@ -256,6 +258,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// asked are the claims that can be answered, sent or not.
 	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
+	refused := false // the seller refused a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
 		switch b := e.rec.Body.(type) {
@@ -312,10 +315,12 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				f.Notes["return_made"] = "as " + whose(e.role) + " record states"
 				if b.Carrier != "" && b.Tracking != "" {
 					f.Held["return_details"] = Held
-					f.Notes["return_details"] = "as " + whose(e.role) + " record states carrier and tracking; " + notByCarrier
+					f.Notes["return_details"] = whose(e.role) + " record states the carrier and tracking number; " + notByCarrier
+					f.Named["return_details"] = true
 				}
 			case !buyer && b.Carrier != "" && b.Tracking != "":
-				f.Notes["delivery_proof"] = "as " + whose(e.role) + " record states carrier and tracking; " + notByCarrier
+				f.Notes["delivery_proof"] = whose(e.role) + " record states the carrier and tracking number; " + notByCarrier
+				f.Named["delivery_proof"] = true
 			}
 		case *xdealv1.StatementBody:
 			if buyer && metAny(b.Statements, delivery) {
@@ -324,7 +329,8 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			}
 			if buyer && b.CancelRequest {
 				f.Held["cancellation_date"] = Held
-				f.Notes["cancellation_date"] = "as " + whose(e.role) + " request is dated"
+				f.Notes["cancellation_date"] = "the date of " + whose(e.role) + " cancel request"
+				f.Named["cancellation_date"] = true
 				cancels[e.digest] = true
 				// Reached: the request says how it got there, or it is
 				// among the records the seller says it received.
@@ -351,9 +357,9 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		f.Held["attempt_to_resolve"] = Held
 		// What a side records about reaching the other is its own statement,
 		// never that the other was reached.
-		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and how they sent it; no answer recorded"
+		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and how they say they sent it; you recorded no answer"
 		if agreement.Role == xdealv1.RoleBuyer {
-			f.Notes["attempt_to_resolve"] = "you recorded a claim and how you sent it; no answer recorded"
+			f.Notes["attempt_to_resolve"] = "you recorded a claim and how you say you sent it; no answer from the seller recorded"
 		}
 	}
 	// The seller's answers, after every claim and request is known.
@@ -379,6 +385,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
 			f.CancelReached = true
 		}
+		refused = refused || b.Names.CancelRequest != nil && cancels[b.Names.CancelRequest.Digest] && b.Answer == "refused"
 		// A refund chosen as a remedy is not read: a remedy is an id the
 		// offer names freely, so it does not say "refund".
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] && b.Answer == "accepted" {
@@ -402,7 +409,32 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	}
 	// Without a key of the seller's, no answer of theirs can arrive.
 	if agreement.Role == xdealv1.RoleBuyer && agreement.CounterpartyKey.V == nil && f.Held["attempt_to_resolve"] != Held {
-		f.Gets["attempt_to_resolve"] = "say it in a claim on this deal, with how you reached the seller"
+		f.Gets["attempt_to_resolve"] = claimGet
+	}
+	// A first step already in the file is not asked for again.
+	switch {
+	case agreement.Role == xdealv1.RoleSeller:
+		if len(asked) > 0 && f.Held["claim_answered"] != Held {
+			f.Notes["claim_answered"] = "the buyer's claim is in your file"
+			f.Gets["claim_answered"] = "your answer to it (`capsulectl deal statement --answer DIGEST`)"
+		}
+	case agreement.CounterpartyKey.V != nil:
+		if len(asked) > 0 && len(claims) == 0 {
+			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
+		}
+		if len(cancels) > 0 {
+			f.CancelRequested = true
+			switch {
+			case f.Held["credit_due"] == Held:
+			case refused:
+				f.Notes["credit_due"] = "the seller refused your cancel request"
+				f.Gets["credit_due"] = "the seller's signed word that money is owed back"
+			default:
+				f.Notes["credit_due"] = "your cancel request is in your file, with no acceptance of it"
+				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (`capsulectl deal receive`)"
+			}
+		}
 	}
 	// The offer is what both sides signed: a date or address it does not
 	// state cannot be added to this deal.

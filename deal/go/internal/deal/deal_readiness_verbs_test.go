@@ -2,6 +2,7 @@ package deal
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,8 +31,8 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 	asked := dealRun(t, "statement", "--deal", h.dealID, "--cancel-request", "--confirm", "--out", cancel)
 	checkpointDeals(t)
 	sent := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", "13.7")
-	assert.Contains(t, sent, "when you cancelled or returned: in your file, as your own request is dated.")
-	assert.Contains(t, sent, "you tried to resolve it with the seller first: missing", "nothing shows it reached the seller")
+	assert.Contains(t, sent, "when you cancelled or returned: in your file: the date of your own cancel request.")
+	assert.Contains(t, sent, "you tried to resolve it with the seller first: missing (your cancel request is in your file). Get: receive the seller's answer to your cancel request (`capsulectl deal receive`)", "nothing shows it reached the seller")
 
 	assert.Contains(t, v1Err(t, "statement", "--deal", h.dealID, "--cancel-request", "--statement", "paid_as_agreed=not_met"), "goes on its own")
 
@@ -43,7 +44,7 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=not_met", "--reached-by", "email", "--out", filepath.Join(dir, "claim.json"))
 	checkpointDeals(t)
 	claimed := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", "13.1")
-	assert.Contains(t, claimed, "you tried to resolve it with the seller first: in your file, you recorded a claim and how you sent it; no answer recorded.")
+	assert.Contains(t, claimed, "you tried to resolve it with the seller first: in your file, you recorded a claim and how you say you sent it; no answer from the seller recorded.")
 
 	dealRun(t, "note", "--deal", h.dealID, "--kind", "message", "--input", writeJSON(t, `{"from":"user","text":"it is unused"}`))
 	back := []string{"perform", "--deal", h.dealID, "--act", "return_unused", "--observed", "carrier_scan",
@@ -53,14 +54,18 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 	dealRun(t, append(back, "--confirm")...)
 	checkpointDeals(t)
 	returned := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", "13.7")
-	assert.Contains(t, returned, "how you returned the goods: in your file, as your own record states carrier and tracking; not confirmed by the carrier.")
+	assert.Contains(t, returned, "how you returned the goods: in your file: your own record states the carrier and tracking number; not confirmed by the carrier.")
 	assert.NotContains(t, returned, "R123", "what a side typed is not repeated")
 
 	h.seller.act(t)
+	// The seller gets the files in the order the buyer wrote them.
+	dealRun(t, "receive", filepath.Join(dir, "payer.json"))
 	got := dealRun(t, "receive", cancel)
+	assert.Equal(t, "kept, and counted", got["record"])
 	assert.Equal(t, asked["digest"], got["cancel_request"], "what --answer-cancel takes")
 	claim := dealRun(t, "receive", filepath.Join(dir, "claim.json"))
 	require.NotEmpty(t, claim["claim"])
+	assert.Equal(t, "kept, and counted", claim["record"])
 	answered := dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=met", "--answer", claim["claim"].(string), "--out", filepath.Join(dir, "claim-answer.json"))
 	assert.Equal(t, claim["claim"], answered["answers_claim"])
 	assert.Nil(t, answered["answers_dispute"])
@@ -68,4 +73,17 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 	assert.Contains(t, v1Err(t, "statement", "--deal", h.dealID, "--cancel-request", "--confirm"), "only the buyer asks")
 	answer := dealRun(t, "statement", "--deal", h.dealID, "--answer-cancel", got["cancel_request"].(string)+"=accepted", "--out", filepath.Join(dir, "answer.json"))
 	assert.NotEmpty(t, answer["digest"])
+
+	// An accepted request is the seller's answer: it reads neither as
+	// cancelled nor as refunded.
+	checkpointDeals(t)
+	h.buyer.act(t)
+	dealRun(t, "receive", filepath.Join(dir, "claim-answer.json"))
+	require.Equal(t, "kept, and counted", dealRun(t, "receive", filepath.Join(dir, "answer.json"))["record"])
+	for _, reason := range []string{"13.6", "13.7"} {
+		accepted := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", reason)
+		t.Log("\n" + accepted)
+		assert.NotContains(t, strings.ToLower(accepted), "was cancelled")
+		assert.NotContains(t, accepted, "refund was paid: in your file")
+	}
 }

@@ -63,8 +63,8 @@
       "side": "cardholder",
       "rule": "11.11.2.5",
       "rule_text": "The cardholder tried to settle it with the seller first; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Say it in a claim on this deal, with how you reached the seller",
-      "row_digest": "9291dcc5cec0761ebf5d52713743611ff48c0120c47181224802f2ff82dc24c3"
+      "get": "Say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)",
+      "row_digest": "4386e76ea3f76274f0fa2d44c28cb0133bce900aa4d0e8c5698daf83ecca7ba4"
     },
     {
       "id": "r13_1_merchant_credit_issued",
@@ -78,9 +78,9 @@
       "side": "merchant",
       "rule": "11.11.2.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference; if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle --reverses LEG --payment-ref REF`); if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "e6cfad4215ae34b68467af97b4e453e40c292ddbd778221381aabe939ce0f5ce"
+      "row_digest": "a61831332d04af66562cad9d3ab75d23718b48e393900555651e02bd9bfeebd4"
     },
     {
       "id": "r13_3_merchant_credit_issued",
@@ -94,9 +94,9 @@
       "side": "merchant",
       "rule": "11.11.4.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference; if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle --reverses LEG --payment-ref REF`); if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "46fa0db716c3cf78e1dbaaa007d53a72690646809b86a3bfc0594d25ba064728"
+      "row_digest": "c9968abe68f32996765e9f61db20faa289d7f7681e28245c856626eebafeae3c"
     },
     {
       "id": "r13_7_merchant_credit_issued",
@@ -110,9 +110,9 @@
       "side": "merchant",
       "rule": "11.11.8.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference; if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle --reverses LEG --payment-ref REF`); if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "3ddd1da39f6f7fc46deda3a7297afeeec935a0547faa2adcc25b7fdd118c90d1"
+      "row_digest": "9660b3356e6fcafe47c6edcea224bed179431323b56d11458fe4699caa92af0f"
     },
     {
       "id": "r13_1_merchant_delivery_proof",
@@ -157,8 +157,8 @@
       "side": "cardholder",
       "rule": "11.11.4.5",
       "rule_text": "The bank states the day the cardholder received it",
-      "get": "Record on this deal that it arrived, with a statement on the delivery row",
-      "row_digest": "0ad922869ef32f1ffa1915d83f180754a1915c7d5295551d95ac493ac703ea0e"
+      "get": "Record on this deal that it arrived, with a statement on the delivery row (`capsulectl deal statement --statement ROW=met`)",
+      "row_digest": "4af261d55739e5febcadb59434a0302ed685c9f47f95f34810d087595cd0e0ff"
     },
     {
       "id": "r13_3_cardholder_item_description",
@@ -187,8 +187,8 @@
       "side": "cardholder",
       "rule": "11.11.4.5",
       "rule_text": "The cardholder tried to settle it with the seller first, and cancelling counts as that attempt; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Say it in a claim on this deal, with how you reached the seller",
-      "row_digest": "38c852b25e2d8d7c88bd75cab176d620dd39a6ecb5c6b9b8b43b90f89ce7eb19"
+      "get": "Say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)",
+      "row_digest": "fc404d4b96b196b852d565835a72c8790ec7705b1907ef71c72358a9ae866a4b"
     },
     {
       "id": "r13_3_cardholder_return_made",
@@ -202,8 +202,8 @@
       "side": "cardholder",
       "rule": "11.11.4.2",
       "rule_text": "Before the dispute the cardholder returns the goods",
-      "get": "Record the return of the goods on this deal (this version covers goods only; for a service the rule asks for a cancellation, or a credit request if the service was already given)",
-      "row_digest": "7d57576ee0a4e89069b9775943e7edb40220d341beb0364c5aa58f78f9a696e6"
+      "get": "Record the return of the goods on this deal with `capsulectl deal perform --act return_used` or `return_unused` (this version covers goods only; for a service the rule asks for a cancellation, or a credit request if the service was already given)",
+      "row_digest": "9b56d0a42002be52c75d5310c0a1a64ea57bdcd57f7927f50ae0f20e0edd1f19"
     },
     {
       "id": "r13_3_cardholder_return_details",
@@ -217,8 +217,8 @@
       "side": "cardholder",
       "rule": "11.11.4.5",
       "rule_text": "For returned goods the bank gives the carrier, the tracking number and the day the seller received them, where there are any; it is not refused without them",
-      "get": "Record the return on this deal with its carrier and tracking number",
-      "row_digest": "ff2a0b1a3cdaae1e04d875b40c7de3f3bd87fbdfa85b63771849a81de61954a1"
+      "get": "Record the return on this deal with its carrier and tracking number (`capsulectl deal perform --carrier NAME --tracking NUMBER`)",
+      "row_digest": "eac308847534443bfb11f88171fd8512e03a702cd2fd069be509eb5242d8239d"
     },
     {
       "id": "r13_3_merchant_matched_description",
@@ -248,9 +248,9 @@
       "side": "merchant",
       "rule": "11.11.4.6",
       "rule_text": "The seller answers the cardholder's claim",
-      "get": "Answer the buyer's claim on this deal, once you have received it",
+      "get": "Answer the buyer's claim on this deal, once you have received it (`capsulectl deal statement --answer DIGEST`)",
       "answer": "as described",
-      "row_digest": "a03d6709d4fef9956ac4f139884ac9a7b0d464cdb47af04bc25dd3cfcad53d18"
+      "row_digest": "e166b63352848d9d2aed13d1b2b08c8d40286e1b96c41479ac67ebb96037d901"
     },
     {
       "id": "r13_6_cardholder_credit_due",
@@ -264,8 +264,8 @@
       "side": "cardholder",
       "rule": "11.11.7.5",
       "rule_text": "The bank gives a credit slip, a cancelled slip or another record that a refund is due",
-      "get": "Ask the seller to accept your cancel request on this deal",
-      "row_digest": "4828a748ac8c5d1d8a6829c1e8b6dcb8dd56e40c1320aeb5a0389056f3635496"
+      "get": "Send your cancel request on this deal (`capsulectl deal statement --cancel-request`) and receive the seller's answer accepting it (`capsulectl deal receive`)",
+      "row_digest": "5301ddac0e040e667d33ff488dcc87fc3ef27bc6f85096e4e5afb13828f6f9a1"
     },
     {
       "id": "r13_6_merchant_credit_issued",
@@ -279,8 +279,8 @@
       "side": "merchant",
       "rule": "11.11.7.6",
       "rule_text": "The seller shows a refund or reversal the bank did not take into account",
-      "get": "if the refund was paid, record it as settled with its reference; if it was not, there is no record to add",
-      "row_digest": "6e735e29f05b7486a2f9ceaf28684cc1ee0d316339d5d9b13603c585432b2dff"
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle --reverses LEG --payment-ref REF`); if it was not, there is no record to add",
+      "row_digest": "f3ac4da1d8feb451aa52de3a16f93b39601e6738b33bdd504c1aca9e9d0d3049"
     },
     {
       "id": "r13_7_cardholder_cancellation_date",
@@ -294,8 +294,8 @@
       "side": "cardholder",
       "rule": "11.11.8.5",
       "rule_text": "The bank states the day of the cancellation or return",
-      "get": "Send your cancel request on this deal",
-      "row_digest": "1e9d65781b652e08abd544a7ab52384cbaac3357b4684ce3e22c33a4b0dd264b"
+      "get": "Send your cancel request on this deal (`capsulectl deal statement --cancel-request`)",
+      "row_digest": "82e68141834a699856ac9fc670828094bdf8279cffac0609182fbef135d59b91"
     },
     {
       "id": "r13_7_cardholder_purchase_description",
@@ -324,8 +324,8 @@
       "side": "cardholder",
       "rule": "11.11.8.5",
       "rule_text": "The bank states the day it was expected or received",
-      "get": "If it arrived, record that on this deal with a statement on the delivery row; if it never did, keep the date you expected it outside the record",
-      "row_digest": "bbae0afa3b06d723faaf5752b7acbf7b06073c3c86638acdd6324ff0da3dc6e3"
+      "get": "If it arrived, record that on this deal with a statement on the delivery row (`capsulectl deal statement --statement ROW=met`); if it never did, keep the date you expected it outside the record",
+      "row_digest": "eaf8d93657f15ef1dd2cab208f8339f4a1e65f0747c69056dedf1375c7c6f352"
     },
     {
       "id": "r13_7_cardholder_return_details",
@@ -339,8 +339,8 @@
       "side": "cardholder",
       "rule": "11.11.8.5",
       "rule_text": "For goods sent back the bank gives the carrier, the invoice or tracking number and the day the seller received them",
-      "get": "Record the return on this deal with its carrier and tracking number",
-      "row_digest": "a2ad88c3db56a00098ba1591d80146a64c931d8b0e68ccb34720fb50e3804304"
+      "get": "Record the return on this deal with its carrier and tracking number (`capsulectl deal perform --carrier NAME --tracking NUMBER`)",
+      "row_digest": "2754acdb2cdc73835690bff2791f3a5e9e2e7ac473fffedaf43d7e2f51871092"
     },
     {
       "id": "r13_7_cardholder_attempt_to_resolve",
@@ -354,8 +354,8 @@
       "side": "cardholder",
       "rule": "11.11.8.2",
       "rule_text": "The cardholder tried to settle it with the seller first, and cancelling counts as that attempt",
-      "get": "Send your cancel request on this deal and receive the seller's answer to it",
-      "row_digest": "adcd3e592c0f540350e53a11607b42338a22f8625c08c44fba61fc5ba4d96fbc"
+      "get": "Send your cancel request on this deal (`capsulectl deal statement --cancel-request`) and receive the seller's answer to it (`capsulectl deal receive`)",
+      "row_digest": "a5f58d19ffbac8c82487d403641da5d4ce991f122cd313a82a8337ab120da079"
     },
     {
       "id": "r13_7_merchant_limited_policy_shown",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "6928b9c322852796b3e37173467f9a60045afc940f8b68e0a8234f45910146e2",
+  "definition_digest": "7aaea186eb6c2cfb88f383188ad3771ea2fae93744f67e19be19e8e26df49d35",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }
