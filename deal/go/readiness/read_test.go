@@ -434,7 +434,7 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		f = factsOf(agreement(xdealv1.RoleBuyer), nil, order)
 		assert.NotEqual(t, Held, f.Held["credit_due"])
 		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.Notes["credit_due"])
-		assert.Equal(t, "the file holds both an accepted and a refused answer to a cancel request", f.CancelAnswer)
+		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.CancelAnswer)
 		assert.Equal(t, creditDueGet, f.Gets["credit_due"])
 	}
 

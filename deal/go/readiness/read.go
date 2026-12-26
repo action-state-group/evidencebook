@@ -404,7 +404,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		}
 		switch {
 		case accepted && refused:
-			f.CancelAnswer = "the file holds both an accepted and a refused answer to a cancel request"
+			f.CancelAnswer = "the file holds both an accepted and a refused answer from the seller"
 		case accepted:
 			f.CancelAnswer = who + " accepted the cancel request"
 		default:
