@@ -2373,11 +2373,30 @@
     return read;
   }
 
+  // True for a book entry that records a refund or a remedy's payment: the settle's body names what it reverses or remedies.
+  function givesBack(entry) {
+    var body = map(get(map(get(entry, "payload")), "body"));
+    return own(body, "reverses") || own(body, "remedy_for");
+  }
+
   // A copy that withholds the rows (an adjudicator's) ties no record to a term: every settle leg the book holds,
   // in the book's order, with no side but the settlement's own sealer_role.
   function bookLegs(relied) {
-    return Object.keys(relied).filter(function (k) { return own(get(relied[k], "record"), "settlement"); })
+    return Object.keys(relied).filter(function (k) { return own(get(relied[k], "record"), "settlement") && !givesBack(get(relied, k)); })
       .map(function (k) { return readLeg(get(relied[k], "record"), k, null); });
+  }
+
+  function markNotChecked(row, relied) {
+    var read = row.relied_on.filter(function (e) { return own(relied, e.record); }).map(function (e) {
+      var payload = map(get(get(relied, e.record), "payload")), body = map(get(payload, "body"));
+      return { e: e, body: body, seq: int(get(map(get(payload, EXTENSION_V1)), "seq")) };
+    });
+    var remedies = read.filter(function (r) { return r.e.side === row.owed_by && str(get(map(get(r.body, "remedy_for")), "row")) === row.id; });
+    var remedy = remedies.sort(function (a, b) { return a.seq - b.seq; })[0];
+    read.forEach(function (r) {
+      var states = seq(get(r.body, "statements")).some(function (st) { return str(get(map(st), "row")) === row.id; });
+      r.e.not_checked = givesBack(get(relied, r.e.record)) && own(get(get(relied, r.e.record), "record"), "settlement") && !states && r !== remedy;
+    });
   }
 
   function legsOf(rows, rowsState, relied) {
@@ -2387,6 +2406,7 @@
       rows.forEach(function (row) { row.relied_on.forEach(function (e) { named[e.record] = true; }); });
       Object.keys(relied).forEach(function (k) { if (!own(named, k)) throw new Unavailable("the x-deal-v1 extension's book holds a record no row relies on: " + k); });
     }
+    rows.forEach(function (row) { markNotChecked(row, relied); });
     return rows.map(function (row) {
       var legs = [];
       row.relied_on.forEach(function (e) {
@@ -2395,7 +2415,7 @@
         // The record's type as its book payload states it (statement, settle, ...), or null: read only to
         // say why no payment record is shown (#432), never for a verdict.
         e.record_type = str(get(map(get(map(get(get(relied, e.record), "payload")), EXTENSION_V1)), "record_type"));
-        if (!own(record, "settlement")) return;
+        if (!own(record, "settlement") || givesBack(get(relied, e.record))) return;
         var leg = readLeg(record, e.record, e.side);
         // Where the side was read: the report's relied_on entry (set by buildDeal before the legs are read).
         leg.side_src = e.src ? at(e.src, "/side") : null;
@@ -3113,6 +3133,8 @@
         } : null,
         // A refund or a remedy's payment (evidencebook payment.go: `reverses`, `remedy_for`), never the deal's own payment.
         refund: shown && (own(body, "reverses") || own(body, "remedy_for")),
+        // A refund as such (`reverses`): the words that say "refund" are only for it, never for a remedy's payment.
+        reverses: shown && own(body, "reverses"),
         raw: sourced(record, { bundle: r.where + (r.bundled ? "" : "/record") }),
         payload_digest: shown ? recordDigest(payload) : r.commitment,
         cites: citations(record, header, payload),
@@ -3894,8 +3916,8 @@
   // owner, so no line says "you" or "your" (Sherlock2, #386, #395;
   // drawCarrier is set by render for one draw).
   function word(key) {
-    if (sharedCarrier(drawCarrier) && own(WORDS, key + ".report")) return WORDS[key + ".report"];
-    return own(WORDS, key) ? WORDS[key] : null;
+    var chosen = sharedKey(key);
+    return own(WORDS, chosen) ? WORDS[chosen] : null;
   }
   // A key's text as a string, whatever the draw: for formatters and the v0 drawers.
   function wText(key, values) {
@@ -3928,8 +3950,16 @@
   // The marks change no text a reader sees. The v0 and provider drawers are not marked yet (PR 4 of the note).
   var tagging = null;
   var TEXT_NODE = 3;
+  // The key a shared draw reads for *key*: its form naming the side the records are from ("<key>.report.seller"), else its
+  // ".report" form, else itself (#3457: the reader is told "the seller" or "the buyer", not "the holder").
+  function sharedKey(key) {
+    if (!sharedCarrier(drawCarrier)) return key;
+    var report = /\.report$/.test(key) ? key : key + ".report";
+    if (drawSide !== null && own(WORDS, report + "." + drawSide)) return report + "." + drawSide;
+    return own(WORDS, key + ".report") ? key + ".report" : key;
+  }
   function packNode(d, key, values) {
-    var chosen = sharedCarrier(drawCarrier) && own(WORDS, key + ".report") ? key + ".report" : key;
+    var chosen = sharedKey(key);
     var template = WORDS[chosen];
     var node = d.el("span", { "data-src": "pack", "data-key": chosen });
     var re = new RegExp(PLACEHOLDER.source, "g"), last = 0, m;
@@ -4113,7 +4143,7 @@
     return out;
   }
   function markedWord(key, template, values, ptr, when) {
-    var chosen = sharedCarrier(drawCarrier) && own(WORDS, key + ".report") ? key + ".report" : key;
+    var chosen = sharedKey(key);
     var re = new RegExp(PLACEHOLDER.source, "g"), last = 0, m, body = "";
     while ((m = re.exec(template)) !== null) {
       body += template.slice(last, m.index);
@@ -4344,6 +4374,8 @@
   // saved for anyone to check, capsules-plugin#378), or null when it stands
   // alone as the owner's copy.
   var drawCarrier = null;
+  // The side whose records the copy being drawn holds, "seller" or "buyer"; null where the copy does not say.
+  var drawSide = null;
   // A receipt read by someone other than its owner: a shared copy, with no
   // second person and no prompts for the owner's agent (Sherlock2, #386;
   // "page" differs from "report" only in two lines, capsule-viewer#395).
@@ -4706,7 +4738,10 @@
   // The line that says a copy is shared. A report whose `withheld` list is empty (an x-deal-v1 copy's `report` member
   // is `{}`, #443) says the file lists nothing as left out, rather than ending "Left out of this copy: ." on no list.
   P.sharedLine = function (model, audience) {
-    if (model.report.withheld.length === 0) return w("shared." + audience + ".none");
+    // An x-deal-v1 shared copy leaves names, payees and contact out by construction (PROFILE), whatever its report
+    // lists as withheld, so it never says nothing is left out (#3457).
+    var sided = model.role === "seller" || model.role === "buyer";
+    if (model.report.withheld.length === 0) return w(!sided ? "shared." + audience + ".none" : audience === "adjudicator" ? "shared.adjudicator.file." + model.role : "shared.file." + model.role);
     return w("shared." + audience, { kinds: this.withheldKinds(model) });
   };
   // The kinds of record a shared copy withholds, as its sealed report lists them; in a marked draw, each read from
@@ -5655,7 +5690,14 @@
     // No "Where it stands" row: the headline above already says it (#693 step 5).
     var out = [];
     var start = vof(model.agreement);
-    if (start.by !== null) out.push(this.note(w("deal.start.by", { by: this.token("deal.start.by", start.by, at(model.agreement.src, "/by")) }), { "data-start-by": start.by }));
+    out = out.concat(this.sellerOwedLines(model));
+    var startedBy = null;
+    if (start.by === "first_act") {
+      var act = model.sealed_steps.find(function (s) { var k = vof(s.kind); return k === "perform" || k === "settle"; });
+      var side = act ? this.stepRole(model, act) : null;
+      if (side !== null) startedBy = w("deal.start.by." + side);
+    } else if (start.by !== null) startedBy = this.token("deal.start.by", start.by, at(model.agreement.src, "/by"));
+    if (startedBy !== null) out.push(this.note(w("deal.start.by", { by: startedBy }), { "data-start-by": start.by }));
     if (start.local) out.push(this.note(w(this.localKey(model)), { "data-local": "start" }));
     if (model.rows_state !== "listed") out.push(this.rowsNote(model));
     // Times in the reader's own zone where the page has a script (#423); the data keeps UTC.
@@ -5844,6 +5886,8 @@
         var cells = [d.el("span", { class: "cv-mono" }, [self.val(e.record, at(e.src, "/record"))]), self.sideWord(e.side, at(e.src, "/side"))];
         if (witnessColumns) cells.push(e.time !== null ? self.v1Time(e.time, at(e.src, "/time")) : w("deal.no_time"),
           d.el("span", { "data-named-witness": e.named_witness ? "yes" : "no" }, [w(e.named_witness ? "deal.named_witness.report.own" : "deal.named_witness.no")]));
+        if (e.not_checked)
+          cells.push(d.el("span", { "data-not-checked": "" }, [w("deal.basis.not_checked")]));
         return d.el("li", { "data-basis": e.record }, [self.joined(cells, "dot")]);
       });
       // The term's payment record: among what the status rests on where the page shows "payment recorded" from it,
@@ -5874,7 +5918,7 @@
         d.el("div", { class: "td-rb" }, twice.concat([self.fields(facts)], paid, [d.el("p", { class: "cv-rcpt-sub" }, [w("deal.section.basis")]), basis.length ? d.el("ul", { class: "cv-rcpt-list" }, basis) : self.note(w("deal.basis.none"))])),
       ]));
     });
-    out.push(this.note(w("deal.rows.note.shown")));
+    out.push(this.note(w(this.ownPage(model) ? "deal.rows.note.shown" : "deal.rows.note.shown.report")));
     return out;
   };
   // "About this file": the books, the copy's own facts and the notes that are about the file as a whole.
@@ -6062,6 +6106,9 @@
     });
     return settled;
   }
+  function minorScale(currency) { return currency === "BTC" ? 11 : own(EXPONENT, currency) ? EXPONENT[currency] : currency === null ? null : 2; }
+  // True where a leg's money counts in the unit and scale of a row's `owed`.
+  function sameUnit(money, owed) { return str(get(money.value, "assetCode")) === owed.currency && int(get(money.value, "assetScale")) === minorScale(owed.currency); }
   function sharedPayment(candidates, i) {
     return candidates[i].some(function (p) { return candidates.some(function (c, j) { return j !== i && c.indexOf(p) >= 0; }); });
   }
@@ -6103,7 +6150,6 @@
       payments[key].readings.push({ value: String(get(money, "value")), unit: str(get(money, "assetCode")), scale: int(get(money, "assetScale")) });
     });
     // The scale the report's `owed.amount_minor` counts in: BTC in msat (scale 11, formatAmount); another currency's own exponent.
-    var minorScale = function (currency) { return currency === "BTC" ? 11 : own(EXPONENT, currency) ? EXPONENT[currency] : currency === null ? null : 2; };
     var list = Object.keys(payments).map(function (k) { return payments[k]; });
     var candidates = rows.map(function (r) {
       if (r.owed_by !== "buyer" || r.owed.amount_minor === null || r.owed.currency === null) return [];
@@ -6418,6 +6464,11 @@
     }
     // Where the other side signed nothing, "payment recorded" alone would read as confirmed: the line says whose record it is (#3307).
     if (model.shop_unsigned && unsignedTop === null && key.indexOf("deal.top.paid_only") === 0) unsignedTop = "deal.top.unsigned.paid_only" + (model.role === "seller" ? ".seller" : "") + (this.ownPage(model) ? "" : ".other");
+    // A term still open whose due time the status time has passed is one the holder can be asked about (#3457).
+    if (unsignedTop !== null && this.ownPage(model) && own(WORDS, unsignedTop + ".due")) {
+      var now = model.as_of && validUtcTime(model.as_of) ? Date.parse(model.as_of) : NaN, settledNow = settledTerms(model);
+      if (model.rows.some(function (r) { return settledNow.indexOf(r.id) < 0 && validUtcTime(r.due) && Date.parse(r.due) <= now; })) unsignedTop += ".due";
+    }
     var deposit = verdict.line.indexOf("paid_") === 0 ? depositLeg(model) : null;
     if (deposit !== null) {
       var paid = this.rawMoney(deposit, own(deposit.money, "amount") ? "amount" : "received");
@@ -6427,6 +6478,8 @@
       values = { amount: paid !== null ? this.val(paid.value, paid.src, "amount") : this.dash(), total: this.val({ price_minor: model.price.value.minor, currency: model.price.value.currency }, model.price.src, "price") };
     }
     var text = unsignedTop !== null ? this.say(model, unsignedTop, values) : verdict.line === "state.not_started" && this.termsOnly(model) ? w("deal.top.terms_recorded") : this.say(model, key + form, values);
+    var refunded = this.refundLine(model, verdict);
+    if (refunded !== null) text = refunded;
     var tone = verdict.mood === "done" ? "done" : verdict.mood === "not_as_agreed" ? "against" : "plain";
     var headlineAttrs = { class: "cv-rcpt-headline cv-rcpt-headline--" + tone, "data-top-line": verdict.line, "data-headline": "" };
     // The outcome the headline states, as the issue words it (V7): only where the copy's own facts give one.
@@ -6457,6 +6510,130 @@
     if (verdict.mood !== null) parts.push(this.seal(verdict.mood));
     parts.push(d.el("div", { class: "cv-rcpt-topline" }, line));
     return d.el("div", { class: "cv-rcpt-top", "data-surface": "top" }, parts);
+  };
+
+  // The one settled refund the file records, where only one side's record of it is here: the seller's own record of
+  // paying it (said on the seller's page and on a shared copy), or the buyer's of receiving it (on the buyer's own page).
+  // Null otherwise, and under a line that says more (a ruling, a dispute, a term called not met).
+  P.refundLine = function (model, verdict) {
+    if (["ruled_not_met", "in_dispute", "in_disagreement", "other_not_met"].indexOf(verdict.line) >= 0) return null;
+    var self = this;
+    var paidBack = this.paidBackLine(model);
+    if (paidBack !== null) return paidBack;
+    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
+    if (refunds.length !== 1) return null;
+    var step = refunds[0], payee = vof(step.leg).leg.indexOf("payee") === 0, side = self.stepRole(model, step);
+    var money = self.rawMoney(step, payee ? "received" : "amount");
+    if (money === null) return null;
+    var values = { amount: self.val(money.value, money.src, "amount") };
+    if (!payee && side === "seller") return w(this.ownPage(model) && model.role === "seller" ? "deal.top.refund.sent.own" : "deal.top.refund.sent.shared", values);
+    if (payee && side === "buyer") {
+      var paid = ownLeg(model), settled = paid !== null && paid.status === "settled";
+      if (this.ownPage(model)) return model.role === "buyer" ? w(settled ? "deal.top.refund.received.paid" : "deal.top.refund.received.own", values) : null;
+      var back = settled ? this.refundOf(model) : null;
+      return back !== null ? w(back.full ? "deal.top.refund.shared.full" : "deal.top.refund.shared.part", values) : null;
+    }
+    return null;
+  };
+
+  // Money the deal has the seller pay the buyer (a cashback row, #3457): who pays whom by the deal, then whose record of
+  // it this file holds. The buyer records receiving it, the seller paying it; with no settled record of either, nothing
+  // is recorded as paid. Nothing is said where the copy does not say which side its records are from.
+  P.sellerOwedLines = function (model) {
+    if (model.rows_state !== "listed" || (model.role !== "buyer" && model.role !== "seller")) return [];
+    var self = this, d = this.d, own_ = this.ownPage(model);
+    var owed = model.rows.filter(function (r) { return r.owed_by === "seller" && r.owed.amount_minor !== null && r.owed.currency !== null; });
+    var sameSum = function (a, b) { return a.owed.amount_minor === b.owed.amount_minor && a.owed.currency === b.owed.currency; };
+    return owed.map(function (row) {
+      var amount = self.val(row.owed, at(row.src, "/owed"), "owed");
+      var whose = own_ ? model.role : "shared";
+      var parts = [w("deal.seller_owes." + whose + (row.id === "cashback" ? ".cashback" : ""), { amount: amount })];
+      // Two rows of one sum: a record of that sum cannot be told to be for either, so neither says who recorded what.
+      if (owed.filter(function (other) { return sameSum(row, other); }).length === 1) {
+        var said = {};
+        model.sealed_steps.forEach(function (step) {
+          var leg = step.leg !== null && !step.refund ? vof(step.leg) : null;
+          if (leg === null || leg.status !== "settled") return;
+          var side = self.stepRole(model, step), payee = leg.leg.indexOf("payee") === 0;
+          // Money from the seller: the buyer's record of receiving it, or the seller's of paying it.
+          if (side === null || payee !== (side === "buyer")) return;
+          var money = self.rawMoney(step, payee ? "received" : "amount");
+          if (money === null || String(get(money.value, "value")) !== String(row.owed.amount_minor) || !sameUnit(money, row.owed)) return;
+          said[side] = true;
+        });
+        ["buyer", "seller"].forEach(function (side) {
+          if (said[side]) parts.push(w("deal.seller_owes.recorded." + side + (own_ && model.role === side ? ".own" : "")));
+        });
+        if (!said.buyer && !said.seller) parts.push(w("deal.seller_owes.nothing"));
+      }
+      var line = [];
+      parts.forEach(function (p, i) { if (i) line.push(" "); line.push(p); });
+      return d.el("p", { class: "cv-rcpt-sub", "data-seller-owes": row.id }, line);
+    });
+  };
+
+  // What is left of the one sum the buyer owes where the one payment the page's own side recorded as settled is smaller
+  // (#3457): null for none, for several payments (the copy cannot tell them apart) and for another unit or scale.
+  P.balanceLine = function (model) {
+    if (model.rows_state !== "listed") return null;
+    var owed = model.rows.filter(function (r) { return r.owed_by === "buyer" && r.owed.amount_minor !== null && r.owed.currency !== null; });
+    var legs = ownLegs(model).filter(function (s) { return vof(s.leg).status === "settled"; });
+    if (owed.length !== 1 || legs.length !== 1) return null;
+    var row = owed[0];
+    if (model.settled || ["not_due", "no_statement", "waiting"].indexOf(row.status) < 0) return null;
+    var money = this.rawMoney(legs[0], vof(legs[0].leg).leg.indexOf("payee") === 0 ? "received" : "amount");
+    if (money === null || !sameUnit(money, row.owed)) return null;
+    var paid = Number(get(money.value, "value")), left = row.owed.amount_minor - paid;
+    if (!(paid > 0 && left > 0)) return null;
+    var text = FORMATS.owed({ amount_minor: left, currency: row.owed.currency });
+    var amount = derivedNode(this.d, "spent", text, [at(row.src, "/owed/amount_minor"), at(money.src, "/value"), at(row.src, "/owed/currency")]);
+    return { row: row.id, line: w("deal.tile.balance", { amount: amount }) };
+  };
+
+  // The buyer's one settled record of paying money back to the seller: who recorded paying it, then what the file holds of
+  // the seller receiving it (the seller's own record is said only on the seller's own page). Null otherwise.
+  P.paidBackLine = function (model) {
+    var self = this;
+    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
+    var sent = refunds.filter(function (s) { return vof(s.leg).leg.indexOf("payee") !== 0 && self.stepRole(model, s) === "buyer"; });
+    var received = refunds.filter(function (s) { return vof(s.leg).leg.indexOf("payee") === 0 && self.stepRole(model, s) === "seller"; });
+    if (sent.length !== 1 || refunds.length !== sent.length + received.length || received.length > 1) return null;
+    var money = this.rawMoney(sent[0], "amount");
+    if (money === null) return null;
+    var mine = this.ownPage(model);
+    var parts = [w(mine && model.role === "buyer" ? "deal.top.paid_back.own" : "deal.top.paid_back", { amount: this.val(money.value, money.src, "amount") })];
+    if (!received.length) parts.push(" ", w("deal.top.paid_back.no_receipt"));
+    else if (mine && model.role === "seller") parts.push(" ", w("deal.top.paid_back.received.own"));
+    return this.d.el("span", { "data-paid-back": "" }, parts);
+  };
+  // The one settled payment of the page's side and the one settled refund that gives it back (#3457), and whether it
+  // gives all of it back; null otherwise.
+  P.refundOf = function (model, among) {
+    var legs = ownLegs(model).filter(function (s) { return vof(s.leg).status === "settled"; });
+    var refunds = (among || model.sealed_steps).filter(function (s) { return s.reverses && s.leg !== null && vof(s.leg).status === "settled"; });
+    if (legs.length !== 1 || refunds.length !== 1) return null;
+    var side = function (step) { return vof(step.leg).leg.indexOf("payee") === 0 ? "received" : "amount"; };
+    var paid = this.rawMoney(legs[0], side(legs[0])), money = this.rawMoney(refunds[0], side(refunds[0]));
+    if (paid === null || money === null) return null;
+    var unit = function (m) { return String(get(m.value, "value")) + " " + String(get(m.value, "assetCode")) + " " + String(get(m.value, "assetScale")); };
+    return { full: unit(money) === unit(paid), money: money };
+  };
+  // Under the amount of a settled payment that a settled refund gives back: all of it, or how much.
+  P.refundNote = function (model) {
+    var back = this.refundOf(model);
+    if (back === null) return null;
+    return back.full ? w("deal.card.payment.refunded.full") : w("deal.card.payment.refunded.part", { amount: this.val(back.money.value, back.money.src, "amount") });
+  };
+  // The row the seller owes that a settled record of money from the seller is of, where one row has that sum.
+  P.sellerOwedRow = function (model, step) {
+    var leg = vof(step.leg);
+    if (leg === null || step.refund || leg.status !== "settled" || model.rows_state !== "listed") return null;
+    var side = this.stepRole(model, step), payee = leg.leg.indexOf("payee") === 0;
+    if (side === null || payee !== (side === "buyer")) return null;
+    var money = this.rawMoney(step, payee ? "received" : "amount");
+    if (money === null) return null;
+    var rows = model.rows.filter(function (r) { return r.owed_by === "seller" && String(r.owed.amount_minor) === String(get(money.value, "value")) && sameUnit(money, r.owed); });
+    return rows.length === 1 ? rows[0] : null;
   };
 
   // The seller's own statement that a term was not met: exactly one shown record, else the page cannot say which one speaks
@@ -6623,6 +6800,13 @@
   P.termWord = function (id, src) { return id === null ? null : lowerNode(this.token("deal.term", id, src)); };
   // A line about a step, in the voice of the book it is in: the holder's (say: "You", or "The holder" when shown to
   // others) or the other side's (".other").
+  // The role of the side whose book a step is in; null where the copy does not say which side the holder is.
+  P.stepRole = function (model, step) {
+    var book = vof(step.book);
+    if (model.role !== "seller" && model.role !== "buyer") return null;
+    if (book === "holder") return model.role;
+    return book === "other" ? (model.role === "buyer" ? "seller" : "buyer") : null;
+  };
   P.stepSay = function (model, step, key, values) {
     if (vof(step.book) !== "other") return this.say(model, key, values);
     var role = adjudicatorRole(model, "other");
@@ -6640,13 +6824,31 @@
       var money = this.rawMoney(step, payee ? "received" : "amount");
       var amount = money !== null ? this.val(money.value, money.src, "amount") : this.dash();
       var status = this.val(leg.status, at(leg.src, "/status"));
+      var side = this.stepRole(model, step), mine = this.ownPage(model) && vof(step.book) === "holder";
       if (step.refund) {
         // A cash refund the buyer recorded as received (#3433): their own statement, "You" on their own page.
         var from = leg.cash && leg.status === "settled" ? cashSide(model, step, this.ownPage(model)) : null;
         var whose = from === ".own" && model.role === "buyer" ? ".own" : from === ".buyer" ? ".buyer" : null;
         if (whose !== null) return w("deal.step.settle.refund.cash" + whose, { amount: amount });
+        // The words name who recorded the refund; a pending or failed one keeps the line that states its status (#3457).
+        if (step.reverses && leg.status === "settled" && side !== null) {
+          var sent = payee ? "received" : "sent";
+          // The buyer's own record of sending money back says who it went to: the seller.
+          var whose = !mine ? "." + side : !payee && side === "buyer" ? ".own.buyer" : ".own";
+          return w("deal.step.refund." + sent + whose, { amount: amount });
+        }
         return w("deal.step.settle.refund", { amount: amount, status: status });
       }
+      // Money the seller pays by the deal is never worded as a payment for the purchase (#3476).
+      var owedRow = this.sellerOwedRow(model, step);
+      if (owedRow !== null) {
+        // A cashback in cash says so (#3433), whichever side's record of it this is.
+        var ref = leg.payment_ref, inCash = ref !== null && ref.type === CASH_REF && ref.value === "";
+        var named = owedRow.id === "cashback" ? (inCash ? ".cashback.cash" : ".cashback") : "";
+        return w("deal.step.owed." + (payee ? "received" : "paid") + (mine ? ".own" : "." + side) + named, { amount: amount });
+      }
+      if (vof(step.book) === "other" && side !== null && !leg.cash)
+        return leg.status === "settled" ? w("deal.step.settle.other." + (payee ? "received." : "paid.") + side, { amount: amount }) : w("deal.step.settle.other.status." + side, { amount: amount, status: status });
       // "Paid" only for a leg recorded as settled: a pending, failed or reversed one says its status.
       if (leg.status !== "settled") return w("deal.step.settle.status", { amount: amount, status: status });
       // The line names the side that recorded the cash (#3433): "you" on that side's own page, else the seller, by the
@@ -6766,10 +6968,15 @@
     // a checker's and live under the trust section's records (recordTable and paymentTechnical; V5, #556).
     // The rows are the "Sealed words" box (v14/v11): what the record says. Where it sits (its book and entry) is the record line
     // under the box, and its time is in the step's summary.
-    var rows = [];
+    var rows = [], fee = null;
     if (leg !== null) {
       leg.money.forEach(function (m) {
         var money = self.rawMoney(step, m[0]), src = at(leg.src, "/" + m[0]);
+        if (m[0] === "receive_fee") {
+          var raw = money !== null ? String(get(money.value, "value")) : null, payee = self.stepRole(model, step);
+          if (raw !== null && /^0+$/.test(raw)) return;
+          if (raw !== null && payee !== null) { fee = w("deal.drawer.receive_fee." + payee, { amount: self.val(money.value, money.src, "amount") }); return; }
+        }
         rows.push([own(WORDS, "deal.drawer.money." + m[0]) ? w("deal.drawer.money." + m[0]) : derivedNode(d, "key", m[0], [src]), money !== null ? self.val(money.value, money.src, "amount") : self.val(m[2], src, "asset")]);
       });
     }
@@ -6821,6 +7028,7 @@
     if (kind === "agree") out = out.concat(this.halves(model));
     if (kind === "agree") rows = this.agreementTerms(model).concat(rows);
     if (rows.length) out.push(d.el("div", { class: "cv-rcpt-sealed", "data-sealed-words": "" }, [d.el("div", { class: "cv-rcpt-sealed__label" }, [w("deal.drawer.sealed")]), fields(rows)]));
+    if (fee !== null) out.push(d.el("p", { class: "cv-rcpt-sub", "data-receive-fee": "" }, [fee]));
     out.push(this.recordLine(model, step));
     return out;
   };
@@ -7606,7 +7814,10 @@
     var d = this.d, self = this;
     // Failed first, then what was checked or reported, then what was not checked (v14 lists the rows that held first). Only this list
     // is ordered so: the three status circles keep their own order whatever their states.
-    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? 2 : 1; };
+    // The order below, and the folds after the not-checked rows, are the deal receipt's (#3457). The provider receipt, which names
+    // its own fold, keeps its order: passed first after what failed, and what was not checked last.
+    var deal = !passedLabel;
+    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? (deal ? 1 : 2) : deal ? 2 : 1; };
     shown = shown.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) { return rank(a.c) - rank(b.c) || a.i - b.i; }).map(function (e) { return e.c; });
     // Which rows fold: the passed ones (#713 step 5) and, in a fold of their own, the ones the verifier reported (step 6b: a ◐ never folds
     // into "passed", and a ◐ this page produced itself, a partly countersigned copy, is not "your verifier's" and stays a row). The other side's half stays its own row whatever its state, even when this page ran its check (#733, Sherlock2's #729 ruling), and so does the witness when reported: a reader looks for them by name.
@@ -7656,9 +7867,11 @@
         d.el("ul", { class: "cv-rcpt-proof cv-rcpt-proof--folded" }, inside),
       ])]);
     };
-    // After the failed rows, before the rest: passed, then reported.
+    // After every failed and not-checked row, before the rest: passed, then reported (#3457, Sherlock: what failed or was
+    // not checked is read before the fold of what passed).
     var folds = [makeFold("passed"), makeFold("reported")].filter(function (f) { return f !== null; });
-    rowItems.splice.apply(rowItems, [shown.filter(function (c) { return c.state === "failed"; }).length, 0].concat(folds));
+    var above = shown.filter(function (c) { return foldKind(c) === null && (c.state === "failed" || (deal && c.state === "not_checked")); }).length;
+    rowItems.splice.apply(rowItems, [above, 0].concat(folds));
     return rowItems;
   };
   P.trustSection = function (model, list, verdict, after) {
@@ -7746,7 +7959,8 @@
       // A settled test payment says so in one sentence (Sherlock a6a31c3c): "Payment recorded. Test payment. No real money moved."; the
       // settled line is replaced only there, a real payment keeps its own. The record carries no word "card" the page can read, so one line serves every simulated payment.
       var testSettled = testNote !== null && leg.status === "settled" && model.role !== "seller";
-      tiles.push({ key: "amount", label: w(amountLabel), value: this.val(money.value, money.src, "amount"), sub: testSettled ? w("deal.tile.test_payment") : testNote !== null ? this.joined([status, testNote], "dot") : status });
+      var back = !failed && leg.status === "settled" ? this.refundNote(model) : null;
+      tiles.push({ key: "amount", label: w(amountLabel), value: this.val(money.value, money.src, "amount"), sub: back !== null ? back : testSettled ? w("deal.tile.test_payment") : testNote !== null ? this.joined([status, testNote], "dot") : status });
     } else if (ownLegs(model).length > 1) {
       var several = ownLegs(model);
       tiles.push({ key: "amount", label: w(amountLabel), value: w("deal.card.payment.several", { count: derivedNode(d, "count", several.length, several.map(function (s) { return s.leg.src; })) }), sub: null });
@@ -7760,6 +7974,12 @@
     } else if (mode === "keep") {
       var state = this.stateTile(model, verdict, rows);
       if (state !== null) tiles.push(state);
+    }
+    // A balance left is said on the Due tile of its row, else under the amount (#3457).
+    var balance = failed ? null : this.balanceLine(model);
+    if (balance !== null) {
+      var at_ = tiles.find(function (t) { return t.key === "state" && t.row === balance.row; }) || tiles.find(function (t) { return t.key === "amount"; });
+      if (at_) at_.sub = at_.sub ? this.joined([at_.sub, balance.line], "dot") : balance.line;
     }
     var closing = null;
     rows.forEach(function (r) {
@@ -7839,7 +8059,7 @@
       if (settledIds.indexOf(r.id) >= 0 || failedIds.indexOf(r.id) >= 0 || own(said.holder, r.id) || own(said.other, r.id)) return;
       if (validUtcTime(r.due) && r.status !== "agreed" && (due === null || Date.parse(r.due) < Date.parse(due.at))) due = { at: r.due, src: at(r.src, "/due"), row: r.id };
     });
-    return due !== null ? { key: "state", label: w("deal.tile.due"), value: this.timeEl(due.at, due.src), sub: null, row: due.row } : null;
+    return due !== null ? { key: "state", label: w(own(WORDS, "deal.tile.due." + due.row) ? "deal.tile.due." + due.row : "deal.tile.due"), value: this.timeEl(due.at, due.src), sub: null, row: due.row } : null;
   };
 
   // At most one amber callout, and a failed check is never one (Sherlock2's copy). The copy has two: (a) a ruling made
@@ -7894,7 +8114,7 @@
     var sub = [operator ? w("deal.about.operator") : null, test ? w("deal.about.rail") : null].filter(function (x) { return x !== null; });
     var more = [operator ? w("deal.about.operator.more") : null, test ? w("deal.about.rail.more") : null].filter(function (x) { return x !== null; });
     return d.el("details", { class: "cv-rcpt-more-row", "data-surface": "about" }, [
-      d.el("summary", { class: "cv-rcpt-more-row__summary" }, [d.el("span", { class: "cv-rcpt-more-row__mark", "aria-hidden": "true" }, [w("deal.mark.about")]), d.el("span", { class: "cv-rcpt-proof__text" }, [d.el("span", { class: "cv-rcpt-proof__label" }, [w(this.guestRun && !operator ? "deal.about.title.money" : "deal.about.title")]), d.el("span", { class: "cv-rcpt-proof__note" }, [this.joined(sub, "dot")])])]),
+      d.el("summary", { class: "cv-rcpt-more-row__summary" }, [d.el("span", { class: "cv-rcpt-more-row__mark", "aria-hidden": "true" }, [w("deal.mark.about")]), d.el("span", { class: "cv-rcpt-proof__text" }, [d.el("span", { class: "cv-rcpt-proof__label" }, [w(operator ? "deal.about.title" : "deal.about.title.money")]), d.el("span", { class: "cv-rcpt-proof__note" }, [this.joined(sub, "dot")])])]),
       d.el("div", { class: "cv-rcpt-proof__more" }, more.map(function (m) { return d.el("p", { class: "cv-rcpt-sub" }, [m]); })),
     ]);
   };
@@ -8014,6 +8234,11 @@
     var own = this.ownPage(model), side = cash === null ? null : cashSide(model, cash, own);
     if (side !== null && model.sealed_steps.every(function (s) { return s.leg === null || (!s.refund && vof(s.leg).cash && vof(s.leg).status === "settled" && cashSide(model, s, own) === side); }))
       return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.cash" + side)]);
+    // A payment and its refund both recorded as settled (#3457). The seller paid the refund, so on the seller's copy only
+    // the seller's own record of it counts: the buyer's record of it, which this page does not check, changes nothing.
+    var refunds = model.sealed_steps.filter(function (s) { return s.reverses && s.leg !== null && (model.role !== "seller" || vof(s.book) === "holder"); });
+    if (words.length === 1 && this.refundOf(model, refunds) !== null && refunds.every(function (s) { return vof(s.leg).status === "settled"; }))
+      return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.refunded")]);
     if (words.length === 1 && depositLeg(model) !== null) return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.deposit")]);
     var status = words.length === 1 ? words[0] : d.el("span", {}, words.reduce(function (acc, wd, i) { return acc.concat(i ? [" and ", wd] : [wd]); }, []));
     return d.el("span", { "data-surface": "payment-note" }, [" ", w("deal.closing.paid", { status: status })]);
@@ -9013,9 +9238,11 @@
         drawGuestRun = host.guestRun === true;
         var levels;
         try {
+          drawSide = model && (model.role === "seller" || model.role === "buyer") ? model.role : null;
           levels = model && model.cannot_check === true ? cannotCheckLevels(doc, model.reason) : DRAW[kind](doc, depth, model);
         } finally {
           drawCarrier = null;
+          drawSide = null;
           drawCore = null;
           drawGuestRun = false;
         }
