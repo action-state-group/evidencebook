@@ -1,0 +1,1 @@
+- x-deal-v1: the sharing limit (`sharing` on an intent and on the limit sets of a `confirm_limits`) is read and checked in Go, Rust and Python. Nothing writes it yet (#3416).

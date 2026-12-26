@@ -240,6 +240,17 @@ open for want of an event. The agreement fixes the term with the offer it cites.
 statement on the entry's row, as on any row. A history card counts no `sharing` row and no
 dispute of one.
 
+**The sharing limit.** What a person lets their agent promise to share. `sharing`, OPTIONAL on
+an intent and on the two limit sets of a `confirm_limits`, is a list of `{"who", "what",
+"latest"}`: `who` and `what` as in the term, `latest` an instant. No member means nothing may be
+promised. The first intent's list is in force from the start. A later intent without the member
+keeps it; one with it takes effect at once only where it narrows, and anything more is a
+proposal, in force on the person's `confirm_limits`, whose `limits.new.sharing` is then the
+proposed list. A holder's agent does not agree to a term with an entry
+on its own side that no item covers (the same `who`, all of its `what`, `latest` not before the
+last instant the entry can be open). An offer is not held to the limit: it promises nothing until
+agreed. This version reads the limit and does not write it.
+
 **An ask the holder received.** `to` is `holder`, `asker` (`role`, `key_id`, or both) says who
 asked, `term` (`{"row"}`, OPTIONAL) is the entry the asker or holder cites, and `signature`
 (OPTIONAL) is the asker's Ed25519 signature over the bytes `x-deal-v1/ask/v1`, a zero byte and
