@@ -39,7 +39,7 @@ repository. If a step fails on a
 release newer than the one this page was last run on, say so in an issue on
 this repository instead of trying an older release by hand.
 
-Status: run by hand on 2026-12-26 before the v0.47.0 release, with the mock judge and a fresh `HOME`: step 1's `--main` block at this repository's commit 19694c28 (capsulectl built from capsule-evidence 75dc14e), then steps 2, 3, 6, 7, 8, 8a, 8b, 8c and 9, with Codex drafting step 8a's pack (`codex exec`: its terminal UI did not start in the fresh `HOME`) and a model session as step 9's rater. The pages were read in headless Chrome. Not run: the released set-up, a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
+Status: run by hand on 2026-12-26 before the v0.47.0 release, with the mock judge and a fresh `HOME`: step 1's `--main` block at this repository's commit 19694c28 (capsulectl built from capsule-evidence 75dc14e), then steps 2, 3, 6, 7, 8, 8a, 8b, 8c (with its default arguments, which drew no withheld claim; the one-record form below was run on a rebuild of the same commit) and 9, with Codex drafting step 8a's pack (`codex exec`: its terminal UI did not start in the fresh `HOME`) and a model session as step 9's rater. The pages were read in headless Chrome. Not run: the released set-up, a live judge (step 5) and 8b's `open`. A record of what was run, not a pin: the page installs whatever is latest when you run it.
 
 ## 1. Set up, once
 
@@ -488,6 +488,10 @@ this guide does not set one up:
   cd ~/outcome-report/evidencebook-skills && codex
   ```
 
+  If Codex's terminal UI stops with `account/read failed` (seen in a new
+  `HOME`), run it without the UI from the same folder: `codex exec -s
+  workspace-write "..."`, with the prompt below between the quotes.
+
 Send it this. The sentence after `What should improve:` is an example: say what
 you want judged.
 
@@ -544,8 +548,8 @@ capsulectl book report check --profile tau2 --page ./my-report/report.html
 
 It prints `"page":"match"` and `"bundle_verification":"VALID"`.
 The new page's title starts `my-airline-outcomes/v1`, and it says "These totals
-count every rule in force: no contract was given to separate the must-have
-ones." On the mock backend its verdicts are placeholders too, so they say
+count every rule in force. No rule is marked must-have, so none is counted
+separately." On the mock backend its verdicts are placeholders too, so they say
 nothing about your criteria or the agent. With step 5's live judge, the new
 pack's run adds judge calls: at most 50 when its source says `judge_batch:
 true`, and otherwise up to one for each judged criterion of each conversation.
@@ -638,7 +642,7 @@ On another system, open `tfr-report/report.html` in any browser.
 
 **Expect:** "10 rules in 4 groups", the fourth "Funds transfers carried the
 required details?", and in "Results rule by rule" the row "Transfer carries
-payer and payee". The page says "no contract was given to separate the must-have ones", as a pack version
+payer and payee". The page says "No rule is marked must-have, so none is counted separately.", as a pack version
 of your own does. On the mock backend the row's counts are placeholders like
 every other; a live judge should find the rule out of scope, since no transfer
 happens.
@@ -656,17 +660,17 @@ The second command prints nothing when the checkout is as it was.
 ## 8c. Optional: a page where the holder withheld content
 
 One script takes the case set of step 8, discloses it with the records'
-payloads withheld, judges it with the `everyday-rules` pack and the mock judge
-(no key; its verdicts are placeholders) and builds the page. It prints each
-command before it runs it:
+payloads withheld, asks the `everyday-rules` pack about one record whose text is
+not in the bundle and builds the page. No judge runs, since there is nothing to
+read. It prints each command before it runs it:
 
 ```bash
-examples/quickstart/withheld_page.sh
+examples/quickstart/withheld_page.sh ./airline-report ./withheld-report one-record
 ```
 
 It ends with `The page is at ./withheld-report/report.html.` Open it: the trust
-section lists each claim that rests on a withheld payload as **Withheld by the
-holder**, with what it cites.
+section lists every judged rule as **Withheld by the holder**, with what it
+cites.
 
 ## 9. The EU AI Act report, with a rater's re-grades
 
@@ -817,10 +821,9 @@ the report's judged claims and the rater's re-grade of the report it rests on,
 and this sealed Result cites the re-grades as calibration claims. The first
 report, sealed before any rating, states `"state": "none"`.
 
-The calendar draws a re-grade on the UTC day it was rated, and only one where
-both the rater and the judge said met or not met. Ratings given now fall
-long after 5 June 2025, outside this page's calendar, so the page draws
-none; `./eu-rated/run.json` counts them under `adjudication_rows`
+A report's calendar draws a re-grade on the UTC day it was rated, and only one
+where both the rater and the judge said met or not met. Ratings given now fall
+long after 5 June 2025, outside this report's period, so none is drawn; `./eu-rated/run.json` counts them under `adjudication_rows`
 (`outside_window`, and `left_out` for the rest).
 
 ## 10. What the pages show
@@ -847,10 +850,9 @@ Verdicts and counts always come from the signed claims.
   listed under "Not yet in force" (the pack's README says which). The EU page's
   finding texts are the pack's sample placeholders: presentation text, not
   evidence.
-- **The calendar.** Each page covers one day, 5 June 2025, because the source
-  recorded every conversation on that day. Its calendar entry reads "Thursday,
-  June 5 · 50 conversations · judged" followed by the day's verdict counts. The calendar dates records
-  by day, with no clock time, and says so above it: "Records are dated by day."
+- **Days.** Each page covers one day, 5 June 2025, because the source
+  recorded every conversation on that day. A page that covers one day offers no
+  calendar: the "By day / week" grouping appears only when a report covers more.
   The dates are the results file's own timestamps, self-attested.
 - **The record counts.** The footnote on records counts the sealed records the
   bundle carries and says how many this copy shows ("This copy shows X of these
