@@ -42,7 +42,23 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
 - **Cash the user received** has no rail and no reference: give
   `--payment-ref-type x-deal-v1.cash` alone, with no `--payment-ref`. The record
   takes no `--rail`, is the user's own statement that they received it, and says nothing a rail or
-  the buyer confirms. Running the same amounts again adds no second record.
+  the buyer confirms. Running the same amounts again records
+  nothing: the answer has `"recorded": false` and says when that cash was
+  recorded. Tell the user that line and ask whether this is another payment;
+  never decide it, and ask every time. Only after the user says yes, run the
+  command again with `--second-payment-after` and the answer's
+  `second_payment_after`, writing to a new `--out` file.
+  A repeat that says something the recorded payment does not is refused, and
+  `say` tells the user why; do not retry it. After the user says to add the
+  statement, seal it with `deal statement`. After the user says to change the
+  mark, run the `deal settle ... --supersedes` command in `error`, which
+  records no second payment. If instead the user says it is another payment,
+  run the command without the new statement or mark to get
+  `second_payment_after`, then as above with them.
+  If `say` says that record was later corrected, do not run anything until the
+  user says this is another payment. Only then drop `--second-payment-after`
+  and run the command again: it records the payment, or answers with a new
+  `second_payment_after` to ask about.
 - **A Lightning payment the user received** can also seal its proof of
   payment: the preimage whose SHA-256 is the payment hash, which the payer also
   holds once it has paid (never the invoice).

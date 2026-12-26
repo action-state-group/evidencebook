@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	dealapi "github.com/action-state-group/actionstate/deal/go"
 	"github.com/action-state-group/actionstate/deal/go/dealprofile"
@@ -149,14 +150,14 @@ func settleOf(r xdealv1.Record) (*xdealv1.SettleBody, bool) {
 type settleIn struct {
 	// history is the counterparty's History a pay check read, given again
 	// to --sent (readReceivedHistory), or nil.
-	history                                               *receivedHistory
-	dealID, check, status, row, reverses, supersedes, out string
-	sent, noRef                                           bool
-	ref                                                   paymentRefFlags
-	routingFee, received, receiveFee                      int64
-	hasRoutingFee, hasReceived, hasReceiveFee             bool
-	statements, marks                                     []string
-	remedyRow                                             string
+	history                                                            *receivedHistory
+	dealID, check, status, row, reverses, supersedes, secondAfter, out string
+	sent, noRef                                                        bool
+	ref                                                                paymentRefFlags
+	routingFee, received, receiveFee                                   int64
+	hasRoutingFee, hasReceived, hasReceiveFee                          bool
+	statements, marks                                                  []string
+	remedyRow                                                          string
 	// rail is --rail: the rail the run used, "" when not given.
 	rail string
 	// preimageFile and receivedTo are --preimage-file and --received-to: the
@@ -268,6 +269,7 @@ func dealSettleCommand() *cobra.Command {
 			in.row, _ = f.GetString("row")
 			in.reverses, _ = f.GetString("reverses")
 			in.supersedes, _ = f.GetString("supersedes")
+			in.secondAfter, _ = f.GetString("second-payment-after")
 			in.out, _ = f.GetString("out")
 			in.sent, _ = f.GetBool("sent")
 			in.noRef, _ = f.GetBool("no-payment-ref")
@@ -330,8 +332,8 @@ func dealSettleCommand() *cobra.Command {
 				return cli.InputError("--sent seals no leg and writes no file: run it before the handoff, then --status when the rail answers")
 			case payer && !in.sent && !in.finishRecord && in.status != legSettled && in.status != legFailed:
 				return cli.InputError("--status settled or failed, when the rail answers (run --sent before the handoff); while the rail says pending, run nothing more")
-			case payer && (in.hasReceived || in.hasReceiveFee || in.supersedes != ""):
-				return cli.InputError("--received, --receive-fee and --supersedes go with what you received, which cites no --check")
+			case payer && (in.hasReceived || in.hasReceiveFee || in.supersedes != "" || in.secondAfter != ""):
+				return cli.InputError("--received, --receive-fee, --supersedes and --second-payment-after go with what you received, which cites no --check")
 			case !payer && in.hasRoutingFee:
 				return cli.InputError("--routing-fee goes with a payment you make (--check)")
 			case !payer && !slices.Contains([]string{legPending, legSettled, legFailed}, in.status):
@@ -369,6 +371,7 @@ func dealSettleCommand() *cobra.Command {
 	f.String("row", "", "The payment row (default: the offer's only one)")
 	f.String("reverses", "", "A leg of your own book that this leg refunds")
 	f.String("supersedes", "", "An earlier leg of what you received that this observation replaces")
+	f.String("second-payment-after", "", "Cash only, after the person says this is another payment: the second_payment_after value the answer that recorded nothing gave")
 	f.String("payment-ref-type", "", "The rail's reference type, such as ln.payment_hash or x402.transaction; "+xdealv1.CashType+" for cash you received")
 	f.String("payment-ref", "", "The payment's reference on the rail")
 	f.String("payment-ref-network", "", "The network, for x402.transaction")
@@ -765,13 +768,33 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	}
 	res, err := st.Settle(ctx, in.dealID, dealapi.SettleIn{
 		Proof: proof,
-		Row:   in.row, Reverses: in.reverses, Supersedes: in.supersedes, Status: in.status,
+		Row:   in.row, Reverses: in.reverses, Supersedes: in.supersedes, SecondAfter: in.secondAfter, Status: in.status,
 		Received: in.received, ReceiveFee: in.receiveFee, PaymentRef: ref,
 		Statements: stmts, Marks: in.marks, RemedyRow: in.remedyRow, Rail: in.rail,
 		Before: func(xdealv1.Record, *xdealv1.ActAuthorization) error { return refuseExistingOut(in.out) },
 	})
+	var refused *dealapi.InputError
+	if errors.As(err, &refused) {
+		switch {
+		case refused.Code == dealapi.CodeCashStatement:
+			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so. Once they say so, `deal statement` adds it."),
+				"say.cash_refused.statement", nil)
+		case refused.Code == dealapi.CodeCashCorrected:
+			return s.cashRefused(c, in, libErr(err), "say.cash_refused.corrected", nil)
+		case refused.Code == dealapi.CodeCashMark && len(refused.Args) == 4:
+			held, added, digest, currency := refused.Args[0], refused.Args[1], refused.Args[2], refused.Args[3]
+			key, v := "say.cash_refused.no_mark", cli.V{"new": added, "amount": spokenMoney(in.received, currency)}
+			if held != "" {
+				key, v["mark"] = "say.cash_refused.mark", strings.Join(strings.Split(held, "\x00"), `", "`)
+			}
+			return s.cashRefused(c, in, cli.InputError(cashMarkRefusal(in, held, added, digest, currency)), key, v)
+		}
+	}
 	if err != nil {
 		return libErr(err)
+	}
+	if res.CashRecorded != nil {
+		return s.cashNotRecorded(ctx, c, st, in, res)
 	}
 	// A settled leg says what arrived; a re-run says it again.
 	var received legAmount
@@ -823,6 +846,94 @@ func (a legAmount) said() (amount string, ok bool, err error) {
 		return "", false, err
 	}
 	return spokenMoney(minor, a.AssetCode), true, nil
+}
+
+// cashMarkRefusal words a repeated cash receipt that carries a new mark, and
+// gives the call that changes the mark on the recorded payment: the same
+// call superseding it, which records no second payment.
+func cashMarkRefusal(in settleIn, held, added, digest, currency string) string {
+	cmd := []string{"deal settle --deal", in.dealID}
+	if in.row != "" {
+		cmd = append(cmd, "--row", in.row)
+	}
+	cmd = append(cmd, "--payment-ref-type", xdealv1.CashType, "--received", strconv.FormatInt(in.received, 10),
+		"--receive-fee", strconv.FormatInt(in.receiveFee, 10), "--status", in.status)
+	if in.remedyRow != "" {
+		cmd = append(cmd, "--remedy-row", in.remedyRow)
+	}
+	for _, st := range in.statements {
+		cmd = append(cmd, "--statement", st)
+	}
+	for _, m := range in.marks {
+		cmd = append(cmd, "--mark", m)
+	}
+	cmd = append(cmd, "--supersedes", digest, "--out NEW-FILE")
+	amount := spokenMoney(in.received, currency)
+	said := "with no mark. The mark \"" + added + "\" was not added. If you want it added, or this is another " + amount + " payment, say so."
+	if held != "" {
+		said = "marked \"" + strings.Join(strings.Split(held, "\x00"), `", "`) + "\". The mark was not changed to \"" + added + "\". If you want the mark changed, or this is another " + amount + " payment, say so."
+	}
+	return "Not recorded: this cash is already on the deal, " + said + " To change the mark on the recorded payment, correct it with `" + strings.Join(cmd, " ") + "`."
+}
+
+// cashRefused prints a refused cash receipt with the person's own sentence:
+// nothing broke and the agent does not retry, so it is not spoken as a failed
+// step. err keeps the whole text, commands and ids included, for the agent.
+func (s *dealSession) cashRefused(c *cobra.Command, in settleIn, err error, key string, v cli.V) error {
+	out := cli.Speak(map[string]any{"deal_id": in.dealID, "recorded": false, "error": cli.SafeError(err)}, s.p,
+		func(w cli.Wording) cli.Narration {
+			return cli.Narration{Voice: cli.VoiceError, Hold: true, Say: w.Line(key, v)}
+		})
+	if oerr := cli.Output(c, out); oerr != nil {
+		return errors.Join(err, oerr)
+	}
+	return err
+}
+
+// cashWhen says when a cash receipt was recorded: the time alone when it was
+// today, on this computer's clock, else with the full date.
+func cashWhen(w cli.Wording, at, now time.Time) string {
+	local := at.In(time.Local)
+	if local.Format(time.DateOnly) == now.In(time.Local).Format(time.DateOnly) {
+		return w.Line("say.cash_when.today", cli.V{"time": local.Format("15:04")})
+	}
+	return w.Line("say.cash_when.date", cli.V{"date": local.Format("Jan 2, 2006"), "time": local.Format("15:04")})
+}
+
+// cashNotRecorded answers a cash receipt the book already holds: nothing was
+// sealed. The recorded leg's file is written again, so a call that stopped
+// before writing it still gets it.
+func (s *dealSession) cashNotRecorded(ctx context.Context, c *cobra.Command, st *dealapi.Store, in settleIn, res dealapi.Acted) error {
+	got, err := s.legReceived(ctx, st, in.dealID, int(res.Seq))
+	if err != nil {
+		return err
+	}
+	amount, ok, err := got.said()
+	if err != nil {
+		return fmt.Errorf("%w: the settlement member of record %d: %v", evidencebook.ErrCorrupt, res.Seq, err)
+	}
+	at, err := time.Parse(time.RFC3339, res.CashRecorded.ObservedAt)
+	if err != nil {
+		return fmt.Errorf("%w: the observed time of record %d: %v", evidencebook.ErrCorrupt, res.Seq, err)
+	}
+	result := map[string]any{"deal_id": in.dealID, "record": xdealv1.TypeSettle, "leg": xdealv1.LegPayee, "recorded": false,
+		"second_payment_after": res.CashRecorded.Digest, "digest": res.Digest, "seq": res.Seq}
+	if ok {
+		cli.Speak(result, s.p, func(w cli.Wording) cli.Narration {
+			when := cashWhen(w, at, cli.Clock())
+			v := cli.V{"amount": amount, "when": when}
+			switch n := res.CashRecorded.Count; n {
+			case 1:
+				return line(w.Line("say.cash_not_recorded", v))
+			case 2:
+				v["times"] = w.Line("say.cash_times.twice", nil)
+			default:
+				v["times"] = w.Line("say.cash_times.many", cli.V{"count": strconv.Itoa(n)})
+			}
+			return line(w.Line("say.cash_not_recorded.times", v))
+		})
+	}
+	return writePush(c, res.Pair, in.out, result)
 }
 
 // legReceived is what the leg at seq of the holder's book received: its

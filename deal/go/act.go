@@ -39,6 +39,18 @@ type Acted struct {
 	// AmountNotChecked says a refund's amount was not held to its cancel
 	// check (RefundFeeNotChecked); a caller shows it.
 	AmountNotChecked bool
+	// CashRecorded, when set, says nothing was sealed: the call is cash the
+	// book already records, and Sealed is the latest of those legs.
+	CashRecorded *CashRecorded
+}
+
+// CashRecorded is the cash legs a call is the same money as: how many stand,
+// when the latest of them was recorded, and the payload digest
+// [SettleIn.SecondAfter] names once the person says this is another payment.
+type CashRecorded struct {
+	Count      int
+	ObservedAt string
+	Digest     string
 }
 
 // actDeal is what a call on an agreed deal reads first: the deal, the
