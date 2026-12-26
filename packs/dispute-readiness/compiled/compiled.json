@@ -78,9 +78,9 @@
       "side": "merchant",
       "rule": "11.11.2.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was paid without --sent, keep the rail's proof outside the record; if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "5114af0f1abf01af65b83888f3c8e087d95d5d550d3daeb3c460bb84786f60fb"
+      "row_digest": "ac0d2cc087f281b6215bb6866c9787a55bf6c2c64e1fb76d2da23a16d0797e92"
     },
     {
       "id": "r13_3_merchant_credit_issued",
@@ -94,9 +94,9 @@
       "side": "merchant",
       "rule": "11.11.4.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was paid without --sent, keep the rail's proof outside the record; if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "a2d5812b9cbedbb82635268395e787a3e312cb4fa04af49c7728251813bda955"
+      "row_digest": "1ca5270f84b003b8aafa06db6b75d564e81864df9845747e6c206bf25ed18d0e"
     },
     {
       "id": "r13_7_merchant_credit_issued",
@@ -110,9 +110,9 @@
       "side": "merchant",
       "rule": "11.11.8.6",
       "rule_text": "A credit or reversal the seller issued that the bank did not take into account also answers it",
-      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was not, there is no record to add",
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was paid without --sent, keep the rail's proof outside the record; if it was not, there is no record to add",
       "answer": "refunded",
-      "row_digest": "74337e412785eadd167832fb4f9f8796bebc24472d9a5e287cb0293e7dbab5c9"
+      "row_digest": "62303cd34739efd50b6dab4cc18ae183092880fb0a258b77f02b23555762f3d3"
     },
     {
       "id": "r13_1_merchant_delivery_proof",
@@ -202,8 +202,8 @@
       "side": "cardholder",
       "rule": "11.11.4.2",
       "rule_text": "Before the dispute the cardholder returns the goods",
-      "get": "Record the return of the goods on this deal with its carrier and tracking number in the same record, which cannot be added later: `capsulectl deal perform --act return_unused --carrier NAME --tracking NUMBER`, or return_used (this version covers goods only; for a service the rule asks for a cancellation, or a credit request if the service was already given)",
-      "row_digest": "8548ec714836c794b15297cd3fed4a38589531ccbd960270174dd0cc3b058b67"
+      "get": "Record the return of the goods on this deal with its carrier and tracking number in the same record, which cannot be added later: `capsulectl deal perform --act return_unused --observed HOW --carrier NAME --tracking NUMBER --confirm --out FILE` (or return_used), with --confirm only after the person agrees to sealing the number (this version covers goods only; for a service the rule asks for a cancellation, or a credit request if the service was already given)",
+      "row_digest": "30a833a55276db1db6cf816db3342c1af50168e3bbb7ca3f15531d63cc07cc7b"
     },
     {
       "id": "r13_3_cardholder_return_details",
@@ -279,8 +279,8 @@
       "side": "merchant",
       "rule": "11.11.7.6",
       "rule_text": "The seller shows a refund or reversal the bank did not take into account",
-      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was not, there is no record to add",
-      "row_digest": "db488e8458011b4e26688289d1f983f6daa8805d244653dfe2784c4162615ec8"
+      "get": "if the refund was paid, record it as settled with its reference (`capsulectl deal settle` with your cancel check and --reverses LEG: --sent before paying, then --status settled); if it was paid without --sent, keep the rail's proof outside the record; if it was not, there is no record to add",
+      "row_digest": "1a34202e02fed093d6ea088510c24e1c4969aefca2dd75aeb6d88b27ddd84cc7"
     },
     {
       "id": "r13_7_cardholder_cancellation_date",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "a89dea5fad41f8a801de01bd5eebe34c3d01a68aa2851f54cde7910b1fea834b",
+  "definition_digest": "806b47224bba9125f8e0591bb95fd0b7e4ced32445fa2e398b67a0929eb04b72",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }

@@ -432,7 +432,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				f.Gets["credit_due"] = "the seller's signed word that money is owed back"
 			default:
 				f.Notes["credit_due"] = "your cancel request is in your file, with no acceptance of it"
-				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (`capsulectl deal receive FILE`)"
+				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (send them your request's file if you have not; then `capsulectl deal receive FILE`)"
 			}
 		}
 	}
