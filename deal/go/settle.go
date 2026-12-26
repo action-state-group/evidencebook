@@ -685,6 +685,10 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 // leg does not carry. No Args.
 const CodeCashStatement Code = "cash-statement"
 
+// CodeCashCorrected: a confirmed cash receipt is repeated after what it
+// recorded was corrected. No Args.
+const CodeCashCorrected Code = "cash-corrected"
+
 // CodeCashMark: a repeated cash receipt carries a mark the recorded leg does
 // not. Args: the recorded leg's marks joined by NUL ("" for none), the mark
 // it lacks, the leg's digest, its currency.
@@ -755,7 +759,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if !slices.Contains(live, found) {
 			// What that call recorded no longer stands, so its repeat is not
 			// answered as a receipt.
-			return Acted{}, false, inputError("Not recorded: the cash that call recorded was later corrected. If this is another payment, say so.")
+			return Acted{}, false, coded(CodeCashCorrected, "", "Not recorded: the cash that call recorded was later corrected. If this is another payment, say so.")
 		}
 	}
 	if found < 0 {
@@ -767,7 +771,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 	held, _ := settleOf(rec)
 	for _, st := range body.Statements {
 		if !slices.ContainsFunc(held.Statements, func(h xdealv1.StatementItem) bool { return reflect.DeepEqual(h, st) }) {
-			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with Store.Statement.")
+			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal. Your statement about it was not added either. Say how the row went with Store.Statement.")
 		}
 	}
 	if i := slices.IndexFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }); i >= 0 {

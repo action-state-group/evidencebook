@@ -774,11 +774,21 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 		Before: func(xdealv1.Record, *xdealv1.ActAuthorization) error { return refuseExistingOut(in.out) },
 	})
 	var refused *dealapi.InputError
-	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashStatement {
-		return cli.InputError("Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with `deal statement`.")
-	}
-	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashMark && len(refused.Args) == 4 {
-		return cli.InputError(cashMarkRefusal(in, refused.Args[0], refused.Args[1], refused.Args[2], refused.Args[3]))
+	if errors.As(err, &refused) {
+		switch {
+		case refused.Code == dealapi.CodeCashStatement:
+			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added either. Say how the row went with `deal statement`."),
+				"say.cash_refused.statement", nil)
+		case refused.Code == dealapi.CodeCashCorrected:
+			return s.cashRefused(c, in, libErr(err), "say.cash_refused.corrected", nil)
+		case refused.Code == dealapi.CodeCashMark && len(refused.Args) == 4:
+			held, added, digest, currency := refused.Args[0], refused.Args[1], refused.Args[2], refused.Args[3]
+			key, v := "say.cash_refused.no_mark", cli.V{"new": added, "amount": spokenMoney(in.received, currency)}
+			if held != "" {
+				key, v["mark"] = "say.cash_refused.mark", strings.Join(strings.Split(held, "\x00"), ", ")
+			}
+			return s.cashRefused(c, in, cli.InputError(cashMarkRefusal(in, held, added, digest, currency)), key, v)
+		}
 	}
 	if err != nil {
 		return libErr(err)
@@ -864,6 +874,20 @@ func cashMarkRefusal(in settleIn, held, added, digest, currency string) string {
 	cmd = append(cmd, "--supersedes", digest, "--out NEW-FILE")
 	return "Not recorded: this cash is already on the deal " + on + ", not `" + added + "`. If this is another " + spokenMoney(in.received, currency) +
 		" payment, say so. To change the mark on the recorded payment, correct it with `" + strings.Join(cmd, " ") + "`."
+}
+
+// cashRefused prints a refused cash receipt with the person's own sentence:
+// nothing broke and the agent does not retry, so it is not spoken as a failed
+// step. err keeps the whole text, commands and ids included, for the agent.
+func (s *dealSession) cashRefused(c *cobra.Command, in settleIn, err error, key string, v cli.V) error {
+	out := cli.Speak(map[string]any{"deal_id": in.dealID, "recorded": false, "error": cli.SafeError(err)}, s.p,
+		func(w cli.Wording) cli.Narration {
+			return cli.Narration{Voice: cli.VoiceError, Hold: true, Say: w.Line(key, v)}
+		})
+	if oerr := cli.Output(c, out); oerr != nil {
+		return errors.Join(err, oerr)
+	}
+	return err
 }
 
 // cashWhen says when a cash receipt was recorded: the time alone when it was
