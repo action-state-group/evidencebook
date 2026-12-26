@@ -1,10 +1,8 @@
 # Vectors
 
-The canonical index of the published vector corpus, by SDK verb, is planned in
-agent-action-capsule; it is tracked in
-[agent-action-capsule#420](https://github.com/action-state-group/agent-action-capsule/issues/420)
-and not yet published. Until it is, this file lists only the sets this
-repository holds.
+The canonical index of the published vector corpus, by SDK verb, is
+[agent-action-capsule's `VECTORS.md`](https://github.com/action-state-group/agent-action-capsule/blob/main/VECTORS.md).
+This file lists only the sets this repository holds.
 
 Vendored sets are byte for byte their upstream files; where a set carries a
 `SHA256SUMS`, a test fails if a copy drifts from it. A commit names the
