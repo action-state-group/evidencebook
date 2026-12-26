@@ -55,6 +55,7 @@ import {
 import { conversationStatus } from "../src/outcome-report-view.js";
 import {
   deriveReport,
+  judgeAsSet,
   reportAdapter,
   tallyFor,
   type ReportInputs,
@@ -1285,3 +1286,40 @@ it("says what a requirement and a rule are, who produced the report, and that no
     );
   }
 }, 120_000);
+
+it("recomputes every figure of a set judged once, and refuses one changed (#3497)", async () => {
+  const set: Case = {
+    name: "outcomes-set",
+    file: "outcome-report-bundle.json",
+    page: "outcome-report",
+    mutate: (source) =>
+      judgeAsSet(source, {
+        verdicts: (at) => ["not_met", "not_evaluable", "met"][at % 3]!,
+      }),
+  } as Case;
+  const d = await drawn(set);
+  // Two things on any set page have no source today: the evidence list's
+  // record numbers, and the set unit named by its record id. The set's own
+  // figures and case names must add no problem.
+  const before = problemsIn(d);
+  expect(
+    before.filter(
+      (p) =>
+        !p.startsWith("evidence.record:") &&
+        !/^unmarked text "[0-9a-f]{64}"/u.test(p),
+    ),
+  ).toEqual([]);
+  const figures = d.regions.flatMap((region) => [
+    ...region.querySelectorAll<HTMLElement>('[data-derive^="set"]'),
+  ]);
+  const kinds = new Set(figures.map((f) => f.dataset.derive));
+  for (const kind of ["setcases", "setrules:applied", "setcovered"])
+    expect([...kinds]).toContain(kind);
+  for (const kind of kinds) {
+    const node = figures.find((f) => f.dataset.derive === kind)!;
+    const said = node.textContent!;
+    node.textContent = `${said}9`;
+    expect(problemsIn(d).length, kind).toBeGreaterThan(before.length);
+    node.textContent = said;
+  }
+});

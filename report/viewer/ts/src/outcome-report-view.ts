@@ -1783,6 +1783,8 @@ function conversationsDrill(
   key: string,
   w: Words,
   records?: HTMLElement,
+  /** What opens instead of the units' rows: a set's own cases. */
+  opened?: () => HTMLElement,
 ): HTMLDetailsElement {
   // The supporting records are mounted with the closed drill, not built when it
   // opens (#2416 E, #2424): the record's "Cited by" list counts them at the
@@ -1791,13 +1793,9 @@ function conversationsDrill(
   const details = drill(
     label,
     () => {
-      const list = renderConversationList(
-        conversations,
-        model,
-        runInfo,
-        key,
-        w,
-      );
+      const list =
+        opened?.() ??
+        renderConversationList(conversations, model, runInfo, key, w);
       if (records === undefined) return list;
       details.insertBefore(expandMarksIn(list), records);
       return document.createDocumentFragment();
@@ -2161,6 +2159,10 @@ function renderMeta(
   titleApart = false,
   /** The core's calendar states the dating under its grid (#942): the footnotes say it no second time. */
   datedElsewhere = false,
+  /** The Result judged a case set once, as a whole (#3497): no count of conversations. */
+  set?: { readonly cases: number | null },
+  /** The layout places the tiles' block, which says a set's count line. */
+  tiles = false,
 ): void {
   const section = el("section", "");
   section.dataset.section = "meta";
@@ -2221,10 +2223,11 @@ function renderMeta(
     sealedDateOf(model.dating, w) ?? w.t("card.sealed.none"),
   );
   details.lastElementChild!.setAttribute("data-sealed", "");
-  metaRow(
-    w.t("lines.meta.conversations"),
-    modelText(w, model, "totalCount", fmtCount(model.totalCount), "number"),
-  );
+  if (set === undefined)
+    metaRow(
+      w.t("lines.meta.conversations"),
+      modelText(w, model, "totalCount", fmtCount(model.totalCount), "number"),
+    );
   const checked = el("div", "party");
   const rules = model.terms.checks.reduce((n, c) => n + c.criteria.length, 0);
   checked.append(el("div", "k", w.t("lines.meta.what-checked")));
@@ -2248,27 +2251,34 @@ function renderMeta(
   );
   what.dataset.whatChecked = String(rules);
   checked.append(what);
-  // What the report covers and leaves out (#640).
-  const covers = el(
-    "div",
-    "d",
-    w.t("lines.meta.covers", {
-      conversations: w.p("lines.meta.covers.conversations", model.totalCount, {
-        n: modelText(
-          w,
-          model,
-          "totalCount",
-          fmtCount(model.totalCount),
-          "number",
+  if (set === undefined) {
+    // What the report covers and leaves out (#640).
+    const covers = el(
+      "div",
+      "d",
+      w.t("lines.meta.covers", {
+        conversations: w.p(
+          "lines.meta.covers.conversations",
+          model.totalCount,
+          {
+            n: modelText(
+              w,
+              model,
+              "totalCount",
+              fmtCount(model.totalCount),
+              "number",
+            ),
+          },
         ),
+        transcripts: transcriptsLeftOut(model.conversations)
+          ? w.t("lines.meta.covers.transcripts")
+          : "",
       }),
-      transcripts: transcriptsLeftOut(model.conversations)
-        ? w.t("lines.meta.covers.transcripts")
-        : "",
-    }),
-  );
-  covers.dataset.covers = String(model.totalCount);
-  checked.append(covers);
+    );
+    covers.dataset.covers = String(model.totalCount);
+    checked.append(covers);
+  } else if (!tiles)
+    checked.append(el("div", "d", setCountLine(set.cases, model, w)));
   row2.append(checked, details);
   section.append(row2);
   if (note !== undefined && !datedElsewhere) {
@@ -2393,6 +2403,270 @@ function lineFigures(model: LinesModel, w: Words) {
     "number",
   );
   return { sc, heldShown, totalShown };
+}
+
+/** The one unit a Result judged, whether or not any of its rules is in force yet. */
+const soleUnit = (model: LinesModel): Conversation | undefined => {
+  const units = [...model.conversations, ...model.notYetInForce];
+  return units.every((u) => u.conversationId === units[0]?.conversationId)
+    ? units[0]
+    : undefined;
+};
+
+const headerOf = (
+  result: ResultRoot,
+  digest: string,
+): { record_type?: unknown; statement?: { cases?: unknown } } | undefined => {
+  const input = result.records.get(digest)?.agentInput;
+  if (input?.state !== "disclosed" || input.payload === null) return undefined;
+  return input.payload as {
+    record_type?: unknown;
+    statement?: { cases?: unknown };
+  };
+};
+
+/**
+ * A case set the Result judged once, as a whole (#3497): its one unit is
+ * named by the case_set record, whose statement lists the cases (`records`,
+ * their record ids). `cases` is null where that record is not readable here,
+ * so no number is stated; the unit is then read as a set only when its claims
+ * cite several case records, which one case's claims never do. Undefined for
+ * every other Result.
+ */
+export function setJudgedWhole(
+  result: ResultRoot,
+  model: LinesModel,
+):
+  | {
+      readonly cases: number | null;
+      readonly records: ReadonlySet<string>;
+      /** The set record's own list, by position; absent where it is not readable. */
+      readonly listed?: {
+        readonly digest: string;
+        readonly cases: readonly { case?: unknown; record?: unknown }[];
+      };
+    }
+  | undefined {
+  const unit = soleUnit(model);
+  if (unit === undefined) return undefined;
+  const header = headerOf(result, unit.conversationId);
+  if (header === undefined) {
+    if (!/^[0-9a-f]{64}$/u.test(unit.conversationId)) return undefined;
+    const cited = new Set<string>();
+    for (const c of [...unit.criteria, ...unit.notYetInForce])
+      for (const ref of c.claim?.evidence ?? [])
+        if (headerOf(result, ref.digest)?.record_type === "case_bundle")
+          cited.add(ref.digest);
+    return cited.size > 1 ? { cases: null, records: cited } : undefined;
+  }
+  if (header.record_type !== "case_set") return undefined;
+  const cases = header.statement?.cases;
+  if (!Array.isArray(cases)) return { cases: null, records: new Set() };
+  return {
+    cases: cases.length,
+    listed: {
+      digest: unit.conversationId,
+      cases: cases.map(
+        (c) => (c ?? {}) as { case?: unknown; record?: unknown },
+      ),
+    },
+    records: new Set(
+      cases.map((c) => String((c as { record?: unknown } | null)?.record)),
+    ),
+  };
+}
+
+/** How many of the set's cases a claim cites, each once, readable or not. */
+const casesCited = (
+  records: ReadonlySet<string>,
+  claim: ResultClaim | undefined,
+): number =>
+  new Set(
+    (claim?.evidence ?? [])
+      .map((ref) => ref.digest)
+      .filter((digest) => records.has(digest)),
+  ).size;
+
+/** The action that opens a set judged as a whole: it names the set's cases, not the one unit. */
+function setShowLabel(
+  cases: number | null,
+  /** How many of the set's cases this rule's claim cites. */
+  covered: number,
+  model: LinesModel,
+  w: Words,
+): string {
+  // A rule judged on part of the set, whose claim names those cases.
+  if (cases !== null && covered > 0 && covered < cases)
+    return w.p(
+      `lines.set.show-covered${setCaseTextWithheld(model) ? ".records" : ""}`,
+      covered,
+      {
+        n: modelDerived(
+          w,
+          "setcovered",
+          [[model.conversations]],
+          fmtCount(covered),
+        ),
+      },
+    );
+  if (cases === null) return w.t("lines.set.show.unnumbered");
+  return w.p(
+    `lines.set.show${setCaseTextWithheld(model) ? ".records" : ""}`,
+    cases,
+    {
+      n: modelDerived(w, "setcases", [[model.conversations]], fmtCount(cases)),
+    },
+  );
+}
+
+/**
+ * What a set's action opens: its cases, each by the name the set record gives
+ * it. A rule judged on part of the set opens that part.
+ */
+function renderSetCaseList(
+  listed: NonNullable<ReturnType<typeof setJudgedWhole>>["listed"] & object,
+  claim: ResultClaim | undefined,
+  key: string,
+  w: Words,
+): HTMLElement {
+  const cited = new Set((claim?.evidence ?? []).map((ref) => ref.digest));
+  const all = [...listed.cases.entries()];
+  // Each record once, as the action's label counts them.
+  const part = all.filter(
+    ([at, c]) =>
+      cited.has(String(c.record)) &&
+      all.findIndex(([, other]) => other.record === c.record) === at,
+  );
+  const shown = part.length > 0 && part.length < all.length ? part : all;
+  const list = el("div", "convs");
+  list.dataset.conversationsFor = key;
+  list.dataset.conversationCount = String(shown.length);
+  for (const [at, c] of shown) {
+    const member = typeof c.case === "string" ? "case" : "record";
+    const row = el("div", "conv-row vs-row");
+    row.dataset.setCase = String(at);
+    row.append(
+      el(
+        "span",
+        "cid",
+        sourced(
+          w,
+          `bundle:/disclosures/${listed.digest}/agent_input/statement/cases/${at}/${member}`,
+          String(c[member]),
+        ),
+      ),
+    );
+    list.append(row);
+  }
+  return list;
+}
+
+/** The set's count line: records, not conversations, where this copy withholds the case text. */
+function setCountLine(
+  cases: number | null,
+  model: LinesModel,
+  w: Words,
+): string {
+  if (cases === null) return w.t("lines.set.count.unnumbered");
+  return w.p(
+    `lines.set.count${setCaseTextWithheld(model) ? ".records" : ""}`,
+    cases,
+    {
+      n: modelDerived(w, "setcases", [[model.conversations]], fmtCount(cases)),
+    },
+  );
+}
+
+const setCaseTextWithheld = (model: LinesModel): boolean =>
+  everyClaim(model).some((claim) => caseTextWithheld(claim));
+
+/** The parts of a set's "Of N rules" line, in the order it says them; each rule is in exactly one. */
+const SET_PARTS = [
+  ["failing", isUnverified],
+  ["not-met", isMiss],
+  ["undecided", (v: DrawnVerdict) => v === "not_evaluable"],
+  ["no-result", (v: DrawnVerdict) => v === "no_claim"],
+  ["met", (v: DrawnVerdict) => v === "met"],
+] as const;
+
+/**
+ * The headline of a set judged as a whole (#3497): its rules are what was
+ * counted, never "1 of 1 conversation". One paragraph: the core frame takes
+ * one line before its banner.
+ */
+function renderSetHeadline(
+  opening: HTMLElement,
+  model: LinesModel,
+  w: Words,
+  cases: number | null,
+  placeholder?: Awaited<ReturnType<typeof headlinePlaceholder>>,
+): void {
+  const headline = el("p", "headline");
+  headline.dataset.headline = "lines";
+  opening.append(headline);
+  const set = soleUnit(model)!;
+  const applied = counted(set, model.gating).criteria.filter(
+    (c) => !notApplying(c.verdict),
+  );
+  const leftOut =
+    set.criteria.length + set.notYetInForce.length - applied.length;
+  const shown = (kind: string, n: number): string =>
+    modelDerived(w, `setrules:${kind}`, [[model.conversations]], fmtCount(n));
+  const tally = SET_PARTS.map(
+    ([key, is]) => [key, applied.filter((c) => is(c.verdict)).length] as const,
+  ).filter(([, n]) => n > 0);
+  const records = setCaseTextWithheld(model);
+  // A judge named before the sentence leaves it in lower case.
+  const first = placeholder === undefined ? ".first" : "";
+  const headed = (key: string, n: number): string =>
+    w.p(key, n, {
+      n: modelDerived(w, "setcases", [[model.conversations]], fmtCount(n)),
+    });
+  const noun = records ? ".records" : "";
+  // Nothing applied, so nothing was judged: no "judged once" opener.
+  if (applied.length === 0) {
+    headline.textContent =
+      cases === null
+        ? w.t("lines.set.none.unnumbered")
+        : headed(`lines.set.none${noun}`, cases);
+    return;
+  }
+  const said = [
+    ...(placeholder === undefined
+      ? []
+      : [w.t(`front.headline.${placeholder}`)]),
+    cases === null
+      ? w.t(`lines.set.judged${first}.unnumbered`)
+      : headed(`lines.set.judged${first}${noun}`, cases),
+  ];
+  if (applied.length === 1)
+    said.push(w.t(`lines.set.rules.one-rule.${tally[0]![0]}`));
+  else if (tally.length === 1 && tally[0]![0] === "met")
+    said.push(
+      w.p("lines.set.rules.all", applied.length, {
+        n: shown("all", applied.length),
+      }),
+    );
+  else
+    said.push(
+      `${w.p("lines.set.rules.of", applied.length, {
+        n: shown("applied", applied.length),
+      })} ${tally
+        .map(([key, n]) => w.t(`lines.set.rules.${key}`, { n: shown(key, n) }))
+        .join(", ")}.`,
+    );
+  if (leftOut > 0)
+    said.push(
+      w.p("lines.set.rules.left-out", leftOut, {
+        n: shown("left-out", leftOut),
+      }),
+    );
+  // The Result names no case that missed.
+  if (tally.some(([key]) => key === "not-met"))
+    said.push(
+      w.t(`lines.set.which${records || cases === null ? ".records" : ""}`),
+    );
+  headline.textContent = said.join(" ");
 }
 
 /**
@@ -2758,9 +3032,21 @@ function renderRules(
   const tierOf = model.singleTier ? undefined : model.gating?.tierOf;
   const section = el("section", "sec");
   section.dataset.section = "rules";
-  section.append(el("h2", "", w.t("lines.rules.h")));
-  section.append(el("p", "lede", w.t("lines.rules.lede")));
-  for (const key of ["lines.defs.rule", "lines.defs.met"] as const)
+  // A set judged as a whole has one result for a rule, not a count of conversations (#3497).
+  const set = setJudgedWhole(result, model);
+  section.append(
+    el(
+      "h2",
+      "",
+      w.t(set === undefined ? "lines.rules.h" : "lines.set.rules-h"),
+    ),
+  );
+  if (set === undefined)
+    section.append(el("p", "lede", w.t("lines.rules.lede")));
+  for (const key of [
+    set === undefined ? "lines.defs.rule" : "lines.set.defs.rule",
+    "lines.defs.met",
+  ] as const)
     section.append(el("p", "lede", w.t(key)));
   const ofNote = el(
     "p",
@@ -2776,7 +3062,8 @@ function renderRules(
     }),
   );
   ofNote.dataset.note = "rule-counts";
-  section.append(ofNote);
+  // A set judged as a whole says its count line once, above.
+  if (set === undefined) section.append(ofNote);
   // `pft`: on a phone each rule stacks, its counts under their column's name, rather than the table scrolling sideways
   // with the Met and Could not decide columns off the screen (#1457 F1).
   const table = el("table", "rules pft");
@@ -2980,7 +3267,8 @@ function renderRules(
                 [[model.conversations]],
                 n,
               ),
-            caseSet,
+            // A set judged once has one unit: its records are not compared with it.
+            caseSet && set === undefined,
           );
           // A case-set page counts in its own unit: the action opens the
           // conversations behind the number, and the records they cite are listed inside (#2416 E).
@@ -2988,20 +3276,45 @@ function renderRules(
             if (counted.length > 0)
               cell.append(
                 conversationsDrill(
-                  w.p("lines.drill.show", counted.length, {
-                    n: modelDerived(
-                      w,
-                      `rulecount:${column}:${ref}`,
-                      [[model.conversations]],
-                      fmtCount(counted.length),
-                    ),
-                  }),
+                  set === undefined
+                    ? w.p("lines.drill.show", counted.length, {
+                        n: modelDerived(
+                          w,
+                          `rulecount:${column}:${ref}`,
+                          [[model.conversations]],
+                          fmtCount(counted.length),
+                        ),
+                      })
+                    : setShowLabel(
+                        set.cases,
+                        casesCited(
+                          set.records,
+                          model.conversations[0]?.criteria.find(
+                            (c) => `${c.checkId}.${c.criterionId}` === ref,
+                          )?.claim,
+                        ),
+                        model,
+                        w,
+                      ),
                   counted,
                   model,
                   runInfo,
                   `rule:${ref}:${column}`,
                   w,
                   action,
+                  set?.listed === undefined
+                    ? undefined
+                    : () =>
+                        expandMarksIn(
+                          renderSetCaseList(
+                            set.listed!,
+                            model.conversations[0]?.criteria.find(
+                              (c) => `${c.checkId}.${c.criterionId}` === ref,
+                            )?.claim,
+                            `rule:${ref}:${column}`,
+                            w,
+                          ),
+                        ),
                 ),
               );
             return cell;
@@ -3110,6 +3423,44 @@ function renderRules(
         if (detail !== undefined) {
           const line = el("small", "rdet", detail);
           line.dataset.wording = "pack";
+          nameCell.append(line);
+        }
+        // A set's rule judged on some of its cases says how many (#3497).
+        const covered = casesCited(
+          set?.records ?? new Set(),
+          model.conversations[0]?.criteria.find(
+            (c) => `${c.checkId}.${c.criterionId}` === ref,
+          )?.claim,
+        );
+        if (
+          set !== undefined &&
+          set.cases !== null &&
+          covered > 0 &&
+          covered < set.cases
+        ) {
+          const line = el(
+            "small",
+            "rdet",
+            w.p(
+              `lines.set.rule-covered${setCaseTextWithheld(model) ? ".records" : ""}`,
+              covered,
+              {
+                n: modelDerived(
+                  w,
+                  "setcovered",
+                  [[model.conversations]],
+                  fmtCount(covered),
+                ),
+                total: modelDerived(
+                  w,
+                  "setcases",
+                  [[model.conversations]],
+                  fmtCount(set.cases),
+                ),
+              },
+            ),
+          );
+          line.dataset.setCovered = "";
           nameCell.append(line);
         }
         const undecidedNote = w.row(ref, "not_evaluable");
@@ -3644,6 +3995,8 @@ function renderCanvasNotes(
   model: LinesModel,
   bundle: unknown,
   w: Words,
+  /** The Result judged a case set once, as a whole (#3497). */
+  set = false,
 ): void {
   const records = (bundle as { records?: unknown } | null)?.records;
   const note = (key: string, text: string): void => {
@@ -3651,7 +4004,13 @@ function renderCanvasNotes(
     p.dataset.footnote = key;
     notes.append(p);
   };
-  if (Array.isArray(records))
+  if (set)
+    note(
+      "records",
+      w.t("lines.set.fn") +
+        recordSplitText(w, "lines.fn.records.split", bundle),
+    );
+  else if (Array.isArray(records))
     note(
       "records",
       w.t("lines.fn.records", {
@@ -3863,7 +4222,15 @@ function proofsOf(d: LinesDraw): ProofsDrawer {
  */
 const LINES_DRAW: Readonly<Record<string, (d: LinesDraw) => void>> = {
   "tiles.cases": (d) => {
-    renderLinesTiles(d.pad, d.model, d.w, d.placeholder);
+    const set = setJudgedWhole(d.result, d.model);
+    if (set === undefined) {
+      renderLinesTiles(d.pad, d.model, d.w, d.placeholder);
+      return;
+    }
+    // One set is no count of conversations: the line says what is counted.
+    const line = el("p", "set-count", setCountLine(set.cases, d.model, d.w));
+    line.dataset.setCount = "";
+    d.pad.append(line);
   },
   "outcomes.title": (d) => {
     renderTitle(d.pad, d.model, d.w, casePeriodOf(d.result), d.coreTitle);
@@ -3878,12 +4245,26 @@ const LINES_DRAW: Readonly<Record<string, (d: LinesDraw) => void>> = {
       // A page that draws its title as a block of its own leaves it out of the pack card.
       d.names.has("outcomes.title"),
       d.datedElsewhere,
+      setJudgedWhole(d.result, d.model),
+      d.names.has("tiles.cases"),
     );
   },
   "outcomes.headline.counts": (d) => {
-    renderHeadline(d.levels.L0open, d.model, d.w, d.placeholder);
+    const set = setJudgedWhole(d.result, d.model);
+    if (set === undefined)
+      renderHeadline(d.levels.L0open, d.model, d.w, d.placeholder);
+    else
+      renderSetHeadline(
+        d.levels.L0open,
+        d.model,
+        d.w,
+        set.cases,
+        d.placeholder,
+      );
   },
   "lines.report": (d) => {
+    // Its rows count conversations; a set judged as a whole has none to count.
+    if (setJudgedWhole(d.result, d.model) !== undefined) return;
     renderLines(
       d.pad,
       d.model,
@@ -3895,7 +4276,13 @@ const LINES_DRAW: Readonly<Record<string, (d: LinesDraw) => void>> = {
     );
   },
   "canvas-notes": (d) => {
-    renderCanvasNotes(d.notes, d.model, d.bundle, d.w);
+    renderCanvasNotes(
+      d.notes,
+      d.model,
+      d.bundle,
+      d.w,
+      setJudgedWhole(d.result, d.model) !== undefined,
+    );
   },
   rules: (d) => {
     renderRules(d.views.L1, d.model, d.runInfo, d.result, d.w, d.caseSet);

@@ -32,6 +32,7 @@ import {
   SUMMARY,
 } from "./helpers/calibration-bundle.js";
 import { citeCaseBundle } from "./helpers/case-bundle.js";
+import { judgeAsSet } from "./helpers/contract-report-adapter.js";
 import {
   CASE_SET_MESSAGES,
   sealCaseSetWithTranscript,
@@ -2903,4 +2904,171 @@ it("keeps the exceptions table and states no share where there is no total (#349
   expect(
     [...node.querySelectorAll(".counts-failed li")].map((li) => li.textContent),
   ).toEqual(["RuleMissedMock judge", "A2", "B1"]);
+});
+
+/** The fixture judged as a case set, once, as a whole (#3497), drawn closed. */
+async function setJudged(
+  options: Parameters<typeof judgeAsSet>[1],
+): Promise<HTMLElement> {
+  const source = fixture("outcome-report-bundle.json");
+  await judgeAsSet(source, options);
+  const { bundle } = await sealEvidenceBundle(source);
+  return renderClosed(bundle);
+}
+
+it("states a set's count once, says it cannot name what missed, and draws no share (#3497)", async () => {
+  const root = await setJudged({
+    verdicts: (at) => (at === 0 ? "not_met" : "met"),
+  });
+  expect(root.querySelector('[data-headline="lines"]')!.textContent).toContain(
+    "This result does not say which conversations missed a rule.",
+  );
+  expect(root.querySelector("[data-set-count]")!.textContent).toBe(
+    "Counts are for the set of 50 conversations, judged once as a whole.",
+  );
+  expect(root.textContent).not.toMatch(/covers the 1 conversation/u);
+  expect(root.querySelector(".ex-share")).toBeNull();
+});
+
+it("says nothing about which missed where nothing did (#3497)", async () => {
+  const root = await setJudged({ verdicts: () => "met" });
+  expect(root.textContent).not.toContain("does not say which");
+  expect(root.querySelector("[data-set-count]")).not.toBeNull();
+});
+
+it("states no number where the set record is not readable (#3497)", async () => {
+  const root = await setJudged({ withheldSet: true });
+  expect(root.textContent).toContain(
+    "Counts are for the set of records, judged once as a whole.",
+  );
+  expect(setHeadline(root)).not.toMatch(/of 1 conversation/u);
+});
+
+const setHeadline = (root: HTMLElement): string =>
+  root.querySelector('[data-headline="lines"]')!.textContent!;
+
+/** The "Of N rules" line's total and its parts' counts. */
+function tallyOf(headline: string): { total: number; parts: number[] } {
+  const [, total, list] = /Of (\d+) rules?: ([^.]*)\./u.exec(headline)!;
+  return {
+    total: Number(total),
+    parts: list!.split(", ").map((part) => Number(part.split(" ")[0])),
+  };
+}
+
+it("says a set's rules in parts that add up to the total, in order, with no empty part (#3497)", async () => {
+  const headline = setHeadline(
+    await setJudged({
+      verdicts: (at) => ["not_met", "not_evaluable", "met"][at % 3]!,
+    }),
+  );
+  expect(headline).toMatch(
+    /set of 50 conversations was judged once, as a whole\. Of \d+ rules: \d+ not met, \d+ could not be decided, \d+ met\./iu,
+  );
+  expect(headline).not.toMatch(/ 0 |evidence missing|no result/u);
+  const { total, parts } = tallyOf(headline);
+  expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+  expect(headline).toContain(
+    "This result does not say which conversations missed a rule.",
+  );
+});
+
+it("puts a not-met rule whose evidence is not here in the first part only (#3497)", async () => {
+  const headline = setHeadline(
+    await setJudged({
+      verdicts: (at) => (at === 0 ? "not_met" : "met"),
+      missingEvidence: 0,
+    }),
+  );
+  expect(headline).toMatch(
+    /Of \d+ rules: 1 with evidence missing or failing its check, \d+ met\./u,
+  );
+  expect(headline).not.toContain("not met");
+  const { total, parts } = tallyOf(headline);
+  expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+});
+
+it("says all rules were met only when every applying rule was (#3497)", async () => {
+  const headline = setHeadline(await setJudged({ verdicts: () => "met" }));
+  expect(headline).toMatch(/All \d+ rules were met\./u);
+  expect(headline).not.toMatch(/Of \d+ rule|does not say which/u);
+});
+
+it("says on a rule's own row how many of the set's cases it was judged on (#3497)", async () => {
+  const root = await setJudged({ verdicts: () => "met" });
+  expect(
+    [...root.querySelectorAll("[data-set-covered]")].map((e) => e.textContent),
+  ).toEqual([
+    "This rule was judged on 1 of the 50 conversations.",
+    "This rule was judged on 2 of the 50 conversations.",
+  ]);
+});
+
+it("heads a set's rules, its action and its footnote with the set's own words (#3497)", async () => {
+  const root = await setJudged({
+    verdicts: (at) => (at === 0 ? "not_met" : "met"),
+  });
+  const rules = root.querySelector('[data-section="rules"]')!;
+  expect(rules.querySelector("h2")!.textContent).toBe(
+    "The result of each rule",
+  );
+  expect(rules.textContent).not.toMatch(
+    /How many conversations|one conversation at a time|Show the 1 conversation(?! this)/u,
+  );
+  expect(
+    root.querySelector('[data-footnote="records"]')!.textContent,
+  ).toContain(
+    "This set was judged once, as a whole, so each rule has one result for the whole set, not a share of conversations.",
+  );
+});
+
+it("says no rule applied, with no judged-once opener, where every rule is not yet in force (#3497)", async () => {
+  const root = await setJudged({ later: () => true });
+  expect(setHeadline(root)).toBe(
+    "No rule applied to this set of 50 conversations, so there is no result.",
+  );
+});
+
+it("opens a rule judged on part of the set by the conversations it names (#3497)", async () => {
+  const root = await setJudged({ verdicts: () => "met" });
+  const text = root.querySelector('[data-section="rules"]')!.textContent!;
+  expect(text).toContain("Show the 1 conversation this rule was judged on");
+  expect(text).toContain("Show the 2 conversations this rule was judged on");
+  expect(text).toContain("Show the 50 conversations in this set");
+  // Opening an action lists the cases it counts, by the set record's names.
+  const opened = [...root.querySelectorAll('[data-section="rules"] details')]
+    .filter((d) => /Show the/u.test(d.querySelector("summary")!.textContent!))
+    .map((d) => {
+      (d as HTMLDetailsElement).open = true;
+      d.dispatchEvent(new Event("toggle"));
+      return [...d.querySelectorAll("[data-set-case]")].map(
+        (row) => row.textContent,
+      );
+    });
+  const sizes = new Set(opened.map((names) => names.length));
+  expect([...sizes].sort((x, y) => x - y)).toEqual([1, 2, 50]);
+  expect(opened.find((names) => names.length === 2)).toEqual(["c0", "c1"]);
+});
+
+it("says what the one rule that applied did, in place of a count (#3497)", async () => {
+  for (const [verdict, said] of [
+    ["met", "was met."],
+    ["not_met", "was not met."],
+    ["not_evaluable", "could not be decided."],
+  ] as const) {
+    const root = await setJudged({
+      verdicts: () => verdict,
+      later: (at) => at > 0,
+    });
+    expect(setHeadline(root)).toContain(`The one rule that applied ${said}`);
+  }
+});
+
+it("says no case is named for a missed rule only where a rule was not met (#3497)", async () => {
+  const met = await setJudged({ verdicts: () => "met" });
+  expect(setHeadline(met)).not.toContain("does not say which");
+  const missed = await setJudged({
+    verdicts: (at) => (at === 0 ? "not_met" : "met"),
+  });
+  expect(setHeadline(missed)).toContain("does not say which");
 });

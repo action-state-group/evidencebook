@@ -298,7 +298,11 @@ import {
   registerCaseDays,
   type CaseDays,
 } from "./case-day.js";
-import { datingStatement, outcomeModelOf } from "./outcome-report-view.js";
+import {
+  datingStatement,
+  outcomeModelOf,
+  setJudgedWhole,
+} from "./outcome-report-view.js";
 import {
   caseTextNote,
   caseTextWithheld,
@@ -6353,7 +6357,10 @@ function isCaseSetWith(
 function shareTotalOf(result: ResultRoot): number | null {
   const model = outcomeModelOf(result, { percentages: false });
   const judged = new Set(model.conversations.map((c) => c.conversationId));
-  return eachUnitIsACase(result, judged) ? model.totalCount : null;
+  return setJudgedWhole(result, model) === undefined &&
+    eachUnitIsACase(result, judged)
+    ? model.totalCount
+    : null;
 }
 
 /** The Result's dating statement on a case-set page, or undefined when its days need none. */

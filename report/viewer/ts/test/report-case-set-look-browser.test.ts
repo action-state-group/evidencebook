@@ -186,6 +186,34 @@ describe.skipIf(executablePath === undefined)(
       return { page, violations, close: () => context.close() };
     }
 
+    it("at 390 px: a conversation named by two record ids breaks inside its card (#3497)", async () => {
+      const { page, close } = await open(true, 390);
+      try {
+        await showView(page, "all");
+        const seen = await page.evaluate(
+          (id) => {
+            for (const fold of document.querySelectorAll<HTMLDetailsElement>(
+              "details:not(.conv)",
+            ))
+              if (fold.querySelector("details.conv") !== null) fold.open = true;
+            const names = [
+              ...document.querySelectorAll<HTMLElement>(".conv-h .cid"),
+            ].filter((e) => e.checkVisibility());
+            for (const name of names) name.textContent = id;
+            return {
+              names: names.length,
+              scrollWidth: document.documentElement.scrollWidth,
+            };
+          },
+          `${"5".repeat(64)}/${"6".repeat(64)}`,
+        );
+        expect(seen.names).toBeGreaterThan(0);
+        expect(seen.scrollWidth).toBe(390);
+      } finally {
+        await close();
+      }
+    });
+
     for (const width of [393, 1280])
       it(`with the notice at ${width} px: the frame guard keeps the module, and the band, summary and seal bar read the --rpt-* tokens`, async () => {
         const { page, violations, close } = await open(true, width);

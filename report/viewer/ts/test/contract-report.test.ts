@@ -346,6 +346,9 @@ it("every locked line is a default entry, and every default line that states wha
     "lines.rules.col.unverified",
     "lines.rules.lede",
     "lines.sentence.unverified.undecided-note",
+    // A set's count of rules by verdict, in the ruled words (#3497).
+    "lines.set.rules.failing",
+    "lines.set.rules.one-rule.failing",
     "lines.status.undecided.judged",
     "lines.status.undecided.none",
     "lines.subject.card.no-transcript",
@@ -2347,9 +2350,12 @@ it("no pack words the not-applicable status as 'did not apply' (#1494, #1497)", 
       ).entries,
     ]),
   );
+  // #3497's ruled sentence names three reasons a set's rules are not
+  // counted; it words no status.
   for (const [name, entries] of packs)
     for (const [key, value] of Object.entries(entries))
-      expect(value, `${name} ${key}`).not.toMatch(/did not apply/iu);
+      if (!key.startsWith("lines.set.rules.left-out."))
+        expect(value, `${name} ${key}`).not.toMatch(/did not apply/iu);
   for (const name of ["generic", "outcomes", "eu-ai-act"])
     expect(packs.get(name)?.["front.agg.excluded"]).toBe(
       "{excluded} not applicable, no verdict",
