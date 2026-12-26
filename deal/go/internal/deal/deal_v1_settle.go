@@ -777,7 +777,7 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	if errors.As(err, &refused) {
 		switch {
 		case refused.Code == dealapi.CodeCashStatement:
-			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so. Add it with `deal statement`."),
+			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so. Once they say so, `deal statement` adds it."),
 				"say.cash_refused.statement", nil)
 		case refused.Code == dealapi.CodeCashCorrected:
 			return s.cashRefused(c, in, libErr(err), "say.cash_refused.corrected", nil)
