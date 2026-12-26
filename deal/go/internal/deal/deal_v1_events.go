@@ -343,6 +343,18 @@ func (s *dealSession) v1Record(events []sealedEvent, ev dealEvent) (*dealapi.Jou
 		}
 		nb["seller"] = seller
 	}
+	// The limits of a confirmation are what the x-deal-v1 check tracks, and
+	// it tracks no ordered representations: a seller's list stated there
+	// would refuse every confirmation.
+	if rtype == "approval" {
+		if sets, ok := nb["limits"].(map[string]interface{}); ok {
+			for _, side := range []string{"previous", "new"} {
+				if set, ok := sets[side].(map[string]interface{}); ok {
+					delete(set, "ordered_representations")
+				}
+			}
+		}
+	}
 	out := &dealapi.JournalRecord{RecordType: rtype, Block: b, Body: nb}
 	// The record's nonce, drawn here, where it always was, so a step's draws
 	// keep their order.
