@@ -104,6 +104,9 @@ What this gives up against a record both sides hold: the row's `relied_on`, both
 other side cannot say it saw it), and the later bound from the other side's `seen`. On either route nothing independent
 bounds the time without a witness receipt in the copy.
 
+When the holder opens a private record to the other side, the yes says that this cannot be taken back and that the other
+side can pass it on.
+
 **A signed object with nothing private that the other side is meant to have before a dispute** (a mandate that ties
 nobody, a carrier's shipping or delivery event) goes in the deal book: a `statement` gains one member, `outside`, as it
 gained `order` (`P:351`), with `row` (absent for a mandate), `role`, `basis`, `checked`, `tie` and a commitment over
@@ -179,7 +182,8 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 
 **The carrier saw the complaint (ruled; the journal route).** The buyer's claim is a deal record. A carrier signs "saw this record" over
 its digest ("signed by them; signed over this deal"). It carries the carrier's own signed time, shown as the carrier's
-statement: the carrier says it held the record then, not that anyone read it. Its first use is this: proof that a complaint reached the shop. With only a delivery email, it reads as that
+statement: the carrier says it held the record then, not that anyone read it. Its first use is this: proof that the complaint was with the carrier at that time, and no more (not that it
+reached the shop). With only a delivery email, it reads as that
 email, checked or not.
 
 **The provider's mandate (ruled).** A reader may rely on the person's own signature, or on a mandate from a provider or
