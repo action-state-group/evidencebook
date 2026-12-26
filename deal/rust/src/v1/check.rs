@@ -542,7 +542,7 @@ fn check_sharing_limits(limits: Option<&[super::types::SharingLimit]>) -> Result
     for l in limits.unwrap_or_default() {
         if l.who.role.is_empty() == l.who.key_id.is_empty() {
             return Err(bad(
-                "a sharing limit names a role or a key, one of them".into(),
+                "a sharing limit names a role or a key, one of them".into()
             ));
         }
         if l.what.is_empty() {
