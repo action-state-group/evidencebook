@@ -493,6 +493,32 @@ def partly_withheld(bundle, capsule_id=None):
     return False
 
 
+def set_case_books(bundle):
+    """(listed, carried) case books when the bundle's root is a readable case_set record (report/go/caseset.go), else
+    None. A case_set's statement is its record header, disclosed as agent_input. A listed book is carried when the
+    payload its case_bundle record commits is in the bundle's evidencebook/payloads extension."""
+    disclosures = _bundle_disclosures(bundle)
+    def header_of(record_id):
+        entry = disclosures.get(record_id) if isinstance(record_id, str) else None
+        header = entry.get("agent_input") if entry else None
+        return header if isinstance(header, dict) else {}
+    header = header_of(bundle.get("root"))
+    statement = header.get("statement")
+    cases = statement.get("cases") if isinstance(statement, dict) else None
+    if header.get("record_type") != "case_set" or not isinstance(cases, list):
+        return None
+    extensions = bundle.get("extensions")
+    held = extensions.get("evidencebook/payloads") if isinstance(extensions, dict) else None
+    carried = 0
+    for case in cases:
+        record = header_of(case.get("record") if isinstance(case, dict) else None)
+        commitments = record.get("payload_commitments")
+        # As CheckCaseSet reads it: a case_bundle record with exactly one commitment.
+        carried += (record.get("record_type") == "case_bundle" and isinstance(commitments, list) and len(commitments) == 1
+                    and isinstance(commitments[0], str) and isinstance(held, dict) and commitments[0] in held)
+    return len(cases), carried
+
+
 def abstention_citation(bundle, capsule_id):
     """The one record a not_evaluable claim without a judged read cites: every
     Result claim cites at least one record (agent-action-capsule#353). A
@@ -983,6 +1009,12 @@ def run_judged(pack, bundle, rule_ids, capsule_id, judge_model_id, generated_at,
         for claim in document["claims"]:
             claim["x-judged-book"] = book
     document["view"]["title"] = report_title(pack, case_id)
+    # A set judged as one is one unit on the page, so the run says how many case books that unit held (#3497).
+    books = None if capsule_id else set_case_books(bundle)
+    if books is not None and actually_judged:
+        listed, carried = books
+        print(f"note: this is a case set, judged once as a whole. It lists {listed} case book{'' if listed == 1 else 's'}; "
+              f"this copy carries {carried} of them. To judge one record, pass --capsule-id ID.", file=sys.stderr)
     return document, selection
 
 
