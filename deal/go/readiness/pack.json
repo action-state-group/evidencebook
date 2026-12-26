@@ -254,7 +254,7 @@
     },
     {
       "id": "r13_6_cardholder_credit_due",
-      "statement": "A record says money is owed back to you",
+      "statement": "The seller's own record toward a refund",
       "tier": "recomputed",
       "check": "credit_due",
       "proves": [
@@ -265,7 +265,7 @@
       "rule": "11.11.7.5",
       "rule_text": "The bank gives a credit slip, a cancelled slip or another record that a refund is due",
       "get": "Send your cancel request on this deal (`capsulectl deal statement --cancel-request --confirm`, after the person agrees) and receive the seller's answer accepting it (`capsulectl deal receive FILE`)",
-      "row_digest": "59aa93df3b759487356292d007bfe215d08fb2f5d0e836200291663fb8ccc638"
+      "row_digest": "5e73eb250b6d5cbbbdf016b605a5de8bbf0ec6c2c2262e1da1dd72ca3fa0b677"
     },
     {
       "id": "r13_6_merchant_credit_issued",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "71d5ba64a34db6eaef6a5c6b95e2adf675ff87d8cfb712d0ea132be0fb2118fb",
+  "definition_digest": "a9d67040e026ecf2ef065649433b3a0eff8e6e507f7284675cdbebbdc2289b84",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }

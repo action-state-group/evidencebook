@@ -85,5 +85,9 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 		t.Log("\n" + accepted)
 		assert.NotContains(t, strings.ToLower(accepted), "was cancelled")
 		assert.NotContains(t, accepted, "refund was paid: in your file")
+		assert.NotContains(t, accepted, "money is owed")
+		if reason == "13.6" {
+			assert.Contains(t, accepted, "toward a refund: in your file: the seller accepted your cancel request.")
+		}
 	}
 }

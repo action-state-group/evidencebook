@@ -389,8 +389,16 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		// A refund chosen as a remedy is not read: a remedy is an id the
 		// offer names freely, so it does not say "refund".
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] && b.Answer == "accepted" {
-			f.Held["credit_due"] = Held
-			f.Notes["credit_due"] = "as " + whose(e.role) + " record states"
+			// The record states an acceptance, not an amount or that money
+			// is owed: a payment the seller signed says more, and stays.
+			if f.Held["credit_due"] != Held {
+				f.Held["credit_due"] = Held
+				f.Notes["credit_due"] = "the seller accepted your cancel request"
+				if agreement.Role == xdealv1.RoleSeller {
+					f.Notes["credit_due"] = "you accepted the buyer's cancel request"
+				}
+				f.Named["credit_due"] = true
+			}
 		}
 	}
 	// A record from the seller is read only under the key the agreement
