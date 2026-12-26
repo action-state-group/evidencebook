@@ -13,7 +13,7 @@ import {
   renderEvidenceGraph,
 } from "../src/evidence-graph-view.js";
 import { receiptModules } from "../src/receipt.js";
-import { read } from "./helpers/receipt-deal-v1-pages.js";
+import { editedDealPage, read } from "./helpers/receipt-deal-v1-pages.js";
 
 async function draw(name: "seller" | "seller-shared"): Promise<HTMLElement> {
   const registry = createPresentationRegistry();
@@ -72,4 +72,172 @@ describe("a seller's page where the buyer signed nothing", () => {
     expect(el.textContent).toContain("Signed by the seller's agent only");
     expect(el.textContent).not.toMatch(BUYER_WORDS);
   });
+});
+
+// actionstate#3502: a payee leg settles `received` plus `receive_fee` (x-deal-v1
+// PROFILE section 8). The model is edited: the buyer owes USD 40.00.
+const usd = (value: string, assetScale = 2) => ({
+  assetCode: "USD",
+  assetScale,
+  value,
+});
+
+async function statusOf(
+  copy: "seller" | "seller-shared",
+  received: ReturnType<typeof usd>,
+  fee: ReturnType<typeof usd>,
+): Promise<string> {
+  const el = await editedDealPage(
+    {
+      name: `shop-unsigned/${copy}`,
+      bundle: () => read("shop-unsigned", `${copy}.bundle.json`),
+      report: () => read("shop-unsigned", `${copy}.verify.json`),
+    },
+    (m) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const model = m as any;
+      const row = model.rows.find((r: any) => r.id === "paid_as_agreed");
+      row.owed = { amount_minor: 4000, currency: "USD" };
+      let legs = 0;
+      for (const s of model.sealed_steps) {
+        if (!s.money.received) continue;
+        legs++;
+        s.money.received.value = received;
+        s.money.receive_fee.value = fee;
+      }
+      expect(legs).toBe(1);
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    },
+  );
+  return el.querySelector('[data-td-term="paid_as_agreed"] summary')!
+    .textContent!;
+}
+
+// The buyer's own deal, its one payment replaced by the seller's payee leg in
+// the other side's book.
+async function buyerStatusOf(
+  received: ReturnType<typeof usd>,
+  fee: ReturnType<typeof usd>,
+): Promise<string> {
+  const el = await editedDealPage(
+    {
+      name: "money-direction/sale-buyer",
+      bundle: () => read("money-direction", "sale-buyer.bundle.json"),
+      report: () => read("money-direction", "sale-buyer.verify.json"),
+    },
+    (m) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const model = m as any;
+      expect(model.role).toBe("buyer");
+      const row = model.rows.find((r: any) => r.id === "paid_as_agreed");
+      row.owed = { amount_minor: 4000, currency: "USD" };
+      const [s, ...rest] = model.sealed_steps.filter(
+        (s: any) => s.money.amount || s.money.received,
+      );
+      // No other record of money: only the seller's leg can answer the term.
+      for (const other of rest) other.money = {};
+      s.money = {
+        received: { ...s.money.amount, value: received },
+        receive_fee: { ...s.money.amount, value: fee },
+      };
+      s.leg = { ...s.leg, value: { ...s.leg.value, leg: "payee_observed" } };
+      s.book = { ...s.book, value: "other" };
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    },
+  );
+  return el.querySelector('[data-td-term="paid_as_agreed"] summary')!
+    .textContent!;
+}
+
+describe("a payee leg's receive fee", () => {
+  const PAID = /payment recorded/iu;
+
+  it.each([
+    ["at the same scale", usd("3970"), usd("30")],
+    ["at a finer scale", usd("3970"), usd("3000", 4)],
+    ["with the amount at the finer scale", usd("397000", 4), usd("30")],
+    ["with no fee taken", usd("4000"), usd("0")],
+  ])("a fee %s pays the term", async (_, received, fee) => {
+    for (const copy of ["seller", "seller-shared"] as const)
+      expect(await statusOf(copy, received, fee)).toMatch(PAID);
+  });
+
+  it("on the buyer's page, from the seller's leg", async () => {
+    expect(await buyerStatusOf(usd("3970"), usd("30"))).toMatch(PAID);
+    expect(await buyerStatusOf(usd("3969"), usd("30"))).not.toMatch(PAID);
+  });
+
+  it.each([
+    ["a short payment", usd("3969"), usd("30")],
+    ["a short payment at a finer scale", usd("3970"), usd("2999", 4)],
+    ["an over-payment", usd("4000"), usd("30")],
+    ["a fee in another unit", usd("3970"), { ...usd("30"), assetCode: "EUR" }],
+  ])("%s does not pay the term", async (_, received, fee) => {
+    expect(await statusOf("seller", received, fee)).not.toMatch(PAID);
+  });
+});
+
+it("two failed tries of one amount, written at two scales, are one payment that failed", async () => {
+  const el = await editedDealPage(
+    {
+      name: "shop-unsigned/seller",
+      bundle: () => read("shop-unsigned", "seller.bundle.json"),
+      report: () => read("shop-unsigned", "seller.verify.json"),
+    },
+    (m) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const model = m as any;
+      const row = model.rows.find((r: any) => r.id === "paid_as_agreed");
+      row.owed = { amount_minor: 4000, currency: "USD" };
+      const first = model.sealed_steps.find((s: any) => s.money.received);
+      const attempt = (s: any, fee: ReturnType<typeof usd>, ref: string) => ({
+        ...s,
+        leg: {
+          ...s.leg,
+          value: {
+            ...s.leg.value,
+            status: "failed",
+            payment_ref: { type: "t", value: ref },
+          },
+        },
+        money: {
+          received: { ...s.money.received, value: usd("3970") },
+          receive_fee: { ...s.money.receive_fee, value: fee },
+        },
+      });
+      const second = attempt(first, usd("3000", 4), "two");
+      model.sealed_steps.splice(
+        model.sealed_steps.indexOf(first),
+        1,
+        attempt(first, usd("30"), "one"),
+        second,
+      );
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    },
+  );
+  expect(
+    el.querySelector('[data-td-term="paid_as_agreed"] summary')!.textContent,
+  ).toMatch(/failed/iu);
+});
+
+it("the amount still reads as the leg received it", async () => {
+  const el = await editedDealPage(
+    {
+      name: "shop-unsigned/seller",
+      bundle: () => read("shop-unsigned", "seller.bundle.json"),
+      report: () => read("shop-unsigned", "seller.verify.json"),
+    },
+    (m) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      for (const s of (m as any).sealed_steps) {
+        if (!s.money.received) continue;
+        s.money.received.value = usd("3970");
+        s.money.receive_fee.value = usd("30");
+      }
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    },
+  );
+  expect(el.querySelector('[data-tile="amount"]')!.textContent).toContain(
+    "Received$39.70",
+  );
 });
