@@ -404,3 +404,32 @@ describe("cash legs", () => {
     expect(el.textContent).not.toMatch(/\bcash\b/iu);
   });
 });
+
+// actionstate#3502: a cash leg's received and receive_fee are summed like any
+// payee leg's, so a receipt net of a fee still counts as one of the two.
+it("a cash receipt net of a fee still fits the term it was paid for", async () => {
+  const el = await editedDealPage(
+    {
+      name: "cash/cash-two",
+      bundle: () => read("cash", "cash-two.bundle.json"),
+      report: () => read("cash", "cash-two.verify.json"),
+    },
+    (m) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any */
+      const [first] = (m as any).sealed_steps.filter(
+        (s: any) => s.money.received,
+      );
+      const usd = (value: string) => ({
+        assetCode: "USD",
+        assetScale: 2,
+        value,
+      });
+      first.money.received = { ...first.money.received, value: usd("3970") };
+      first.money.receive_fee = { ...first.money.received, value: usd("30") };
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    },
+  );
+  expect(term(el).querySelector("summary")?.textContent).toContain(
+    "Cannot tell",
+  );
+});
