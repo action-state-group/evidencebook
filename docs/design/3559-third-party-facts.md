@@ -1,4 +1,4 @@
-# A third party's own word on a deal row (actionstate#3559)
+# The one "signed input" design: a third party's word on a deal (actionstate#3559, #3408)
 
 Status: design note, not ruled, no code. Nothing here changes code or a spec.
 
@@ -7,24 +7,30 @@ Sources: [the issue](https://github.com/action-state-group/actionstate/issues/35
 ([comment](https://github.com/action-state-group/actionstate/issues/3559#issuecomment-8098957062)) and Sherlock's reading of
 it (Buzz `9a536186`, relayed by the coordinator): no new role; fill the payment company and carrier boxes, add the bank;
 beside them the weaker case of a party that signs nothing for us; the agreement names which outside key counts for which row. This note drops "counts": nothing would act on it (section 1).
+This is also the one "signed input" design Steven ruled for a carrier's event (#3408), a mandate, a signed email and a party
+that signs but keeps no book: it follows the [seven choices](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8081171253)
+and [Sherlock's answers](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8100241039).
 Code read at `7113b0da6`. `P` is `deal/go/dealprofile/x-deal-v1/PROFILE.md`, `P0` is the x-deal-v0 one, `I/` is
 `deal/go/internal/deal/`.
 
 ## 1. The frame
 
-A third party states a fact about one row and decides nothing. It is one of three outside parties: **payment company**,
-**bank**, **carrier**. An outside word **never changes a row's status by itself**. It is shown on the row, and whoever
+A third party states a fact about one row and decides nothing. It is an outside party: a **payment company**, a
+**bank**, a **carrier**, or a person's agent **provider** or wallet (a mandate). An outside word **never changes a row's status by itself**. It is shown on the row, and whoever
 decides (the two sides, or the referee) weighs it. The page says how it was checked, on three plain points:
 
 | Point | What a page says, one of |
 |---|---|
-| **Who said it** | signed by them / sender's signature on their email checked / the holder's record only |
-| **How it is tied to this payment** | signed over this agreement / matched by what its kind of object carries (section 4) / not matched |
-| **Whether the agreement names them** | named / not named (from the later step in section 7) |
+| **Who said it** | signed by them / sender's signature on their email, checked by the holder's own tool / the holder's record only |
+| **How it is tied to the deal** | signed over this deal (the agreement digest, or a record of it) / matched by a number a party's record states / not matched |
+| **Whether the agreement names them** | "the agreement names this party for this row" / it does not (from the later step in section 7) |
 
+The two ties are never merged. An API answer or a phone call is not a weak signed input: it is the holder's own record of
+what it was told, and the words say so. A card payment reads "the bank's email says", never "the payment company signs".
 "Matched by reference" carries one more sentence: "the same message could also be shown on another deal". Nothing new
-is needed for that reader to tell the cases apart, and no code today needs a third party's word to "count": the payment
-check reads only the two sides' legs (`P:720-735`). One record holds any of the three sources (signed object, email,
+is needed for that reader to tell the cases apart, and no code today reads a third party's word to decide anything: the payment
+check reads only the two sides' legs (`P:720-735`). So the ruling that the agreement names whose word counts for which
+row comes today to showing "the agreement names this party for this row". One record holds any of the three sources (signed object, email,
 API answer), which the record names.
 
 ## 2. What the code does today
@@ -66,7 +72,8 @@ email already carries `deal_id` (same run). What is missing is the way to the ot
 (#3542 requirement 4 and requirement 10, which Steven approved: an attachment named by digest with who supplied it, in a bundle that checks alone). So a
 deal-book `statement` gains one member, `outside`, as it gained `order` (`P:351`), so no new record type:
 
-- `row`, `role` (`payment` | `bank` | `carrier`), `source` (`signed` | `email` | `api`);
+- `row` (absent for a mandate, which is about the deal), `role` (`payment` | `bank` | `carrier` | `provider`), `source`
+  (`signed` | `email` | `api`);
 - `checked` (the first point of section 1) and `tie` (the second, naming what matched), as the holder found them;
 - `commitment`: salted, over the digests of the exact message bytes and, for email, of the captured key records, the
   key's source (`dns` | `supplied`) and the DMARC records. The record carries no name, address, card digits or amount
@@ -86,8 +93,11 @@ and its reader shows the source, `checked` and `tie` as the holder's statement, 
 A signed object, named or not, whose key or domain is a party's, or bound to a party's operator, is shown as "not
 independent", as a referee is (`I/deal_v1_independence.go`). It is shown, never dropped.
 
-**What a signed object is.** The signer's own JWS or COSE object unchanged, never a company format. It may cover the
-agreement digest ("signed over this agreement").
+**What a signed object is.** The signer's own JWS or COSE object unchanged (for email, what DKIM signed), never a company
+format. Its key is one the agreement pins, or one in a directory the reader trusts; for a signer with a web address, the
+key file is read and sealed when the deal is agreed. A key the object itself points at shows only unaltered bytes.
+The email's signature is checked and sealed when the email arrives, since those keys are replaced.
+The profile text of this member goes to Steven at its exact head.
 
 **Tying a message to a payment.** Only what the signature covers is read: for email, the signed headers and the signed
 body (DKIM need not sign `Subject`, and may sign only part of a body; an amount found outside the signed bytes is not
@@ -128,18 +138,27 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 6. Had the processor signed its own statement of the refund over the agreement digest, the row would read
    "pay.example signed; signed over this agreement". The status still does not change by itself.
 
-## 6. #3408 and #3407
+## 6. Two more cases, and the other users of this record
 
-#3408's carrier event is this record with `role: carrier`, `source: signed`; until a carrier signs, its email is
-`source: email`. No carrier-only format. #3407's "signs but keeps no book" kind is the "signed by them" case of section 1,
-so that record serves it; this note adds no link between deals.
+**A complaint reached the shop.** The buyer's claim is a deal record. Whoever carried it signs "saw this record" over its
+digest. The record holds that object as an `outside` input from the carrier: "signed by them; signed over this deal". It
+shows the carrier saw the claim, at the carrier's stated time; not that the shop read it. With only a delivery email, it
+reads as that email, checked or not.
+
+**The provider's mandate.** An agent provider or wallet signs that this agent may act, over the agreement digest. Each
+side's mandate is sealed in its own deal book and travels in its own copy: "signed by them; signed over this deal". An
+absent one reads "no mandate from this side", never a failed check. The mandate's fields are not designed here.
+
+**A carrier's event (#3408)** is this record with `role: carrier`; its format is the carrier's own, not designed here.
+Until a carrier signs, its email is `source: email`. **A party that signs but keeps no book** (#3407) is the "signed by
+them" case. No link between deals is added.
 
 ## 7. Order of work, if ruled
 
 1. `outside` for email on v1: words that do not say "merchant", one seal per message, carried to a dispute copy. Readers
    ship first.
 2. The agreement's optional `outside` list (`{role, row, key | domain}`), which adds only the third point, and signed
-   objects (#3408, then AP2 receipts for payments).
+   objects (carrier events and mandates, then AP2 receipts for payments).
 3. API answers, one rail at a time.
 
 ## 8. Decided in this note, and the questions for Steven
