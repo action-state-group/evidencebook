@@ -50,7 +50,8 @@ const readinessNote = "The bank decides a dispute. This only checks which record
 const readinessReadyNote = "Your file holds every record this rule asks from your side. Nothing more is claimed."
 
 // readinessLimits are what a reason's answer does not cover, said with it.
-var readinessLimits = map[string]string{"13.3": "This version covers goods only under 13.3."}
+var readinessLimits = map[string]string{"13.3": "This version covers goods only under 13.3.",
+	"13.6": "This pack does not take an accepted cancel request as proof that a credit is due; the bank may."}
 
 func addReadinessFlag(cmd *cobra.Command) {
 	cmd.Flags().String(readinessFlag, "", "Which records an x-deal-v1 deal's file holds of what the card rules ask in one kind of dispute: `REASON` is a code or a word ("+readinessNames()+"). Writes nothing")
@@ -171,6 +172,9 @@ func runReadiness(c *cobra.Command) (err error) {
 		side = "merchant"
 	}
 	answer := readiness.Evaluate(pack, facts, code, side)
+	for i := range answer.Rows {
+		answer.Rows[i].Get = withDealID(answer.Rows[i].Get, dealID)
+	}
 	if asJSON, _ := c.Flags().GetBool("json"); asJSON {
 		return cli.Output(c, map[string]any{"deal_id": dealID, "dispute_readiness": answer,
 			"lines": readinessLines(answer, words)})
@@ -226,7 +230,11 @@ func readinessLines(a readiness.Answer, words string) []string {
 		case r.Say == "":
 		case r.Verdict == readiness.Met:
 			// Whose record it is.
-			line += ", " + r.Say + "."
+			sep := ", "
+			if r.Named {
+				sep = ": "
+			}
+			line += sep + r.Say + "."
 		default:
 			line += " (" + r.Say + ")"
 		}
@@ -239,6 +247,16 @@ func readinessLines(a readiness.Answer, words string) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// withDealID is get with this deal named in the commands that require one, so a
+// command it prints runs as printed once its own placeholders are filled.
+func withDealID(get, id string) string {
+	for _, verb := range []string{"statement --", "perform --act", "perform --carrier"} {
+		name, rest, _ := strings.Cut(verb, " ")
+		get = strings.ReplaceAll(get, "`capsulectl deal "+verb, "`capsulectl deal "+name+" --deal "+id+" "+rest)
+	}
+	return get
 }
 
 // lowerFirst is s going on a sentence: the pack's statements and gets start

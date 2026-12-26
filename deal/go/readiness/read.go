@@ -204,12 +204,16 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
-const referenceGet = "the refund's reference from your payment provider, and record it."
+const creditDueGet = "the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that for the bank: this check cannot read it."
+
+const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
+
+const claimGet = "record your claim on this deal with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 
 // factsOf is the field table Sherlock accepted (actionstate#3420,
 // issuecomment-8084475558): where it is not plain, a fact is not held.
 func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) Facts {
-	f := Facts{Held: map[string]State{}, Notes: map[string]string{}, Gets: map[string]string{}, Unwritten: map[string]bool{}, Why: map[string]string{}}
+	f := Facts{Held: map[string]State{}, Notes: map[string]string{}, Gets: map[string]string{}, Why: map[string]string{}, Named: map[string]bool{}}
 	// Nothing a deal file carries can hold these today: each is a gap in the
 	// format (a statement says a row and met or not, no words; a carrier's
 	// confirmation and an authentication result have no record). The two
@@ -252,8 +256,16 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		return "the buyer's"
 	}
 	replaced := supersededLegs(entries)
-	claims := map[string]bool{} // a claim's or a dispute's digest
+	claims := map[string]bool{}
+	// asked are the claims that can be answered, sent or not.
+	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
+	// disputed are the rows each claim or dispute says were not met; said is
+	// what the answers to each sent one state about them, by row.
+	disputed := map[string]map[string]bool{}
+	said := map[string]map[string]map[string]bool{} // claim, row, value
+	answered := map[string]bool{}
+	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
 		switch b := e.rec.Body.(type) {
@@ -310,10 +322,12 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				f.Notes["return_made"] = "as " + whose(e.role) + " record states"
 				if b.Carrier != "" && b.Tracking != "" {
 					f.Held["return_details"] = Held
-					f.Notes["return_details"] = "as " + whose(e.role) + " record states carrier and tracking; " + notByCarrier
+					f.Notes["return_details"] = whose(e.role) + " record states the carrier and tracking number; " + notByCarrier
+					f.Named["return_details"] = true
 				}
 			case !buyer && b.Carrier != "" && b.Tracking != "":
-				f.Notes["delivery_proof"] = "as " + whose(e.role) + " record states carrier and tracking; " + notByCarrier
+				f.Notes["delivery_proof"] = whose(e.role) + " record states the carrier and tracking number; " + notByCarrier
+				f.Named["delivery_proof"] = true
 			}
 		case *xdealv1.StatementBody:
 			if buyer && metAny(b.Statements, delivery) {
@@ -322,7 +336,8 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			}
 			if buyer && b.CancelRequest {
 				f.Held["cancellation_date"] = Held
-				f.Notes["cancellation_date"] = "as " + whose(e.role) + " request is dated"
+				f.Notes["cancellation_date"] = "the date of " + whose(e.role) + " cancel request"
+				f.Named["cancellation_date"] = true
 				cancels[e.digest] = true
 				// Reached: the request says how it got there, or it is
 				// among the records the seller says it received.
@@ -330,18 +345,37 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 					f.CancelReached = true
 				}
 			}
-			if buyer && b.Names == nil && b.ReachedBy != "" && slices.ContainsFunc(b.Statements, notMet) {
-				claims[e.digest] = true
+			if buyer && b.Names == nil && slices.ContainsFunc(b.Statements, notMet) {
+				asked[e.digest] = true
+				disputed[e.digest] = map[string]bool{}
+				for _, item := range b.Statements {
+					if notMet(item) {
+						disputed[e.digest][item.Row] = true
+					}
+				}
+				if b.ReachedBy != "" {
+					claims[e.digest] = true
+				}
 			}
 		case *xdealv1.DisputeBody:
-			if buyer && b.Kind == "dispute" && b.ReachedBy != "" {
-				claims[e.digest] = true
+			if buyer && b.Kind == "dispute" {
+				asked[e.digest] = true
+				disputed[e.digest] = map[string]bool{b.Row: true}
+				if b.ReachedBy != "" {
+					claims[e.digest] = true
+				}
 			}
 		}
 	}
 	if len(claims) > 0 {
 		f.Held["attempt_to_resolve"] = Held
-		f.Notes["attempt_to_resolve"] = "as " + whose(xdealv1.RoleBuyer) + " record of the claim states; no answer recorded"
+		f.ClaimUnanswered = true
+		// What a side records about reaching the other is its own statement,
+		// never that the other was reached.
+		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and the way they said they would send it; you recorded no answer"
+		if agreement.Role == xdealv1.RoleBuyer {
+			f.Notes["attempt_to_resolve"] = "you recorded a claim and the way you said you would send it; no answer from the seller recorded"
+		}
 	}
 	// The seller's answers, after every claim and request is known.
 	for _, e := range entries {
@@ -350,14 +384,42 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			continue
 		}
 		for _, ref := range []*xdealv1.Ref{b.Names.Claim, b.Names.Dispute} {
-			if ref != nil && claims[ref.Digest] {
+			if ref != nil && asked[ref.Digest] {
+				answered[ref.Digest] = true
 				f.Held["claim_answered"] = Held
 				f.Notes["claim_answered"] = "as " + whose(e.role) + " record states"
-				var values []string
-				for _, s := range b.Statements {
-					values = append(values, s.Value)
+				// The attempt counts only a claim whose sending is recorded.
+				if claims[ref.Digest] {
+					f.ClaimUnanswered = false
+					// A claim answered only on other rows is still read, as
+					// answered on none of its own.
+					if said[ref.Digest] == nil {
+						said[ref.Digest] = map[string]map[string]bool{}
+					}
+					// A statement on another row answers nothing claimed.
+					for _, item := range b.Statements {
+						if !disputed[ref.Digest][item.Row] {
+							continue
+						}
+						if said[ref.Digest][item.Row] == nil {
+							said[ref.Digest][item.Row] = map[string]bool{}
+						}
+						said[ref.Digest][item.Row][item.Value] = true
+					}
+					answer := "the seller's own record answers your claim"
+					if agreement.Role == xdealv1.RoleSeller {
+						answer = "your own record answers the buyer's claim"
+					}
+					if words := saidOfClaims(said, disputed); words != "" {
+						answer += ": " + words
+					} else if len(disputed[ref.Digest]) > 1 {
+						answer += ", but says nothing on these terms"
+					} else {
+						answer += ", but says nothing on this term"
+					}
+					f.Notes["attempt_to_resolve"] = answer
+					f.Named["attempt_to_resolve"] = true
 				}
-				f.Notes["attempt_to_resolve"] = "as " + whose(e.role) + " record answers it: " + strings.Join(values, ", ")
 			}
 		}
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
@@ -365,19 +427,59 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		}
 		// A refund chosen as a remedy is not read: a remedy is an id the
 		// offer names freely, so it does not say "refund".
-		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] && b.Answer == "accepted" {
-			f.Held["credit_due"] = Held
-			f.Notes["credit_due"] = "as " + whose(e.role) + " record states"
+		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
+			// Both answers may be held: each is kept, in no order.
+			accepted = accepted || b.Answer == "accepted"
+			refused = refused || b.Answer == "refused"
 		}
 	}
-	// The format has these fields and no command writes them yet: a record's
-	// reach, a cancel request and a return's carrier. A file that holds one is
-	// read; where it does not, there is nothing its owner can do to add it.
-	for _, fact := range []string{"attempt_to_resolve", "cancellation_date", "return_details", "claim_answered"} {
-		if f.Held[fact] != Held {
-			f.Held[fact] = Unseen
-			f.Unwritten[fact] = true
+	// A claim with no answer is not covered by another claim's answer.
+	for claim := range claims {
+		if len(answered) > 0 && !answered[claim] && f.Named["attempt_to_resolve"] {
+			other := "another claim of yours has no answer in this file"
+			if agreement.Role == xdealv1.RoleSeller {
+				other = "another claim of the buyer's has no answer in this file"
+			}
+			f.Notes["attempt_to_resolve"] += "; " + other
+			break
 		}
+	}
+	buyersRequest, record := "your cancel request", "the seller's own record"
+	if agreement.Role == xdealv1.RoleSeller {
+		buyersRequest, record = "the buyer's cancel request", "your own record"
+	}
+	f.CancelAttempt = buyersRequest + " counts as the attempt"
+	switch {
+	case accepted && refused:
+		answerer := "the seller"
+		if agreement.Role == xdealv1.RoleSeller {
+			answerer = "you"
+		}
+		f.CancelAnswer = "the file holds both an accepted and a refused answer from " + answerer
+	case accepted:
+		f.CancelAnswer = record + " accepts it"
+	case refused:
+		f.CancelAnswer = record + " refuses it"
+	}
+	// An acceptance says the cancellation was agreed, not that a credit is
+	// due: credit_due stays as it is, and the row says what was answered.
+	if f.Held["credit_due"] != Held && (accepted || refused) {
+		buyers := agreement.Role == xdealv1.RoleBuyer
+		switch {
+		case accepted && refused && buyers:
+			f.Notes["credit_due"] = "the file holds both an accepted and a refused answer from the seller"
+		case accepted && refused:
+			f.Notes["credit_due"] = "the file holds both an accepted and a refused answer from you"
+		case accepted && buyers:
+			f.Notes["credit_due"] = "the seller accepted your cancel request"
+		case accepted:
+			f.Notes["credit_due"] = "you accepted the buyer's cancel request"
+		case buyers:
+			f.Notes["credit_due"] = "the seller refused your cancel request"
+		default:
+			f.Notes["credit_due"] = "you refused the buyer's cancel request"
+		}
+		f.Gets["credit_due"] = creditDueGet
 	}
 	// A record from the seller is read only under the key the agreement
 	// names: without one, nothing they say can reach this deal.
@@ -385,6 +487,31 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		f.Held["credit_due"] = Unseen
 		f.Notes["credit_due"] = "this deal names no key of the seller's, so no record of theirs can be added"
 		f.Gets["credit_due"] = "the seller's signed word that money is owed back"
+	}
+	// What is added to a sealed record is another record: a return without its
+	// carrier cannot take one.
+	if f.Held["return_made"] == Held && f.Held["return_details"] != Held {
+		f.Held["return_details"] = Unseen
+		f.Notes["return_details"] = "the return is recorded without them, and nothing can add them to it"
+		f.Gets["return_details"] = "the carrier, the tracking number and the day the seller received the return"
+	}
+	// Without a key of the seller's, no answer of theirs can arrive.
+	if agreement.Role == xdealv1.RoleBuyer && agreement.CounterpartyKey.V == nil && f.Held["attempt_to_resolve"] != Held {
+		f.Gets["attempt_to_resolve"] = claimGet
+	}
+	// A first step already in the file is not asked for again.
+	switch {
+	case agreement.Role == xdealv1.RoleSeller:
+		if len(asked) > 0 && f.Held["claim_answered"] != Held {
+			f.Notes["claim_answered"] = "the buyer's claim is in your file"
+			f.Gets["claim_answered"] = "your answer to it (`capsulectl deal statement --answer DIGEST --statement ROW=VALUE`)"
+		}
+	case agreement.CounterpartyKey.V != nil:
+		if len(asked) > 0 && len(claims) == 0 {
+			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes"
+		}
+		f.CancelRequested = len(cancels) > 0
 	}
 	// The offer is what both sides signed: a date or address it does not
 	// state cannot be added to this deal.
@@ -399,7 +526,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// nowhere to hold the day.
 	if agreement.Role == xdealv1.RoleBuyer && len(delivery) == 0 && f.Held["date_received"] != Held {
 		f.Held["date_received"] = Unseen
-		f.Notes["date_received"] = "this record has no field for it yet: the offer has no delivery row"
+		f.Notes["date_received"] = "the agreed offer has no delivery row, and nothing can add one after agreement"
 		f.Gets["date_received"] = "your own record of the day it arrived"
 	}
 	return f
@@ -423,6 +550,91 @@ func supersededLegs(entries []entry) map[string]bool {
 	}
 	return out
 }
+
+// saidOfClaims says in words what the answers state about the terms
+// claimed, "" when they state nothing about them. Each claim is read apart,
+// and claims whose answers state different things are not merged.
+func saidOfClaims(said map[string]map[string]map[string]bool, disputed map[string]map[string]bool) string {
+	var first map[string]bool
+	plural, differ := false, false
+	for _, rows := range said {
+		for _, row := range rows {
+			if len(row) > 1 {
+				return "it holds different answers on the same term"
+			}
+		}
+	}
+	for claim, rows := range said {
+		states := map[string]bool{}
+		for _, row := range rows {
+			maps.Copy(states, row)
+		}
+		// A claim answered in part never reads as answered in whole.
+		if len(rows) < len(disputed[claim]) {
+			states[unanswered] = true
+		}
+		differ = differ || first != nil && !maps.Equal(first, states)
+		first = states
+		plural = plural || len(disputed[claim]) > 1
+	}
+	if differ {
+		return "it holds different answers to different claims"
+	}
+	if len(first) == 1 {
+		for _, w := range []struct{ value, one, all string }{
+			{"met", "it says the term was met", "it says the terms were met"},
+			{"not_met", "it says the term was not met", "it says the terms were not met"},
+			{"cannot_tell", "it says it cannot tell whether the term was met", "it says it cannot tell whether the terms were met"},
+		} {
+			if first[w.value] && plural {
+				return w.all
+			}
+			if first[w.value] {
+				return w.one
+			}
+		}
+	}
+	return mixedWords(first)
+}
+
+// mixedWords says what answers that differ between terms state, "" when
+// they state nothing.
+func mixedWords(states map[string]bool) string {
+	var said []string
+	if states["met"] {
+		said = append(said, "some of the terms were met")
+	}
+	switch {
+	case states["not_met"] && len(said) > 0:
+		said = append(said, "some were not")
+	case states["not_met"]:
+		said = append(said, "some of the terms were not met")
+	}
+	switch {
+	case states["cannot_tell"] && len(said) > 0:
+		said = append(said, "it cannot tell for others")
+	case states["cannot_tell"]:
+		said = append(said, "it cannot tell whether some of the terms were met")
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	words := "it says " + said[0]
+	switch last := len(said) - 1; {
+	case last == 1:
+		words += " and " + said[1]
+	case last > 1:
+		words += ", " + strings.Join(said[1:last], ", ") + ", and " + said[last]
+	}
+	// A claim answered in part never reads as answered in whole.
+	if states[unanswered] {
+		words += "; it does not answer the rest"
+	}
+	return words
+}
+
+// unanswered marks a claimed term no answer states.
+const unanswered = "unanswered"
 
 // A side's typed carrier and tracking are not repeated: they are whatever that
 // side wrote, and an answer prints none of it.

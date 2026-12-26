@@ -36,14 +36,24 @@ type Facts struct {
 	// Gets are what to get for a fact the file is short of in its own way,
 	// by fact name; its note then says how.
 	Gets map[string]string
-	// Unwritten are unseen facts whose field exists and that nothing writes
-	// into a deal yet.
-	Unwritten map[string]bool
 	// Why says in its own words why an unseen fact cannot be held here.
 	Why map[string]string
 	// CancelReached is a cancel request that reached the seller or that the
 	// seller answered.
 	CancelReached bool
+	// CancelRequested is that the holder's own cancel request is in the file.
+	CancelRequested bool
+	// CancelAnswer says how the seller answered the cancel request, "" when
+	// the file holds no answer.
+	CancelAnswer string
+	// CancelAttempt is what the attempt row says when the cancel request
+	// meets it.
+	CancelAttempt string
+	// ClaimUnanswered is that the attempt's note reads a claim with no answer.
+	ClaimUnanswered bool
+	// Named are the facts whose note names what the file holds, rather than
+	// saying whose record states it.
+	Named map[string]bool
 	// ExpectedDate is a day the agreed offer states the delivery was due.
 	ExpectedDate bool
 	// PaidAt is when the disputed payment was made; zero when unknown.
@@ -111,7 +121,6 @@ const (
 const (
 	SayDoesNotApply = "does not apply to this payment"
 	SayNoMethod     = "payment method not recorded; it is noted when the payment is recorded"
-	SayUnwritten    = "nothing can add it to this record yet"
 	SayNotOpened    = "your request is sealed in this file and cannot be read yet"
 	SayNotHeld      = "not in this file"
 	SayUnseen       = "this record has no field for it yet"
@@ -138,8 +147,10 @@ type RowAnswer struct {
 	Statement string `json:"statement"`
 	Verdict   string `json:"verdict"`
 	Say       string `json:"say,omitempty"`
-	Get       string `json:"get,omitempty"`
-	Rule      string `json:"rule"`
+	// Named is that Say names what the file holds.
+	Named bool   `json:"-"`
+	Get   string `json:"get,omitempty"`
+	Rule  string `json:"rule"`
 	// Answer names the answer the row is part of: any one answer is enough.
 	Answer string `json:"answer,omitempty"`
 }
@@ -148,13 +159,13 @@ type RowAnswer struct {
 // only; the others need a claim or a dispute.
 var cancelIsAttempt = []string{"13.3", "13.7"}
 
+const answerGet = "receive the seller's answer to your cancel request (send them its file if you have not; then `capsulectl deal receive FILE`)"
+
 const (
 	checkAttempt            = "attempt_to_resolve"
 	checkReturnDetails      = "return_details"
 	factReturnMade          = "return_made"
 	factPurchaseDescription = "purchase_description"
-	// SayCancelAttempt is the attempt row met by a cancellation.
-	SayCancelAttempt = "the cancellation counts as the attempt"
 	// SayExpectedDate is the 13.7 date row met by the day it was due.
 	SayExpectedDate = "the agreed offer states the day it was expected"
 )
@@ -228,14 +239,29 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 		}
 		verdict, say := answerRow(row, f)
 		if verdict != Met && row.Check == checkAttempt && f.CancelReached && slices.Contains(cancelIsAttempt, reason) {
-			verdict, say = Met, join(SayCancelAttempt, f.Notes["cancellation_date"])
+			verdict, say = Met, f.CancelAttempt
+		}
+		// The answer is shown once it exists, whatever met the row. A claim's
+		// "no answer" note would contradict it, so it gives way; the claim's
+		// own answer follows as a second sentence.
+		note, named := f.Notes[row.Check], f.Named[row.Check]
+		if row.Check == checkAttempt && slices.Contains(cancelIsAttempt, reason) && (say == f.CancelAttempt && say != "" || f.CancelAnswer != "") {
+			verdict, say, named = Met, join(f.CancelAttempt, f.CancelAnswer), true
+			switch {
+			case f.ClaimUnanswered:
+				note = ""
+			case note != "":
+				say, note = say+". "+strings.ToUpper(note[:1])+note[1:], ""
+			}
 		}
 		// 13.7 (11.11.8.5) asks the day it was expected or received.
 		if verdict != Met && row.Check == checkDateReceived && reason == reasonCancelled && f.ExpectedDate {
 			verdict, say = Met, SayExpectedDate
 		}
-		say = join(say, f.Notes[row.Check])
+		say = join(say, note)
 		get := row.Get
+		// The request is sent: only the seller's answer is left to get.
+		sent := verdict != Met && row.Check == checkAttempt && f.CancelRequested && slices.Contains(cancelIsAttempt, reason)
 		if own, ok := f.Gets[row.Check]; ok && verdict != Met {
 			// The file says why it is short, in place of the pack's words.
 			say, get = f.Notes[row.Check], own
@@ -243,7 +269,11 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 				get += ", " + neverArrived
 			}
 		}
-		r := RowAnswer{ID: row.ID, Statement: row.Statement, Verdict: verdict, Say: say, Rule: row.Rule, Answer: row.Answer}
+		if sent {
+			say, get = "your cancel request is in your file", answerGet
+		}
+		r := RowAnswer{ID: row.ID, Statement: row.Statement, Verdict: verdict, Say: say, Rule: row.Rule, Answer: row.Answer,
+			Named: verdict == Met && named}
 		if verdict != Met {
 			r.Get = get
 		}
@@ -323,9 +353,6 @@ func answerRow(row Row, f Facts) (verdict, say string) {
 	case Unseen:
 		if why := f.Why[row.Check]; why != "" {
 			return NotEvaluable, why
-		}
-		if f.Unwritten[row.Check] {
-			return NotEvaluable, SayUnwritten
 		}
 		return NotEvaluable, SayUnseen
 	}

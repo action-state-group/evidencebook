@@ -53,9 +53,9 @@ func TestEachFactComesFromItsOwnSideAndField(t *testing.T) {
 			assert.NotContains(t, note, typed, "an answer repeats nothing a side typed")
 		}
 	}
-	assert.Equal(t, "as the seller's record states carrier and tracking; "+notByCarrier, f.Notes["delivery_proof"])
-	assert.Equal(t, "as your own record states carrier and tracking; "+notByCarrier, f.Notes["return_details"])
-	assert.Equal(t, "as the seller's record answers it: met", f.Notes["attempt_to_resolve"])
+	assert.Equal(t, "the seller's record states the carrier and tracking number; "+notByCarrier, f.Notes["delivery_proof"])
+	assert.Equal(t, "your own record states the carrier and tracking number; "+notByCarrier, f.Notes["return_details"])
+	assert.Equal(t, "the seller's own record answers your claim: it says the term was met", f.Notes["attempt_to_resolve"])
 	assert.Equal(t, NotOpened, f.Held["item_description"])
 	assert.Equal(t, Unseen, f.Held["participation_denied"])
 
@@ -70,12 +70,7 @@ func TestEachFactComesFromItsOwnSideAndField(t *testing.T) {
 	})
 	for _, fact := range []string{"attempt_to_resolve", "cancellation_date", "return_made", "return_details", "date_received",
 		"claim_answered", "credit_issued", "credit_due"} {
-		want := Absent
-		switch fact {
-		case "attempt_to_resolve", "cancellation_date", "return_details", "claim_answered":
-			want = Unseen // no command writes it yet
-		}
-		assert.Equal(t, want, swapped.Held[fact], fact)
+		assert.Equal(t, Absent, swapped.Held[fact], fact)
 	}
 	// Nothing a deal file carries holds these.
 	for _, fact := range []string{"item_not_received", "problem_described", "item_description", "purchase_description"} {
@@ -100,7 +95,6 @@ func TestEachFactComesFromItsOwnSideAndField(t *testing.T) {
 		}
 		assert.Equal(t, []string{want}, gets, reason)
 	}
-	assert.True(t, bare.Unwritten["cancellation_date"])
 	assert.Contains(t, bare.Why["expected_date_or_address"], "states no delivery date or address")
 	assert.Contains(t, bare.Why["purchase_description"], "seals no request of yours")
 	sealedRequest := factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleBuyer, Intent: &xdealv1.Ref{}}, nil, nil)
@@ -125,7 +119,7 @@ func TestAClaimNobodyWasReachedWithIsNotAnAttempt(t *testing.T) {
 		sealed(seller, "cancel-answer", &xdealv1.StatementBody{
 			Names: &xdealv1.StatementNames{CancelRequest: &xdealv1.Ref{Digest: "nobody's"}}, Answer: "accepted"}),
 	})
-	assert.Equal(t, Unseen, f.Held["attempt_to_resolve"])
+	assert.Equal(t, Absent, f.Held["attempt_to_resolve"])
 	assert.Equal(t, Absent, f.Held["credit_due"], "an answer to a request the file does not hold")
 	assert.False(t, factsOf(&xdealv1.AgreeBody{}, nil, []entry{sealed(buyer, "cancel", &xdealv1.StatementBody{CancelRequest: true})}).CancelReached,
 		"a request with no sign it reached the seller")
@@ -135,10 +129,10 @@ func TestAClaimNobodyWasReachedWithIsNotAnAttempt(t *testing.T) {
 	got := sealed(buyer, "cancel", &xdealv1.StatementBody{CancelRequest: true})
 	got.received = true
 	assert.True(t, factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleSeller}, nil, []entry{got}).CancelReached, "the seller holds the request")
-	f = factsOf(&xdealv1.AgreeBody{}, nil, []entry{
+	f = factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleBuyer}, nil, []entry{
 		sealed(buyer, "claim", &xdealv1.DisputeBody{Kind: "dispute", ReachedBy: "deal_channel"}),
 	})
-	assert.Equal(t, "as the buyer's record of the claim states; no answer recorded", f.Notes["attempt_to_resolve"])
+	assert.Equal(t, "you recorded a claim and the way you said you would send it; no answer from the seller recorded", f.Notes["attempt_to_resolve"])
 }
 
 func TestMoneyOwedBackIsNotMoneyPaidBack(t *testing.T) {
@@ -380,4 +374,141 @@ func TestACancelledOrderTakesTheExpectedOrTheReceivedDay(t *testing.T) {
 	span := factsOf(agreement, relative, nil)
 	assert.Equal(t, Unseen, span.Held["expected_date_or_address"])
 	assert.Contains(t, span.Why["expected_date_or_address"], "states the date as a time after an event")
+}
+
+// A claim can be answered whether or not its sending is recorded; only a
+// recorded sending is an attempt. A return sealed without its carrier takes
+// none later.
+func TestAnAnsweredClaimAndAReturnWithoutItsCarrier(t *testing.T) {
+	notMet := []xdealv1.StatementItem{{Row: "ship", Value: "not_met"}}
+	f := factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleSeller}, nil, []entry{
+		sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{Statements: notMet}),
+		sealed(xdealv1.RoleSeller, "answer", &xdealv1.StatementBody{Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: "claim"}}}),
+	})
+	assert.Equal(t, Held, f.Held["claim_answered"])
+	assert.Equal(t, Absent, f.Held["attempt_to_resolve"])
+	f = factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleBuyer}, nil, []entry{
+		sealed(xdealv1.RoleBuyer, "back", &xdealv1.PerformBody{Act: "return_unused"}),
+	})
+	assert.Equal(t, Unseen, f.Held["return_details"])
+	f.Rails = []string{"card"}
+	pack, err := Embedded()
+	require.NoError(t, err)
+	for _, reason := range []string{"13.3", "13.7"} {
+		found := false
+		for _, r := range Evaluate(pack, f, reason, "cardholder").Rows {
+			if strings.HasSuffix(r.ID, "_return_details") {
+				found = true
+				assert.Equal(t, NotEvaluable, r.Verdict)
+				assert.Contains(t, r.Say, "recorded without them")
+				assert.Equal(t, "the carrier, the tracking number and the day the seller received the return", r.Get)
+			}
+		}
+		assert.True(t, found, reason)
+	}
+	assert.Equal(t, claimGet, f.Gets["attempt_to_resolve"], "no key of the seller's")
+}
+
+// A first step already in the file is not asked for again.
+func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
+	agreement := func(role string) *xdealv1.AgreeBody {
+		return &xdealv1.AgreeBody{Role: role, CounterpartyKey: xdealv1.Some("k")}
+	}
+	claim := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{Statements: []xdealv1.StatementItem{{Row: "ship", Value: "not_met"}}})
+	cancel := sealed(xdealv1.RoleBuyer, "cancel", &xdealv1.StatementBody{CancelRequest: true})
+	refusal := sealed(xdealv1.RoleSeller, "no", &xdealv1.StatementBody{Names: &xdealv1.StatementNames{CancelRequest: &xdealv1.Ref{Digest: "cancel"}}, Answer: "refused"})
+
+	f := factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{claim})
+	assert.Contains(t, f.Gets["attempt_to_resolve"], "record the claim again")
+
+	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel})
+	assert.True(t, f.CancelRequested)
+	assert.NotEqual(t, Held, f.Held["credit_due"], "a request alone")
+
+	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel, refusal})
+	assert.Equal(t, "the seller refused your cancel request", f.Notes["credit_due"])
+	assert.NotEqual(t, Held, f.Held["credit_due"])
+
+	yes := sealed(xdealv1.RoleSeller, "yes", &xdealv1.StatementBody{Names: &xdealv1.StatementNames{CancelRequest: &xdealv1.Ref{Digest: "cancel"}}, Answer: "accepted"})
+	for _, order := range [][]entry{{cancel, yes, refusal}, {cancel, refusal, yes}} {
+		f = factsOf(agreement(xdealv1.RoleBuyer), nil, order)
+		assert.NotEqual(t, Held, f.Held["credit_due"])
+		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.Notes["credit_due"])
+		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.CancelAnswer)
+		assert.Equal(t, creditDueGet, f.Gets["credit_due"])
+	}
+
+	// The attempt row says only what the file holds, a sentence each.
+	pack, err := Embedded()
+	require.NoError(t, err)
+	item := func(row, value string) xdealv1.StatementItem { return xdealv1.StatementItem{Row: row, Value: value} }
+	sent := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{ReachedBy: "email",
+		Statements: []xdealv1.StatementItem{item("ship", "not_met"), item("fit", "not_met"), item("pack", "not_met")}})
+	answer := func(digest string, items ...xdealv1.StatementItem) entry {
+		return sealed(xdealv1.RoleSeller, digest, &xdealv1.StatementBody{Statements: items,
+			Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: "claim"}}})
+	}
+	reply := func(values ...string) entry {
+		var items []xdealv1.StatementItem
+		for i, v := range values {
+			items = append(items, item([]string{"ship", "fit", "pack"}[i], v))
+		}
+		return answer("reply", items...)
+	}
+	claimOf := func(digest string, rows ...string) entry {
+		body := &xdealv1.StatementBody{ReachedBy: "email"}
+		for _, row := range rows {
+			body.Statements = append(body.Statements, item(row, "not_met"))
+		}
+		return sealed(xdealv1.RoleBuyer, digest, body)
+	}
+	answerTo := func(claim, digest string, items ...xdealv1.StatementItem) entry {
+		return sealed(xdealv1.RoleSeller, digest, &xdealv1.StatementBody{Statements: items,
+			Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: claim}}})
+	}
+	const cancelled = "your cancel request counts as the attempt; the seller's own record "
+	const answered = "the seller's own record answers your claim: "
+	for _, c := range []struct {
+		entries []entry
+		say     string
+	}{
+		{[]entry{cancel, yes}, cancelled + "accepts it"},
+		{[]entry{cancel, refusal}, cancelled + "refuses it"},
+		{[]entry{sent, reply("met")}, answered + "it says some of the terms were met; it does not answer the rest"},
+		{[]entry{sent, reply("met", "met", "met")}, answered + "it says the terms were met"},
+		{[]entry{sent, reply("not_met", "not_met", "not_met")}, answered + "it says the terms were not met"},
+		{[]entry{sent, reply("cannot_tell", "cannot_tell", "cannot_tell")}, answered + "it says it cannot tell whether the terms were met"},
+		{[]entry{sent, reply("met", "not_met", "cannot_tell")}, answered + "it says some of the terms were met, some were not, and it cannot tell for others"},
+		{[]entry{sent, answer("one", item("ship", "met")), answer("two", item("ship", "not_met"))}, answered + "it holds different answers on the same term"},
+		{[]entry{sent, answer("other", item("paid", "met"))}, "the seller's own record answers your claim, but says nothing on these terms"},
+		{[]entry{sent, cancel, yes, reply("met", "met", "met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the terms were met"},
+		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
+		{[]entry{sent, reply("cannot_tell")}, answered + "it says it cannot tell whether some of the terms were met; it does not answer the rest"},
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("paid", "met"))}, answered + "it holds different answers to different claims"},
+		// The other claim is named when only one is answered.
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met"))},
+			answered + "it says the term was met; another claim of yours has no answer in this file"},
+		// Claims of one term and of two, each answered met, read as one.
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit", "pack"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("fit", "met"), item("pack", "met"))}, answered + "it says the terms were met"},
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), answerTo("a", "x", item("ship", "met")),
+			answerTo("b", "y", item("fit", "not_met"))}, answered + "it holds different answers to different claims"},
+		// Both kinds of difference held: one term's comes first.
+		{[]entry{claimOf("a", "ship"), claimOf("b", "fit"), claimOf("c", "pack"), answerTo("a", "x", item("ship", "met")),
+			answerTo("a", "w", item("ship", "not_met")), answerTo("b", "y", item("fit", "met")),
+			answerTo("c", "z", item("pack", "not_met"))}, answered + "it holds different answers on the same term"},
+	} {
+		facts := factsOf(agreement(xdealv1.RoleBuyer), nil, c.entries)
+		facts.Rails = []string{"card"}
+		for _, row := range Evaluate(pack, facts, "13.7", "cardholder").Rows {
+			if strings.HasSuffix(row.ID, "_attempt_to_resolve") {
+				assert.Equal(t, c.say, row.Say)
+				assert.True(t, row.Named)
+			}
+		}
+	}
+
+	f = factsOf(agreement(xdealv1.RoleSeller), nil, []entry{claim})
+	assert.Equal(t, "your answer to it (`capsulectl deal statement --answer DIGEST --statement ROW=VALUE`)", f.Gets["claim_answered"])
 }
