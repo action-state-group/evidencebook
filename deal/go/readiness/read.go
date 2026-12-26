@@ -436,9 +436,9 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// A claim with no answer is not covered by another claim's answer.
 	for claim := range claims {
 		if len(answered) > 0 && !answered[claim] && f.Named["attempt_to_resolve"] {
-			other := "another claim of yours has no answer"
+			other := "another claim of yours has no answer in this file"
 			if agreement.Role == xdealv1.RoleSeller {
-				other = "another claim of the buyer's has no answer"
+				other = "another claim of the buyer's has no answer in this file"
 			}
 			f.Notes["attempt_to_resolve"] += "; " + other
 			break
