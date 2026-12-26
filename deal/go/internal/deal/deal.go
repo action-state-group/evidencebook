@@ -1490,6 +1490,15 @@ func dealInitCommand() *cobra.Command {
 			}
 			out["next"] = "set up the checkpoint cadence: schedule `capsulectl --profile " + name + " cll checkpoint cadence --wait-up-to 5m` every 5 minutes. Each run is a poll: it waits for a tick due within its 5 minutes and publishes it on time, and a run with none due cuts no tick, only retrying any delivery still pending. The witness hears from this profile once per tick (" + cadence + ")"
 		}
+		// Said at setup, to the person (actionstate#3567): one profile signs
+		// with the same keys for every seller.
+		out = cli.Speak(out, p, func(w cli.Wording) cli.Narration {
+			said := []string{w.Line("say.init.sellers", nil)}
+			if signingFrom != "" || checkpointFrom != "" {
+				said = append(said, w.Line("say.init.kept_keys", nil))
+			}
+			return line(said...)
+		})
 		return cli.Output(c, out)
 	}}
 	cmd.Flags().String("dir", "", "Directory for the store and seeds (created 0700)")
