@@ -342,6 +342,11 @@ func TestDealAdmitInputRefusesAnEditedPublishedPack(t *testing.T) {
 	for _, name := range []func(out map[string]any){
 		func(out map[string]any) { out["pack"] = map[string]any{"id": id, "digest": edited} },
 		func(out map[string]any) { out["packs"] = []any{map[string]any{"id": id, "digest": edited}} },
+		// A name no release published is refused with no digest at all.
+		func(out map[string]any) { out["packs"] = []any{map[string]any{"id": "asg/unpublished/1.0.0"}} },
+		func(out map[string]any) {
+			out["packs"] = []any{map[string]any{"id": "asg/unpublished/1.0.0", "digest": nil}}
+		},
 	} {
 		input := engineOutput(t, "GO", true, func(out map[string]any) {
 			name(out)
@@ -358,13 +363,15 @@ func TestDealAdmitInputRefusesAnEditedPublishedPack(t *testing.T) {
 func TestDealAdmitSaysWhenAPublishedPackIsNotTheNewest(t *testing.T) {
 	h := receivedOffer(t)
 	const id = "asg/admission_baseline/1.0.0"
+	const muse = "asg/admission_muse_buyer/1.0.0"
 	digest := publishedAdmissionPacks[id]
 	input := engineOutput(t, "GO", true, func(out map[string]any) {
 		out["pack"] = map[string]any{"id": id, "digest": digest}
 		out["admit"].(map[string]any)["pack_digest"] = digest
+		out["packs"] = []any{out["pack"], map[string]any{"id": muse, "digest": publishedAdmissionPacks[muse]}}
 	})
 	res := dealRun(t, "admit", "--deal", h.dealID, "--input", input)
-	assert.Equal(t, id, res["pack"])
-	assert.Equal(t, newerPublished(id), res["newer_pack"])
-	assert.NotEmpty(t, res["newer_pack"])
+	assert.Equal(t, map[string]any{id: newerPublished(id), muse: newerPublished(muse)}, res["newer_packs"])
+	assert.NotEmpty(t, newerPublished(id))
+	assert.NotEmpty(t, newerPublished(muse))
 }

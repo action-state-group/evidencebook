@@ -59,8 +59,12 @@ def main(argv):
     root = argv[1] if len(argv) > 1 else "."
     if git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
         raise SystemExit("this clone is shallow: the earlier versions are only in its history")
-    with open(os.path.join(root, OUT), "w", encoding="utf-8") as f:
-        f.write(render(published(root), git(root, "rev-parse", "HEAD").strip()))
+    # Everything is read and checked before the table is touched.
+    text = render(published(root), git(root, "rev-parse", "HEAD").strip())
+    out = os.path.join(root, OUT)
+    with open(out + ".tmp", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(out + ".tmp", out)
 
 
 if __name__ == "__main__":

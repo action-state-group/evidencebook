@@ -123,7 +123,7 @@ func dealAdmitCommand() *cobra.Command {
 				return sayRulesRefusal(c, p, s.refusedByRules("retail.refused.wrong_command", "this capsule-engine output is under the retail rules pack, whose decision `deal admit` makes itself from the deal's sealed facts: run `deal admit --deal ID --pack PACK` instead"))
 			}
 			for _, p := range packs {
-				if strings.HasPrefix(p.ID, "asg/") && publishedAdmissionPacks[p.ID] != p.Digest {
+				if digest, ok := publishedAdmissionPacks[p.ID]; strings.HasPrefix(p.ID, "asg/") && (!ok || digest != p.Digest) {
 					return cli.InputError("--input was decided under " + p.ID + " at digest " + p.Digest + ", which this plugin knows no published pack by: " +
 						"an edited copy takes a name of its own (`capsule-engine admission pack`); a newer published pack needs a newer capsulectl-deal")
 				}
@@ -153,11 +153,15 @@ func dealAdmitCommand() *cobra.Command {
 					return admitErr(err)
 				}
 				out := map[string]any{"deal_id": dealID, "admit": digest}
-				// A published pack that is not its newest version is named, with the newer one.
+				// Each published pack that is not its newest version is named, with the newer one.
+				newer := map[string]string{}
 				for _, p := range packs {
-					if newer := newerPublished(p.ID); publishedAdmissionPacks[p.ID] != "" && newer != "" {
-						out["pack"], out["newer_pack"] = p.ID, newer
+					if n := newerPublished(p.ID); publishedAdmissionPacks[p.ID] != "" && n != "" {
+						newer[p.ID] = n
 					}
+				}
+				if len(newer) > 0 {
+					out["newer_packs"] = newer
 				}
 				return cli.Output(c, out)
 			})
