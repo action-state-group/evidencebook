@@ -1,0 +1,5 @@
+# checkpointed-local-log at this commit is what agent-action-capsule at .github/aac-ref is built
+# against (ci.yml's AAC vectors and TS tests, and scripts/pre-push.sh). The two move together
+# (capsule-evidence#1167): the library's next commit requires a leaf format the pinned
+# agent-action-capsule does not pass.
+7ae74995f1ee34cd0bec1ac0d679ed6889cfc6ee
