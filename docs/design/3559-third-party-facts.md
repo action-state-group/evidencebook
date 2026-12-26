@@ -78,10 +78,9 @@ alone). There are two routes, by what the word holds, agreed with the design for
 ([#3542 version 2](https://github.com/action-state-group/actionstate/issues/3542#issuecomment-8101174674), which owns the
 copy mechanism):
 
-**Anything private stays in the journal** until the holder says yes: a bank's or processor's email, a person's own
+**Anything private stays in the journal** unless the holder chooses to open it: a bank's or processor's email, a person's own
 document, a signed object that names a person, a carrier's "saw this record" (the shop does not need it before a
-dispute, and sending it shows one is being prepared) and an unsigned API answer. The other side is never sent it: not in their copy and not in the
-holder's copy for them.
+dispute, and sending it shows one is being prepared) and an unsigned API answer. Closed by default: the other side is never sent it, unless the holder chooses.
 
 - The record is the journal's `evidence`, whose v1 journey overlay keeps v0's closed body (`P:125-129`). That body is
   extended for v1 with `row` (absent for a mandate, which is about the deal), `role` (`payment` | `bank` | `carrier` |
@@ -92,8 +91,10 @@ holder's copy for them.
 - It MUST carry a salted `detail_commitment`, over the digests of the exact message bytes and, for email, of the
   captured key records, the key's source (`dns` | `supplied`) and the DMARC records. With a key the holder supplied, the
   sender is never shown as checked.
-- A dispute copy for a named reader carries it in one new member beside `book.words`, `book.attachments`, on a recorded
-  yes that lists that record: the record with its journal inclusion and checkpoint, its openings, and the content only
+- A copy for a named reader carries it in one new member beside `book.words`, `book.attachments`, on a recorded
+  yes that lists that record. The same yes that opens it to a bank or other decider in a dispute can open it to the other
+  side before a dispute (#3542 requirement 5); the same holds for a shop with its processor's refund confirmation. The copy
+  carries the record with its journal inclusion and checkpoint, its openings, and the content only
   where the yes opens it. The reader recomputes the commitment and re-checks the signature offline, with who supplied
   the bytes (the holder) and when (the record's `at`). The copy lists these beside the rows, each naming its row; one with
   no row (a mandate) is listed beside the agreement.
@@ -112,8 +113,8 @@ empty `statements`. It is sent to the other side, which must receive it to count
 its nonce, so any reader of a copy recomputes the commitment
 and checks the signature.
 
-Both are one-way doors: readers refuse what they do not know. For the journal route only the dispute reader updates
-first; for the deal-book member both sides and the adjudicator do. A copy without the object never says "signed by them":
+Both are one-way doors: readers refuse what they do not know. For the journal route only the reader of a copy that carries one updates
+first, the other side included when the holder opens it to them; for the deal-book member both sides and the adjudicator do. A copy without the object never says "signed by them":
 it shows `basis`, `checked` and `tie` as the holder's statement, or nothing.
 
 A signed object, named or not, whose key or domain is a party's, or bound to a party's operator, is shown as "not
@@ -138,6 +139,9 @@ the sender's). What must match depends on the object: a payment or refund statem
 a carrier's event, the tracking number and what happened; an AP2 Payment Receipt, the mandate it names by hash, with the
 amount read from that mandate. With no match in the deal, or two, it is "not matched". Naming the exact record a message answers would need
 [#3565](https://github.com/action-state-group/actionstate/issues/3565); this note does not design it.
+
+**An email's dates.** The date inside the signed part is the sender's statement (the bank's, for a bank's email); the date
+the holder added it is the holder's word; neither is proven without a witness.
 
 **What each source does not show.** DKIM: this domain signed these fields; not that money moved, nor that they are still
 true. API answer: what the holder says it was told. Signed object: the key holder said it; not that it is so.
@@ -164,7 +168,7 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 3. The email is forwarded to the buyer's other address and noted again. Attached: same signature, nothing new is
    sealed. Inline: a second record, "the holder's record only"; it adds nothing.
 4. It arrives twice from the processor: same signature, nothing new is sealed.
-5. Dispute: the buyer chooses to open the email to the adjudicator, so that copy (and no copy for the shop) carries the journal record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
+5. Dispute: the buyer chooses to open the email to the adjudicator, so that copy (and none for the shop, unless the buyer chooses) carries the journal record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
    signature matches the key the buyer disclosed for the processor's domain (that the domain published it is the
    buyer's word, unless DNS still shows it). It does not read: the money reached the card. The adjudicator weighs it;
    for the bank's own word they need another message, today again an email.
@@ -174,8 +178,8 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 ## 6. Two more cases, and the other users of this record
 
 **The carrier saw the complaint (ruled; the journal route).** The buyer's claim is a deal record. A carrier signs "saw this record" over
-its digest ("signed by them; signed over this deal"). It shows the carrier held the record at a time, not that anyone
-read it. Its first use is this: proof that a complaint reached the shop. With only a delivery email, it reads as that
+its digest ("signed by them; signed over this deal"). It carries the carrier's own signed time, shown as the carrier's
+statement: the carrier says it held the record then, not that anyone read it. Its first use is this: proof that a complaint reached the shop. With only a delivery email, it reads as that
 email, checked or not.
 
 **The provider's mandate (ruled).** A reader may rely on the person's own signature, or on a mandate from a provider or
@@ -209,8 +213,8 @@ them" case. No link between deals is added.
 ## 7. Order of work, if ruled
 
 1. Email and other private words on v1: words that do not say "merchant", one seal per message, the journal overlay
-   and `book.attachments` on the dispute copy; differences read amounts from the signed parts only (today's email
-   differences can read outside them). The dispute reader ships first.
+   and `book.attachments` on a copy the holder's yes opens; differences read amounts from the signed parts only (today's email
+   differences can read outside them). Its readers ship first.
 2. The agreement's optional `outside` list (`{role, row, key | domain}`), which adds only the third point, and signed
    objects (the deal-book `outside` member for carrier events and mandates with nothing private, then AP2 receipts for
    payments). The list is profile text too: it goes to Steven at
@@ -226,9 +230,10 @@ signed object and their ordinary email are taken as they are.
 1. **Is an outside word shown and weighed, and never moves the status by itself?** Recommend **yes**. The dispute
    readiness answer (#3465, the one computed reader that could use it) lists such a word as a document held, with its
    three points, and no line turns to ready on it alone.
-2. **May a private word stay in the holder's journal and be opened only in the dispute copy, to a named reader, on the
-   holder's yes?** Recommend **yes**. The other side learns nothing before that: a buyer who seals their bank's email
+2. **May a private word stay in the holder's journal and be opened only on the holder's yes, to a named reader: the
+   decider in a dispute, or the other side before one?** Recommend **yes**. Closed by default, so the other side learns nothing before the holder chooses: a buyer who seals their bank's email
    does not show the shop they went to their bank. It is a profile change beside the ruling that keeps the person's
    `words` to their own copy. The alternative, a commitment in the deal book, lets both books name it and bounds it by
    the other side's `seen`, at the price of telling the other side at once; it stays only for signed objects with
-   nothing private.
+   nothing private. A yes to this design is not a yes to its profile text, which
+   goes to Steven at its exact head.
