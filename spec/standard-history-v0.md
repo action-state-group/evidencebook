@@ -318,6 +318,11 @@ every deal whose `agreed_at` is at or before `T` is in the window, and so it is 
 `{"months": N}` when `S` would fall before year 1, the first year an IP §5.2 time names. A
 policy's `N` is a whole number: 3.0 is 3, as JCS writes it.
 
+Under `/6` to `/9` a record's time is compared with `T` to the second, as each states it, so a
+record stamped later than `T`, one in the anchor's own minute included, does not yet exist on that
+card even when the anchor's checkpoint covers it, and counts from a card whose anchor's time is at
+or after the record's.
+
 The card's `window` is the policy's window, exactly. A card with any other window is not a
 standard card (§6 `window_from_policy`), whatever its counts. A holder who sends a wider window
 to one requester sends a different disclosure, never a `standard_history/1` or `/2` card (SH-6).
