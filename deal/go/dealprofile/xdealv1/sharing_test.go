@@ -308,6 +308,12 @@ func sharingCases(t *testing.T) sharingFile {
 		askRecord("a signature with no key", StageRecord, map[string]any{"to": AskToHolder, "asker": who, "signature": strings.Repeat("a", 128)}),
 		limitRecord("an intent with a sharing limit", "", who, "2027-01-01T00:00:00Z"),
 		limitRecord("a sharing limit whose latest names no instant", StageRecord, who, "2027-02-30T00:00:00Z"),
+		func() sharingRecord {
+			// Wrong in a v0 member too: v0's refusal comes first in every reader.
+			r := limitRecord("a bad party_role before a bad limit", StageSchema, who, "2027-02-30T00:00:00Z")
+			r.Record = json.RawMessage(strings.Replace(string(r.Record), `"verbatim_commitment"`, `"party_role":"invalid","verbatim_commitment"`, 1))
+			return r
+		}(),
 		limitRecord("a sharing limit naming a role and a key", StageRecord, map[string]any{"role": "carrier", "key_id": pub(carrier)}, "2027-01-01T00:00:00Z"),
 	}
 	return f

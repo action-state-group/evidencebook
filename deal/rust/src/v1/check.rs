@@ -523,15 +523,15 @@ fn check_body(r: &Record) -> Result<(), Error> {
             Ok(())
         }
         Body::Intent(body) => {
-            check_sharing_limits(body.sharing.as_deref())?;
-            check_v0_body(&serde_json::to_value(&body.v0)?, "body_intent")
+            check_v0_body(&serde_json::to_value(&body.v0)?, "body_intent")?;
+            check_sharing_limits(body.sharing.as_deref())
         }
         Body::Check(body) => check_v0_body(&serde_json::to_value(&body.v0)?, "body_check"),
         Body::Verdict(body) => check_v0_body(&serde_json::to_value(&body.v0)?, "body_verdict"),
         Body::Approval(body) => {
+            check_v0_body(&serde_json::to_value(&body.v0)?, "body_approval")?;
             check_sharing_limits(body.previous_sharing.as_deref())?;
-            check_sharing_limits(body.new_sharing.as_deref())?;
-            check_v0_body(&serde_json::to_value(&body.v0)?, "body_approval")
+            check_sharing_limits(body.new_sharing.as_deref())
         }
         _ => Ok(()),
     }

@@ -6545,6 +6545,34 @@
    "stage": "record"
   },
   {
+   "name": "a bad party_role before a bad limit",
+   "record": {
+    "body": {
+     "sharing": [
+      {
+       "latest": "2027-02-30T00:00:00Z",
+       "what": [
+        "deal_book"
+       ],
+       "who": {
+        "role": "carrier"
+       }
+      }
+     ],
+     "party_role": "invalid",
+     "verbatim_commitment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "x-deal-v1": {
+     "at": "2026-11-01T09:30:00Z",
+     "canonicalization": "jcs",
+     "profile": "x-deal-v1",
+     "record_type": "intent"
+    }
+   },
+   "valid": false,
+   "stage": "schema"
+  },
+  {
    "name": "a sharing limit naming a role and a key",
    "record": {
     "body": {

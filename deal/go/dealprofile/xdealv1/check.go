@@ -512,16 +512,20 @@ func checkBody(r Record) error {
 		}
 	case *ApprovalBody:
 		v0 := body.ApprovalBody
-		if l := body.Limits; l != nil {
+		l := body.Limits
+		if l != nil {
 			v0.Limits = &dealprofile.ApprovalBodyLimits{Previous: l.Previous.LimitSet, New: l.New.LimitSet}
+		}
+		// v0's members first, then v1's own, in every reader.
+		if err := checkV0Body(v0, "body_approval"); err != nil {
+			return err
+		}
+		if l != nil {
 			for _, set := range []LimitSet{l.Previous, l.New} {
 				if err := checkSharingLimits(set.Sharing); err != nil {
 					return err
 				}
 			}
-		}
-		if err := checkV0Body(v0, "body_approval"); err != nil {
-			return err
 		}
 	}
 	return nil
