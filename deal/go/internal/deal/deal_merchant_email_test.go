@@ -791,12 +791,22 @@ func TestASharedCopyDoesNotNameAnotherSender(t *testing.T) {
 	dealRun(t, "check", "--deal", id, "--input", writeJSON(t, `{"action":"pay","amount_minor":4800,"authorized_max_minor":4800}`))
 	dealRun(t, "note", "--deal", id, "--kind", "act", "--input", writeJSON(t, `{"action":"pay","amount_minor":4800,"rail":"card","reference":"card ending 4242"}`))
 	dealRun(t, "note", "--deal", id, "--kind", "evidence", "--email", filepath.Join(merchantFixture, "confirmation.eml"))
-	for _, audience := range []string{"adjudicator", "counterparty"} {
-		page := filepath.Join(t.TempDir(), audience+".html")
-		dealRun(t, "report", "--deal", id, "--share", audience, "--to", "the reader", "--html", page)
+	// The deal's shop is kettle.example, so shop.example, which signed, is a
+	// sender both shared copies withhold: nowhere on the page. The person's
+	// own page withholds nothing.
+	for _, audience := range []string{"", "adjudicator", "counterparty"} {
+		page := filepath.Join(t.TempDir(), "page-"+audience+".html")
+		args := []string{"report", "--deal", id, "--html", page}
+		if audience != "" {
+			args = append(args, "--share", audience, "--to", "the reader")
+		}
+		dealRun(t, args...)
 		body, err := os.ReadFile(page)
 		require.NoError(t, err)
-		assert.NotContains(t, string(body), "shop.example's email", audience)
-		assert.NotContains(t, string(body), "names shop.example", audience)
+		if audience == "" {
+			assert.Contains(t, string(body), "shop.example", "own copy")
+			continue
+		}
+		assert.NotContains(t, string(body), "shop.example", audience)
 	}
 }
