@@ -687,7 +687,7 @@ const CodeCashStatement Code = "cash-statement"
 
 // CodeCashMark: a repeated cash receipt carries a mark the recorded leg does
 // not. Args: the recorded leg's marks joined by NUL ("" for none), the mark
-// it lacks, the leg's digest.
+// it lacks, the leg's digest, its currency.
 const CodeCashMark Code = "cash-mark"
 
 func quotedMarks(marks []string) string { return "`" + strings.Join(marks, "`, `") + "`" }
@@ -775,12 +775,20 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if err != nil {
 			return Acted{}, false, err
 		}
+		var got struct {
+			Received struct {
+				AssetCode string `json:"assetCode"`
+			} `json:"received"`
+		}
+		if err := json.Unmarshal(member, &got); err != nil {
+			return Acted{}, false, err
+		}
 		on := "with no mark"
 		if len(rec.Block.Marks) > 0 {
 			on = "with the mark " + quotedMarks(rec.Block.Marks)
 		}
 		return Acted{}, false, coded(CodeCashMark, "", "Not recorded: this cash is already on the deal "+on+", not "+quotedMarks(marks[i:i+1])+". If this is another payment, say so. To change the mark, record the payment again superseding "+d+".",
-			strings.Join(rec.Block.Marks, "\x00"), marks[i], d)
+			strings.Join(rec.Block.Marks, "\x00"), marks[i], d, got.Received.AssetCode)
 	}
 	acted, err := s.again(ctx, a.d, seqs[found], rec)
 	if err == nil && after == "" {
