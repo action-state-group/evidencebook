@@ -189,7 +189,8 @@ them" case. No link between deals is added.
 
 ## 7. Order of work, if ruled
 
-1. `outside` for email on v1: words that do not say "merchant", one seal per message, carried to a dispute copy. Readers
+1. `outside` for email on v1: words that do not say "merchant", one seal per message, carried to a dispute copy; differences read amounts from the signed
+   parts only (today's email differences can read outside them). Readers
    ship first.
 2. The agreement's optional `outside` list (`{role, row, key | domain}`), which adds only the third point, and signed
    objects (carrier events and mandates, then AP2 receipts for payments). The list is profile text too: it goes to Steven at
