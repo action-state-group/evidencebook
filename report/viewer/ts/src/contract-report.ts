@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import { wordTier } from "./chart-dataset.js";
 import { readPresentationBlock } from "@action-state-group/agent-action-capsule";
 import { stripMarks } from "./history-marks.js";
 import { spotCheckGaps } from "./spot-check.js";
@@ -293,7 +294,7 @@ export function mustHaveTotals(
       return (
         claim !== undefined &&
         claim.type !== "calibration" &&
-        claim.tier === "recomputed" &&
+        wordTier(claim) === "recomputed" &&
         tierOf(claim.contractRef, claim.requirementRef) === "must_have"
       );
     }).length,

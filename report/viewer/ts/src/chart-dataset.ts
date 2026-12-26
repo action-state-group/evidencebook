@@ -129,12 +129,16 @@ function bodyFailure(
 }
 
 /** What a claim of a type the page does not know reads as: nothing was checked, so nothing is met. */
-// The tier words an undecided claim: nobody judged this one, it was not checked.
-const UNCHECKED = {
-  verdict: "not_evaluable",
-  sufficiency: "UNKNOWN",
-  tier: "recomputed",
-} as const;
+const UNCHECKED = { verdict: "not_evaluable", sufficiency: "UNKNOWN" } as const;
+
+/**
+ * The tier an undecided claim is worded and counted as not checked by: a claim
+ * of a type the page does not know was checked by nobody, whatever tier it
+ * states. The claim keeps its stated tier, which says who made it.
+ */
+export function wordTier(claim: ResultClaim): ResultClaim["tier"] {
+  return claim.recognized === false ? "recomputed" : claim.tier;
+}
 
 // The evidence status a claim nobody could check is drawn with. A holder's
 // refusal to disclose stays said.

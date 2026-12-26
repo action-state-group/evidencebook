@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildVerifiedBundleContext } from "@action-state-group/agent-action-capsule";
 import { expect, it } from "vitest";
-import { readResultRoot } from "../src/chart-dataset.js";
+import { readResultRoot, wordTier } from "../src/chart-dataset.js";
 import { mustHaveTotals } from "../src/contract-report.js";
 import { assuranceRow } from "../src/report-levels.js";
 import { renderEvidenceGraph } from "./helpers/eu-pack.js";
@@ -490,7 +490,8 @@ it("a judged claim of an unknown type is not checked", async () => {
   const { bundle } = await sealEvidenceBundle(source);
   const context = await buildVerifiedBundleContext(bundle);
   const claim = (await readResultRoot(context)).claims[0]!;
-  expect(claim.tier).toBe("recomputed");
+  expect(claim.tier).toBe("judged");
+  expect(wordTier(claim)).toBe("recomputed");
   expect(claim.verdict).toBe("not_evaluable");
   expect(claim.presentation.status).toBe("UNKNOWN");
 });

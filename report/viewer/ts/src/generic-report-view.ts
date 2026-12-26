@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import { wordTier } from "./chart-dataset.js";
 import type {
   ViewRegions,
   ViewRequirement,
@@ -124,7 +125,7 @@ function groupOf(requirementRef: string): string | undefined {
 
 /** An undecided claim a code check made: the page could not check it, and nobody decided anything (#2910). */
 const isUnchecked = (claim: ResultClaim): boolean =>
-  shownVerdict(claim) === "not_evaluable" && claim.tier === "recomputed";
+  shownVerdict(claim) === "not_evaluable" && wordTier(claim) === "recomputed";
 
 function verdictPill(
   verdict: string,
