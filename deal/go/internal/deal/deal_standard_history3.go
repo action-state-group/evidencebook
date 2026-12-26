@@ -229,7 +229,7 @@ func (s *dealSession) dealsWithLaterRecords(ctx context.Context, latest []eviden
 		}
 		stamps := map[uint64]string{}
 		for _, t := range cardTimes(v, derivation) {
-			if t.Stamp == 0 || t.Known != "" {
+			if _, done := stamps[t.Stamp]; done || t.Stamp == 0 || t.Known != "" {
 				continue
 			}
 			when, ok, err := stampTime(ctx, s, t.Stamp, keys)

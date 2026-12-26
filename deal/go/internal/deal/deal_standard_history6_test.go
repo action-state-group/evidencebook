@@ -346,7 +346,14 @@ func TestTheCardNamesADealWithAReturnItsTimeLeftOut(t *testing.T) {
 		require.Len(t, read.Deals, 1)
 		require.NotNil(t, read.Deals[0].Returns)
 		assert.Empty(t, *read.Deals[0].Returns, "the card does not count it")
-		assert.Equal(t, []string{h.dealID}, read.LaterRecords, "the card kept for the anchor says it again")
+		assert.Equal(t, []string{h.dealID}, read.LaterRecords)
+		// The card kept for the anchor, as a reply keeps it, says it again.
+		kept, err := s.keepV1Card(t.Context(), read.Tick, read)
+		require.NoError(t, err)
+		require.NotEmpty(t, kept.Card)
+		again, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
+		require.NoError(t, err)
+		assert.Equal(t, []string{h.dealID}, again.LaterRecords, "read from the kept card")
 	})
 }
 
@@ -366,5 +373,23 @@ func TestARefundAfterTheCardsTimeIsLeftOut(t *testing.T) {
 		for _, derivation := range []string{standardhistory.Derivation5, standardhistory.Derivation6} {
 			assert.Equal(t, c.want, leftOutByTime(refunded, derivation, at, c.stamps), "%s under %s", name, derivation)
 		}
+	}
+}
+
+// A challenge is read from /7 on and an answer only by /8, so only those cards
+// say they left one out.
+func TestEachDerivationSaysLeftOutOfWhatItReads(t *testing.T) {
+	const at = "2026-11-03T10:00:00Z"
+	stamps := map[uint64]string{3: "2026-11-03T10:00:30Z"}
+	late := xdealv1.StampTime(3)
+	row := func(in xdealv1.StatusRowInput) xdealv1.StatusValue {
+		return xdealv1.StatusValue{Rows: []xdealv1.StatusRow{{Input: in}}}
+	}
+	challenged := row(xdealv1.StatusRowInput{Rulings: []xdealv1.StatusRuling{{Challenges: []xdealv1.StatusTime{late}}}})
+	answered := row(xdealv1.StatusRowInput{Disputes: []xdealv1.StatusRowDispute{{Answers: []xdealv1.StatusTime{late}}}})
+	five, six, seven, eight := standardhistory.Derivation5, standardhistory.Derivation6, standardhistory.Derivation7, standardhistory.Derivation8
+	for derivation, want := range map[string][2]bool{five: {false, false}, six: {false, false}, seven: {true, false}, eight: {true, true}} {
+		assert.Equal(t, want[0], leftOutByTime(challenged, derivation, at, stamps), "challenge under %s", derivation)
+		assert.Equal(t, want[1], leftOutByTime(answered, derivation, at, stamps), "answer under %s", derivation)
 	}
 }
