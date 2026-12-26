@@ -33,7 +33,7 @@ what it was told, and the words say so. A card payment reads "the bank's email s
 "Matched by reference" carries one more sentence: "the same message could also be shown on another deal". Nothing new
 is needed for that reader to tell the cases apart, and no code today reads a third party's word to decide anything: the payment
 check reads only the two sides' legs (`P:720-735`). So the ruling that the agreement names whose word counts for which
-row comes today to showing "the agreement names this party for this row". One record holds any of the three sources (signed object, email,
+row comes today to showing "the agreement names this party for this row". One record shape holds any of the three (signed object, email,
 API answer), which the record names.
 
 ## 2. What the code does today
@@ -80,20 +80,23 @@ copy mechanism):
 
 **Anything private stays in the journal** until the holder says yes: a bank's or processor's email, a person's own
 document, a signed object that names a person, a carrier's "saw this record" (the shop does not need it before a
-dispute, and sending it shows one is being prepared). The other side is never sent it: not in their copy and not in the
+dispute, and sending it shows one is being prepared) and an unsigned API answer. The other side is never sent it: not in their copy and not in the
 holder's copy for them.
 
-- The record is the journal's `evidence`, which gains the x-deal-v1 overlay it lacks: `row` (absent for a mandate, which
-  is about the deal), `role` (`payment` | `bank` | `carrier` | `provider`; absent for a person's own document), `source`
-  (`signed` | `email` | `api` | `document`), `checked` (the first point of section 1) and `tie` (the second, naming the
-  kinds of field that matched, never their values), as the holder found them.
+- The record is the journal's `evidence`, whose v1 journey overlay keeps v0's closed body (`P:125-129`). That body is
+  extended for v1 with `row` (absent for a mandate, which is about the deal), `role` (`payment` | `bank` | `carrier` |
+  `provider`), `basis` (`signed` | `email` | `api`), `checked` (the first point of section 1) and `tie` (the second,
+  naming the kinds of field that matched, never their values), as the holder found them. v0's `source` and `wrapped`
+  stay as they are: a person's own document is `wrapped_object` with its digest and needs none of the new members but
+  `row`.
 - It MUST carry a salted `detail_commitment`, over the digests of the exact message bytes and, for email, of the
   captured key records, the key's source (`dns` | `supplied`) and the DMARC records. With a key the holder supplied, the
   sender is never shown as checked.
 - A dispute copy for a named reader carries it in one new member beside `book.words`, `book.attachments`, on a recorded
   yes that lists that record: the record with its journal inclusion and checkpoint, its openings, and the content only
   where the yes opens it. The reader recomputes the commitment and re-checks the signature offline, with who supplied
-  the bytes (the holder) and when (the record's `at`). The copy lists these beside the rows, each naming its row.
+  the bytes (the holder) and when (the record's `at`). The copy lists these beside the rows, each naming its row; one with
+  no row (a mandate) is listed beside the agreement.
 - The holder's own readiness answer reads the journal record; today it reads the book only.
 
 What this gives up against a record both sides hold: the row's `relied_on`, both books naming the same commitment (the
@@ -102,14 +105,16 @@ bounds the time without a witness receipt in the copy.
 
 **A signed object with nothing private that the other side is meant to have before a dispute** (a mandate that ties
 nobody, a carrier's shipping or delivery event) goes in the deal book: a `statement` gains one member, `outside`, as it
-gained `order` (`P:351`), with the same fields and a commitment over the object's digest. Either side may seal one, with
+gained `order` (`P:351`), with `row` (absent for a mandate), `role`, `basis`, `checked`, `tie` and a commitment over
+the object's digest. Either side may seal one, with
 empty `statements`. It is sent to the other side, which must receive it to count later records (`P:351`), the row's
-`relied_on` lists it, and the object travels with it, with its nonce, so any reader of a copy recomputes the commitment
+`relied_on` lists it (one with no row travels with the agreement, in every copy), and the object travels with it, with
+its nonce, so any reader of a copy recomputes the commitment
 and checks the signature.
 
 Both are one-way doors: readers refuse what they do not know. For the journal route only the dispute reader updates
 first; for the deal-book member both sides and the adjudicator do. A copy without the object never says "signed by them":
-it shows the source, `checked` and `tie` as the holder's statement, or nothing.
+it shows `basis`, `checked` and `tie` as the holder's statement, or nothing.
 
 A signed object, named or not, whose key or domain is a party's, or bound to a party's operator, is shown as "not
 independent", as a referee is (`I/deal_v1_independence.go`). It is shown, never dropped.
