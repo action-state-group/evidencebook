@@ -775,7 +775,7 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	})
 	var refused *dealapi.InputError
 	if errors.As(err, &refused) && refused.Code == dealapi.CodeCashStatement {
-		return cli.InputError("this cash is already recorded, without that statement: nothing was recorded. Say how the row went with `deal statement`")
+		return cli.InputError("Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with `deal statement`.")
 	}
 	if err != nil {
 		return libErr(err)

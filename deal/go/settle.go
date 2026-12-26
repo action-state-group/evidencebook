@@ -748,7 +748,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if !slices.Contains(live, found) {
 			// What that call recorded no longer stands, so its repeat is not
 			// answered as a receipt.
-			return Acted{}, false, inputError("the cash that call recorded was later corrected: nothing new was recorded")
+			return Acted{}, false, inputError("Not recorded: the cash that call recorded was later corrected. If this is another payment, say so.")
 		}
 	}
 	if found < 0 {
@@ -760,7 +760,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 	held, _ := settleOf(rec)
 	for _, st := range body.Statements {
 		if !slices.ContainsFunc(held.Statements, func(h xdealv1.StatementItem) bool { return reflect.DeepEqual(h, st) }) {
-			return Acted{}, false, coded(CodeCashStatement, "", "this cash is already recorded, without that statement: nothing was recorded. Say how the row went with Store.Statement")
+			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal, and your statement about the row was not added. Say it with Store.Statement.")
 		}
 	}
 	if slices.ContainsFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }) {

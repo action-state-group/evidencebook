@@ -128,7 +128,7 @@ func TestACorrectedSecondCashPaymentIsNotRecordedTwice(t *testing.T) {
 	second := cash("--second-payment-after", first["digest"].(string))
 	dealRun(t, "settle", "--deal", h.dealID, "--row", "paid_as_agreed", "--payment-ref-type", xdealv1.CashType, "--received", "2000",
 		"--receive-fee", "0", "--status", "failed", "--supersedes", second["digest"].(string), "--out", filepath.Join(dir, "failed.json"))
-	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "stale.json"), "--second-payment-after", first["digest"].(string))...), "later corrected")
+	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "stale.json"), "--second-payment-after", first["digest"].(string))...), "later corrected. If this is another payment, say so.")
 	require.NoFileExists(t, filepath.Join(dir, "stale.json"))
 	asked := cash()
 	assert.Equal(t, false, asked["recorded"])
