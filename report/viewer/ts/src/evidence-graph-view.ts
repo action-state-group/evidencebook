@@ -5023,6 +5023,12 @@ function claimWord(axis: string, value: string, tier?: string): string {
   );
 }
 
+// The tier an undecided claim is worded by: a claim of a type the page does not
+// know was not checked by anyone, whatever tier it states.
+function wordTier(claim: ResultClaim): string {
+  return claim.recognized ? claim.tier : "recomputed";
+}
+
 function shownVerdict(claim: ResultClaim): string {
   return claim.failed
     ? "failed"
@@ -5042,7 +5048,12 @@ function notEvaluableLabel(
 ): string {
   // A failed claim stays listed but is not counted, so it names nothing here.
   const tiers = new Set<string | undefined>(
-    ids.filter((id) => !byId.get(id)?.failed).map((id) => byId.get(id)?.tier),
+    ids
+      .filter((id) => !byId.get(id)?.failed)
+      .map((id) => {
+        const claim = byId.get(id);
+        return claim === undefined ? undefined : wordTier(claim);
+      }),
   );
   const [tier] = tiers;
   return tiers.size === 1 && (tier === "recomputed" || tier === "judged")
@@ -5057,8 +5068,8 @@ function appendVerdict(parent: HTMLElement, claim: ResultClaim): HTMLElement {
   const cell = element(
     parent.tagName === "TR" ? "td" : "dd",
     claim.later
-      ? `${claimWord("verdict", shown, claim.tier)} (readiness)`
-      : claimWord("verdict", shown, claim.tier),
+      ? `${claimWord("verdict", shown, wordTier(claim))} (readiness)`
+      : claimWord("verdict", shown, wordTier(claim)),
   );
   cell.dataset.verdict = shown;
   cell.dataset.support = claim.support;
@@ -5338,7 +5349,7 @@ function renderResultPage(result: ResultRoot, root: HTMLElement): void {
     // The sentence says "could not be checked" itself: it stands alone.
     if (reason.length > 0) {
       if (
-        claimWord("verdict", shownVerdict(claim), claim.tier) ===
+        claimWord("verdict", shownVerdict(claim), wordTier(claim)) ===
         "could not be checked"
       )
         verdictCell.textContent = "";

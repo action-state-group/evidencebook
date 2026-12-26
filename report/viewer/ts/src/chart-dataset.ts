@@ -127,11 +127,15 @@ function bodyFailure(
   return claim.recognized ? undefined : own;
 }
 
+/** What a claim of a type the page does not know reads as: nothing was checked, so nothing is met. */
+const UNCHECKED = { verdict: "not_evaluable", sufficiency: "UNKNOWN" } as const;
+
 /**
- * agent-action-capsule's Result, with every claim that cannot stand on its
- * body counted as failed: the page never draws or counts its stated
- * sufficiency or verdict, so it leaves the verdict lists and the recomputed
- * counts, as any failed claim does.
+ * agent-action-capsule's Result, with no claim the page cannot check drawn or
+ * counted as met. A claim that cannot stand on its body is failed: its stated
+ * sufficiency and verdict are never drawn, so it leaves the verdict lists, as
+ * any failed claim does. A claim of a type the page does not know reads as not
+ * checked, under the undecided list. The counts are recomputed from that.
  */
 export async function readResultRoot(
   context: VerifiedBundleContext,
@@ -148,25 +152,45 @@ export async function readResultRoot(
       return why === undefined ? [] : [[claim.id, why] as const];
     }),
   );
-  if (unreadable.size === 0) return root;
+  const unknown = new Set(
+    root.claims
+      .filter((c) => !c.recognized && !c.failed && !unreadable.has(c.id))
+      .map((c) => c.id),
+  );
+  if (unreadable.size === 0 && unknown.size === 0) return root;
   const claims = root.claims.map((claim) => {
+    if (unknown.has(claim.id))
+      return {
+        ...claim,
+        ...UNCHECKED,
+        presentation: {
+          ...claim.presentation,
+          status: UNCHECKED.sufficiency,
+        },
+      };
     const why = unreadable.get(claim.id);
     if (why === undefined) return claim;
     return {
       ...claim,
       recognized: true,
       failed: true,
-      failure: claim.failure ?? why.failure,
-      failedOn: claim.failedOn ?? why.failedOn,
+      // The library's order: the calibration rule, then the body's, then the rest.
+      ...(claim.failedOn === "calibration" ? {} : why),
     };
   });
   const counts = recomputeCounts(
-    document,
+    {
+      ...document,
+      claims: (document.claims as Obj[]).map((raw) =>
+        unknown.has(raw.id as string) ? { ...raw, ...UNCHECKED } : raw,
+      ),
+    },
     new Set(claims.filter((c) => c.failed).map((c) => c.id)),
   );
   const kept = (ids: readonly string[]): string[] =>
-    ids.filter((id) => !unreadable.has(id));
+    ids.filter((id) => !unreadable.has(id) && !unknown.has(id));
   const { met, notMet, notEvaluable, outOfScope } = root.buckets;
+  const listed = [met, notMet, notEvaluable, outOfScope ?? []].flat();
   return {
     ...root,
     claims,
@@ -176,7 +200,10 @@ export async function readResultRoot(
     buckets: {
       met: kept(met),
       notMet: kept(notMet),
-      notEvaluable: kept(notEvaluable),
+      notEvaluable: [
+        ...kept(notEvaluable),
+        ...listed.filter((id) => unknown.has(id)),
+      ],
       ...(outOfScope === undefined ? {} : { outOfScope: kept(outOfScope) }),
     },
   };

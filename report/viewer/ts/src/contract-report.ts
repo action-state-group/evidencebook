@@ -260,14 +260,18 @@ export function mustHaveTotals(
   if (tierOf === undefined) return undefined;
   const { met, notMet, notEvaluable, outOfScope } = result.buckets;
   const byId = new Map(result.claims.map((claim) => [claim.id, claim]));
-  const listed = [met, notMet, notEvaluable, outOfScope ?? []].flatMap((ids) =>
-    ids.flatMap((id) => {
-      const claim = byId.get(id);
-      return claim === undefined || claim.type === "calibration"
-        ? []
-        : [{ claim, tier: tierOf(claim.contractRef, claim.requirementRef) }];
-    }),
-  );
+  const bucketed = [met, notMet, notEvaluable, outOfScope ?? []].flat();
+  // A claim whose body could not be read is in no verdict list, and is still an
+  // evaluation that failed.
+  const unlisted = result.claims
+    .filter((c) => c.failed && !c.later && !bucketed.includes(c.id))
+    .map((c) => c.id);
+  const listed = [...bucketed, ...unlisted].flatMap((id) => {
+    const claim = byId.get(id);
+    return claim === undefined || claim.type === "calibration"
+      ? []
+      : [{ claim, tier: tierOf(claim.contractRef, claim.requirementRef) }];
+  });
   const inList = (ids: readonly string[], tier: string): number =>
     ids.filter((id) => {
       const claim = byId.get(id);

@@ -124,7 +124,8 @@ function groupOf(requirementRef: string): string | undefined {
 
 /** An undecided claim a code check made: the page could not check it, and nobody decided anything (#2910). */
 const isUnchecked = (claim: ResultClaim): boolean =>
-  shownVerdict(claim) === "not_evaluable" && claim.tier === "recomputed";
+  shownVerdict(claim) === "not_evaluable" &&
+  (claim.tier === "recomputed" || !claim.recognized);
 
 function verdictPill(
   verdict: string,
