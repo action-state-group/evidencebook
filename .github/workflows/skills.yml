@@ -16,7 +16,7 @@ name: skills
 on:
   push:
     branches: [main]
-    paths: ["report/viewer/**", ".github/workflows/skills.yml", ".github/aac-ref", ".github/core-ref", ".github/scripts/report-failure.sh", ".github/scripts/use-node-headers.sh", ".github/scripts/use-shellcheck.sh", ".github/scripts/pip-install-retry.sh", ".github/scripts/paths-changed.sh", ".github/scripts/skills-result.sh", "compiler/**", "judge/**", "packs/**", "skills/**", "examples/**", "release-set/release-set.json", "vectors/skills/**", "docs/skills/**", "AGENTS.md", "SKILL.md", "assets", "assets/**", "references", "references/**", "scripts/skills-check.sh", "scripts/run-tmp.py", "scripts/build-core-main.sh", "scripts/skills-requirements.txt", "engine/go/**", "engine/python/**", "python/countersign/**", "plugin/go/**", "deal/go/**", "report/go/**", "internal/plugin/**", "skills/deal/**", "README.md", "python/examples/goose/**", ".github/workflows/hosted-sellers-deploy.yml", ".github/workflows/hosted-skew.yml"]
+    paths: ["report/viewer/**", ".github/workflows/skills.yml", ".github/scripts/viewer-goproxy.sh", ".github/aac-ref", ".github/core-ref", ".github/scripts/report-failure.sh", ".github/scripts/use-node-headers.sh", ".github/scripts/use-shellcheck.sh", ".github/scripts/pip-install-retry.sh", ".github/scripts/paths-changed.sh", ".github/scripts/skills-result.sh", "compiler/**", "judge/**", "packs/**", "skills/**", "examples/**", "release-set/release-set.json", "vectors/skills/**", "docs/skills/**", "AGENTS.md", "SKILL.md", "assets", "assets/**", "references", "references/**", "scripts/skills-check.sh", "scripts/run-tmp.py", "scripts/build-core-main.sh", "scripts/skills-requirements.txt", "engine/go/**", "engine/python/**", "python/countersign/**", "plugin/go/**", "deal/go/**", "report/go/**", "internal/plugin/**", "skills/deal/**", "README.md", "python/examples/goose/**", ".github/workflows/hosted-sellers-deploy.yml", ".github/workflows/hosted-skew.yml"]
   pull_request:
   schedule:
     - cron: "30 7 * * *"
@@ -118,6 +118,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: build capsulectl and the capsulectl-book plugin the pack check runs through
         run: |
           mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/plugins"
@@ -291,6 +296,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
@@ -371,6 +381,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       # The guide's set-up builds with this job's Go caches, so they are restored for it (#817); the sibling mains are
       # still resolved and printed by the set-up itself. restore-keys: when a sibling's go.sum moves, the last cache
       # still holds what did not change (setup-go restores an exact key only).
@@ -482,6 +497,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
@@ -617,6 +637,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
         with:
           node-version: "22"  # the viewer's ts/ needs Node 20 or later
@@ -803,7 +828,12 @@ jobs:
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
       - name: capsulectl, its deal and book plugins and capsule-engine, built from main
         if: needs.changes.outputs.deal_page == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
+          # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+          GOPROXY=$(bash .github/scripts/viewer-goproxy.sh)
+          export GOPROXY
           mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/plugins"
           chmod 755 "$RUNNER_TEMP/plugins"
           # CI follows capsule-evidence's main (asg-rules standing rule 3, evidencebook#2002) and records the full commit it got;
@@ -848,6 +878,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: install the pinned shellcheck
         run: bash .github/scripts/use-shellcheck.sh
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0

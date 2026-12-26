@@ -16,7 +16,7 @@ on:
     # report/go reads packs/*/compiled in this tree (report_test.go), and it renders what the engine
     # and the vector sets produce, so a change to engine/, vectors/ or packs/ runs these jobs too
     # (evidencebook#1295; the module itself still requires the engine at a version).
-    paths: ["report/go/**", "internal/plugin/**", "plugin/go/testdata/presentation/**", "engine/**", "vectors/**", "packs/**", ".github/workflows/report.yml"]
+    paths: ["report/go/**", "internal/plugin/**", "plugin/go/testdata/presentation/**", "engine/**", "vectors/**", "packs/**", ".github/workflows/report.yml", ".github/scripts/viewer-goproxy.sh"]
   # Every pull request, so `report result` can be a required check; the changes job
   # skips the rest when the pull request touches none of the push paths.
   pull_request:
@@ -81,6 +81,11 @@ jobs:
         with:
           go-version-file: report/go/go.mod
           cache-dependency-path: report/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Formatting and module files
         run: |
           test -z "$(gofmt -l .)"
@@ -107,6 +112,11 @@ jobs:
         with:
           go-version-file: report/go/go.mod
           cache-dependency-path: report/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       # The informational-row test reads the page's derived lines in the
       # runner's Chrome (contract_informational_test.go).
       - name: Tests and examples

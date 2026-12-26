@@ -124,8 +124,15 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Tests
         run: bash .github/scripts/ci-scripts_test.sh
+      - name: The GOPROXY script on a made-up repository
+        run: bash .github/scripts/viewer-goproxy_test.sh
 
   quality:
     name: Quality
@@ -280,6 +287,11 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -536,6 +548,11 @@ jobs:
         with:
           go-version-file: agent-action-capsule/go/go.mod
           cache-dependency-path: agent-action-capsule/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/evidencebook/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -710,6 +727,11 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -1001,6 +1023,11 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -1067,6 +1094,11 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -1205,6 +1237,11 @@ jobs:
         with:
           go-version-file: test/interop/go.mod
           cache: true
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -1347,6 +1384,11 @@ jobs:
         with:
           go-version-file: evidencebook/test/interop/go.mod
           cache-dependency-path: evidencebook/test/interop/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/evidencebook/.github/scripts/viewer-goproxy.sh"
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
