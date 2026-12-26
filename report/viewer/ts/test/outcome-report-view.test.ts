@@ -16,6 +16,11 @@ import {
   transcriptRows,
 } from "../src/outcome-report-view.js";
 import { recordAddress } from "../src/report-levels.js";
+import {
+  eachUnitIsACase,
+  fillCoreCounts,
+  renderCoreCounts,
+} from "../src/core-strip.js";
 import { jsonDigest } from "@action-state-group/agent-action-capsule";
 import { DEFAULT_WORDS } from "../src/contract-report-wording.js";
 import { sealEvidenceBundle } from "./helpers/sealed-bundle.js";
@@ -2799,4 +2804,103 @@ it("says by each rule's label how it was decided (#2995 B)", async () => {
     }
   }
   expect(root.querySelectorAll(".vhelp").length).toBeGreaterThan(0);
+});
+
+// The exceptions table states a share of the conversations only when each
+// unit the Result judged is one case (#3496).
+const unitsAreCases = (
+  claims: readonly (readonly [id: string, cites: readonly string[]])[],
+  judged = new Set(claims.map(([id]) => id.split("::")[0]!)),
+): boolean => {
+  const types = { a: "case_bundle", b: "case_bundle", set: "case_set" };
+  const result = {
+    records: new Map(
+      Object.entries(types).map(([digest, type]) => [
+        digest,
+        { agentInput: { state: "disclosed", payload: { record_type: type } } },
+      ]),
+    ),
+    claims: claims.map(([id, cites]) => ({
+      id,
+      type: "requirement",
+      evidence: cites.map((digest) => ({ digest })),
+    })),
+  } as unknown as Parameters<typeof eachUnitIsACase>[0];
+  return eachUnitIsACase(result, judged);
+};
+
+it("looks only at the conversations the headline counts (#3496)", () => {
+  const claims = [
+    ["one::x.y", ["a"]],
+    // Later only, so the headline does not count it.
+    ["two::x.y", ["a", "b"]],
+  ] as const;
+  expect(unitsAreCases(claims, new Set(["one"]))).toBe(true);
+  expect(unitsAreCases(claims)).toBe(false);
+});
+
+it("states a share when each unit is one case, a withheld case's too (#3496)", () => {
+  expect(
+    unitsAreCases([
+      ["one::x.y", ["set"]],
+      ["one::x.z", ["a", "set"]],
+      ["two::x.y", ["b"]],
+      // No case record travels for this one.
+      ["three::x.y", []],
+    ]),
+  ).toBe(true);
+});
+
+it.each([
+  [
+    "the case set judged once, as a whole",
+    [["set::x.y", ["set", "a", "b"]]] as const,
+  ],
+  ["the set judged once, no case cited", [["set::x.y", ["set"]]] as const],
+  ["one unit over several cases", [["one::x.y", ["a", "b"]]] as const],
+  [
+    "two units over one case",
+    [
+      ["one::x.y", ["a"]],
+      ["two::x.y", ["a"]],
+    ] as const,
+  ],
+  ["claims that name no conversation", [["x.y", ["a"]]] as const],
+])("states no share for %s (#3496)", (_name, claims) => {
+  expect(unitsAreCases(claims)).toBe(false);
+});
+
+it("keeps the exceptions table and states no share where there is no total (#3496)", () => {
+  const pack: Record<string, string> = {
+    "lines.col.rule": "Rule",
+    "lines.line.missed": "Missed",
+    "lines.tile.of.other": "of {n} conversations",
+    "front.chip.mock": "Mock judge",
+  };
+  const t = (key: string) => pack[key] ?? key;
+  const node = renderCoreCounts({
+    t,
+    p: (key: string) => t(key),
+  } as unknown as Parameters<typeof renderCoreCounts>[0]);
+  document.body.replaceChildren(node);
+  const row = (text: string, count: number) => ({
+    text,
+    id: `row-${text}`,
+    count,
+    mock: count,
+    standIn: 0,
+    open: () => undefined,
+  });
+  fillCoreCounts(
+    node,
+    { passed: 10, failed: 0, notChecked: 2 },
+    [row("B", 1), row("A", 2)],
+    null,
+  );
+  expect(node.hasAttribute("data-exceptions")).toBe(true);
+  expect(node.hasAttribute("data-no-share")).toBe(true);
+  expect(node.querySelector(".ex-share")).toBeNull();
+  expect(
+    [...node.querySelectorAll(".counts-failed li")].map((li) => li.textContent),
+  ).toEqual(["RuleMissedMock judge", "A2", "B1"]);
 });
