@@ -691,9 +691,7 @@ function renderAggregate(
     // tiles add up to the sealed figure.
     const rows =
       verdict === "not_evaluable"
-        ? countedClaims(result)(ids).filter(
-            (c) => c.tier === "recomputed" || !c.recognized,
-          )
+        ? countedClaims(result)(ids).filter((c) => c.tier === "recomputed")
         : [];
     const unchecked = rows.length;
     const split = unchecked > 0 && unchecked <= figure.drawn;

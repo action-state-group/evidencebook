@@ -368,6 +368,7 @@ it("a claim of a type the page does not know says so and is never met", async ()
   expect(row.textContent).toContain("could not be checked");
   expect(row.textContent).toContain("evidence: unknown");
   expect(row.textContent).not.toContain("satisfied");
+  expect(row.textContent).not.toContain("could not decide");
   expect(
     row.querySelector("[data-verdict]")!.getAttribute("data-verdict"),
   ).toBe("not_evaluable");
@@ -454,12 +455,14 @@ it("an unreadable must-have claim is still an evaluation, and a failed one", asy
   const totals = mustHaveTotals(result, () => "must_have")!;
   expect(totals.met).toBe(0);
   expect(totals.failed).toBe(1);
+  expect(totals.failedUnlisted).toBe(1);
   expect(totals.evaluations).toBe(3);
   const row = assuranceRow(result.claims[0]!, {
     t: (k: string) => k,
     enumWord: (_: string, v: string) => v,
   } as never);
   expect(row[2].sufficiency).toBe("failed");
+  expect(row[2].status).toBe("UNKNOWN");
 });
 
 it("a claim that also fails a close rule reports the body rule first", async () => {
@@ -477,4 +480,17 @@ it("a claim that also fails a close rule reports the body rule first", async () 
   expect(result.claims[0]!.failure).toBe(
     "a close claim carries a reconcile body, which only a reconcile claim has",
   );
+});
+
+it("a judged claim of an unknown type is not checked", async () => {
+  const source = fixture();
+  const claims = doc(source).claims as Obj[];
+  claims[0]!.type = "example-unknown";
+  claims[0]!.tier = "judged";
+  const { bundle } = await sealEvidenceBundle(source);
+  const context = await buildVerifiedBundleContext(bundle);
+  const claim = (await readResultRoot(context)).claims[0]!;
+  expect(claim.tier).toBe("recomputed");
+  expect(claim.verdict).toBe("not_evaluable");
+  expect(claim.presentation.status).toBe("UNKNOWN");
 });

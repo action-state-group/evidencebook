@@ -12,6 +12,7 @@ import {
   RECONCILE_CLAIM,
   recomputeCounts,
   type ClaimFailure,
+  type ResultClaim,
   type ResultRoot,
   type VerifiedBundleContext,
 } from "@action-state-group/agent-action-capsule";
@@ -128,7 +129,23 @@ function bodyFailure(
 }
 
 /** What a claim of a type the page does not know reads as: nothing was checked, so nothing is met. */
-const UNCHECKED = { verdict: "not_evaluable", sufficiency: "UNKNOWN" } as const;
+// The tier words an undecided claim: nobody judged this one, it was not checked.
+const UNCHECKED = {
+  verdict: "not_evaluable",
+  sufficiency: "UNKNOWN",
+  tier: "recomputed",
+} as const;
+
+// The evidence status a claim nobody could check is drawn with. A holder's
+// refusal to disclose stays said.
+function uncheckedPresentation(
+  claim: ResultClaim,
+): ResultClaim["presentation"] {
+  const { presentation } = claim;
+  return presentation.status === "WITHHELD"
+    ? presentation
+    : { ...presentation, status: UNCHECKED.sufficiency };
+}
 
 /**
  * agent-action-capsule's Result, with no claim the page cannot check drawn or
@@ -163,10 +180,7 @@ export async function readResultRoot(
       return {
         ...claim,
         ...UNCHECKED,
-        presentation: {
-          ...claim.presentation,
-          status: UNCHECKED.sufficiency,
-        },
+        presentation: uncheckedPresentation(claim),
       };
     const why = unreadable.get(claim.id);
     if (why === undefined) return claim;
@@ -174,6 +188,7 @@ export async function readResultRoot(
       ...claim,
       recognized: true,
       failed: true,
+      presentation: uncheckedPresentation(claim),
       // The library's order: the calibration rule, then the body's, then the rest.
       ...(claim.failedOn === "calibration" ? {} : why),
     };
