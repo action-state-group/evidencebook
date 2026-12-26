@@ -93,3 +93,9 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 		}
 	}
 }
+
+// A command a row prints names the deal where the command requires one.
+func TestAPrintedCommandNamesTheDeal(t *testing.T) {
+	got := withDealID("x (`capsulectl deal statement --statement ROW=met`), y (`capsulectl deal perform --act return_unused`, `capsulectl deal perform --carrier NAME --tracking NUMBER`, `capsulectl deal perform --help`), z (`capsulectl deal receive FILE`)", "d1")
+	assert.Equal(t, "x (`capsulectl deal statement --deal d1 --statement ROW=met`), y (`capsulectl deal perform --deal d1 --act return_unused`, `capsulectl deal perform --deal d1 --carrier NAME --tracking NUMBER`, `capsulectl deal perform --help`), z (`capsulectl deal receive FILE`)", got)
+}

@@ -172,6 +172,9 @@ func runReadiness(c *cobra.Command) (err error) {
 		side = "merchant"
 	}
 	answer := readiness.Evaluate(pack, facts, code, side)
+	for i := range answer.Rows {
+		answer.Rows[i].Get = withDealID(answer.Rows[i].Get, dealID)
+	}
 	if asJSON, _ := c.Flags().GetBool("json"); asJSON {
 		return cli.Output(c, map[string]any{"deal_id": dealID, "dispute_readiness": answer,
 			"lines": readinessLines(answer, words)})
@@ -244,6 +247,16 @@ func readinessLines(a readiness.Answer, words string) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// withDealID is get with this deal named in the commands that require one, so a
+// command it prints runs as printed once its own placeholders are filled.
+func withDealID(get, id string) string {
+	for _, verb := range []string{"statement --", "perform --act", "perform --carrier"} {
+		name, rest, _ := strings.Cut(verb, " ")
+		get = strings.ReplaceAll(get, "`capsulectl deal "+verb, "`capsulectl deal "+name+" --deal "+id+" "+rest)
+	}
+	return get
 }
 
 // lowerFirst is s going on a sentence: the pack's statements and gets start
