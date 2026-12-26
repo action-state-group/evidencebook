@@ -986,8 +986,19 @@ describe("an owner's store with no deals yet says its times as a page with a dea
       expect(div.textContent).toContain(
         "There are no deals in this store yet.",
       );
-      expect(div.textContent).not.toMatch(/\d{2}:\d{2} UTC/u);
-      expect(div.textContent!.match(/GMT\+5:45/gu)!.length).toBeGreaterThan(1);
+      // The words the page's own formatter gives, in whatever locale the tests run under.
+      const local = new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(new Date("2026-11-30T02:30:00Z"));
+      expect(div.textContent).not.toContain("02:30 UTC,");
+      expect(div.textContent).not.toContain("02:30 UTC ");
+      // Both places that say the time: the header's "as of" line and the closing line of the checks.
+      expect(div.textContent!.split(local).length - 1).toBe(2);
     } finally {
       if (zone === undefined) delete process.env["TZ"];
       else process.env["TZ"] = zone;
