@@ -2909,6 +2909,8 @@ it("keeps the exceptions table and states no share where there is no total (#349
 async function setJudged(options: {
   readonly verdicts?: (at: number) => string;
   readonly withheldSet?: boolean;
+  /** The claim that also cites a record this bundle does not hold. */
+  readonly missingEvidence?: number;
 }): Promise<HTMLElement> {
   const seal = (set: string) =>
     sealedOutcomeReportBundle((source) => {
@@ -2927,6 +2929,12 @@ async function setJudged(options: {
           evidence: [
             ...(c.evidence as Obj[]),
             { digest_alg: "SHA-256", digest: set },
+            // The first rule was judged on one of the cases, the second on two.
+            ...(at < 2 ? [{ digest_alg: "SHA-256", digest: "case-a" }] : []),
+            ...(at === 1 ? [{ digest_alg: "SHA-256", digest: "case-b" }] : []),
+            ...(at === options.missingEvidence
+              ? [{ digest_alg: "SHA-256", digest: "0".repeat(64) }]
+              : []),
           ],
           ...(options.verdicts === undefined
             ? {}
@@ -2948,6 +2956,20 @@ async function setJudged(options: {
         excluded_not_applicable: 0,
       };
       (source.records as Obj[]).push({ capsule_id: "case-set" });
+      for (const id of ["case-a", "case-b"]) {
+        (source.records as Obj[]).push({ capsule_id: id });
+        disclosures[id] = {
+          agent_input: {
+            v: 1,
+            record_type: "case_bundle",
+            statement: {
+              record_version: "case_bundle/v1",
+              case: id,
+              payloads: "selected",
+            },
+          },
+        };
+      }
       if (options.withheldSet !== true)
         disclosures["case-set"] = {
           agent_input: {
@@ -2955,7 +2977,10 @@ async function setJudged(options: {
             record_type: "case_set",
             statement: {
               record_version: "case_set/v1",
-              cases: Array.from({ length: 50 }, (_, i) => ({ case: `c${i}` })),
+              cases: Array.from({ length: 50 }, (_, i) => ({
+                case: `c${i}`,
+                record: ["case-a", "case-b"][i] ?? `other-${i}`,
+              })),
             },
           },
         };
@@ -2988,16 +3013,68 @@ it("says nothing about which missed where nothing did (#3497)", async () => {
 
 it("states no number where the set record is not readable (#3497)", async () => {
   const root = await setJudged({ withheldSet: true });
-  console.log(
-    "PG",
-    root.textContent!.includes("presentation for this bundle failed"),
-    root.querySelector('[data-headline="lines"]')?.textContent,
-    [...root.textContent!.matchAll(/.{0,60}(conversation|set of)[^.]{0,80}/g)]
-      .slice(0, 6)
-      .map((m) => m[0])
-      .join(" ## "),
-  );
   expect(root.textContent).toContain(
     "Counts are for the set of records, judged once as a whole.",
   );
+  expect(setHeadline(root)).not.toMatch(/of 1 conversation/u);
+});
+
+const setHeadline = (root: HTMLElement): string =>
+  root.querySelector('[data-headline="lines"]')!.textContent!;
+
+/** The "Of N rules" line's total and its parts' counts. */
+function tallyOf(headline: string): { total: number; parts: number[] } {
+  const [, total, list] = /Of (\d+) rules?: ([^.]*)\./u.exec(headline)!;
+  return {
+    total: Number(total),
+    parts: list!.split(", ").map((part) => Number(part.split(" ")[0])),
+  };
+}
+
+it("says a set's rules in parts that add up to the total, in order, with no empty part (#3497)", async () => {
+  const headline = setHeadline(
+    await setJudged({
+      verdicts: (at) => ["not_met", "not_evaluable", "met"][at % 3]!,
+    }),
+  );
+  expect(headline).toMatch(
+    /set of 50 conversations was judged once, as a whole\. Of \d+ rules: \d+ not met, \d+ could not be decided, \d+ met\./iu,
+  );
+  expect(headline).not.toMatch(/ 0 |evidence missing|no result/u);
+  const { total, parts } = tallyOf(headline);
+  expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+  expect(headline).toContain(
+    "This result does not say which conversations missed a rule.",
+  );
+});
+
+it("puts a not-met rule whose evidence is not here in the first part only (#3497)", async () => {
+  const headline = setHeadline(
+    await setJudged({
+      verdicts: (at) => (at === 0 ? "not_met" : "met"),
+      missingEvidence: 0,
+    }),
+  );
+  expect(headline).toMatch(
+    /Of \d+ rules: 1 with evidence missing or failing its check, \d+ met\./u,
+  );
+  expect(headline).not.toContain("not met");
+  const { total, parts } = tallyOf(headline);
+  expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
+});
+
+it("says all rules were met only when every applying rule was (#3497)", async () => {
+  const headline = setHeadline(await setJudged({ verdicts: () => "met" }));
+  expect(headline).toMatch(/All \d+ rules were met\./u);
+  expect(headline).not.toMatch(/Of \d+ rule|does not say which/u);
+});
+
+it("says on a rule's own row how many of the set's cases it was judged on (#3497)", async () => {
+  const root = await setJudged({ verdicts: () => "met" });
+  expect(
+    [...root.querySelectorAll("[data-set-covered]")].map((e) => e.textContent),
+  ).toEqual([
+    "This rule was judged on 1 of the 50 conversations.",
+    "This rule was judged on 2 of the 50 conversations.",
+  ]);
 });
