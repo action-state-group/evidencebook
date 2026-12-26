@@ -95,6 +95,7 @@ deals with {n} sellers they chose to show; other deals may exist." No card reads
 refused (`internal/plugin/standardhistory/standardhistory.go:246-266,1570-1578`); none holds a number of sellers or a
 sentence. It needs a new derivation (`standard_history/10`), with `{n}` as a member and the sentence as the reader's
 wording, and a way to count a card over several stores, which does not exist either.
+A reader that does not know a derivation refuses its card, so readers ship before anything writes the new one.
 
 ## Not covered
 
