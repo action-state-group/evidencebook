@@ -533,24 +533,29 @@ func supersededLegs(entries []entry) map[string]bool {
 // and claims whose answers state different things are not merged.
 func saidOfClaims(said map[string]map[string]map[string]bool, disputed map[string]map[string]bool) string {
 	var first map[string]bool
-	plural := false
-	for claim, rows := range said {
-		states := map[string]bool{}
+	plural, differ := false, false
+	for _, rows := range said {
 		for _, row := range rows {
 			if len(row) > 1 {
 				return "it holds different answers on the same term"
 			}
+		}
+	}
+	for claim, rows := range said {
+		states := map[string]bool{}
+		for _, row := range rows {
 			maps.Copy(states, row)
 		}
 		// A claim answered in part never reads as answered in whole.
 		if len(rows) < len(disputed[claim]) {
 			states[unanswered] = true
 		}
-		if first != nil && !maps.Equal(first, states) {
-			return "it holds different answers to different claims"
-		}
+		differ = differ || first != nil && !maps.Equal(first, states)
 		first = states
 		plural = plural || len(disputed[claim]) > 1
+	}
+	if differ {
+		return "it holds different answers to different claims"
 	}
 	words := []struct{ value, one, all, some string }{
 		{"met", "it says the term was met", "it says the terms were met", "some were met"},
