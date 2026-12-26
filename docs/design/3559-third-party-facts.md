@@ -93,7 +93,8 @@ agreement digest ("signed over this agreement").
 body (DKIM need not sign `Subject`, and may sign only part of a body; an amount found outside the signed bytes is not
 the sender's). What must match depends on the object: a payment or refund statement, its reference, amount and currency;
 a carrier's event, the tracking number and what happened; an AP2 Payment Receipt, the mandate it names by hash, with the
-amount read from that mandate. With no match in the deal, or two, it is "not matched".
+amount read from that mandate. With no match in the deal, or two, it is "not matched". Naming the exact record a message answers would need
+[#3565](https://github.com/action-state-group/actionstate/issues/3565); this note does not design it.
 
 **What each source does not show.** DKIM: this domain signed these fields; not that money moved, nor that they are still
 true. API answer: what the holder says it was told. Signed object: the key holder said it; not that it is so.
