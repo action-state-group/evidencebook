@@ -575,3 +575,63 @@ def test_sharing_record_vectors(case):
     with pytest.raises(StageError) as refused:
         check(raw)
     assert refused.value.stage == case["stage"]
+
+
+_WORDS = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/cases.json").read_text())
+
+
+@pytest.mark.parametrize("case", _WORDS, ids=[c["name"] for c in _WORDS])
+def test_own_words_vectors(case):
+    from actionstate_deal.v1.report_bundle import verify_words
+
+    args = (case["words"], case["audience"], case["deal_id"], case["checkpoint_key"], case["intent"])
+    if case["ok"]:
+        verify_words(*args)
+        return
+    with pytest.raises(ValueError):
+        verify_words(*args)
+
+
+def test_the_shared_copy_with_words_is_read():
+    from actionstate_deal.v1 import verify_report_bundle
+
+    copied = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/copy.json").read_text())
+    report, ext = (json.dumps(copied["extensions"][name], separators=(",", ":"), ensure_ascii=False).encode()
+                   for name in ("x-deal-report/v0", "x-deal-v1"))
+    assert b'"words"' in ext
+    verify_report_bundle(report, ext)
+
+
+def test_a_copy_with_null_words_reads_as_one_without():
+    from actionstate_deal.v1 import verify_report_bundle
+
+    copied = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/copy-null-words.json").read_text())
+    book = copied["extensions"]["x-deal-v1"]["book"]
+    assert book["words"] is None
+
+    def read():
+        report, ext = (json.dumps(copied["extensions"][name], separators=(",", ":"), ensure_ascii=False).encode()
+                       for name in ("x-deal-report/v0", "x-deal-v1"))
+        return verify_report_bundle(report, ext)
+
+    null = read()
+    del book["words"]
+    assert read() == null
+
+
+def test_an_opening_text_that_is_not_text_is_refused(monkeypatch):
+    # Its commitment is made to match, so only the type refuses it: the
+    # vector of a numeric text is refused by the commitment too.
+    from actionstate_deal.v1 import report_bundle
+
+    case = next(c for c in _WORDS if c["ok"])
+    words = json.loads(json.dumps(case["words"]))
+    words["lines"][0]["openings"][0]["text"] = 7
+
+    class Matches:
+        def __ne__(self, other):
+            return False
+
+    monkeypatch.setattr(report_bundle, "commit_text", lambda nonce, text: Matches())
+    with pytest.raises(ValueError, match="does not open"):
+        report_bundle.verify_words(words, case["audience"], case["deal_id"], case["checkpoint_key"], case["intent"])

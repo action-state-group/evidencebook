@@ -597,3 +597,59 @@ fn sharing_vectors() {
         }
     }
 }
+
+/// A keep copy's words (actionstate#3405): what a reader decides on each.
+#[test]
+fn own_words_vectors() {
+    let cases = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/deal-v1/own-words/cases.json"),
+    );
+    for c in cases.as_array().unwrap() {
+        let text = |name: &str| c[name].as_str().unwrap();
+        let got = v1::verify_words(
+            &c["words"],
+            text("audience"),
+            text("deal_id"),
+            text("checkpoint_key"),
+            text("intent"),
+        );
+        assert_eq!(got.is_ok(), c["ok"] == true, "{}: {got:?}", c["name"]);
+    }
+}
+
+/// The same copy with `"words": null`: a null member reads as left out
+/// (actionstate#3405), so the answer is that of the copy without it.
+#[test]
+fn own_words_null_reads_as_left_out() {
+    let mut copied = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/deal-v1/own-words/copy-null-words.json"),
+    );
+    assert!(copied["extensions"]["x-deal-v1"]["book"]["words"].is_null());
+    let verify = |copied: &serde_json::Value| {
+        let bytes = |name: &str| serde_json::to_vec(&copied["extensions"][name]).unwrap();
+        format!(
+            "{:?}",
+            v1::verify_report_bundle(&bytes("x-deal-report/v0"), &bytes("x-deal-v1")).unwrap()
+        )
+    };
+    let null = verify(&copied);
+    copied["extensions"]["x-deal-v1"]["book"]
+        .as_object_mut()
+        .unwrap()
+        .remove("words");
+    assert_eq!(verify(&copied), null);
+}
+
+/// One whole keep copy with words, the file every reader and the page accept
+/// (actionstate#3405).
+#[test]
+fn own_words_shared_copy() {
+    let copied = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/deal-v1/own-words/copy.json"),
+    );
+    let bytes = |name: &str| serde_json::to_vec(&copied["extensions"][name]).unwrap();
+    let ext = bytes("x-deal-v1");
+    assert!(String::from_utf8_lossy(&ext).contains("\"words\""));
+    v1::verify_report_bundle(&bytes("x-deal-report/v0"), &ext).unwrap();
+}
