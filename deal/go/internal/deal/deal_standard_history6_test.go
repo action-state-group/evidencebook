@@ -1,6 +1,7 @@
 package deal
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"time"
@@ -292,5 +293,111 @@ func TestTheV6CardPairsAReturnAnsweredThroughPerform(t *testing.T) {
 				at = at.Add(2 * time.Hour)
 			}
 		})
+	}
+}
+
+// A return both sides record later in the card's own minute is after its
+// time, so the card counts none of it: the command names the deal
+// (actionstate#3555).
+func TestTheCardNamesADealWithAReturnItsTimeLeftOut(t *testing.T) {
+	h, buyerCheck := buyerCommitted(t)
+	h.seller.act(t)
+	dealRun(t, "note", "--deal", h.dealID, "--kind", "intent", "--input", writeJSON(t, v1Intent), "--opening", writeJSON(t, v1Opening))
+	out := dealRun(t, "check", "--deal", h.dealID, "--input", writeJSON(t, `{"action":"commit","terms":{"item":"lamp","price_minor":4500,"currency":"USD"}}`))
+	require.Equal(t, "pass", out["verdict"], "%v", out)
+	var sellerCheck string
+	withSession(t, func(s *dealSession) {
+		journal, err := s.v1DealJournal(t.Context(), h.dealID)
+		require.NoError(t, err)
+		sellerCheck = checkDigest(t, journal)
+	})
+
+	minute := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+	h.buyer.act(t)
+	dealRun(t, "standard-history", "declare", "--holder-kind", "node")
+	clockAt(t, minute.Add(30*time.Second))
+	file := filepath.Join(t.TempDir(), "return.json")
+	id := dealRun(t, "perform", "--deal", h.dealID, "--check", buyerCheck, "--act", xdealv1.ActReturnUsed, "--observed", "self", "--out", file)["record_id"].(string)
+	h.seller.act(t)
+	dealRun(t, "receive", file)
+	receipt := filepath.Join(t.TempDir(), "receipt.json")
+	dealRun(t, "perform", "--deal", h.dealID, "--check", sellerCheck, "--act", xdealv1.ActReturnReceivedUsed, "--observed", "self", "--answers", id, "--out", receipt)
+	h.buyer.act(t)
+	dealRun(t, "receive", receipt)
+
+	clockAt(t, minute.Add(45*time.Second))
+	require.Equal(t, "ticked", dealRun(t, "tick")["state"])
+	// The witness timed the return's stamp later in the card's own minute, and
+	// every earlier stamp before it.
+	stamped := stampTime
+	t.Cleanup(func() { stampTime = stamped })
+	stampTime = func(_ context.Context, _ *dealSession, n uint64, _ []string) (time.Time, bool, error) {
+		if n < 3 {
+			return minute.Add(-time.Hour), true, nil
+		}
+		return minute.Add(30 * time.Second), true, nil
+	}
+	card := filepath.Join(t.TempDir(), "card.json")
+	got := dealRun(t, "standard-history", "card", "--derivation", standardhistory.Derivation6, "--out", card)
+	assert.Equal(t, []any{h.dealID}, got["deals_with_later_records"], "%v", got)
+	withSession(t, func(s *dealSession) {
+		read, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
+		require.NoError(t, err)
+		require.Len(t, read.Deals, 1)
+		require.NotNil(t, read.Deals[0].Returns)
+		assert.Empty(t, *read.Deals[0].Returns, "the card does not count it")
+		assert.Equal(t, []string{h.dealID}, read.LaterRecords)
+		// The card kept for the anchor, as a reply keeps it, says it again.
+		kept, err := s.keepV1Card(t.Context(), read.Tick, read)
+		require.NoError(t, err)
+		require.NotEmpty(t, kept.Card)
+		again, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
+		require.NoError(t, err)
+		assert.Equal(t, []string{h.dealID}, again.LaterRecords, "read from the kept card")
+		// A receipt read later that times the record earlier changes neither
+		// the kept card nor what it says it left out.
+		stampTime = func(context.Context, *dealSession, uint64, []string) (time.Time, bool, error) {
+			return minute.Add(-time.Hour), true, nil
+		}
+		still, err := s.standardHistoryV1(t.Context(), 0, standardhistory.Derivation6)
+		require.NoError(t, err)
+		assert.Equal(t, []string{h.dealID}, still.LaterRecords)
+	})
+}
+
+// A refund is read as its row's remedy: one the card's time left out marks the
+// deal, one in time or with no time does not (actionstate#3555).
+func TestARefundAfterTheCardsTimeIsLeftOut(t *testing.T) {
+	const at = "2026-11-03T10:00:00Z"
+	refunded := xdealv1.StatusValue{Rows: []xdealv1.StatusRow{{RemedyMade: xdealv1.StampTime(3)}}}
+	for name, c := range map[string]struct {
+		stamps map[uint64]string
+		want   bool
+	}{
+		"later in the card's minute": {map[uint64]string{3: "2026-11-03T10:00:30Z"}, true},
+		"at the card's time":         {map[uint64]string{3: at}, false},
+		"with no time":               {nil, false},
+	} {
+		for _, derivation := range []string{standardhistory.Derivation5, standardhistory.Derivation6} {
+			assert.Equal(t, c.want, leftOutByTime(refunded, derivation, at, c.stamps), "%s under %s", name, derivation)
+		}
+	}
+}
+
+// A challenge is read from /7 on and an answer only by /8, so only those cards
+// say they left one out.
+func TestEachDerivationSaysLeftOutOfWhatItReads(t *testing.T) {
+	const at = "2026-11-03T10:00:00Z"
+	stamps := map[uint64]string{3: "2026-11-03T10:00:30Z"}
+	late := xdealv1.StampTime(3)
+	row := func(in xdealv1.StatusRowInput) xdealv1.StatusValue {
+		return xdealv1.StatusValue{Rows: []xdealv1.StatusRow{{Input: in}}}
+	}
+	challenged := row(xdealv1.StatusRowInput{Rulings: []xdealv1.StatusRuling{{Challenges: []xdealv1.StatusTime{late}}}})
+	answered := row(xdealv1.StatusRowInput{Disputes: []xdealv1.StatusRowDispute{{Answers: []xdealv1.StatusTime{late}}}})
+	five, six, seven, eight := standardhistory.Derivation5, standardhistory.Derivation6, standardhistory.Derivation7, standardhistory.Derivation8
+	for derivation, want := range map[string][2]bool{five: {false, false}, six: {false, false}, seven: {true, false}, eight: {true, true}} {
+		assert.Equal(t, want[0], leftOutByTime(challenged, derivation, at, stamps), "challenge under %s", derivation)
+		assert.Equal(t, want[1], leftOutByTime(answered, derivation, at, stamps), "answer under %s", derivation)
 	}
 }

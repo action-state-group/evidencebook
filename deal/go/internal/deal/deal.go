@@ -94,6 +94,7 @@ type dealSession struct {
 	// cardNotStated is set by standardHistoryBundle: the holder's deals (ids) the card's tick states no fact of, so the
 	// card verb names them in its own output (evidencebook#2597). It is never part of the card.
 	cardNotStated, cardMaybeStale []string
+	cardLaterRecords              []string
 	// htmlDeferred is a --html given with an email that is deferred: no
 	// page is written until the email is sealed, and the result says so.
 	htmlDeferred bool

@@ -95,6 +95,19 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 			return standardHistoryCard{}, err
 		} else if ok {
 			kept.NotStated, kept.MaybeStale, err = s.dealsNotStated(ctx, kept.Handover, kept.Deals, anchor.Tick.N)
+			if err != nil {
+				return kept, err
+			}
+			var stored bool
+			kept.LaterRecords, stored, err = s.keptLaterRecords(ctx, anchor.Tick, derivation)
+			if err != nil || stored {
+				return kept, err
+			}
+			replay, err := s.replayHandover(ctx, kept.Handover)
+			if err != nil {
+				return kept, err
+			}
+			kept.LaterRecords, err = s.dealsWithLaterRecords(ctx, replay.Latest, kept.Deals, kept.AsOf.AnchorTime, derivation)
 			return kept, err
 		}
 	}
@@ -102,22 +115,7 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	if err != nil {
 		return standardHistoryCard{}, err
 	}
-	_, p, err := s.cadenceOf(ctx)
-	if err != nil {
-		return standardHistoryCard{}, err
-	}
-	witnesses, err := pinnedWitnessDirectory(p)
-	if err != nil {
-		return standardHistoryCard{}, err
-	}
-	checkpointKey, err := cli.PrivateKey(p.Checkpoint.Signing)
-	if err != nil {
-		return standardHistoryCard{}, err
-	}
-	// The shelf log is the holder's: its checkpoints are signed by the
-	// profile's own checkpoint key, whose key id is its lowercase hex.
-	pinned := hex.EncodeToString(checkpointKey.Public().(ed25519.PublicKey))
-	replay, err := evidencebook.VerifyHandover(handover, pinned, witnesses)
+	replay, err := s.replayHandover(ctx, handover)
 	if err != nil {
 		return standardHistoryCard{}, err
 	}
@@ -157,7 +155,118 @@ func (s *dealSession) standardHistoryV1(ctx context.Context, tick uint64, deriva
 	if err != nil {
 		return standardHistoryCard{}, err
 	}
-	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation, Handover: handover, NotStated: notStated, MaybeStale: maybeStale}, nil
+	later, err := s.dealsWithLaterRecords(ctx, replay.Latest, deals, asOf.AnchorTime, derivation)
+	if err != nil {
+		return standardHistoryCard{}, err
+	}
+	return standardHistoryCard{Card: card, Policy: policy, AsOf: asOf, Deals: deals, Tick: anchor.Tick, Derivation: derivation, Handover: handover, NotStated: notStated, MaybeStale: maybeStale, LaterRecords: later}, nil
+}
+
+// cardTimes is the record times of a deal's status value that a card under
+// derivation reads, as dealEntry3 resolves them.
+func cardTimes(v xdealv1.StatusValue, derivation string) []xdealv1.StatusTime {
+	times := statusTimes(v)
+	switch derivation {
+	case standardhistory.Derivation8:
+		return append(append(append(times, returnTimes(v)...), challengeTimes(v)...), answerTimes(v)...)
+	case standardhistory.Derivation7:
+		return append(append(times, returnTimes(v)...), challengeTimes(v)...)
+	case standardhistory.Derivation6:
+		return append(times, returnTimes(v)...)
+	}
+	return times
+}
+
+// leftOutByTime says whether a record the card reads is after its time at.
+func leftOutByTime(v xdealv1.StatusValue, derivation, at string, stamps map[uint64]string) bool {
+	return slices.ContainsFunc(cardTimes(v, derivation), func(t xdealv1.StatusTime) bool {
+		return !heldAt(resolvedTime(t, stamps), at)
+	})
+}
+
+// stampTime is the shelf's time of stamp n from a witness of keys. A test
+// sets a time of its own.
+var stampTime = func(ctx context.Context, s *dealSession, n uint64, keys []string) (time.Time, bool, error) {
+	return s.shelf.StampTimeByKey(ctx, n, keys)
+}
+
+// replayHandover is a card's handover, verified under the profile's own
+// checkpoint key and pinned witnesses.
+func (s *dealSession) replayHandover(ctx context.Context, handover evidencebook.Handover) (evidencebook.HandoverResult, error) {
+	_, p, err := s.cadenceOf(ctx)
+	if err != nil {
+		return evidencebook.HandoverResult{}, err
+	}
+	witnesses, err := pinnedWitnessDirectory(p)
+	if err != nil {
+		return evidencebook.HandoverResult{}, err
+	}
+	checkpointKey, err := cli.PrivateKey(p.Checkpoint.Signing)
+	if err != nil {
+		return evidencebook.HandoverResult{}, err
+	}
+	// The shelf log is the holder's: its checkpoints are signed by the
+	// profile's own checkpoint key, whose key id is its lowercase hex.
+	pinned := hex.EncodeToString(checkpointKey.Public().(ed25519.PublicKey))
+	replay, err := evidencebook.VerifyHandover(handover, pinned, witnesses)
+	if err != nil {
+		return evidencebook.HandoverResult{}, err
+	}
+	return replay, nil
+}
+
+// dealsWithLaterRecords is the counted deals (ids, in order) with a record the
+// card's time left out: covered by its checkpoint, its time after at, which is
+// stated to the minute (SH §5.1). Never in the card (actionstate#3555).
+func (s *dealSession) dealsWithLaterRecords(ctx context.Context, latest []evidencebook.HandoverLatest, deals []standardhistory.Deal, at, derivation string) ([]string, error) {
+	later := map[string]bool{}
+	for _, l := range latest {
+		if l.Fact.Kind != evidencebook.FactKindBook || l.Fact.Profile != xdealv1.Profile {
+			continue
+		}
+		var v xdealv1.StatusValue
+		if err := cli.DecodeJSON(l.StatusOpening.Value, &v); err != nil {
+			return nil, fmt.Errorf("%w: the status opening of book %s: %v", evidencebook.ErrCorrupt, l.Fact.BookID, err)
+		}
+		keys := make([]string, 0, len(v.Witnesses))
+		for _, w := range v.Witnesses {
+			keys = append(keys, w.KeyID)
+		}
+		stamps, asked := map[uint64]string{}, map[uint64]bool{}
+		for _, t := range cardTimes(v, derivation) {
+			if asked[t.Stamp] || t.Stamp == 0 || t.Known != "" {
+				continue
+			}
+			asked[t.Stamp] = true
+			when, ok, err := stampTime(ctx, s, t.Stamp, keys)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				stamps[t.Stamp] = when.UTC().Format(time.RFC3339)
+			}
+		}
+		later[l.Fact.LogID] = leftOutByTime(v, derivation, at, stamps)
+	}
+	counted := map[string]bool{}
+	for _, d := range deals {
+		counted[d.Deal] = d.LeftOut == nil
+	}
+	ids, err := s.v1DealIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		d, err := s.v1DealOf(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if d != nil && counted[d.OwnAgreementID] && later[d.OwnLogID] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // dealsNotStated sorts the holder's x-deal-v1 deals whose two agreements it holds (the ones that can have started) by what
@@ -276,7 +385,7 @@ func (s *dealSession) dealEntry3(ctx context.Context, bookID string, v xdealv1.S
 		if _, done := stamps[t.Stamp]; done {
 			return nil
 		}
-		when, ok, err := s.shelf.StampTimeByKey(ctx, t.Stamp, keys)
+		when, ok, err := stampTime(ctx, s, t.Stamp, keys)
 		if err != nil {
 			return err
 		}
