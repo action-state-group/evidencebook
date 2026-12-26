@@ -602,6 +602,23 @@ def test_the_shared_copy_with_words_is_read():
     verify_report_bundle(report, ext)
 
 
+def test_a_copy_with_null_words_reads_as_one_without():
+    from actionstate_deal.v1 import verify_report_bundle
+
+    copied = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/copy-null-words.json").read_text())
+    book = copied["extensions"]["x-deal-v1"]["book"]
+    assert book["words"] is None
+
+    def read():
+        report, ext = (json.dumps(copied["extensions"][name], separators=(",", ":"), ensure_ascii=False).encode()
+                       for name in ("x-deal-report/v0", "x-deal-v1"))
+        return verify_report_bundle(report, ext)
+
+    null = read()
+    del book["words"]
+    assert read() == null
+
+
 def test_an_opening_text_that_is_not_text_is_refused(monkeypatch):
     # Its commitment is made to match, so only the type refuses it: the
     # vector of a numeric text is refused by the commitment too.

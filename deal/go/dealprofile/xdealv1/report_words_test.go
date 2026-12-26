@@ -246,6 +246,33 @@ func TestTheSharedCopyWithWordsIsRead(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// copy-null-words.json is that copy with "words": null. A null member reads as
+// left out (actionstate#3405): the answer is that of the copy without it.
+func TestACopyWithNullWordsReadsAsOneWithout(t *testing.T) {
+	raw, err := os.ReadFile(wordsVectors + "copy-null-words.json")
+	require.NoError(t, err)
+	require.Regexp(t, `"words":\s*null`, string(raw))
+	var copied struct {
+		Extensions map[string]any `json:"extensions"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &copied))
+	ext := copied.Extensions[Profile].(map[string]any)
+	report, err := json.Marshal(copied.Extensions["x-deal-report/v0"])
+	require.NoError(t, err)
+	read := func() (any, error) {
+		b, err := json.Marshal(ext)
+		require.NoError(t, err)
+		got, err := VerifyReportBundle(report, b)
+		return got, err
+	}
+	null, err := read()
+	require.NoError(t, err)
+	delete(ext["book"].(map[string]any), "words")
+	without, err := read()
+	require.NoError(t, err)
+	assert.Equal(t, without, null)
+}
+
 // A member that differs only in case is another member, to every reader. The
 // vector of this is refused by the Capsule's id too, so it is checked here.
 func TestTheCommitmentMemberIsReadByItsExactName(t *testing.T) {

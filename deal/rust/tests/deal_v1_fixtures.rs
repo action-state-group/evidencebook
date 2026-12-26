@@ -617,6 +617,30 @@ fn own_words_vectors() {
     }
 }
 
+/// The same copy with `"words": null`: a null member reads as left out
+/// (actionstate#3405), so the answer is that of the copy without it.
+#[test]
+fn own_words_null_reads_as_left_out() {
+    let mut copied = read(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/deal-v1/own-words/copy-null-words.json"),
+    );
+    assert!(copied["extensions"]["x-deal-v1"]["book"]["words"].is_null());
+    let verify = |copied: &serde_json::Value| {
+        let bytes = |name: &str| serde_json::to_vec(&copied["extensions"][name]).unwrap();
+        format!(
+            "{:?}",
+            v1::verify_report_bundle(&bytes("x-deal-report/v0"), &bytes("x-deal-v1")).unwrap()
+        )
+    };
+    let null = verify(&copied);
+    copied["extensions"]["x-deal-v1"]["book"]
+        .as_object_mut()
+        .unwrap()
+        .remove("words");
+    assert_eq!(verify(&copied), null);
+}
+
 /// One whole keep copy with words, the file every reader and the page accept
 /// (actionstate#3405).
 #[test]
