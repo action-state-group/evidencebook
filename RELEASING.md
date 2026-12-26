@@ -337,6 +337,9 @@ approves), in the dependency's order, at the version the prep pull request set:
 2. Merge the pin pull request for `deal/go`, then tag `deal/go/v<V>` at its merge.
 3. Merge the pin pull request for `report/go`, then tag `actionstate/v<V>` there.
 
+For each module tag, whoever merged the commit to tag runs the workflow and sends the run's link to the
+coordinator, a reviewer of `engine-go-release`, who checks the tag name and commit and approves it.
+
 The release accepts an earlier module tag only when the module (and the root `LICENSE` it carries) is byte for byte
 the same at the release commit (`release_plan.py tag-accepts`); a change to it after its tag needs the next version.
 
