@@ -7814,7 +7814,10 @@
     var d = this.d, self = this;
     // Failed first, then what was checked or reported, then what was not checked (v14 lists the rows that held first). Only this list
     // is ordered so: the three status circles keep their own order whatever their states.
-    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? 1 : 2; };
+    // The order below, and the folds after the not-checked rows, are the deal receipt's (#3457). The provider receipt, which names
+    // its own fold, keeps its order: passed first after what failed, and what was not checked last.
+    var deal = !passedLabel;
+    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? (deal ? 1 : 2) : deal ? 2 : 1; };
     shown = shown.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) { return rank(a.c) - rank(b.c) || a.i - b.i; }).map(function (e) { return e.c; });
     // Which rows fold: the passed ones (#713 step 5) and, in a fold of their own, the ones the verifier reported (step 6b: a ◐ never folds
     // into "passed", and a ◐ this page produced itself, a partly countersigned copy, is not "your verifier's" and stays a row). The other side's half stays its own row whatever its state, even when this page ran its check (#733, Sherlock2's #729 ruling), and so does the witness when reported: a reader looks for them by name.
@@ -7867,7 +7870,7 @@
     // After every failed and not-checked row, before the rest: passed, then reported (#3457, Sherlock: what failed or was
     // not checked is read before the fold of what passed).
     var folds = [makeFold("passed"), makeFold("reported")].filter(function (f) { return f !== null; });
-    var above = shown.filter(function (c) { return foldKind(c) === null && (c.state === "failed" || c.state === "not_checked"); }).length;
+    var above = shown.filter(function (c) { return foldKind(c) === null && (c.state === "failed" || (deal && c.state === "not_checked")); }).length;
     rowItems.splice.apply(rowItems, [above, 0].concat(folds));
     return rowItems;
   };

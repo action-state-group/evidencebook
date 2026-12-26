@@ -5,7 +5,10 @@
 // Checks list, one line that counts the tests of Technical details, what a shared
 // copy says it leaves out, and who recorded a payment or a refund.
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { renderReceipt } from "../src/receipt.js";
 import {
   drawPage,
   editedDealPage,
@@ -57,6 +60,40 @@ describe("the Checks list", () => {
     expect(
       el.querySelector('[data-trust-fold="passed"] [data-pill]')?.textContent,
     ).toBe("✓ Checks that passed");
+  });
+
+  it("leaves the provider receipt's order as it was: the passed fold first, what was not checked last", async () => {
+    const root = document.createElement("div");
+    document.body.replaceChildren(root);
+    await renderReceipt(
+      readFileSync(
+        resolve(
+          process.cwd(),
+          "..",
+          "tests",
+          "testdata",
+          "receipt",
+          "mesh-provider-selected.bundle.json",
+        ),
+        "utf8",
+      ),
+      root,
+    );
+    const rows = [
+      ...root.querySelectorAll(
+        "ul.cv-rcpt-proof:not(.cv-rcpt-proof--folded) > li",
+      ),
+    ];
+    const states = rows.map((r) =>
+      r.matches("[data-trust-fold]")
+        ? "fold"
+        : r.getAttribute("data-check-state"),
+    );
+    expect(states[0]).toBe("fold");
+    expect(states.indexOf("reported")).toBeGreaterThan(0);
+    expect(states.lastIndexOf("reported")).toBeLessThan(
+      states.indexOf("not_checked"),
+    );
   });
 
   it("counts the listed tests in one line that adds up to the rows", async () => {

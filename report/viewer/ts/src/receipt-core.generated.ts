@@ -7871,7 +7871,10 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     var d = this.d, self = this;
     // Failed first, then what was checked or reported, then what was not checked (v14 lists the rows that held first). Only this list
     // is ordered so: the three status circles keep their own order whatever their states.
-    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? 1 : 2; };
+    // The order below, and the folds after the not-checked rows, are the deal receipt's (#3457). The provider receipt, which names
+    // its own fold, keeps its order: passed first after what failed, and what was not checked last.
+    var deal = !passedLabel;
+    var rank = function (c) { return c.state === "failed" ? 0 : c.state === "not_checked" ? (deal ? 1 : 2) : deal ? 2 : 1; };
     shown = shown.map(function (c, i) { return { c: c, i: i }; }).sort(function (a, b) { return rank(a.c) - rank(b.c) || a.i - b.i; }).map(function (e) { return e.c; });
     // Which rows fold: the passed ones (#713 step 5) and, in a fold of their own, the ones the verifier reported (step 6b: a ◐ never folds
     // into "passed", and a ◐ this page produced itself, a partly countersigned copy, is not "your verifier's" and stays a row). The other side's half stays its own row whatever its state, even when this page ran its check (#733, Sherlock2's #729 ruling), and so does the witness when reported: a reader looks for them by name.
@@ -7924,7 +7927,7 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     // After every failed and not-checked row, before the rest: passed, then reported (#3457, Sherlock: what failed or was
     // not checked is read before the fold of what passed).
     var folds = [makeFold("passed"), makeFold("reported")].filter(function (f) { return f !== null; });
-    var above = shown.filter(function (c) { return foldKind(c) === null && (c.state === "failed" || c.state === "not_checked"); }).length;
+    var above = shown.filter(function (c) { return foldKind(c) === null && (c.state === "failed" || (deal && c.state === "not_checked")); }).length;
     rowItems.splice.apply(rowItems, [above, 0].concat(folds));
     return rowItems;
   };
@@ -9491,7 +9494,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "bb7ac86dbb9d363f1057760f94ffe98f427a7eb8f47631c95f2601d7fd13ae07",
+      "script_sha256": "c34517d2f7d2abef1c2f61321d5d266c8436dc34ecb06243bfe4cff3aaba51ac",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9538,7 +9541,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "0c65fbb026db54f83414b957eceb923f4287b794f797431a9a512f2e1558a097",
+      "script_sha256": "d692a3d496d0d9090fa4d31503d0d1313807c815bd649a44a298a85d833feb3d",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9584,7 +9587,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "f5c6b1d3836d4d9916f6d6cd59a79d9a3fa5e545feb044ed6c348aa5884a9e68",
+      "script_sha256": "bb2696091872fe79fe1e0f4a7140f0f7c5ca35287ee1f0ca71bcc3131587c491",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9632,7 +9635,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "b72e6390806221d0e7e1ec5d31c1d7859cf110dddb3ce1f8de629b7aca39d14d",
+      "script_sha256": "414ebb494aa64fd7268238c2aa726edefc4e77a214b2610eb25f6005b4c176c2",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9674,7 +9677,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "8a57f79a6b9c2cacbd83d12d1bac0f4bdf9aa5495dd08205446e08b34d5bae17",
+      "script_sha256": "8121e1919a13b5da5263d216c303cff93a1678169d86a94552629198c0745164",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
