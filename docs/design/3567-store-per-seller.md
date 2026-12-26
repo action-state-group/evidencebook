@@ -9,10 +9,21 @@ not do it: the buyer's agreement also carries the checkpoint key and the shelf l
 every Capsule carries the profile's name as its `operator` (`deal/go/internal/deal/deal_shelf.go:157-159`). So four
 things change together, per seller: **record key, checkpoint key, log id, operator name**.
 
+Every signing identity is per seller, not only the record key: an ML-DSA store also has an Ed25519 signer, which
+signs answers and History cards (`deal/go/internal/deal/deal_shelf.go:123,158-159`). A new seller store never copies an
+existing key: `deal init --signing-key-file` and `--checkpoint-key-file` can (`deal/go/internal/deal/deal.go:1496-1497`),
+and the per-seller path does not use them.
+
+The offerer's evidence address (`ask.url`, `ask.digest`, `deal/go/dealprofile/xdealv1/types.go:188-193`) is a fifth
+value that can repeat: a buyer who makes offers must give each seller its own address, or none.
+
 Test of the built thing: two sellers put their full copies of a deal with the same buyer side by side and find no value
 that identifies the buyer in both, apart from what the buyer gave each to deliver and to pay. Protocol constants, roles
 and a shared pack digest are the same for any buyer and do not count. It is described as "your records do not match
 across sellers", never "sellers cannot match you": the paying account can still show.
+
+The test covers: the first enquiry, offers in both directions, a kept key, an ML-DSA store, the evidence address, a
+second purchase from a seller of the old store, two sellers who send the same deal id, and a restore from backup.
 
 ## Shape
 
@@ -25,19 +36,28 @@ all of that as it is, record format and readers included.
 - **deal tools, second.** A deal is opened in its seller's store, chosen when the offer is received or made and fixed for
   the deal. Commands that take `--deal` find the store by deal id. Listings and `status` read across stores.
 
-Which store a seller gets: the one for the seller the person names. A seller's key in an offer is the only identity the
-tool has for them before agreement; how two shops under one owner, or one shop with a new key, are treated is open.
+**The seller is chosen before anything of the person's is signed or shown**, the first enquiry included: an offer sent
+to a buyer names the buyer's key (`deal/go/open.go:440-441`), and a message fixes it (`docs/design/3410-kind1-signed-messages.md:89-91`),
+so it cannot be swapped afterwards. The person therefore gets a new key to give out per seller, before the seller sends
+anything that names one.
+
+Which store: the one for the seller the person names. A seller's key is the only identity the tool has for them before
+agreement; how two shops under one owner, or one shop with a new key, are treated is open. A deal id is chosen by the
+offerer (`deal/go/dealprofile/x-deal-v1/PROFILE.md:62`), so two stores can hold the same one: a command that finds it in
+more than one store writes nothing and asks which seller.
 
 ## Keys from one secret
 
-One root secret, kept where the profile's signing key is kept today. Each seller's record key, checkpoint key, log id
-and operator name are derived from it and a random seller index, each with its own label, so no two can be computed from
-each other without the root. The backup stays **one file**: the root. The list of seller indexes is not secret and is
-rebuilt from the stores; a lost store's records are gone either way, as today.
+One root secret, kept with the profile's keys. Each seller's record key, Ed25519 signer, checkpoint key, log id and
+operator name are derived from it and a random seller index, each with its own label, so no two can be computed from
+each other without the root. Each store keeps its index and checks at open that its keys derive from the root; a store
+that does not match is refused. A backup needs the root and the stores. The keys of stores made before this (signing,
+checkpoint and the optional ML-DSA seed) stay in the backup as today.
 
 ML-DSA: the 32-byte record seed (`internal/plugin/recordkey/recordkey.go:32-39`) is derived the same way.
 
-No derivation exists in the code today. The function and its labels need a written test vector before use.
+Keys are already derived for a deal's fingerprints (`deal/go/dealprofile/keys.go:195-207`); no derivation of signing
+keys exists. The function and its labels need a written test vector before use.
 
 ## What the witness sees
 
@@ -46,18 +66,20 @@ seller, each registering under its own key and log id. The witness does not lear
 person's, but it can see the same network address and matching tick times. Jitter per store and a host that stamps for
 many people reduce this; neither is proved to hide it. So the claim stays about sellers, not about the witness.
 
-The cost is one registration and one checkpoint per seller per tick.
+The cost grows with the number of sellers: each store registers its own log and checkpoints its active logs on each
+tick. With a host, the witness registers the host's checkpoint instead (`deal/go/internal/deal/deal_host.go:57`).
 
 ## Old deals
 
-The existing store stays as it is and stays readable; its deals finish in it, under its keys. Only new sellers get new
-stores. Nothing is re-signed or moved. Sellers who already hold the old keys can still match each other on those deals,
-and on any later deal a person chooses to keep with the old store.
+The existing store stays as it is and stays readable; its deals finish in it, under its keys. Nothing is re-signed or
+moved. The line is per deal, not per seller: a new deal goes to a seller store by default, also with a seller of the old
+store, and keeping the old identity is the person's explicit choice. Old deals stay matchable among the sellers who
+hold the old keys.
 
 ## The History card (a separate question for Steven)
 
-A card is counted from one shelf and signed by that shelf's signer (`go/store/cadence_history_card.go:108-132`). With a
-store per seller, one card covers one seller. A card over several stores has to name the keys it counts as its holder's,
+A card is counted from one shelf's deals (`deal/go/internal/deal/deal_standard_history3.go:117-137`) and signed by that
+shelf's signer. With a store per seller, one card covers one seller. A card over several stores has to name the keys it counts as its holder's,
 which shows those sellers' deals are one person's: the person's own choice when they show it. Whether such a card
 exists, and its format, is **not decided here**.
 
