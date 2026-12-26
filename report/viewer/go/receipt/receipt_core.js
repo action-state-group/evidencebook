@@ -7009,7 +7009,15 @@
     var count = derivedNode(d, "count", steps.length, steps.map(function (s) { return idSrc(s.record); }));
     var head = [d.el("h4", { class: "cv-rcpt-h" }, [w("deal.happened.title")])];
     // The count is the whole line (Sherlock2 ruled the lede out, #713 step 6b): "3 steps".
-    head.push(this.note(w(steps.length === 1 ? "deal.steps.count.one" : "deal.steps.count", { count: count })));
+    // Sealed steps and private notes are counted apart (#3401): a held order is the holder's own note, never a sealed record.
+    var sealed = w(steps.length === 1 ? "deal.steps.count.one" : "deal.steps.count", { count: count });
+    var notes = own ? seq(model.held) : [];
+    head.push(this.note(notes.length ? d.el("span", {}, [sealed, " · ", w(notes.length === 1 ? "deal.steps.notes.one" : "deal.steps.notes", { count: derivedNode(d, "length", notes.length, notes.map(function (h) { return h.at.src; })) })]) : sealed, { "data-step-count": "" }));
+    // The place of the person's own words, at the top of the list, though no file carries them yet (#3401).
+    // An adjudicator holds neither side's words, so nothing is said to be missing from them.
+    if (model.audience !== "adjudicator") head.push(this.note(w(own ? "deal.request.words" : "deal.request.words.report"), { "data-own-words": "absent" }));
+    // A file that holds one side's records says so once, at the top of the list (#3401).
+    if (steps.length && !steps.some(function (s) { return vof(s.book) === "other"; })) head.push(this.note(w("deal.happened.one_book"), { "data-one-book": "" }));
     // The books' chips live under Technical details and the step marks carry who acted (#713 step 4): no chips and no legend here.
     var held = own ? seq(model.held) : [];
     if (!steps.length && !held.length) return d.el("section", { class: "cv-rcpt-panel", "data-surface": "steps" }, head.concat([this.note(w("deal.steps.none"))]));
@@ -7021,7 +7029,7 @@
         d.el("details", {}, [
           d.el("summary", {}, [
             d.el("span", { class: "cv-rcpt-step__icon", "aria-hidden": "true" }, [self.stepMark(model, book, step)]),
-            d.el("span", { class: "cv-rcpt-step__text" }, (who !== null ? [d.el("span", { class: "cv-rcpt-step__who" }, [who])] : []).concat([d.el("span", { class: "cv-rcpt-step__title" }, [self.stepTitle(model, step)])])),
+            d.el("span", { class: "cv-rcpt-step__text" }, (who !== null ? [d.el("span", { class: "cv-rcpt-step__who" }, [who])] : []).concat([d.el("span", { class: "cv-rcpt-step__title" }, [self.stepTitle(model, step)])]).concat(self.asRecordedMark(model, step))),
             d.el("span", { class: "cv-rcpt-step__time" }, [vof(step.time) !== null && own ? self.v1Time(vof(step.time), step.time.src) : ""]),
           ]),
           d.el("div", { class: "cv-rcpt-step__drawer" }, self.stepDrawer(model, step)),
@@ -7035,6 +7043,12 @@
       self.heldEntries(h).forEach(function (entry) { list.insertBefore(entry, before); });
     });
     return d.el("section", { class: "cv-rcpt-panel", "data-surface": "steps" }, head.concat([list]));
+  };
+  // Where the other side signed nothing, its offer is one side's account of it, never a quotation (#3401). An adjudicator's
+  // copy names books by role (bookRows), and has no "other side".
+  P.asRecordedMark = function (model, step) {
+    if (model.audience === "adjudicator" || !model.shop_unsigned || vof(step.book) !== "holder" || vof(step.kind) !== "agree") return [];
+    return [this.d.el("span", { class: "cv-rcpt-step__who", "data-as-recorded": "" }, [this.say(model, "deal.step.as_recorded")])];
   };
   // A held order as two entries: the pause, with its reasons and its one limit's figures, and the answer.
   P.heldEntries = function (h) {
@@ -7738,8 +7752,10 @@
       if (said !== null) tiles.push({ key: "challenge", label: w(passed !== null ? "deal.tile.challenge.ended" : "deal.tile.challenge"), value: this.timeEl(said.challenge_by, at(said.src, "/ruling/challenge_by")), sub: null });
     }
     return d.el("div", { class: "cv-rcpt-tiles", "data-surface": "tiles" }, tiles.map(function (t) {
-      var parts = [d.el("div", { class: "cv-rcpt-card__label" }, [t.label]), d.el("div", { class: "cv-rcpt-card__value" }, [t.value])];
-      if (t.sub) parts.push(d.el("div", { class: "cv-rcpt-card__note" }, [t.sub]));
+      // The note sits in the value's cell: tiles side by side share their label and value rows, so a note in a row of its own
+      // would hang below the taller of two values, away from the value it is about.
+      var value = d.el("div", { class: "cv-rcpt-card__value" }, [t.value]);
+      var parts = [d.el("div", { class: "cv-rcpt-card__label" }, [t.label]), t.sub ? d.el("div", {}, [value, d.el("div", { class: "cv-rcpt-card__note" }, [t.sub])]) : value];
       // The term a Due tile is for, so a page check can tell it from a term recorded as settled (#680).
       return d.el("div", t.row ? { class: "cv-rcpt-card", "data-tile": t.key, "data-tile-term": t.row } : { class: "cv-rcpt-card", "data-tile": t.key }, parts);
     }));
