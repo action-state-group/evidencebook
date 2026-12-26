@@ -87,7 +87,7 @@ member refuse it: both sides and the adjudicator update first. It is a one-way d
 
 **What a copy carries.** The record travels with its row (`relied_on`); one with no row (a mandate) travels with the
 agreement, in every copy. The signer's object travels with it where it holds no private text (a mandate, a carrier's
-event), so any reader of the copy checks it. An email, or anything that names a person, travels only when the holder
+event), with its nonce, so any reader of the copy recomputes the commitment and checks the signature. An email, or anything that names a person, travels only when the holder
 chooses to open it to a named reader: then that copy carries the bytes, the key and DMARC records and the nonce, with who
 supplied them (the sealing side) and when (the record's `at`), and checks alone (#3542 requirements 4 and 10). A copy
 without the object never says "signed by them": it shows the source, `checked` and `tie` as the holder's statement.
