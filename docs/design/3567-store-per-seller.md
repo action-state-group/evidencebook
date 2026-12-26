@@ -33,8 +33,8 @@ all of that as it is, record format and readers included.
 
 - **capsule-evidence, first.** A way to derive a seller's keys, log id and operator name from one kept secret, and to
   open a set of such stores as one person's: list them, open one, run the cadence of each.
-- **deal tools, second.** A deal is opened in its seller's store, chosen when the offer is received or made and fixed for
-  the deal. Commands that take `--deal` find the store by deal id. Listings and `status` read across stores.
+- **deal tools, second.** A deal is opened in its seller's store, chosen before the first signature or shown key (below) and
+  fixed for the deal. Commands that take `--deal` find the store by deal id. Listings and `status` read across stores.
 
 **The seller is chosen before anything of the person's is signed or shown**, the first enquiry included: an offer sent
 to a buyer names the buyer's key (`deal/go/open.go:440-441`), and a message fixes it (`docs/design/3410-kind1-signed-messages.md:89-91`),
@@ -48,8 +48,8 @@ more than one store writes nothing and asks which seller.
 
 ## Keys from one secret
 
-One root secret, kept with the profile's keys. Each seller's record key, Ed25519 signer, checkpoint key, log id and
-operator name are derived from it and a random seller index, each with its own label, so no two can be computed from
+One root secret, kept with the profile's keys. Each seller's Ed25519 signer (which is also the record key, except in an
+ML-DSA store, where the record key is a second one), checkpoint key, log id and operator name are derived from it and a random seller index, each with its own label, so no two can be computed from
 each other without the root. Each store keeps its index and checks at open that its keys derive from the root; a store
 that does not match is refused. A backup needs the root and the stores. The keys of stores made before this (signing,
 checkpoint and the optional ML-DSA seed) stay in the backup as today.
