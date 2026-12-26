@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""judge_bundle.py says when it judged a whole case set as one, and how many case books it lists (actionstate#3497)."""
+"""judge_bundle.py says when it judged a whole case set as one, and how many case books it lists and carries (actionstate#3497)."""
 from __future__ import annotations
 
 import contextlib
@@ -9,7 +9,7 @@ import unittest
 from test_judge_bundle import compiled_pack, judge_bundle
 
 ROOT_ID, CASE_ID = "a" * 64, "b" * 64
-NOTE = "case set, judged as one"
+NOTE = "case set, judged once"
 
 
 def case_set_bundle(**completeness):
@@ -29,7 +29,16 @@ class JudgedSetNote(unittest.TestCase):
         return err.getvalue()
 
     def test_a_judged_set_says_how_many_case_books_it_held(self):
-        self.assertIn("note: this is a case set, judged as one, once; it lists 2 case book(s).", self.stderr_of(case_set_bundle()))
+        self.assertIn("note: this is a case set, judged once as a whole. It lists 2 case books; this copy carries 0 of "
+                      "them. To judge one record, pass --capsule-id ID.", self.stderr_of(case_set_bundle()))
+
+    def test_a_carried_case_book_is_counted_and_one_is_singular(self):
+        bundle = case_set_bundle()
+        bundle["disclosures"][CASE_ID] = {"agent_input": {"record_type": "case_bundle", "payload_commitments": ["d1"]}}
+        bundle["extensions"] = {"evidencebook/payloads": {"d1": "e30"}}
+        self.assertIn("It lists 2 case books; this copy carries 1 of them.", self.stderr_of(bundle))
+        bundle["disclosures"][ROOT_ID]["agent_input"]["statement"]["cases"] = [{"record": CASE_ID}]
+        self.assertIn("It lists 1 case book; this copy carries 1 of them.", self.stderr_of(bundle))
 
     def test_one_record_of_a_set_says_nothing(self):
         self.assertNotIn(NOTE, self.stderr_of(case_set_bundle(), CASE_ID))
