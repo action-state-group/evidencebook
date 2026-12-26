@@ -94,7 +94,7 @@ describe("cash legs", () => {
     expect(shown(el)).toBe("payment_recorded");
     expect(el.querySelector("[data-term-cash-twice]")).toBeNull();
     expect(el.querySelector("[data-headline]")?.textContent).toBe(
-      "Your agent recorded $40.00 received in cash. You haven't said yet whether the other terms were met.",
+      "Your agent recorded $40.00 received in cash. The other terms are not due yet.",
     );
     expect(el.textContent).toContain("Recorded as received in cash");
     expect(el.querySelector('[data-surface="payment-note"]')?.textContent).toBe(
