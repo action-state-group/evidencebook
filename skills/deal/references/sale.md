@@ -42,7 +42,12 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
 - **Cash the user received** has no rail and no reference: give
   `--payment-ref-type x-deal-v1.cash` alone, with no `--payment-ref`. The record
   takes no `--rail`, is the user's own statement that they received it, and says nothing a rail or
-  the buyer confirms. Running the same amounts again adds no second record.
+  the buyer confirms. Running the same amounts again records
+  nothing: the answer has `"recorded": false` and says when that cash was
+  recorded. Tell the user that line and ask whether this is another payment;
+  never decide it, and ask every time. Only after the user says yes, run the
+  command again with `--second-payment-after` and the answer's
+  `second_payment_after`.
 - **A Lightning payment the user received** can also seal its proof of
   payment: the preimage whose SHA-256 is the payment hash, which the payer also
   holds once it has paid (never the invoice).

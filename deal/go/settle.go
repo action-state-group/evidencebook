@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -397,12 +398,18 @@ type SettleIn struct {
 	// been found and its amount checked.
 	LegRef                    func(check *xdealv1.CheckBody, send *Send) (json.RawMessage, error)
 	Row, Reverses, Supersedes string
-	Status                    string
-	Received, ReceiveFee      int64
-	PaymentRef                json.RawMessage
-	Statements                []xdealv1.StatementItem
-	Marks                     []string
-	RemedyRow                 string
+	// SecondAfter, on cash received, is the payload digest of the recorded
+	// leg this payment follows: the person said it is another payment. A
+	// repeat of that call returns the leg it sealed. Cash carries no
+	// reference, so without it the same money is not recorded again
+	// (actionstate#3522).
+	SecondAfter          string
+	Status               string
+	Received, ReceiveFee int64
+	PaymentRef           json.RawMessage
+	Statements           []xdealv1.StatementItem
+	Marks                []string
+	RemedyRow            string
 	// Rail is the rail the payment ran on (xdealv1.RailSimulated or a real
 	// rail id), sealed on the leg's record; "" leaves it out, as a producer
 	// that did not know the rail does (evidencebook#1185).
@@ -612,7 +619,14 @@ func (s *Store) settlePayee(ctx context.Context, dealID string, in SettleIn) (Ac
 	if err != nil {
 		return Acted{}, err
 	}
-	if seq, err := s.sealedPayeeLike(ctx, a, body, marks, member); err != nil {
+	if ref["type"] == xdealv1.CashType {
+		acted, done, err := s.cashAlready(ctx, a, body, marks, member, in.SecondAfter)
+		if err != nil || done {
+			return acted, err
+		}
+	} else if in.SecondAfter != "" {
+		return Acted{}, fieldError("second-payment-after", " goes with cash: another payment type's reference tells its payments apart")
+	} else if seq, err := s.sealedPayeeLike(ctx, a, body, marks, member); err != nil {
 		return Acted{}, err
 	} else if seq > 0 {
 		return s.again(ctx, a.d, seq, a.book[seq-1])
@@ -662,6 +676,75 @@ func (s *Store) sealedPayeeLike(ctx context.Context, a *actDeal, body xdealv1.Se
 		}
 	}
 	return 0, nil
+}
+
+// cashAlready decides a cash receipt against the same money already in the
+// book: an equal settlement member but for its observed time, reversing,
+// remedying and superseding the same. Statements and marks do not tell two
+// receipts apart. done is false when the call seals a new leg.
+func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.SettleBody, marks []string, member json.RawMessage, after string) (Acted, bool, error) {
+	var seqs []int
+	var digests []string
+	var times []string
+	for i, r := range a.book {
+		b, isSettle := settleOf(r)
+		if !isSettle || !reflect.DeepEqual([]any{b.Reverses, b.RemedyFor, b.Supersedes}, []any{body.Reverses, body.RemedyFor, body.Supersedes}) {
+			continue
+		}
+		held, err := s.SettlementAt(ctx, a.d, i+1)
+		if err != nil {
+			return Acted{}, false, err
+		}
+		if !sameButObservedAt(held, member) {
+			continue
+		}
+		d, err := xdealv1.Digest(r)
+		if err != nil {
+			return Acted{}, false, err
+		}
+		var at struct {
+			ObservedAt string `json:"observed_at"`
+		}
+		if err := json.Unmarshal(held, &at); err != nil {
+			return Acted{}, false, err
+		}
+		seqs, digests, times = append(seqs, i+1), append(digests, d), append(times, at.ObservedAt)
+	}
+	// found is the recorded leg the call answers with: the first after the
+	// one it names, else the latest.
+	found := len(seqs) - 1
+	if after != "" {
+		n := slices.Index(digests, after)
+		if n < 0 {
+			return Acted{}, false, fieldError("second-payment-after", " names no cash receipt of this amount in your own book")
+		}
+		if n == len(seqs)-1 {
+			return Acted{}, false, nil
+		}
+		found = n + 1
+	}
+	if found < 0 {
+		return Acted{}, false, nil
+	}
+	rec := a.book[seqs[found]-1]
+	// Nothing the call says is dropped: what the recorded leg does not carry
+	// is refused, not silently left out.
+	held, _ := settleOf(rec)
+	for _, st := range body.Statements {
+		if !slices.ContainsFunc(held.Statements, func(h xdealv1.StatementItem) bool { return reflect.DeepEqual(h, st) }) {
+			return Acted{}, false, inputError("this cash is already recorded, without that statement: nothing was recorded. Say how the row went with `deal statement`")
+		}
+	}
+	if same, err := sameRecordInput(rec, *held, marks, ""); err != nil {
+		return Acted{}, false, err
+	} else if !same {
+		return Acted{}, false, inputError("this cash is already recorded, without that mark: nothing was recorded. A mark goes on a second payment only when the person says this is another payment")
+	}
+	acted, err := s.again(ctx, a.d, seqs[found], rec)
+	if err == nil && after == "" {
+		acted.CashRecorded = &CashRecorded{Count: len(seqs), ObservedAt: times[found], Digest: digests[found]}
+	}
+	return acted, true, err
 }
 
 // payeeRefundTaken refuses a refund received of a leg that is already being
