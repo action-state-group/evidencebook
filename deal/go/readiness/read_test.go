@@ -441,13 +441,19 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 	// The attempt row says only what the file holds, a sentence each.
 	pack, err := Embedded()
 	require.NoError(t, err)
-	sent := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{Statements: []xdealv1.StatementItem{{Row: "ship", Value: "not_met"}}, ReachedBy: "email"})
+	item := func(row, value string) xdealv1.StatementItem { return xdealv1.StatementItem{Row: row, Value: value} }
+	sent := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{ReachedBy: "email",
+		Statements: []xdealv1.StatementItem{item("ship", "not_met"), item("fit", "not_met"), item("pack", "not_met")}})
+	answer := func(digest string, items ...xdealv1.StatementItem) entry {
+		return sealed(xdealv1.RoleSeller, digest, &xdealv1.StatementBody{Statements: items,
+			Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: "claim"}}})
+	}
 	reply := func(values ...string) entry {
-		body := &xdealv1.StatementBody{Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: "claim"}}}
-		for _, v := range values {
-			body.Statements = append(body.Statements, xdealv1.StatementItem{Row: "ship", Value: v})
+		var items []xdealv1.StatementItem
+		for i, v := range values {
+			items = append(items, item([]string{"ship", "fit", "pack"}[i], v))
 		}
-		return sealed(xdealv1.RoleSeller, "reply", body)
+		return answer("reply", items...)
 	}
 	const cancelled = "your cancel request counts as the attempt; the seller's own record "
 	const answered = "the seller's own record answers your claim: "
@@ -461,6 +467,9 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		{[]entry{sent, reply("not_met")}, answered + "it says the term was not met"},
 		{[]entry{sent, reply("cannot_tell")}, answered + "it says it cannot tell whether the term was met"},
 		{[]entry{sent, reply("met", "not_met", "cannot_tell")}, answered + "it says of the terms that some were met, some were not met, of some it cannot tell"},
+		{[]entry{sent, reply("met", "met")}, answered + "it says the terms were met"},
+		{[]entry{sent, answer("one", item("ship", "met")), answer("two", item("ship", "not_met"))}, answered + "it holds different answers on the same term"},
+		{[]entry{sent, answer("other", item("paid", "met"))}, "the seller's own record answers your claim"},
 		{[]entry{sent, cancel, yes, reply("met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the term was met"},
 		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
 	} {

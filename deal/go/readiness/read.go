@@ -260,7 +260,10 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// asked are the claims that can be answered, sent or not.
 	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
-	said := map[string]bool{}         // what the answers to a sent claim state
+	// disputed are the rows each claim or dispute says were not met; said is
+	// what the answers to a sent one state about them, by row.
+	disputed := map[string]map[string]bool{}
+	said := map[string]map[string]bool{}
 	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
@@ -343,6 +346,12 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			}
 			if buyer && b.Names == nil && slices.ContainsFunc(b.Statements, notMet) {
 				asked[e.digest] = true
+				disputed[e.digest] = map[string]bool{}
+				for _, item := range b.Statements {
+					if notMet(item) {
+						disputed[e.digest][item.Row] = true
+					}
+				}
 				if b.ReachedBy != "" {
 					claims[e.digest] = true
 				}
@@ -350,6 +359,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		case *xdealv1.DisputeBody:
 			if buyer && b.Kind == "dispute" {
 				asked[e.digest] = true
+				disputed[e.digest] = map[string]bool{b.Row: true}
 				if b.ReachedBy != "" {
 					claims[e.digest] = true
 				}
@@ -379,8 +389,15 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				// The attempt counts only a claim whose sending is recorded.
 				if claims[ref.Digest] {
 					f.ClaimUnanswered = false
-					for _, s := range b.Statements {
-						said[s.Value] = true
+					// A statement on another row answers nothing claimed.
+					for _, item := range b.Statements {
+						if !disputed[ref.Digest][item.Row] {
+							continue
+						}
+						if said[item.Row] == nil {
+							said[item.Row] = map[string]bool{}
+						}
+						said[item.Row][item.Value] = true
 					}
 					answer := "the seller's own record answers your claim"
 					if agreement.Role == xdealv1.RoleSeller {
@@ -508,26 +525,36 @@ func supersededLegs(entries []entry) map[string]bool {
 	return out
 }
 
-// saidWords says in words what the answers to a claim state about its terms,
-// "" when they state nothing.
-func saidWords(said map[string]bool) string {
-	words := []struct{ value, one, some string }{
-		{"met", "it says the term was met", "some were met"},
-		{"not_met", "it says the term was not met", "some were not met"},
-		{"cannot_tell", "it says it cannot tell whether the term was met", "of some it cannot tell"},
+// saidWords says in words what the answers to a claim state about the terms
+// claimed, "" when they state nothing about them.
+func saidWords(said map[string]map[string]bool) string {
+	values := map[string]bool{}
+	for _, row := range said {
+		if len(row) > 1 {
+			return "it holds different answers on the same term"
+		}
+		maps.Copy(values, row)
 	}
-	var one string
+	words := []struct{ value, one, all, some string }{
+		{"met", "it says the term was met", "it says the terms were met", "some were met"},
+		{"not_met", "it says the term was not met", "it says the terms were not met", "some were not met"},
+		{"cannot_tell", "it says it cannot tell whether the term was met", "it says it cannot tell whether the terms were met", "of some it cannot tell"},
+	}
+	var only string
 	var some []string
 	for _, w := range words {
-		if said[w.value] {
-			one = w.one
+		if values[w.value] {
+			only = w.one
+			if len(said) > 1 {
+				only = w.all
+			}
 			some = append(some, w.some)
 		}
 	}
 	if len(some) > 1 {
 		return "it says of the terms that " + strings.Join(some, ", ")
 	}
-	return one
+	return only
 }
 
 // A side's typed carrier and tracking are not repeated: they are whatever that
