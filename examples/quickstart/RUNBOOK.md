@@ -16,7 +16,7 @@ conversations through both packs on your own Claude login.
 
 You need macOS on Apple silicon or Linux (amd64 or arm64), with `git`, `curl`, `jq`,
 `python3` 3.10 or later (with its `venv` module), `shasum` and `tar`. `gh` 2.68 or later is
-optional: with it, the set-up also checks the release's signature (no sign-in needed). On a Mac with [Homebrew](https://brew.sh), `brew install gh python@3.12 jq` installs the tools macOS does not
+optional: with it, the set-up also checks the release's signature (no sign-in needed); to install or update it, see <https://github.com/cli/cli#installation>. On a Mac with [Homebrew](https://brew.sh), `brew install gh python@3.12 jq` installs the tools macOS does not
 ship (it may ask you to confirm with `y`, and upgrades `gh` if you have an older one); the `python3` macOS ships is often 3.9, too old, and step 1 then stops and says how to put the Homebrew Python first. Do the steps in order; each gives the commands to
 paste and what to expect. A command block holds only what you paste; output is
 shown apart from it, with the lines to check. A command may print a JSON summary before them, which the step names
@@ -73,7 +73,7 @@ Built from main (`--main`, needs Go, Node and npm):
 ~/outcome-report/evidencebook-skills/examples/quickstart/setup.sh --main
 ```
 
-A checkout made before evidencebook-skills moved into evidencebook still points at the old repository, which holds no `examples/` folder: run one of the two download commands above once first. It moves the checkout's `origin` to `actionstate` (the files and their history are carried over, with new commit ids; the folder keeps the name `evidencebook-skills` so existing checkouts and paths keep working) and updates it; the two commands here work after that. A commit from before this repository's set-up cloned `actionstate` refuses such a checkout when you run its own script: run a download command again instead, with that commit.
+A checkout made before evidencebook-skills moved into actionstate still points at the old repository, which holds no `examples/` folder: run one of the two download commands above once first. It moves the checkout's `origin` to `actionstate` (the files and their history are carried over, with new commit ids; the folder keeps the name `evidencebook-skills` so existing checkouts and paths keep working) and updates it; the two commands here work after that. A commit from before this repository's set-up cloned `actionstate` refuses such a checkout when you run its own script: run a download command again instead, with that commit.
 
 The first two blocks run a script from the `main` branch of this repository;
 read it first at
@@ -92,9 +92,9 @@ release, checks each download against the digest in the release's `pairing.json`
 installing nothing, if GitHub cannot say which release is the latest, there is no company release, or a
 file does not match.
 
-With `--main`, the set-up resolves evidencebook at its
+With `--main`, the set-up resolves actionstate at its
 current `origin/main`, builds `capsulectl` (from capsule-evidence's `main`), its book plugin (with
-the page of the viewer in evidencebook's `report/viewer/`), `capsule-engine` (from `engine/go`) and evidencebook's own plugins (`judge`, `contract`,
+the page of the viewer in actionstate's `report/viewer/`), `capsule-engine` (from `engine/go`) and actionstate's own plugins (`judge`, `contract`,
 `result` and the rest, installed in `~/.local/lib/capsulectl/plugins`) from it
 instead of installing a release, and records
 the commits in `~/outcome-report/resolved.txt`. A main that cannot be fetched or
@@ -887,7 +887,7 @@ Verdicts and counts always come from the signed claims.
   (`jev-1.13.0`, this rubric) returned 6 false passes; see
   [`jev-judge.md`](../../docs/skills/jev-judge.md). A judged `met` is the judge's reading, not
   ground truth.
-- **A tagged release of these folders.** evidencebook's tags and releases cover
+- **A tagged release of these folders.** actionstate's tags and releases cover
   its Go module, its crate and capsulectl, not `compiler/`, `judge/`, `packs/`,
   `skills/` or `examples/`, so step 1 takes `main`. Someone who must hold a fixed
   version of them checks out a commit of their own choosing and keeps it.
