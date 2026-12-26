@@ -178,6 +178,14 @@ class CarryExamples(unittest.TestCase):
             self.assertEqual({"--demo" in b for b in builds}, {demo})
             self.assertIn("--seal", builds[-1])
 
+    def test_the_sample_data_mark_is_refused_on_another_card_before_anything_is_sealed(self):
+        self.args.demo = True
+        with self.assertRaises(EvidenceUnavailable) as caught:
+            run_case_set.publish_report(str(self.ctl), self.args, self.result, None, "obligation", self.work, self.out)
+        self.assertIn("cannot show the sample-data mark", str(caught.exception))
+        self.assertFalse(self.log.exists() and self.log.read_text(), "capsulectl is not run")
+        self.assertFalse(self.out.exists())
+
     def test_a_sealed_page_over_the_limit_is_not_handed_over(self):
         self.args.seal = True
         with mock.patch.dict(os.environ, {"FAKE_BASE": "100"}), mock.patch.object(run_case_set, "PAGE_LIMIT_BYTES", 2800):

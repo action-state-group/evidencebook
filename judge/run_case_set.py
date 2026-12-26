@@ -1013,6 +1013,10 @@ def publish_report(ctl, args, result_path, presentation, card, work, out, plan=N
     the profile's newest window read just before the case set was sealed (window_now), if any. `contract_args`
     are the `book report build` flags of the pack's published contract (contract_handoff), given to every
     build of the page."""
+    if getattr(args, "demo", False) and card != "outcome":
+        # Refused before anything is sealed; `report build` refuses any other page that cannot show the mark.
+        raise EvidenceUnavailable("This page cannot show the sample-data mark: only an Outcomes page over a case set "
+                                  "with conversations does. Nothing was built.")
     sealed = work / "result-sealed.json"
     # capsulectl will not write over a file an earlier run left (`disclose` and `report build` refuse with
     # an unreadable "operation failed"), so each output of this run starts from none.
@@ -1253,8 +1257,9 @@ def main(argv):
     ap.add_argument("--wording-digest", default=None, help="the SHA-256 of --wording's bytes")
     ap.add_argument("--title", default=None)
     ap.add_argument("--demo", action="store_true",
-                    help="mark the page's data as sample data (stated by the publisher; nothing sealed carries it); "
-                         "only an Outcomes page with conversations shows it; never set for real data")
+                    help="Say on the page that its data is sample data. This is the publisher's own statement and is "
+                         "not in the sealed records, so the bundle does not carry it. Only an Outcomes page over a "
+                         "case set with conversations shows it. Never use it for real data.")
     ap.add_argument("--period-label", default=None,
                     help="what the title says the Result covers; default: the --from/--to period, else the selection "
                          "(all cases on the shelf, or one person's cases)")

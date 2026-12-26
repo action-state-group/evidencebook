@@ -462,7 +462,7 @@ func reportCommands() *cobra.Command {
 	build.Flags().Bool("diagnostic", false, "For a bundle that fails verification or is incomplete, write a page marked as a diagnostic page (title, banner and the viewer's failed-bundle callout) instead of none; the command still fails with the bundle's own error. Refused for a bundle that verifies, and with --seal or --permalink")
 	build.Flags().StringArray("candidate-key-file", nil, "A public COSE_Key file (CBOR) of the ML-DSA key that signed a record of the bundle, so the record can be checked; repeatable. With --seal the profile's trusted_cose_keys are used as well. This sets no key policy: the file lets a record be verified, it does not show the key is the producer's")
 	build.Flags().Bool("seal", false, "Also seal the written page's SHA-256 in the book of --profile, with the bundle digest and the Result root, and checkpoint it; `report check` checks a page against it. A --dry-run page is never sealed")
-	build.Flags().Bool("demo", false, "Mark the page's data as sample data (stated by the publisher; nothing sealed carries it). Only an Outcomes page over a case set with conversations shows the mark. Never use it for real data. Cannot be used with --permalink")
+	build.Flags().Bool("demo", false, "Say on the page that its data is sample data. This is the publisher's own statement and is not in the sealed records, so the bundle does not carry it. Only an Outcomes page over a case set with conversations shows it. Never use it for real data. Cannot be used with --permalink.")
 	group.AddCommand(build, reportCheckCommand(), reportFetchCommand(), reportCardsCommand(), reportCheckWordingCommand(), reportDeriveCommand(), reportCoverageCommand())
 	return group
 }

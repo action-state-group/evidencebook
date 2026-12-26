@@ -250,8 +250,9 @@ type View struct {
 	Exchanges []string
 	// Demo marks the page's data as sample data, stated by the publisher
 	// (#2420): nothing sealed carries it, and a page of real data never sets
-	// it. Only an Outcomes page over a case set with conversations shows the
-	// mark. Such a page gets no permalink, which carries the bundle alone.
+	// it. Only an Outcomes page over a case set with conversations shows it,
+	// and Build refuses it on any other page. That page is worded, so it gets
+	// no permalink, which would carry the bundle alone.
 	Demo bool
 }
 
@@ -295,6 +296,61 @@ type Wording struct {
 // contractReportExtension is the block that opts a Result root into the
 // contract report; it carries nothing.
 const contractReportExtension = "contract-report/v1"
+
+// outcomesLayoutID is the viewer's Outcomes layout, which a wording pack
+// selects by id or by the "lines" grouping.
+const outcomesLayoutID = "aac.contract-report.outcomes/v1"
+
+// selectsContractReport reports whether the page's bundle carries a block the
+// viewer draws the contract report from.
+func selectsContractReport(value map[string]interface{}) bool {
+	extensions, _ := value["extensions"].(map[string]interface{})
+	_, contract := extensions[contractReportExtension]
+	_, outcome := extensions["outcome-report/v1"]
+	return contract || outcome
+}
+
+// citesConversation reports whether a claim cites a case of the set: the
+// conversations the Outcomes page counts.
+func citesConversation(claims []evidenceresult.Claim, set *CaseSetCoverage) bool {
+	if set == nil {
+		return false
+	}
+	cases := make(map[string]bool, len(set.Cases))
+	for _, line := range set.Cases {
+		cases[line.Record] = line.Record != ""
+	}
+	for _, claim := range claims {
+		for _, id := range claim.Evidence {
+			if cases[id] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// claimsPlaceByConversation reports whether the claims have the shape the
+// Outcomes layout places: one contract, each claim "<conversation>::<rule>"
+// for a "<group>.<test>" requirement, none twice. Claims of any other shape
+// get the viewer's generic page, which shows no mark. A calibration claim is
+// drawn apart.
+func claimsPlaceByConversation(claims []evidenceresult.Claim) bool {
+	contracts, seen := map[string]bool{}, map[[2]string]bool{}
+	for _, claim := range claims {
+		if claim.Type == "calibration" {
+			continue
+		}
+		conversation, _, found := strings.Cut(claim.ID, "::")
+		group, test, grouped := strings.Cut(claim.RequirementRef, ".")
+		key := [2]string{conversation, claim.RequirementRef}
+		if !found || conversation == "" || !grouped || group == "" || test == "" || seen[key] {
+			return false
+		}
+		seen[key], contracts[claim.ContractRef] = true, true
+	}
+	return len(contracts) == 1
+}
 
 // The forms a Result root takes (Page.Form).
 const (
@@ -382,8 +438,6 @@ type Page struct {
 	worded, contracted, charted, receipted, covered, cased bool
 	// settlement marks a settlement report, which gets no permalink.
 	settlement bool
-	// demo is View.Demo.
-	demo bool
 }
 
 // Build verifies bundle, a held and disclosed Evidence Bundle (JSON) whose
@@ -428,7 +482,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 		}
 	}
 	var wording *emitter.Wording
-	wordedTitle := false
+	wordedTitle, outcomesLayout := false, false
 	if view.Wording != nil {
 		wording = &emitter.Wording{Pack: view.Wording.Pack, SHA256: view.Wording.SHA256}
 		entries, err := emitter.CheckWordingPack(*wording)
@@ -442,6 +496,7 @@ func Build(bundle []byte, view View) (*Page, error) {
 			return nil, refusef("wording: wording pack carries keys the report views do not read (check the spelling): %s", quotedList(unread))
 		}
 		wordedTitle = entries[emitter.WordingTitleKey] != ""
+		outcomesLayout = entries["layout.grouping"] == "lines" || entries["layout.id"] == outcomesLayoutID
 	}
 	var contract checkedContract
 	if view.Contract != nil {
@@ -672,7 +727,13 @@ func Build(bundle []byte, view View) (*Page, error) {
 		options.Contract = &emitter.Contract{Text: view.Contract.Text, SHA256: view.Contract.SHA256}
 	}
 	options.Charts = charts
-	options.Demo, page.demo = view.Demo, view.Demo
+	// A page that would not show the mark is refused rather than written
+	// without it (#2420).
+	if view.Demo && !(view.Card == "outcome" && !diagnostic && outcomesLayout && selectsContractReport(value) &&
+		citesConversation(checked.Claims, page.CaseSet) && claimsPlaceByConversation(checked.Claims)) {
+		return nil, refusal("This page cannot show the sample-data mark: only an Outcomes page over a case set with conversations does. Nothing was built.")
+	}
+	options.Demo = view.Demo
 	// A bundle carries no ML-DSA key: the page checks with the keys this
 	// build was trusted with and says the page's writer supplied them.
 	options.CandidateKeys = pageRecordKeys(view.ProducerKeys, value)
@@ -796,9 +857,6 @@ func (p *Page) Permalink(base string) (string, error) {
 	}
 	if p.settlement {
 		return "", refusal("a settlement report gets no permalink: the permalink carries the bundle alone, and the viewer would say nothing about what it leaves out")
-	}
-	if p.demo {
-		return "", refusal("a page marked as sample data gets no permalink: the permalink carries the bundle alone, and the viewer would not say the data is a sample")
 	}
 	if p.cased {
 		return "", refusal("a page over case books gets no permalink: the permalink carries the bundle alone, and the viewer would state no case")
