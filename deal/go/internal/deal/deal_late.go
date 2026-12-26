@@ -164,7 +164,7 @@ func lateReceiptLine(events []sealedEvent, i int) string {
 		if signedByShop(m.DKIM, shop) {
 			line = fmt.Sprintf("%s arrived. It differs: you approved %s; their confirmation says %s.", arrived, formatMoney(*approved, currency), formatMoney(*total, totalCurrency))
 		} else {
-			line = fmt.Sprintf("%s gives %s. This deal says %s.", arrived, formatMoney(*total, totalCurrency), formatMoney(*approved, currency))
+			line = fmt.Sprintf("%s gives %s. This deal says %s.", sentenceStart(emailNamed(m.DKIM, shop)), formatMoney(*total, totalCurrency), formatMoney(*approved, currency))
 		}
 	}
 	return line

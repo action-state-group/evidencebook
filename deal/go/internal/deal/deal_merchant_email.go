@@ -1116,7 +1116,7 @@ func dealVerifyEmailCommand() *cobra.Command {
 				r["dkim"] = v.Result
 				r["merchant_signed"] = v.Merchant
 				r["signatures"] = v.Signatures
-				r["merchant_says"] = emailVerdictWords(v)
+				r["merchant_says"] = emailVerdictWordsFor(v, dealShop(events))
 				r["we_say"] = ourSealWords
 				r["network"] = "not used: checked against the key record sealed at " + se.Event.At
 				ok = ok && v.Result == "pass" && v.Merchant
@@ -1220,7 +1220,7 @@ func domainWords(signer, apex string) string {
 	case signer == "":
 		return "no signature passed; the sender's domain (apex) is " + apex
 	case orgDomain(signer) == apex:
-		return "signed by " + signer + ", the sender's own domain (apex " + apex + ")"
+		return "signed by " + signer + ", the same organization as the sender (apex " + apex + ")"
 	default:
 		return "signed by " + signer + "; the sender's domain (apex) is " + apex + ": not the same organization"
 	}

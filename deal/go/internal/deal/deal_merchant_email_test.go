@@ -275,7 +275,7 @@ func TestDealMerchantEmailSealVerifyAndMismatch(t *testing.T) {
 	assert.Equal(t, "RSA 2048-bit", row["key_size"])
 	assert.Equal(t, "shop.example", row["signing_domain"])
 	assert.Equal(t, "shop.example", row["merchant_apex"])
-	assert.Equal(t, "signed by shop.example, the sender's own domain (apex shop.example)", row["domains"])
+	assert.Equal(t, "signed by shop.example, the same organization as the sender (apex shop.example)", row["domains"])
 
 	// The receipt email carries the same comparison, in the same words, in
 	// both its plain-text and HTML bodies, under the email's own scope line.
@@ -287,7 +287,7 @@ func TestDealMerchantEmailSealVerifyAndMismatch(t *testing.T) {
 			"DKIM signature: " + row["merchant_says"].(string), "Our seal: " + ourSealWords,
 			"You approved (the amount checked against what you already allowed)", "$48.00",
 			"The merchant's email says (read from the email)", "$64.00", "2026-10-10",
-			"signed by shop.example, the sender's own domain (apex shop.example)", "RSA 2048-bit, sealed when the email was sealed",
+			"signed by shop.example, the same organization as the sender (apex shop.example)", "RSA 2048-bit, sealed when the email was sealed",
 			"Signing domain's key",
 		} {
 			assert.Contains(t, body, want)
@@ -553,7 +553,7 @@ func TestMerchantEmailDMARCPolicies(t *testing.T) {
 }
 
 func TestMerchantDomainWords(t *testing.T) {
-	assert.Equal(t, "signed by mail.shop.example, the sender's own domain (apex shop.example)", domainWords("mail.shop.example", "shop.example"))
+	assert.Equal(t, "signed by mail.shop.example, the same organization as the sender (apex shop.example)", domainWords("mail.shop.example", "shop.example"))
 	assert.Equal(t, "signed by mailer.example; the sender's domain (apex) is shop.example: not the same organization", domainWords("mailer.example", "shop.example"))
 	assert.Equal(t, "no signature passed; the sender's domain (apex) is shop.example", domainWords("", "shop.example"))
 }
@@ -735,4 +735,40 @@ func TestAnEmailThatIsNotTheShopsIsNamedForItsSender(t *testing.T) {
 		emailVerdictWordsFor(verdict("pay.example", "pass", true), shop))
 	assert.False(t, signedByShop(verdict("mail.example", "pass", true), dealWho{Email: "shop@mail.example"}),
 		"a shop's mail provider is not the shop")
+}
+
+// A payment company's different amount is set beside the deal's, in the
+// differences and in the late-receipt line, and concludes nothing.
+func TestAnotherSendersAmountIsShownWithoutAConclusion(t *testing.T) {
+	stubDNS(t, map[string]string{merchantSelector + "._domainkey.shop.example": merchantKeyTXT(t), dmarcName: merchantDMARC(t)})
+	dealID := closedMerchantDeal(t, "4800")
+	withSession(t, func(s *dealSession) {
+		require.NoError(t, s.useDeal(t.Context(), dealID, false))
+		events, err := s.load(t.Context(), dealID)
+		require.NoError(t, err)
+		// The same signed email, on a deal whose shop is someone else.
+		last := -1
+		for i := range events {
+			if events[i].Event.Open != nil {
+				open := *events[i].Event.Open
+				open.Who.Domain = "kettle.example"
+				events[i].Event.Open = &open
+			}
+			if e := events[i].Event.Evidence; e != nil && e.Email != nil {
+				last = i
+			}
+		}
+		require.GreaterOrEqual(t, last, 0)
+		state, err := foldDeal(events)
+		require.NoError(t, err)
+		_, flags := merchantReport(events, state)
+		var text string
+		for _, f := range flags {
+			if f.Kind == "charged_differs" {
+				text = f.Text
+			}
+		}
+		assert.Equal(t, "shop.example's email gives $64.00. This deal says $48.00.", text)
+		assert.Equal(t, "shop.example's email gives $64.00. This deal says $48.00.", lateReceiptLine(events, last))
+	})
 }
