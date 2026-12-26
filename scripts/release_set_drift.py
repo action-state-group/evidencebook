@@ -200,16 +200,24 @@ def go_origin(module: str, version: str) -> tuple[str, str]:
     tmp = go_dir()
     env = dict(os.environ, GOPROXY="direct", GONOPROXY="", GOPRIVATE="", GOWORK="off", GO111MODULE="on",
                GOFLAGS="-modcacherw", GOTOOLCHAIN="local", GOMODCACHE=os.path.join(tmp, "mod"), GIT_TERMINAL_PROMPT="0")
-    try:
-        r = subprocess.run(["go", "list", "-m", "-json", f"{module}@{version}"], cwd=tmp, env=env, capture_output=True,
-                           text=True, stdin=subprocess.DEVNULL, timeout=300)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Cannot(f"cannot run go list for {module}@{version}: {exc}") from exc
-    if r.returncode != 0:
+    # A full fetch of a large repository can stall or drop, so a run or read that fails is tried once more
+    # (actionstate#3486); a version Go refuses is a verdict and is not asked again.
+    for attempt in (1, 2):
+        try:
+            r = subprocess.run(["go", "list", "-m", "-json", f"{module}@{version}"], cwd=tmp, env=env, capture_output=True,
+                               text=True, stdin=subprocess.DEVNULL, timeout=150)  # both together as one was
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            if attempt == 1:
+                continue
+            raise Cannot(f"cannot run go list for {module}@{version}: {exc}") from exc
         why = r.stderr.strip()
+        refused = any(v in why for v in GO_REFUSALS) and not any(f in why for f in READ_FAILURES)
+        if r.returncode == 0 or refused or attempt == 2:
+            break
+    if r.returncode != 0:
         # Go words its verdicts on a version this way, and wraps a failed git or network read in the same words, so a
         # verdict counts as drift only when nothing in it says a read failed.
-        if any(v in why for v in GO_REFUSALS) and not any(f in why for f in READ_FAILURES):
+        if refused:
             raise Drift(why)
         raise Cannot(f"go list {module}@{version} failed: {why}")
     try:
