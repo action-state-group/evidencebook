@@ -423,11 +423,20 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 
 	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel})
 	assert.True(t, f.CancelRequested)
-	assert.Contains(t, f.Gets["credit_due"], "the seller's answer accepting it")
+	assert.NotEqual(t, Held, f.Held["credit_due"], "a request alone")
 
 	f = factsOf(agreement(xdealv1.RoleBuyer), nil, []entry{cancel, refusal})
 	assert.Equal(t, "the seller refused your cancel request", f.Notes["credit_due"])
 	assert.NotEqual(t, Held, f.Held["credit_due"])
+
+	yes := sealed(xdealv1.RoleSeller, "yes", &xdealv1.StatementBody{Names: &xdealv1.StatementNames{CancelRequest: &xdealv1.Ref{Digest: "cancel"}}, Answer: "accepted"})
+	for _, order := range [][]entry{{cancel, yes, refusal}, {cancel, refusal, yes}} {
+		f = factsOf(agreement(xdealv1.RoleBuyer), nil, order)
+		assert.NotEqual(t, Held, f.Held["credit_due"])
+		assert.Equal(t, "the seller both accepted and refused your cancel request", f.Notes["credit_due"])
+		assert.Equal(t, "the seller both accepted and refused the cancel request", f.CancelAnswer)
+		assert.Equal(t, creditDueGet, f.Gets["credit_due"])
+	}
 
 	f = factsOf(agreement(xdealv1.RoleSeller), nil, []entry{claim})
 	assert.Equal(t, "your answer to it (`capsulectl deal statement --answer DIGEST --statement ROW=VALUE`)", f.Gets["claim_answered"])

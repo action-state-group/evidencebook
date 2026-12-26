@@ -204,6 +204,8 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
+const creditDueGet = "the seller's signed word that money is owed back, or the seller's record of the refund"
+
 const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 
 const claimGet = "say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
@@ -387,32 +389,47 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
 			f.CancelReached = true
 		}
-		refused = refused || b.Names.CancelRequest != nil && cancels[b.Names.CancelRequest.Digest] && b.Answer == "refused"
 		// A refund chosen as a remedy is not read: a remedy is an id the
 		// offer names freely, so it does not say "refund".
 		if ref := b.Names.CancelRequest; ref != nil && cancels[ref.Digest] {
-			who := "the seller"
-			if agreement.Role == xdealv1.RoleSeller {
-				who = "you"
-			}
-			switch b.Answer {
-			case "accepted":
-				// An acceptance says the cancellation was agreed, not that a
-				// credit is due: credit_due stays as it is.
-				accepted = true
-				f.CancelAnswer = who + " accepted the cancel request"
-			case "refused":
-				f.CancelAnswer = who + " refused the cancel request"
-			}
+			// Both answers may be held: each is kept, in no order.
+			accepted = accepted || b.Answer == "accepted"
+			refused = refused || b.Answer == "refused"
 		}
 	}
-	if accepted && f.Held["credit_due"] != Held {
-		who := "the seller accepted your cancel request"
+	if accepted || refused {
+		who := "the seller"
 		if agreement.Role == xdealv1.RoleSeller {
-			who = "you accepted the buyer's cancel request"
+			who = "you"
 		}
-		f.Notes["credit_due"] = who
-		f.Gets["credit_due"] = "the seller's signed word that money is owed back, or the seller's record of the refund"
+		switch {
+		case accepted && refused:
+			f.CancelAnswer = who + " both accepted and refused the cancel request"
+		case accepted:
+			f.CancelAnswer = who + " accepted the cancel request"
+		default:
+			f.CancelAnswer = who + " refused the cancel request"
+		}
+	}
+	// An acceptance says the cancellation was agreed, not that a credit is
+	// due: credit_due stays as it is, and the row says what was answered.
+	if f.Held["credit_due"] != Held && (accepted || refused) {
+		buyers := agreement.Role == xdealv1.RoleBuyer
+		switch {
+		case accepted && refused && buyers:
+			f.Notes["credit_due"] = "the seller both accepted and refused your cancel request"
+		case accepted && refused:
+			f.Notes["credit_due"] = "you both accepted and refused the buyer's cancel request"
+		case accepted && buyers:
+			f.Notes["credit_due"] = "the seller accepted your cancel request"
+		case accepted:
+			f.Notes["credit_due"] = "you accepted the buyer's cancel request"
+		case buyers:
+			f.Notes["credit_due"] = "the seller refused your cancel request"
+		default:
+			f.Notes["credit_due"] = "you refused the buyer's cancel request"
+		}
+		f.Gets["credit_due"] = creditDueGet
 	}
 	// A record from the seller is read only under the key the agreement
 	// names: without one, nothing they say can reach this deal.
@@ -444,18 +461,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
 			f.Gets["attempt_to_resolve"] = "record the claim again with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 		}
-		if len(cancels) > 0 {
-			f.CancelRequested = true
-			switch {
-			case f.Held["credit_due"] == Held, accepted:
-			case refused:
-				f.Notes["credit_due"] = "the seller refused your cancel request"
-				f.Gets["credit_due"] = "the seller's signed word that money is owed back"
-			default:
-				f.Notes["credit_due"] = "your cancel request is in your file, with no acceptance of it"
-				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (send them your request's file if you have not; then `capsulectl deal receive FILE`)"
-			}
-		}
+		f.CancelRequested = len(cancels) > 0
 	}
 	// The offer is what both sides signed: a date or address it does not
 	// state cannot be added to this deal.
