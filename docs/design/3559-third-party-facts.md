@@ -10,7 +10,7 @@ beside them the weaker case of a party that signs nothing for us; the agreement 
 This is also the one "signed input" design Steven ruled for a carrier's event (#3408), a mandate, a signed email and a party
 that signs but keeps no book: it follows the [seven choices](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8081171253)
 and [Sherlock's answers](https://github.com/action-state-group/actionstate/issues/3410#issuecomment-8100241039).
-Steven's rulings of 26 December 18:33Z (Buzz `c4ebd3d9`) are taken in as rulings, not questions.
+[Steven's four rulings of 26 December](https://github.com/action-state-group/actionstate/issues/3559#issuecomment-8100354241) are taken in as rulings, not questions.
 Code read at `7113b0da6`. `P` is `deal/go/dealprofile/x-deal-v1/PROFILE.md`, `P0` is the x-deal-v0 one, `I/` is
 `deal/go/internal/deal/`.
 
@@ -87,8 +87,8 @@ name the same commitment. The row's `relied_on` lists it, so a copy of that row 
 member refuse it: both sides and the adjudicator update first. It is a one-way door.
 
 **What a copy carries.** The record travels with its row (`relied_on`); one with no row (a mandate) travels with the
-agreement, in every copy. The signer's object travels with it where it holds no private text (a mandate, a carrier's
-event), with its nonce, so any reader of the copy recomputes the commitment and checks the signature. An email, or anything that names a person, travels only when the holder
+agreement, in every copy. The signer's object travels with it where it holds no private text and nothing that could tie a
+person across sellers (ruled; see the mandate below), with its nonce, so any reader of the copy recomputes the commitment and checks the signature. An email, or anything that names a person, travels only when the holder
 chooses to open it to a named reader: then that copy carries the bytes, the key and DMARC records and the nonce, with who
 supplied them (the sealing side) and when (the record's `at`), and checks alone (#3542 requirements 4 and 10). A copy
 without the object never says "signed by them": it shows the source, `checked` and `tie` as the holder's statement.
@@ -104,7 +104,8 @@ The email's signature is checked and sealed when the email arrives, since those 
 The profile text of this member goes to Steven at its exact head.
 
 Each kind of signed object is declared with what its signature covers. Two more to declare: a signed HTTP message
-([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421): the components it lists; a body only through `Content-Digest`) and
+([RFC 9421](https://www.rfc-editor.org/rfc/rfc9421): the components it lists; a body only where `Content-Digest` is
+covered and the reader recomputes it from the body) and
 [Poppy's](https://github.com/action-state-group/agent-action-capsule/issues/1183) Session token (which agent made which
 request; the operation and the approval are unsigned, so they are only held).
 
@@ -150,21 +151,29 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 ## 6. Two more cases, and the other users of this record
 
 **The carrier saw the complaint (ruled).** The buyer's claim is a deal record. A carrier signs "saw this record" over
-its digest: the proof a notice reached the other side, and a signed input like the rest ("signed by them; signed over
-this deal"). The page states what was signed: the carrier saw it, at its stated time; not that anyone read it. With only
-a delivery email, it reads as that email, checked or not.
+its digest ("signed by them; signed over this deal"). It shows the carrier held the record at a time, not that anyone
+read it. Its first use is this: proof that a complaint reached the shop. With only a delivery email, it reads as that
+email, checked or not.
 
 **The provider's mandate (ruled).** A reader may rely on the person's own signature, or on a mandate from a provider or
 wallet the agreement names. The page always says which: "your agent recorded your yes", "approved through {provider}" or
 "approved with your own key"; the person's signature still reads as missing until it is there. Each side's mandate is
 sealed in its own deal book and travels in its own copy; an absent one reads "no mandate from this side", never a failed
-check. An AP2 mandate signs a checkout, not our agreement: it is "signed over this deal" only where the agreement carries
-that checkout's digest, which x-deal-v1 has no member for today; until then it is matched by the checkout's number. The
-adapter reads a plain JWS mandate and not yet the selective-disclosure (SD-JWT) form
-(`examples/ard/ucp/ap2.py:7-9`). A mandate's other fields are not designed here.
+check. An AP2 mandate signs a checkout, not our agreement, and two agreements can cite one checkout: it is never "signed over
+this deal", only matched, by the checkout's digest where a record of this deal carries it and by its number otherwise.
+The adapter reads a plain JWS mandate and not yet the selective-disclosure (SD-JWT) form (`examples/ard/ucp/ap2.py:7-9`).
+A mandate's other fields are not designed here.
+
+**What a mandate reveals across sellers.** The provider's name and key are shared by all its users and tie nobody on
+their own. A subject or account identifier, the person's or agent's own key (`kid`, or a key binding), a payment
+instrument, or a mandate reused at two sellers would each tie a person across sellers. So a mandate travels in ordinary
+copies only if it carries none of these: a fresh key for the conversation, no stable subject, one mandate per deal.
+Otherwise it is private: opened only when the person chooses, to a named reader, and other copies show the holder's
+statement. Today's mandate forms were not designed for this; a reader cannot assume it.
 
 A standing permission (ruled) shows the seller's side, before the agreement, at most that this seller and these items
-are allowed, never an amount range or a budget; after it, only what the payment rail requires.
+are allowed, never an amount range or a budget; after it, only what the payment rail requires. A mandate held as a signed
+input follows the same rule when it is opened to the other side.
 
 **A carrier's event (#3408)** is this record with `role: carrier`; its format is the carrier's own, not designed here.
 Until a carrier signs, its email is `source: email`. **A party that signs but keeps no book** (#3407) is the "signed by
