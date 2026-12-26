@@ -204,7 +204,7 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
-const creditDueGet = "the seller's signed word that money is owed back, or the seller's record of the refund"
+const creditDueGet = "the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that with your papers for the bank: this check cannot read it"
 
 const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 

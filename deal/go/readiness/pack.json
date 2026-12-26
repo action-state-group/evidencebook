@@ -264,8 +264,8 @@
       "side": "cardholder",
       "rule": "11.11.7.5",
       "rule_text": "The bank gives a credit slip, a cancelled slip or another record that a refund is due",
-      "get": "The seller's signed word that money is owed back, or the seller's record of the refund",
-      "row_digest": "3f3d05e44cdb8be3adb7dd647b15a37503afc8f1cd2b280dc5d9de54fcad1823"
+      "get": "The seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that with your papers for the bank: this check cannot read it",
+      "row_digest": "0d2fe36402c12132539b0fc71e3a8a5c8c75e3c834f06d7aff381271ab4b6b7b"
     },
     {
       "id": "r13_6_merchant_credit_issued",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "1acded0f5a226405eef6e23e023f02f5018625bfb7d1d008f783a9a586832e24",
+  "definition_digest": "feb17d39e514ebfc271fd261fa79b6fa980dce8e223ef05e423dcb623ae60ad5",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }
