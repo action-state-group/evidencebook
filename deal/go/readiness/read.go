@@ -408,6 +408,10 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 					}
 					if words := saidOfClaims(said, disputed); words != "" {
 						answer += ": " + words
+					} else if len(disputed[ref.Digest]) > 1 {
+						answer += ", but says nothing on these terms"
+					} else {
+						answer += ", but says nothing on this term"
 					}
 					f.Notes["attempt_to_resolve"] = answer
 					f.Named["attempt_to_resolve"] = true
@@ -557,27 +561,54 @@ func saidOfClaims(said map[string]map[string]map[string]bool, disputed map[strin
 	if differ {
 		return "it holds different answers to different claims"
 	}
-	words := []struct{ value, one, all, some string }{
-		{"met", "it says the term was met", "it says the terms were met", "some were met"},
-		{"not_met", "it says the term was not met", "it says the terms were not met", "some were not met"},
-		{"cannot_tell", "it says it cannot tell whether the term was met", "it says it cannot tell whether the terms were met", "of some it cannot tell"},
-		{unanswered, "", "", "some it does not answer"},
-	}
-	var only string
-	var some []string
-	for _, w := range words {
-		if first[w.value] {
-			only = w.one
-			if plural {
-				only = w.all
+	if len(first) == 1 {
+		for _, w := range []struct{ value, one, all string }{
+			{"met", "it says the term was met", "it says the terms were met"},
+			{"not_met", "it says the term was not met", "it says the terms were not met"},
+			{"cannot_tell", "it says it cannot tell whether the term was met", "it says it cannot tell whether the terms were met"},
+		} {
+			if first[w.value] && plural {
+				return w.all
 			}
-			some = append(some, w.some)
+			if first[w.value] {
+				return w.one
+			}
 		}
 	}
-	if len(some) > 1 {
-		return "it says of the terms that " + strings.Join(some, ", ")
+	return mixedWords(first)
+}
+
+// mixedWords says what answers that differ between terms state, "" when
+// they state nothing.
+func mixedWords(states map[string]bool) string {
+	var said []string
+	if states["met"] {
+		said = append(said, "some of the terms were met")
 	}
-	return only
+	switch {
+	case states["not_met"] && len(said) > 0:
+		said = append(said, "some were not")
+	case states["not_met"]:
+		said = append(said, "some of the terms were not met")
+	}
+	if states["cannot_tell"] {
+		said = append(said, "it cannot tell for others")
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	words := "it says " + said[0]
+	switch last := len(said) - 1; {
+	case last == 1:
+		words += " and " + said[1]
+	case last > 1:
+		words += ", " + strings.Join(said[1:last], ", ") + ", and " + said[last]
+	}
+	// A claim answered in part never reads as answered in whole.
+	if states[unanswered] {
+		words += "; it does not answer the rest"
+	}
+	return words
 }
 
 // unanswered marks a claimed term no answer states.
