@@ -8,6 +8,7 @@ import hashlib
 import http.server
 import io
 import json
+import re
 import subprocess
 import sys
 import tarfile
@@ -1389,6 +1390,40 @@ def test_install_pins_tolerate_spacing_a_missing_final_newline_and_a_repeat(mini
     (mini / "README.md").write_text("go get github.com/action-state-group/actionstate/deal/go/agentact@v0.0.0-20261223035900-0dd8dab7db06\n")
     rp.rewrite_install_pins(mini, "1.2.0")  # a second release moves both files
     assert "@v1.2.0" in guide.read_text() and "@v1.2.0" in (mini / "README.md").read_text()
+
+
+PAGE = ("Kept: v1.0.0.\n\n## Install a release\n\nThe block below installs `actionstate/v1.0.0`, built for capsulectl v0.1.2.\n"
+        "```bash\nV=v1.0.0 C=v0.1.2\necho \"v1.0.0 installed.\"\n```\n"
+        "Another release of `actionstate/vX.Y.Z`: change `V`.\n\nAfter: v1.0.0.\n")
+
+
+def test_the_install_page_names_the_release_and_its_core(mini):
+    page = mini / "plugin/go/README.md"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(PAGE)
+    assert rp.rewrite_install_page(mini, "1.1.0", "0.1.27") == ["plugin/go/README.md: install release -> v1.1.0"]
+    want = PAGE.replace("`actionstate/v1.0.0`", "`actionstate/v1.1.0`").replace("V=v1.0.0", "V=v1.1.0")
+    want = want.replace('"v1.0.0 installed', '"v1.1.0 installed').replace("v0.1.2", "v0.1.27")
+    assert page.read_text() == want  # outside the section nothing moves
+    assert rp.rewrite_install_page(mini, "1.1.0", "0.1.27") == []
+
+
+def test_the_install_page_without_its_release_line_is_refused(mini):
+    page = mini / "plugin/go/README.md"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(PAGE.replace("V=v1.0.0 C=v0.1.2", "V=main"))
+    with pytest.raises(rp.PlanError, match="no 'Install a release' section"):
+        rp.rewrite_install_page(mini, "1.1.0", "0.1.27")
+
+
+def test_the_real_install_page_can_be_rewritten(tmp_path):
+    page = tmp_path / "plugin/go/README.md"
+    page.parent.mkdir(parents=True)
+    real = (Path(__file__).parent.parent / "plugin/go/README.md").read_text()
+    page.write_text(real)
+    assert rp.rewrite_install_page(tmp_path, "9.9.9", "8.8.8")
+    section = rp.INSTALL_PAGE_SECTION.search(page.read_text()).group(0)
+    assert set(re.findall(r"v[0-9]+\.[0-9]+\.[0-9]+", section)) <= {"v9.9.9", "v8.8.8", "v0.44.0", "v0.44.1"}
 
 
 # ---------------------------------------------------------------- the engine module alone (actionstate#3199)

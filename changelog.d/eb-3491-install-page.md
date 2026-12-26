@@ -1,0 +1,1 @@
+- The install page (`plugin/go/README.md`) installs actionstate/v0.47.0 with capsulectl v0.1.27, and Release · Prepare now moves it with each release (#3491).
