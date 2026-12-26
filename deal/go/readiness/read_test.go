@@ -430,5 +430,5 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 	assert.NotEqual(t, Held, f.Held["credit_due"])
 
 	f = factsOf(agreement(xdealv1.RoleSeller), nil, []entry{claim})
-	assert.Equal(t, "your answer to it (`capsulectl deal statement --answer DIGEST`)", f.Gets["claim_answered"])
+	assert.Equal(t, "your answer to it (`capsulectl deal statement --answer DIGEST --statement ROW=VALUE`)", f.Gets["claim_answered"])
 }

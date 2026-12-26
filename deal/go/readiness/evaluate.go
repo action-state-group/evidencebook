@@ -151,7 +151,7 @@ type RowAnswer struct {
 // only; the others need a claim or a dispute.
 var cancelIsAttempt = []string{"13.3", "13.7"}
 
-const answerGet = "receive the seller's answer to your cancel request (`capsulectl deal receive`)"
+const answerGet = "receive the seller's answer to your cancel request (send them its file if you have not; then `capsulectl deal receive FILE`)"
 
 const (
 	checkAttempt            = "attempt_to_resolve"

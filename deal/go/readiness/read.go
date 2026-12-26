@@ -204,7 +204,7 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
-const referenceGet = "the refund's reference from your payment provider, and record it (`capsulectl deal settle --reverses LEG --payment-ref REF`)."
+const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 
 const claimGet = "say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 
@@ -416,7 +416,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	case agreement.Role == xdealv1.RoleSeller:
 		if len(asked) > 0 && f.Held["claim_answered"] != Held {
 			f.Notes["claim_answered"] = "the buyer's claim is in your file"
-			f.Gets["claim_answered"] = "your answer to it (`capsulectl deal statement --answer DIGEST`)"
+			f.Gets["claim_answered"] = "your answer to it (`capsulectl deal statement --answer DIGEST --statement ROW=VALUE`)"
 		}
 	case agreement.CounterpartyKey.V != nil:
 		if len(asked) > 0 && len(claims) == 0 {
@@ -432,7 +432,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 				f.Gets["credit_due"] = "the seller's signed word that money is owed back"
 			default:
 				f.Notes["credit_due"] = "your cancel request is in your file, with no acceptance of it"
-				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (`capsulectl deal receive`)"
+				f.Gets["credit_due"] = "the seller's answer accepting it, or their signed word that money is owed back (`capsulectl deal receive FILE`)"
 			}
 		}
 	}
