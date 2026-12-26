@@ -305,6 +305,7 @@ import {
   markCaseTextWithheld,
 } from "./case-text-withheld.js";
 import {
+  caseNotCarried,
   isNestedRecord,
   shownRecordId,
   signedEvidence,
@@ -1399,14 +1400,16 @@ function carriedText(result: ResultRoot): "none" | "some" | "all" | undefined {
       );
     });
   const total = result.claims.length;
-  const withheld = result.claims.filter((c) => caseTextWithheld(c)).length;
-  const carried = result.claims.filter(
-    (c) => !caseTextWithheld(c) && isCase(c),
-  ).length;
+  // Withheld, or in a case this copy leaves out.
+  const left = (c: ResultClaim): boolean =>
+    caseTextWithheld(c) || caseNotCarried(c);
+  const withheld = result.claims.filter(left).length;
+  const carried = result.claims.filter((c) => !left(c) && isCase(c)).length;
   if (total === 0) return undefined;
-  if (withheld === total) return "none";
   if (carried === total) return "all";
-  return withheld > 0 && carried > 0 ? "some" : undefined;
+  if (withheld === 0) return undefined;
+  // No claim the page can see was judged on text this copy carries.
+  return carried === 0 ? "none" : "some";
 }
 
 /**
@@ -8712,7 +8715,11 @@ async function drawVerifiedContext(
               ...options.trust,
               copy: copyOf(options),
               signed: signedWith(context.bundle),
-              // Only the Outcomes report says what its copy carries; other case-set pages keep the old line.
+              // Any report over cases says what its copy carries (#3241).
+              cases:
+                caseCount(strip.result) > 0 ||
+                isCaseSetWith(strip.result, readCaseDays(options.caseDays)),
+              // Only the Outcomes report calls itself a copy in the timed sentence.
               caseSet:
                 plan?.drawn?.frame.statesCopyCarried === true &&
                 readCaseDays(options.caseDays) !== undefined,

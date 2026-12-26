@@ -243,7 +243,8 @@ describe("a module cannot rewrite the line under the statement", () => {
     });
     expect(touched).toBe(true);
     const line = root.querySelector<HTMLElement>("[data-banner-checked]")!;
-    expect(line.textContent).toContain("This copy leaves out names");
+    // A case set that carries its text says so, never the deal sentence (#3241).
+    expect(line.textContent).toContain("This copy keeps the conversation text");
     expect(line.hidden).toBe(false);
   });
 });
