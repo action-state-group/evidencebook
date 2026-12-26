@@ -45,7 +45,8 @@ API answer), which the record names.
   receipt, again without checking a signature (`deal/go/settlement/build.go:90-118`). It is sealed by the payee, a party.
 - **Email.** x-deal-v0 seals a DKIM-signed email with the key record captured at that moment, and `verify-email`
   re-checks it offline (`P0:343-373`, `I/deal_merchant_email.go`). On a v1 deal `note --kind evidence --email` works
-  (run at this head), but into the journal, which is never sent (`P:117`): no dispute copy carries it. Noting the same
+  (run at this head), but into the journal, which is never sent (`P:117`): no dispute copy carries it (since #3493 only
+  the holder's own `keep` copy can carry chosen journal records, the holder's words). Noting the same
   email twice seals two records (same run). The words name the sender "merchant" and say "merchant-confirmed", which is
   wrong for a bank. Run with a processor's own signed email (`refunds@pay.example`, on a deal with another shop): it
   reads "merchant-confirmed: ... pay.example sent this email", because "confirmed" means the signature matches the
@@ -71,31 +72,44 @@ email's DKIM.
 ## 4. The record
 
 The agent seals everything it receives about the deal, tied to the deal id (Steven's rule); the v1 journal record of an
-email already carries `deal_id` (same run). What is missing is the way to the other side and into a dispute copy
-(#3542 requirement 4 and requirement 10, which Steven approved: an attachment named by digest with who supplied it, in a bundle that checks alone). So a
-deal-book `statement` gains one member, `outside`, as it gained `order` (`P:351`), so no new record type:
+email already carries `deal_id` (same run). What is missing is the way into a dispute copy (#3542 requirement 4 and
+requirement 10, which Steven approved: an attachment named by digest with who supplied it, in a bundle that checks
+alone). There are two routes, by what the word holds, agreed with the design for a person's own documents
+([#3542 version 2](https://github.com/action-state-group/actionstate/issues/3542#issuecomment-8101174674), which owns the
+copy mechanism):
 
-- `row` (absent for a mandate, which is about the deal), `role` (`payment` | `bank` | `carrier` | `provider`), `source`
-  (`signed` | `email` | `api`);
-- `checked` (the first point of section 1) and `tie` (the second, naming the kinds of field that matched, never their
-  values), as the holder found them. The record carries no sender name or domain, so a reader without the bytes shows the
-  third point as not shown in this copy;
-- `commitment`: salted, over the digests of the exact message bytes and, for email, of the captured key records, the
-  key's source (`dns` | `supplied`) and the DMARC records. The record carries no name, address, card digits or amount
-  from the message. The holder gives a named reader all of these and the nonce together, so the reader can recompute the
-  commitment and re-check the signature offline. With a key the holder supplied, the sender is never shown as checked.
+**Anything private stays in the journal** until the holder says yes: a bank's or processor's email, a person's own
+document, a signed object that names a person, a carrier's "saw this record" (the shop does not need it before a
+dispute, and sending it shows one is being prepared). The other side is never sent it: not in their copy and not in the
+holder's copy for them.
 
-Either side may seal one, on any deal, with empty `statements` (unlike `order`, which is the buyer's only and needs a
-named adjudicator). It is sent to the other side, which must receive it to count later records (`P:351`), so both books
-name the same commitment. The row's `relied_on` lists it, so a copy of that row carries it. Readers from before the
-member refuse it: both sides and the adjudicator update first. It is a one-way door.
+- The record is the journal's `evidence`, which gains the x-deal-v1 overlay it lacks: `row` (absent for a mandate, which
+  is about the deal), `role` (`payment` | `bank` | `carrier` | `provider`; absent for a person's own document), `source`
+  (`signed` | `email` | `api` | `document`), `checked` (the first point of section 1) and `tie` (the second, naming the
+  kinds of field that matched, never their values), as the holder found them.
+- It MUST carry a salted `detail_commitment`, over the digests of the exact message bytes and, for email, of the
+  captured key records, the key's source (`dns` | `supplied`) and the DMARC records. With a key the holder supplied, the
+  sender is never shown as checked.
+- A dispute copy for a named reader carries it in one new member beside `book.words`, `book.attachments`, on a recorded
+  yes that lists that record: the record with its journal inclusion and checkpoint, its openings, and the content only
+  where the yes opens it. The reader recomputes the commitment and re-checks the signature offline, with who supplied
+  the bytes (the holder) and when (the record's `at`). The copy lists these beside the rows, each naming its row.
+- The holder's own readiness answer reads the journal record; today it reads the book only.
 
-**What a copy carries.** The record travels with its row (`relied_on`); one with no row (a mandate) travels with the
-agreement, in every copy. The signer's object travels with it where it holds no private text and nothing that could tie a
-person across sellers (ruled; see the mandate below), with its nonce, so any reader of the copy recomputes the commitment and checks the signature. An email, or anything that names a person, travels only when the holder
-chooses to open it to a named reader: then that copy carries the bytes, the key and DMARC records and the nonce, with who
-supplied them (the sealing side) and when (the record's `at`), and checks alone (#3542 requirements 4 and 10). A copy
-without the object never says "signed by them": it shows the source, `checked` and `tie` as the holder's statement.
+What this gives up against a record both sides hold: the row's `relied_on`, both books naming the same commitment (the
+other side cannot say it saw it), and the later bound from the other side's `seen`. On either route nothing independent
+bounds the time without a witness receipt in the copy.
+
+**A signed object with nothing private that the other side is meant to have before a dispute** (a mandate that ties
+nobody, a carrier's shipping or delivery event) goes in the deal book: a `statement` gains one member, `outside`, as it
+gained `order` (`P:351`), with the same fields and a commitment over the object's digest. Either side may seal one, with
+empty `statements`. It is sent to the other side, which must receive it to count later records (`P:351`), the row's
+`relied_on` lists it, and the object travels with it, with its nonce, so any reader of a copy recomputes the commitment
+and checks the signature.
+
+Both are one-way doors: readers refuse what they do not know. For the journal route only the dispute reader updates
+first; for the deal-book member both sides and the adjudicator do. A copy without the object never says "signed by them":
+it shows the source, `checked` and `tie` as the holder's statement, or nothing.
 
 A signed object, named or not, whose key or domain is a party's, or bound to a party's operator, is shown as "not
 independent", as a referee is (`I/deal_v1_independence.go`). It is shown, never dropped.
@@ -145,7 +159,7 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 3. The email is forwarded to the buyer's other address and noted again. Attached: same signature, nothing new is
    sealed. Inline: a second record, "the holder's record only"; it adds nothing.
 4. It arrives twice from the processor: same signature, nothing new is sealed.
-5. Dispute: the buyer chooses to open the email to the adjudicator, so that copy carries the record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
+5. Dispute: the buyer chooses to open the email to the adjudicator, so that copy (and no copy for the shop) carries the journal record and its opening; the adjudicator recomputes the commitment and re-checks DKIM against them, offline. It reads: the
    signature matches the key the buyer disclosed for the processor's domain (that the domain published it is the
    buyer's word, unless DNS still shows it). It does not read: the money reached the card. The adjudicator weighs it;
    for the bank's own word they need another message, today again an email.
@@ -154,7 +168,7 @@ key (`key_source: dns`) is the holder's word, unless the reader still finds it i
 
 ## 6. Two more cases, and the other users of this record
 
-**The carrier saw the complaint (ruled).** The buyer's claim is a deal record. A carrier signs "saw this record" over
+**The carrier saw the complaint (ruled; the journal route).** The buyer's claim is a deal record. A carrier signs "saw this record" over
 its digest ("signed by them; signed over this deal"). It shows the carrier held the record at a time, not that anyone
 read it. Its first use is this: proof that a complaint reached the shop. With only a delivery email, it reads as that
 email, checked or not.
@@ -163,8 +177,8 @@ email, checked or not.
 wallet the agreement names. The page always says which: "your agent recorded your yes", "approved through {provider}" or
 "approved with your own key". "Approved through {provider}" always carries its tie beside it: "matched to this deal by
 its checkout", and the other-deal sentence where it is matched by number only. The person's signature still reads as missing until it is there. Each side's mandate is
-sealed in its own deal book and travels in its own copy; an absent one reads "no mandate from this side", never a failed
-check. An AP2 mandate signs a checkout, not our agreement, and two agreements can cite one checkout: it is never "signed over
+sealed by that side, on the route its contents allow (section 4); a copy that carries none reads "no mandate from this
+side", never a failed check. An AP2 mandate signs a checkout, not our agreement, and two agreements can cite one checkout: it is never "signed over
 this deal", only matched, by the checkout's digest where a record of this deal carries it and by its number otherwise.
 The adapter reads a plain JWS mandate and not yet the selective-disclosure (SD-JWT) form (`examples/ard/ucp/ap2.py:7-9`).
 A mandate's other fields are not designed here.
@@ -172,9 +186,9 @@ A mandate's other fields are not designed here.
 **What a mandate reveals across sellers.** The provider's name and key are shared by all its users and tie nobody on
 their own. A subject or account identifier, the person's or agent's own key (`kid`, or a key binding), a payment
 instrument, or a mandate reused at two sellers would each tie a person across sellers. So a mandate travels in ordinary
-copies only if it carries none of these: a fresh key for the conversation, no stable subject, one mandate per deal.
-Otherwise it is private: opened only when the person chooses, to a named reader, and other copies show the holder's
-statement. Today's mandate forms were not designed for this; a reader cannot assume it.
+copies (the deal-book route) only if it carries none of these: a fresh key for the conversation, no stable subject, one
+mandate per deal. Otherwise it is private: the journal route, opened only when the person chooses, to a named reader, and
+other copies show nothing of it. Today's mandate forms were not designed for this; a reader cannot assume it.
 
 This design governs our record and copies, not what the payment rail gives the seller: on AP2 the merchant receives the
 mandate at checkout.
@@ -189,11 +203,12 @@ them" case. No link between deals is added.
 
 ## 7. Order of work, if ruled
 
-1. `outside` for email on v1: words that do not say "merchant", one seal per message, carried to a dispute copy; differences read amounts from the signed
-   parts only (today's email differences can read outside them). Readers
-   ship first.
+1. Email and other private words on v1: words that do not say "merchant", one seal per message, the journal overlay
+   and `book.attachments` on the dispute copy; differences read amounts from the signed parts only (today's email
+   differences can read outside them). The dispute reader ships first.
 2. The agreement's optional `outside` list (`{role, row, key | domain}`), which adds only the third point, and signed
-   objects (carrier events and mandates, then AP2 receipts for payments). The list is profile text too: it goes to Steven at
+   objects (the deal-book `outside` member for carrier events and mandates with nothing private, then AP2 receipts for
+   payments). The list is profile text too: it goes to Steven at
    its exact head.
 3. API answers, one rail at a time.
 
@@ -206,6 +221,9 @@ signed object and their ordinary email are taken as they are.
 1. **Is an outside word shown and weighed, and never moves the status by itself?** Recommend **yes**. The dispute
    readiness answer (#3465, the one computed reader that could use it) lists such a word as a document held, with its
    three points, and no line turns to ready on it alone.
-2. **May the record travel to the other side as a commitment, private text opened only to a named reader?** Recommend
-   **yes**. Older readers refuse it, so readers ship first. The alternative, the holder's journal only, never reaches a
-   dispute.
+2. **May a private word stay in the holder's journal and be opened only in the dispute copy, to a named reader, on the
+   holder's yes?** Recommend **yes**. The other side learns nothing before that: a buyer who seals their bank's email
+   does not show the shop they went to their bank. It is a profile change beside the ruling that keeps the person's
+   `words` to their own copy. The alternative, a commitment in the deal book, lets both books name it and bounds it by
+   the other side's `seen`, at the price of telling the other side at once; it stays only for signed objects with
+   nothing private.
