@@ -166,6 +166,7 @@ class CarryExamples(unittest.TestCase):
         self.assertEqual(["--profile" in b for b in builds], [False, False, False, True])
 
     def test_the_sample_data_mark_reaches_every_build_only_when_asked_for(self):
+        self.args.seal = True
         for demo in (False, True):
             self.log.write_text("")
             self.args.demo = demo
@@ -175,6 +176,7 @@ class CarryExamples(unittest.TestCase):
             builds = [c for c in builds if c[:3] == ["book", "report", "build"]]
             self.assertTrue(builds)
             self.assertEqual({"--demo" in b for b in builds}, {demo})
+            self.assertIn("--seal", builds[-1])
 
     def test_a_sealed_page_over_the_limit_is_not_handed_over(self):
         self.args.seal = True
