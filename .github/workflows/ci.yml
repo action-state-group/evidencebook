@@ -562,13 +562,14 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      # Internal runs follow main (standing rule 3): build AAC against checkpointed-local-log's main, as AAC's own
-      # conformance does, through AAC's scripts/cll_source.py (evidencebook#2052). The runner reads vendor/ with
+      # AAC is held at .github/aac-ref, so the log library is held beside it at .github/cll-ref: build AAC against
+      # that checkpointed-local-log commit, the way AAC's own conformance does, through AAC's scripts/cll_source.py (evidencebook#2052). The runner reads vendor/ with
       # -mod=vendor, so the snapshot's go.mod and go.sum replace AAC's in this throwaway checkout before vendoring.
-      - name: Resolve checkpointed-local-log main and record its commit
+      - name: checkpointed-local-log's pinned commit (.github/cll-ref)
         run: |
           cll=agent-action-capsule/scripts/cll_source.py
-          sha=$(python3 "$cll" --ref main resolve)
+          sha=$(grep -v '^#' "$GITHUB_WORKSPACE/evidencebook/.github/cll-ref")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::.github/cll-ref holds no commit"; exit 1; }
           echo "- AAC vectors: action-state-group/checkpointed-local-log at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
           python3 "$cll" --ref "$sha" fetch "$RUNNER_TEMP/cll"
       - name: Vendor AAC's Go dependencies against the checkpointed-local-log snapshot (VECTORS.md setup; the runner itself is offline)
@@ -1598,9 +1599,10 @@ jobs:
           cp evidencebook/ts/test/helpers/viewer-core-text-vectors.ts "$aac/ts/test/helpers/"
           cd "$aac/ts"
           npm ci
-          # checkpointed-local-log main's TS package, as AAC's conformance installs it (evidencebook#2052).
+          # The pinned checkpointed-local-log's TS package (.github/cll-ref), installed as AAC's conformance does (evidencebook#2052).
           cll=../scripts/cll_source.py
-          sha=$(python3 "$cll" --ref main resolve)
+          sha=$(grep -v '^#' "$GITHUB_WORKSPACE/evidencebook/.github/cll-ref")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::.github/cll-ref holds no commit"; exit 1; }
           echo "- TS tests: action-state-group/checkpointed-local-log at \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
           python3 "$cll" --ref "$sha" fetch "$RUNNER_TEMP/cll"
           tgz=$(python3 "$cll" ts-pack "$RUNNER_TEMP/cll" "$RUNNER_TEMP/cll-ts")

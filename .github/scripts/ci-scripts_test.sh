@@ -311,6 +311,8 @@ prepush_plan "pre-push: an engine Result fixture runs the Result producer check 
   "engine check|AAC Result vectors" engine/python/tests/fixtures/evidence-result/coverage-report-result.json
 prepush_plan "pre-push: a viewer change alone runs the viewer's own light check (evidencebook#1629)" \
   "viewer check" report/viewer/ts/src/browser.ts
+prepush_plan "pre-push: the log library's pin alone runs the AAC vectors and the TS tests, as the capsule pin does" \
+  "AAC vectors|TS tests" .github/cll-ref
 prepush_plan "pre-push: a testdata change runs the AAC vectors" \
   "AAC vectors|vector index" testdata/subject/x.json
 prepush_plan "pre-push: engine vectors alone run the engine check and not the AAC vectors" \
