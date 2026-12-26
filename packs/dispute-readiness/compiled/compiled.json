@@ -63,8 +63,8 @@
       "side": "cardholder",
       "rule": "11.11.2.5",
       "rule_text": "The cardholder tried to settle it with the seller first; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)",
-      "row_digest": "4386e76ea3f76274f0fa2d44c28cb0133bce900aa4d0e8c5698daf83ecca7ba4"
+      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`), and receive the seller's answer to it (`capsulectl deal receive FILE`)",
+      "row_digest": "9c2abe564eace19da6bc42981e363b3affe90af36c74de3f41f671151abc73de"
     },
     {
       "id": "r13_1_merchant_credit_issued",
@@ -187,8 +187,8 @@
       "side": "cardholder",
       "rule": "11.11.4.5",
       "rule_text": "The cardholder tried to settle it with the seller first, and cancelling counts as that attempt; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)",
-      "row_digest": "fc404d4b96b196b852d565835a72c8790ec7705b1907ef71c72358a9ae866a4b"
+      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`), and receive the seller's answer to it (`capsulectl deal receive FILE`)",
+      "row_digest": "24d9aff58caf9bd8be595ba1b8eeb38c1796d378dde7262485ef55402d843be5"
     },
     {
       "id": "r13_3_cardholder_return_made",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "b22c8e6eecf26d76f6bd2fe8dfc6c8b442fb99d1fae832081e7419e43856eb50",
+  "definition_digest": "0655ef94bf8b143dd2a0e1e0c13ada028399132e18111f44e51f4fe5a5e48c9e",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }

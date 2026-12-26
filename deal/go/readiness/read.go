@@ -208,7 +208,7 @@ const creditDueGet = "the seller's record of the refund. If the seller only conf
 
 const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 
-const claimGet = "say it in a claim on this deal, with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
+const claimGet = "record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 
 // factsOf is the field table Sherlock accepted (actionstate#3420,
 // issuecomment-8084475558): where it is not plain, a fact is not held.
@@ -264,7 +264,8 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// what the answers to each sent one state about them, by row.
 	disputed := map[string]map[string]bool{}
 	said := map[string]map[string]map[string]bool{} // claim, row, value
-	refused, accepted := false, false               // the seller's answers to a cancel request
+	answered := map[string]bool{}
+	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
 		switch b := e.rec.Body.(type) {
@@ -384,6 +385,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		}
 		for _, ref := range []*xdealv1.Ref{b.Names.Claim, b.Names.Dispute} {
 			if ref != nil && asked[ref.Digest] {
+				answered[ref.Digest] = true
 				f.Held["claim_answered"] = Held
 				f.Notes["claim_answered"] = "as " + whose(e.role) + " record states"
 				// The attempt counts only a claim whose sending is recorded.
@@ -431,6 +433,17 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			refused = refused || b.Answer == "refused"
 		}
 	}
+	// A claim with no answer is not covered by another claim's answer.
+	for claim := range claims {
+		if len(answered) > 0 && !answered[claim] && f.Named["attempt_to_resolve"] {
+			other := "another claim of yours has no answer"
+			if agreement.Role == xdealv1.RoleSeller {
+				other = "another claim of the buyer's has no answer"
+			}
+			f.Notes["attempt_to_resolve"] += "; " + other
+			break
+		}
+	}
 	buyersRequest, record := "your cancel request", "the seller's own record"
 	if agreement.Role == xdealv1.RoleSeller {
 		buyersRequest, record = "the buyer's cancel request", "your own record"
@@ -438,7 +451,11 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	f.CancelAttempt = buyersRequest + " counts as the attempt"
 	switch {
 	case accepted && refused:
-		f.CancelAnswer = "the file holds both an accepted and a refused answer from the seller"
+		answerer := "the seller"
+		if agreement.Role == xdealv1.RoleSeller {
+			answerer = "you"
+		}
+		f.CancelAnswer = "the file holds both an accepted and a refused answer from " + answerer
 	case accepted:
 		f.CancelAnswer = record + " accepts it"
 	case refused:
@@ -492,7 +509,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	case agreement.CounterpartyKey.V != nil:
 		if len(asked) > 0 && len(claims) == 0 {
 			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
-			f.Gets["attempt_to_resolve"] = "record the claim again with how you reached the seller (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 		}
 		f.CancelRequested = len(cancels) > 0
 	}
@@ -509,7 +526,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// nowhere to hold the day.
 	if agreement.Role == xdealv1.RoleBuyer && len(delivery) == 0 && f.Held["date_received"] != Held {
 		f.Held["date_received"] = Unseen
-		f.Notes["date_received"] = "this record has no field for it yet: the offer has no delivery row"
+		f.Notes["date_received"] = "the agreed offer has no delivery row, and nothing can add one after agreement"
 		f.Gets["date_received"] = "your own record of the day it arrived"
 	}
 	return f
