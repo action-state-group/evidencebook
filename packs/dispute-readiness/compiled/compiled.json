@@ -63,8 +63,8 @@
       "side": "cardholder",
       "rule": "11.11.2.5",
       "rule_text": "The cardholder tried to settle it with the seller first; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`), send the seller the file it writes, and receive the seller's answer to it (`capsulectl deal receive FILE`)",
-      "row_digest": "9e31b79fff47fe5fbbfc57ada39b3c653f18cb1487be5f66c1331015bd36acef"
+      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), send the seller the file it writes, and receive the seller's answer to it (`capsulectl deal receive FILE`)",
+      "row_digest": "a02a95d8d87dbd3c757ec218fa15a46a331df478772b2360a40171aff47f97f1"
     },
     {
       "id": "r13_1_merchant_credit_issued",
@@ -187,8 +187,8 @@
       "side": "cardholder",
       "rule": "11.11.4.5",
       "rule_text": "The cardholder tried to settle it with the seller first, and cancelling counts as that attempt; from 23 October 2027 with the date, the contact used and the outcome",
-      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`), send the seller the file it writes, and receive the seller's answer to it (`capsulectl deal receive FILE`)",
-      "row_digest": "2d6bd588793ec5ce3e73fa1127ee0c76fe7907e07a2408d4b9abb3df19ef93f4"
+      "get": "Record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), send the seller the file it writes, and receive the seller's answer to it (`capsulectl deal receive FILE`)",
+      "row_digest": "c957df3115c492c404083633aeec091e5b7da140db69a8f88c4b224504ee7659"
     },
     {
       "id": "r13_3_cardholder_return_made",
@@ -426,6 +426,6 @@
       "row_digest": "60d16fb7ef2cfb8ae343c41cc71b140422fb3f8f53331f72c31d30b160c97ca1"
     }
   ],
-  "definition_digest": "8e5e4e379267ea7a7bb00e1eaf46dc8d19bcfcde933e38569bc2344dbbd5ff6d",
+  "definition_digest": "8f65bc6c3d05e520b0f1b92d791c9e5957d335828ff69bae7140bfa7c5471011",
   "rulebook_edition": "Visa Core Rules and Visa Product and Service Rules, 24 October 2026"
 }

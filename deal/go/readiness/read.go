@@ -509,7 +509,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	case agreement.CounterpartyKey.V != nil:
 		if len(asked) > 0 && len(claims) == 0 {
 			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
-			f.Gets["attempt_to_resolve"] = "record the claim again with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`), and send the seller the file it writes"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes"
 		}
 		f.CancelRequested = len(cancels) > 0
 	}
