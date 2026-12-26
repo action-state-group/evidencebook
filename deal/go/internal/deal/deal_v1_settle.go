@@ -777,7 +777,7 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 	if errors.As(err, &refused) {
 		switch {
 		case refused.Code == dealapi.CodeCashStatement:
-			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added either. Say how the row went with `deal statement`."),
+			return s.cashRefused(c, in, cli.InputError("Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so. Add it with `deal statement`."),
 				"say.cash_refused.statement", nil)
 		case refused.Code == dealapi.CodeCashCorrected:
 			return s.cashRefused(c, in, libErr(err), "say.cash_refused.corrected", nil)
@@ -785,7 +785,7 @@ func (s *dealSession) settlePayee(ctx context.Context, c *cobra.Command, in sett
 			held, added, digest, currency := refused.Args[0], refused.Args[1], refused.Args[2], refused.Args[3]
 			key, v := "say.cash_refused.no_mark", cli.V{"new": added, "amount": spokenMoney(in.received, currency)}
 			if held != "" {
-				key, v["mark"] = "say.cash_refused.mark", strings.Join(strings.Split(held, "\x00"), ", ")
+				key, v["mark"] = "say.cash_refused.mark", strings.Join(strings.Split(held, "\x00"), `", "`)
 			}
 			return s.cashRefused(c, in, cli.InputError(cashMarkRefusal(in, held, added, digest, currency)), key, v)
 		}
@@ -852,10 +852,6 @@ func (a legAmount) said() (amount string, ok bool, err error) {
 // gives the call that changes the mark on the recorded payment: the same
 // call superseding it, which records no second payment.
 func cashMarkRefusal(in settleIn, held, added, digest, currency string) string {
-	on := "with no mark"
-	if held != "" {
-		on = "with the mark `" + strings.Join(strings.Split(held, "\x00"), "`, `") + "`"
-	}
 	cmd := []string{"deal settle --deal", in.dealID}
 	if in.row != "" {
 		cmd = append(cmd, "--row", in.row)
@@ -872,8 +868,12 @@ func cashMarkRefusal(in settleIn, held, added, digest, currency string) string {
 		cmd = append(cmd, "--mark", m)
 	}
 	cmd = append(cmd, "--supersedes", digest, "--out NEW-FILE")
-	return "Not recorded: this cash is already on the deal " + on + ", not `" + added + "`. If this is another " + spokenMoney(in.received, currency) +
-		" payment, say so. To change the mark on the recorded payment, correct it with `" + strings.Join(cmd, " ") + "`."
+	amount := spokenMoney(in.received, currency)
+	said := "with no mark. The mark \"" + added + "\" was not added. If you want it added, or this is another " + amount + " payment, say so."
+	if held != "" {
+		said = "marked \"" + strings.Join(strings.Split(held, "\x00"), `", "`) + "\". The mark was not changed to \"" + added + "\". If you want the mark changed, or this is another " + amount + " payment, say so."
+	}
+	return "Not recorded: this cash is already on the deal, " + said + " To change the mark on the recorded payment, correct it with `" + strings.Join(cmd, " ") + "`."
 }
 
 // cashRefused prints a refused cash receipt with the person's own sentence:

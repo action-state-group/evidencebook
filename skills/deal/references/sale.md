@@ -48,6 +48,13 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   never decide it, and ask every time. Only after the user says yes, run the
   command again with `--second-payment-after` and the answer's
   `second_payment_after`, writing to a new `--out` file.
+  A repeat that says something the recorded payment does not is refused, and
+  `say` tells the user why; do not retry it. After the user says to add the
+  statement, seal it with `deal statement`. After the user says to change the
+  mark, run the `deal settle ... --supersedes` command in `error`, which
+  records no second payment. If instead the user says it is another payment,
+  run the command without the new statement or mark to get
+  `second_payment_after`, then as above with them.
 - **A Lightning payment the user received** can also seal its proof of
   payment: the preimage whose SHA-256 is the payment hash, which the payer also
   holds once it has paid (never the invoice).

@@ -694,7 +694,7 @@ const CodeCashCorrected Code = "cash-corrected"
 // it lacks, the leg's digest, its currency.
 const CodeCashMark Code = "cash-mark"
 
-func quotedMarks(marks []string) string { return "`" + strings.Join(marks, "`, `") + "`" }
+func quotedMarks(marks []string) string { return `"` + strings.Join(marks, `", "`) + `"` }
 
 // cashAlready decides a settled cash receipt against the same money already
 // in the book: a receipt, not a refund, for the same remedy, with an equal
@@ -759,7 +759,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if !slices.Contains(live, found) {
 			// What that call recorded no longer stands, so its repeat is not
 			// answered as a receipt.
-			return Acted{}, false, coded(CodeCashCorrected, "", "Not recorded: the cash that call recorded was later corrected. If this is another payment, say so.")
+			return Acted{}, false, coded(CodeCashCorrected, "", "Not recorded: you already recorded this cash, and that record was later corrected. If this is another payment, say so.")
 		}
 	}
 	if found < 0 {
@@ -771,7 +771,7 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 	held, _ := settleOf(rec)
 	for _, st := range body.Statements {
 		if !slices.ContainsFunc(held.Statements, func(h xdealv1.StatementItem) bool { return reflect.DeepEqual(h, st) }) {
-			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal. Your statement about it was not added either. Say how the row went with Store.Statement.")
+			return Acted{}, false, coded(CodeCashStatement, "", "Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so. Say how the row went with Store.Statement.")
 		}
 	}
 	if i := slices.IndexFunc(marks, func(m string) bool { return !slices.Contains(rec.Block.Marks, m) }); i >= 0 {
@@ -787,11 +787,11 @@ func (s *Store) cashAlready(ctx context.Context, a *actDeal, body xdealv1.Settle
 		if err := json.Unmarshal(member, &got); err != nil {
 			return Acted{}, false, err
 		}
-		on := "with no mark"
+		said := "with no mark. The mark " + quotedMarks(marks[i:i+1]) + " was not added. If you want it added, or this is another payment, say so."
 		if len(rec.Block.Marks) > 0 {
-			on = "with the mark " + quotedMarks(rec.Block.Marks)
+			said = "marked " + quotedMarks(rec.Block.Marks) + ". The mark was not changed to " + quotedMarks(marks[i:i+1]) + ". If you want the mark changed, or this is another payment, say so."
 		}
-		return Acted{}, false, coded(CodeCashMark, "", "Not recorded: this cash is already on the deal "+on+", not "+quotedMarks(marks[i:i+1])+". If this is another payment, say so. To change the mark, record the payment again superseding "+d+".",
+		return Acted{}, false, coded(CodeCashMark, "", "Not recorded: this cash is already on the deal, "+said+" To change the mark, record the payment again superseding "+d+".",
 			strings.Join(rec.Block.Marks, "\x00"), marks[i], d, got.Received.AssetCode)
 	}
 	acted, err := s.again(ctx, a.d, seqs[found], rec)

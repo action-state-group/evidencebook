@@ -86,7 +86,7 @@ func TestASecondCashPaymentOfTheSameAmountNeedsThePersonsYes(t *testing.T) {
 
 	out := filepath.Join(dir, "refused.json")
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", out, "--statement", "paid_as_agreed=met")...), "deal statement")
-	assertCashSaid(t, "Not recorded: this cash is already on the deal. Your statement about it was not added either.",
+	assertCashSaid(t, "Not recorded: this cash is already on the deal. Your statement about it was not added. If you want it added, say so.",
 		cashArgs(h.dealID, "2000", out, "--statement", "paid_as_agreed=met"))
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "5000", out, "--second-payment-after", first["digest"].(string))...), "no cash receipt of this amount")
 	assert.Contains(t, v1Err(t, "settle", "--deal", h.dealID, "--payment-ref-type", "ln.payment_hash", "--payment-ref", v1LnHash,
@@ -133,7 +133,7 @@ func TestACorrectedSecondCashPaymentIsNotRecordedTwice(t *testing.T) {
 		"--receive-fee", "0", "--status", "failed", "--supersedes", second["digest"].(string), "--out", filepath.Join(dir, "failed.json"))
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "stale.json"), "--second-payment-after", first["digest"].(string))...), "later corrected. If this is another payment, say so.")
 	require.NoFileExists(t, filepath.Join(dir, "stale.json"))
-	assertCashSaid(t, "Not recorded: the cash that call recorded was later corrected. If this is another payment, say so.",
+	assertCashSaid(t, "Not recorded: you already recorded this cash, and that record was later corrected. If this is another payment, say so.",
 		cashArgs(h.dealID, "2000", filepath.Join(dir, "stale.json"), "--second-payment-after", first["digest"].(string)))
 	asked := cash()
 	assert.Equal(t, false, asked["recorded"])
@@ -169,9 +169,9 @@ func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
 	bare := dealRun(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "2.json"))...)
 	assert.Equal(t, first["digest"], bare["digest"])
 	refused := v1Err(t, cashArgs(h.dealID, "2000", filepath.Join(dir, "3.json"), "--mark", "kept")...)
-	assert.Contains(t, refused, "Not recorded: this cash is already on the deal with the mark `paid`, not `kept`. If this is another $20 payment, say so.")
+	assert.Contains(t, refused, `Not recorded: this cash is already on the deal, marked "paid". The mark was not changed to "kept".`)
 
-	assertCashSaid(t, "Not recorded: this cash is already on the deal with the mark paid, not kept. If this is another $20 payment, say so.",
+	assertCashSaid(t, `Not recorded: this cash is already on the deal, marked "paid". The mark was not changed to "kept". If you want the mark changed, or this is another $20 payment, say so.`,
 		cashArgs(h.dealID, "2000", filepath.Join(dir, "3.json"), "--mark", "kept"))
 
 	// The command the refusal gives corrects the mark and records no second
@@ -190,8 +190,8 @@ func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
 	cash := dealRun(t, cashArgs(h.dealID, "3000", filepath.Join(dir, "6.json"))...)
 	assert.NotContains(t, cash, "recorded")
 	assert.Contains(t, v1Err(t, cashArgs(h.dealID, "3000", filepath.Join(dir, "7.json"), "--mark", "kept")...),
-		"already on the deal with no mark, not `kept`. If this is another $30 payment")
-	assertCashSaid(t, "Not recorded: this cash is already on the deal with no mark, not kept. If this is another $30 payment, say so.",
+		`with no mark. The mark "kept" was not added.`)
+	assertCashSaid(t, `Not recorded: this cash is already on the deal with no mark. The mark "kept" was not added. If you want it added, or this is another $30 payment, say so.`,
 		cashArgs(h.dealID, "3000", filepath.Join(dir, "7.json"), "--mark", "kept"))
 }
 
@@ -200,7 +200,7 @@ func TestARepeatedCashReceiptAddsNoMark(t *testing.T) {
 func TestTheCashMarkCorrectionKeepsTheCall(t *testing.T) {
 	said := cashMarkRefusal(settleIn{dealID: "deal-1", row: "paid_as_agreed", remedyRow: "item_delivered", status: "settled",
 		received: 2000, statements: []string{"paid_as_agreed=met"}, marks: []string{"kept"}}, "paid\x00sent", "kept", "abc", "JPY")
-	assert.Contains(t, said, "with the mark `paid`, `sent`, not `kept`. If this is another "+spokenMoney(2000, "JPY")+" payment")
+	assert.Contains(t, said, `marked "paid", "sent". The mark was not changed to "kept". If you want the mark changed, or this is another `+spokenMoney(2000, "JPY")+" payment")
 	assert.Contains(t, said, "--remedy-row item_delivered --statement paid_as_agreed=met --mark kept --supersedes abc --out NEW-FILE`")
 }
 
@@ -221,6 +221,10 @@ func assertCashSaid(t *testing.T, want string, args []string) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &out), stdout)
 	assert.Equal(t, want, out["say"])
 	assert.Equal(t, false, out["recorded"])
+	assert.Contains(t, out["error"], "Not recorded:")
+	if strings.Contains(want, "mark") {
+		assert.Contains(t, out["error"], "--supersedes", "the agent's command")
+	}
 }
 
 // Cash takes no reference and no qualifier, is never paid under a check, and
