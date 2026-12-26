@@ -261,9 +261,9 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
 	// disputed are the rows each claim or dispute says were not met; said is
-	// what the answers to a sent one state about them, by row.
+	// what the answers to each sent one state about them, by row.
 	disputed := map[string]map[string]bool{}
-	said := map[string]map[string]bool{}
+	said := map[string]map[string]map[string]bool{} // claim, row, value
 	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
@@ -394,16 +394,19 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 						if !disputed[ref.Digest][item.Row] {
 							continue
 						}
-						if said[item.Row] == nil {
-							said[item.Row] = map[string]bool{}
+						if said[ref.Digest] == nil {
+							said[ref.Digest] = map[string]map[string]bool{}
 						}
-						said[item.Row][item.Value] = true
+						if said[ref.Digest][item.Row] == nil {
+							said[ref.Digest][item.Row] = map[string]bool{}
+						}
+						said[ref.Digest][item.Row][item.Value] = true
 					}
 					answer := "the seller's own record answers your claim"
 					if agreement.Role == xdealv1.RoleSeller {
 						answer = "your own record answers the buyer's claim"
 					}
-					if words := saidWords(said); words != "" {
+					if words := saidOfClaims(said, disputed); words != "" {
 						answer += ": " + words
 					}
 					f.Notes["attempt_to_resolve"] = answer
@@ -525,9 +528,25 @@ func supersededLegs(entries []entry) map[string]bool {
 	return out
 }
 
-// saidWords says in words what the answers to a claim state about the terms
-// claimed, "" when they state nothing about them.
-func saidWords(said map[string]map[string]bool) string {
+// saidOfClaims says what the answers state, claim by claim: one sentence
+// when every answered claim reads the same.
+func saidOfClaims(said map[string]map[string]map[string]bool, disputed map[string]map[string]bool) string {
+	words := map[string]bool{}
+	for claim, rows := range said {
+		words[saidWords(rows, len(disputed[claim]))] = true
+	}
+	if len(words) > 1 {
+		return "it holds different answers to different claims"
+	}
+	for w := range words {
+		return w
+	}
+	return ""
+}
+
+// saidWords says in words what the answers to one claim state about the
+// terms it claims, of which there are claimed.
+func saidWords(said map[string]map[string]bool, claimed int) string {
 	values := map[string]bool{}
 	for _, row := range said {
 		if len(row) > 1 {
@@ -545,11 +564,15 @@ func saidWords(said map[string]map[string]bool) string {
 	for _, w := range words {
 		if values[w.value] {
 			only = w.one
-			if len(said) > 1 {
+			if claimed > 1 {
 				only = w.all
 			}
 			some = append(some, w.some)
 		}
+	}
+	// A claim answered in part never reads as answered in whole.
+	if len(said) < claimed {
+		some = append(some, "some it does not answer")
 	}
 	if len(some) > 1 {
 		return "it says of the terms that " + strings.Join(some, ", ")

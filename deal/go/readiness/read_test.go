@@ -463,14 +463,14 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 	}{
 		{[]entry{cancel, yes}, cancelled + "accepts it"},
 		{[]entry{cancel, refusal}, cancelled + "refuses it"},
-		{[]entry{sent, reply("met")}, answered + "it says the term was met"},
-		{[]entry{sent, reply("not_met")}, answered + "it says the term was not met"},
-		{[]entry{sent, reply("cannot_tell")}, answered + "it says it cannot tell whether the term was met"},
+		{[]entry{sent, reply("met")}, answered + "it says of the terms that some were met, some it does not answer"},
+		{[]entry{sent, reply("met", "met", "met")}, answered + "it says the terms were met"},
+		{[]entry{sent, reply("not_met", "not_met", "not_met")}, answered + "it says the terms were not met"},
+		{[]entry{sent, reply("cannot_tell", "cannot_tell", "cannot_tell")}, answered + "it says it cannot tell whether the terms were met"},
 		{[]entry{sent, reply("met", "not_met", "cannot_tell")}, answered + "it says of the terms that some were met, some were not met, of some it cannot tell"},
-		{[]entry{sent, reply("met", "met")}, answered + "it says the terms were met"},
 		{[]entry{sent, answer("one", item("ship", "met")), answer("two", item("ship", "not_met"))}, answered + "it holds different answers on the same term"},
 		{[]entry{sent, answer("other", item("paid", "met"))}, "the seller's own record answers your claim"},
-		{[]entry{sent, cancel, yes, reply("met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the term was met"},
+		{[]entry{sent, cancel, yes, reply("met", "met", "met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the terms were met"},
 		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
 	} {
 		facts := factsOf(agreement(xdealv1.RoleBuyer), nil, c.entries)
