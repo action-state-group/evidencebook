@@ -132,7 +132,7 @@ func TestAClaimNobodyWasReachedWithIsNotAnAttempt(t *testing.T) {
 	f = factsOf(&xdealv1.AgreeBody{Role: xdealv1.RoleBuyer}, nil, []entry{
 		sealed(buyer, "claim", &xdealv1.DisputeBody{Kind: "dispute", ReachedBy: "deal_channel"}),
 	})
-	assert.Equal(t, "you recorded a claim and how you say you sent it; no answer from the seller recorded", f.Notes["attempt_to_resolve"])
+	assert.Equal(t, "you recorded a claim and the way you said you would send it; no answer from the seller recorded", f.Notes["attempt_to_resolve"])
 }
 
 func TestMoneyOwedBackIsNotMoneyPaidBack(t *testing.T) {

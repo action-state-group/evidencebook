@@ -482,7 +482,7 @@ that does not check against the other side's agreement (another adjudicator
 or forum), is refused. --answer also takes a claim's digest: a statement of the
 other side with a not_met row.
 
---reached-by says, on your own claim, how you say you sent it to the other side;
+--reached-by says, on your own claim, the way you say you will send it to the other side;
 it is your statement, not proof that it arrived.
 --cancel-request is the buyer asking to cancel the placed order (run it once to
 see what it would seal, then again with --confirm after the person agrees), and

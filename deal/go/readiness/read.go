@@ -372,9 +372,9 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		f.ClaimUnanswered = true
 		// What a side records about reaching the other is its own statement,
 		// never that the other was reached.
-		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and how they say they sent it; you recorded no answer"
+		f.Notes["attempt_to_resolve"] = "the buyer recorded a claim and the way they said they would send it; you recorded no answer"
 		if agreement.Role == xdealv1.RoleBuyer {
-			f.Notes["attempt_to_resolve"] = "you recorded a claim and how you say you sent it; no answer from the seller recorded"
+			f.Notes["attempt_to_resolve"] = "you recorded a claim and the way you said you would send it; no answer from the seller recorded"
 		}
 	}
 	// The seller's answers, after every claim and request is known.
@@ -509,7 +509,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	case agreement.CounterpartyKey.V != nil:
 		if len(asked) > 0 && len(claims) == 0 {
 			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
-			f.Gets["attempt_to_resolve"] = "record the claim again with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes that way"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes"
 		}
 		f.CancelRequested = len(cancels) > 0
 	}

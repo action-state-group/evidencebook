@@ -44,7 +44,7 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 	dealRun(t, "statement", "--deal", h.dealID, "--statement", "paid_as_agreed=not_met", "--reached-by", "email", "--out", filepath.Join(dir, "claim.json"))
 	checkpointDeals(t)
 	claimed := readinessRun(t, "--deal", h.dealID, "--dispute-readiness", "13.1")
-	assert.Contains(t, claimed, "you tried to resolve it with the seller first: in your file, you recorded a claim and how you say you sent it; no answer from the seller recorded.")
+	assert.Contains(t, claimed, "you tried to resolve it with the seller first: in your file, you recorded a claim and the way you said you would send it; no answer from the seller recorded.")
 
 	dealRun(t, "note", "--deal", h.dealID, "--kind", "message", "--input", writeJSON(t, `{"from":"user","text":"it is unused"}`))
 	back := []string{"perform", "--deal", h.dealID, "--act", "return_unused", "--observed", "carrier_scan",
