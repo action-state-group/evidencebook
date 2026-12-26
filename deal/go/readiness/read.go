@@ -208,7 +208,7 @@ const creditDueGet = "the seller's record of the refund. If the seller only conf
 
 const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 
-const claimGet = "record your claim on this deal with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
+const claimGet = "record your claim on this deal with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL`)"
 
 // factsOf is the field table Sherlock accepted (actionstate#3420,
 // issuecomment-8084475558): where it is not plain, a fact is not held.
@@ -509,7 +509,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	case agreement.CounterpartyKey.V != nil:
 		if len(asked) > 0 && len(claims) == 0 {
 			f.Notes["attempt_to_resolve"] = "your claim in this file does not say how you sent it"
-			f.Gets["attempt_to_resolve"] = "record the claim again with how you say you sent it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes"
+			f.Gets["attempt_to_resolve"] = "record the claim again with how you will send it (`capsulectl deal statement --statement ROW=not_met --reached-by CHANNEL --out FILE`), and send the seller the file it writes that way"
 		}
 		f.CancelRequested = len(cancels) > 0
 	}
