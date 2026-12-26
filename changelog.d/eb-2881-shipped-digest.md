@@ -1,0 +1,1 @@
+- `deal admit --input` takes an `asg/` admission pack only at the digest a published version of that name has; an edited copy takes a name of its own. The answer names a newer published version when there is one (#2881).

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	dealapi "github.com/action-state-group/actionstate/deal/go"
@@ -111,13 +112,21 @@ func dealAdmitCommand() *cobra.Command {
 			// A decision under a retail pack this plugin carries is made only
 			// by --pack, from the deal's own sealed facts: an output the agent
 			// brings could rest on any inputs.
-			if retail, err := outputUnderRetail(raw); err != nil {
+			packs, err := outputPacks(raw)
+			if err != nil {
 				return err
-			} else if retail {
+			}
+			if slices.ContainsFunc(packs, func(p namedPack) bool { return isRetailDigest(p.Digest) }) {
 				// With no profile selected, the built-in words are used.
 				p, _ := cli.Selected(c)
 				s := &dealSession{p: p}
 				return sayRulesRefusal(c, p, s.refusedByRules("retail.refused.wrong_command", "this capsule-engine output is under the retail rules pack, whose decision `deal admit` makes itself from the deal's sealed facts: run `deal admit --deal ID --pack PACK` instead"))
+			}
+			for _, p := range packs {
+				if strings.HasPrefix(p.ID, "asg/") && publishedAdmissionPacks[p.ID] != p.Digest {
+					return cli.InputError("--input was decided under " + p.ID + " at digest " + p.Digest + ", which this plugin knows no published pack by: " +
+						"an edited copy takes a name of its own (`capsule-engine admission pack`); a newer published pack needs a newer capsulectl-deal")
+				}
 			}
 			// The decision is read before the store is opened, at the deal
 			// clock's time: a refusal of the input comes first.
@@ -143,7 +152,14 @@ func dealAdmitCommand() *cobra.Command {
 				if err != nil {
 					return admitErr(err)
 				}
-				return cli.Output(c, map[string]any{"deal_id": dealID, "admit": digest})
+				out := map[string]any{"deal_id": dealID, "admit": digest}
+				// A published pack that is not its newest version is named, with the newer one.
+				for _, p := range packs {
+					if newer := newerPublished(p.ID); publishedAdmissionPacks[p.ID] != "" && newer != "" {
+						out["pack"], out["newer_pack"] = p.ID, newer
+					}
+				}
+				return cli.Output(c, out)
 			})
 		},
 	}
@@ -155,56 +171,83 @@ func dealAdmitCommand() *cobra.Command {
 	return cmd
 }
 
-// outputUnderRetail is whether a capsule-engine output names a retail pack
-// this plugin carries, in its pack, any composed pack or its admit body. The
-// members are found as ParseAdmission's lenient reader finds them (any
-// spelling of their names), and an output whose pack members cannot be read
-// is refused here, so no reading of them differs from ParseAdmission's.
-func outputUnderRetail(raw []byte) (bool, error) {
+// newerPublished is the newest published version of id's pack when it is
+// newer than id, else "".
+func newerPublished(id string) string {
+	cut := strings.LastIndex(id, "/") + 1
+	newest := id
+	for other := range publishedAdmissionPacks {
+		if strings.HasPrefix(other, id[:cut]) && newerVersion(other[cut:], newest[cut:]) {
+			newest = other
+		}
+	}
+	if newest == id {
+		return ""
+	}
+	return newest
+}
+
+// newerVersion is whether the dotted version a comes after b, part by part as numbers.
+func newerVersion(a, b string) bool {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range min(len(as), len(bs)) {
+		x, _ := strconv.Atoi(as[i])
+		y, _ := strconv.Atoi(bs[i])
+		if x != y {
+			return x > y
+		}
+	}
+	return len(as) > len(bs)
+}
+
+// namedPack is one pack a capsule-engine output names: the id is empty for
+// the admit body, which carries the digest alone.
+type namedPack struct {
+	ID     string `json:"id"`
+	Digest string `json:"digest"`
+}
+
+// outputPacks are the packs a capsule-engine output names: its pack, any
+// composed pack and its admit body's. The members are found as
+// ParseAdmission's lenient reader finds them (any spelling of their names),
+// and an output whose pack members cannot be read is refused here, so no
+// reading of them differs from ParseAdmission's.
+func outputPacks(raw []byte) ([]namedPack, error) {
 	var members map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &members); err != nil {
-		return false, nil // ParseAdmission refuses it
+		return nil, nil // ParseAdmission refuses it
 	}
 	unreadable := cli.InputError("--input's pack members cannot be read: pass capsule-engine's output unchanged")
+	var packs []namedPack
 	for k, v := range members {
-		var digests []string
 		switch strings.ToLower(k) {
 		case "pack":
-			var p *struct {
-				Digest string `json:"digest"`
-			}
+			var p *namedPack
 			if json.Unmarshal(v, &p) != nil {
-				return false, unreadable
+				return nil, unreadable
 			}
 			if p != nil {
-				digests = append(digests, p.Digest)
+				packs = append(packs, *p)
 			}
 		case "packs":
-			var ps []struct {
-				Digest string `json:"digest"`
-			}
+			var ps []namedPack
 			if json.Unmarshal(v, &ps) != nil {
-				return false, unreadable
+				return nil, unreadable
 			}
-			for _, p := range ps {
-				digests = append(digests, p.Digest)
-			}
+			packs = append(packs, ps...)
 		case "admit":
 			var a *struct {
 				PackDigest string `json:"pack_digest"`
 			}
 			if json.Unmarshal(v, &a) != nil {
-				return false, unreadable
+				return nil, unreadable
 			}
 			if a != nil {
-				digests = append(digests, a.PackDigest)
+				packs = append(packs, namedPack{Digest: a.PackDigest})
 			}
 		}
-		if slices.ContainsFunc(digests, isRetailDigest) {
-			return true, nil
-		}
 	}
-	return false, nil
+	return packs, nil
 }
 
 // reusedOutput does not say "sealed": the other decision may only be bound, by

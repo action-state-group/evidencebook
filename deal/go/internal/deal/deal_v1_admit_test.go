@@ -332,3 +332,39 @@ func TestDealAdmitRefusesWhenTheJournalCannotBeRead(t *testing.T) {
 		assert.Empty(t, own, "nothing was bound")
 	})
 }
+
+// An --input output that names a published asg/ pack at another digest
+// than the published one is an edited copy under the shared name (actionstate#2881).
+func TestDealAdmitInputRefusesAnEditedPublishedPack(t *testing.T) {
+	h := receivedOffer(t)
+	const id = "asg/admission_baseline/1.4.0"
+	edited := strings.Repeat("e", 64)
+	for _, name := range []func(out map[string]any){
+		func(out map[string]any) { out["pack"] = map[string]any{"id": id, "digest": edited} },
+		func(out map[string]any) { out["packs"] = []any{map[string]any{"id": id, "digest": edited}} },
+	} {
+		input := engineOutput(t, "GO", true, func(out map[string]any) {
+			name(out)
+			if p, ok := out["pack"].(map[string]any); ok && p["id"] == id {
+				out["admit"].(map[string]any)["pack_digest"] = edited
+			}
+		})
+		assert.Contains(t, v1Err(t, "admit", "--deal", h.dealID, "--input", input), "knows no published pack by")
+	}
+	assert.Empty(t, admissionEvents(t, h.dealID), "nothing sealed")
+}
+
+// An earlier published version is taken, and the answer names the newer one.
+func TestDealAdmitSaysWhenAPublishedPackIsNotTheNewest(t *testing.T) {
+	h := receivedOffer(t)
+	const id = "asg/admission_baseline/1.0.0"
+	digest := publishedAdmissionPacks[id]
+	input := engineOutput(t, "GO", true, func(out map[string]any) {
+		out["pack"] = map[string]any{"id": id, "digest": digest}
+		out["admit"].(map[string]any)["pack_digest"] = digest
+	})
+	res := dealRun(t, "admit", "--deal", h.dealID, "--input", input)
+	assert.Equal(t, id, res["pack"])
+	assert.Equal(t, newerPublished(id), res["newer_pack"])
+	assert.NotEmpty(t, res["newer_pack"])
+}
