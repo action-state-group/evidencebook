@@ -55,6 +55,9 @@ threads already open (see [LEGACY-X-DEAL-V0.md](../LEGACY-X-DEAL-V0.md)).
   records no second payment. If instead the user says it is another payment,
   run the command without the new statement or mark to get
   `second_payment_after`, then as above with them.
+  If `say` says that record was later corrected, drop
+  `--second-payment-after` and run the command again: it either records the
+  payment or answers with a new `second_payment_after` to ask about.
 - **A Lightning payment the user received** can also seal its proof of
   payment: the preimage whose SHA-256 is the payment hash, which the payer also
   holds once it has paid (never the invoice).
