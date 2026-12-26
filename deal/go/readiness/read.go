@@ -204,7 +204,7 @@ func legStatus(pair []byte) (status, reference string, err error) {
 
 const statusSettled = "settled"
 
-const creditDueGet = "the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that with your papers for the bank: this check cannot read it"
+const creditDueGet = "the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that for the bank: this check cannot read it."
 
 const referenceGet = "the refund's reference from your payment provider, kept with this file: the record cannot take it now."
 
@@ -260,6 +260,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 	// asked are the claims that can be answered, sent or not.
 	asked := map[string]bool{} // a claim's or a dispute's digest
 	cancels := map[string]bool{}
+	said := map[string]bool{}         // what the answers to a sent claim state
 	refused, accepted := false, false // the seller's answers to a cancel request
 	for _, e := range entries {
 		buyer := e.role == xdealv1.RoleBuyer
@@ -375,14 +376,21 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			if ref != nil && asked[ref.Digest] {
 				f.Held["claim_answered"] = Held
 				f.Notes["claim_answered"] = "as " + whose(e.role) + " record states"
-				var values []string
-				for _, s := range b.Statements {
-					values = append(values, s.Value)
-				}
 				// The attempt counts only a claim whose sending is recorded.
 				if claims[ref.Digest] {
 					f.ClaimUnanswered = false
-					f.Notes["attempt_to_resolve"] = "as " + whose(e.role) + " record answers it: " + strings.Join(values, ", ")
+					for _, s := range b.Statements {
+						said[s.Value] = true
+					}
+					answer := "the seller's own record answers your claim"
+					if agreement.Role == xdealv1.RoleSeller {
+						answer = "your own record answers the buyer's claim"
+					}
+					if words := saidWords(said); words != "" {
+						answer += ": " + words
+					}
+					f.Notes["attempt_to_resolve"] = answer
+					f.Named["attempt_to_resolve"] = true
 				}
 			}
 		}
@@ -397,19 +405,18 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 			refused = refused || b.Answer == "refused"
 		}
 	}
-	if accepted || refused {
-		who := "the seller"
-		if agreement.Role == xdealv1.RoleSeller {
-			who = "you"
-		}
-		switch {
-		case accepted && refused:
-			f.CancelAnswer = "the file holds both an accepted and a refused answer from the seller"
-		case accepted:
-			f.CancelAnswer = who + " accepted the cancel request"
-		default:
-			f.CancelAnswer = who + " refused the cancel request"
-		}
+	buyersRequest, record := "your cancel request", "the seller's own record"
+	if agreement.Role == xdealv1.RoleSeller {
+		buyersRequest, record = "the buyer's cancel request", "your own record"
+	}
+	f.CancelAttempt = buyersRequest + " counts as the attempt"
+	switch {
+	case accepted && refused:
+		f.CancelAnswer = "the file holds both an accepted and a refused answer from the seller"
+	case accepted:
+		f.CancelAnswer = record + " accepts it"
+	case refused:
+		f.CancelAnswer = record + " refuses it"
 	}
 	// An acceptance says the cancellation was agreed, not that a credit is
 	// due: credit_due stays as it is, and the row says what was answered.
@@ -499,6 +506,28 @@ func supersededLegs(entries []entry) map[string]bool {
 		}
 	}
 	return out
+}
+
+// saidWords says in words what the answers to a claim state about its terms,
+// "" when they state nothing.
+func saidWords(said map[string]bool) string {
+	words := []struct{ value, one, some string }{
+		{"met", "it says the term was met", "some were met"},
+		{"not_met", "it says the term was not met", "some were not met"},
+		{"cannot_tell", "it says it cannot tell whether the term was met", "of some it cannot tell"},
+	}
+	var one string
+	var some []string
+	for _, w := range words {
+		if said[w.value] {
+			one = w.one
+			some = append(some, w.some)
+		}
+	}
+	if len(some) > 1 {
+		return "it says of the terms that " + strings.Join(some, ", ")
+	}
+	return one
 }
 
 // A side's typed carrier and tracking are not repeated: they are whatever that

@@ -46,6 +46,9 @@ type Facts struct {
 	// CancelAnswer says how the seller answered the cancel request, "" when
 	// the file holds no answer.
 	CancelAnswer string
+	// CancelAttempt is what the attempt row says when the cancel request
+	// meets it.
+	CancelAttempt string
 	// ClaimUnanswered is that the attempt's note reads a claim with no answer.
 	ClaimUnanswered bool
 	// Named are the facts whose note names what the file holds, rather than
@@ -163,8 +166,6 @@ const (
 	checkReturnDetails      = "return_details"
 	factReturnMade          = "return_made"
 	factPurchaseDescription = "purchase_description"
-	// SayCancelAttempt is the attempt row met by a cancellation.
-	SayCancelAttempt = "the cancel request counts as the attempt"
 	// SayExpectedDate is the 13.7 date row met by the day it was due.
 	SayExpectedDate = "the agreed offer states the day it was expected"
 )
@@ -238,24 +239,26 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 		}
 		verdict, say := answerRow(row, f)
 		if verdict != Met && row.Check == checkAttempt && f.CancelReached && slices.Contains(cancelIsAttempt, reason) {
-			verdict, say = Met, SayCancelAttempt
+			verdict, say = Met, f.CancelAttempt
 		}
 		// The answer is shown once it exists, whatever met the row. A claim's
-		// "no answer" note would contradict it, so it gives way.
-		claimNote := f.Notes[row.Check]
-		if row.Check == checkAttempt && f.CancelAnswer != "" && slices.Contains(cancelIsAttempt, reason) {
-			if f.ClaimUnanswered {
-				claimNote = ""
+		// "no answer" note would contradict it, so it gives way; the claim's
+		// own answer follows as a second sentence.
+		note, named := f.Notes[row.Check], f.Named[row.Check]
+		if row.Check == checkAttempt && slices.Contains(cancelIsAttempt, reason) && (say == f.CancelAttempt && say != "" || f.CancelAnswer != "") {
+			verdict, say, named = Met, join(f.CancelAttempt, f.CancelAnswer), true
+			switch {
+			case f.ClaimUnanswered:
+				note = ""
+			case note != "":
+				say, note = say+". "+strings.ToUpper(note[:1])+note[1:], ""
 			}
-			// Beside the cancel request, "it" would read as the request.
-			claimNote = strings.Replace(claimNote, "answers it:", "answers the claim:", 1)
-			verdict, say = Met, join(SayCancelAttempt, f.CancelAnswer)
 		}
 		// 13.7 (11.11.8.5) asks the day it was expected or received.
 		if verdict != Met && row.Check == checkDateReceived && reason == reasonCancelled && f.ExpectedDate {
 			verdict, say = Met, SayExpectedDate
 		}
-		say = join(say, claimNote)
+		say = join(say, note)
 		get := row.Get
 		// The request is sent: only the seller's answer is left to get.
 		sent := verdict != Met && row.Check == checkAttempt && f.CancelRequested && slices.Contains(cancelIsAttempt, reason)
@@ -270,7 +273,7 @@ func Evaluate(p Pack, f Facts, reason, side string) Answer {
 			say, get = "your cancel request is in your file", answerGet
 		}
 		r := RowAnswer{ID: row.ID, Statement: row.Statement, Verdict: verdict, Say: say, Rule: row.Rule, Answer: row.Answer,
-			Named: verdict == Met && f.Named[row.Check]}
+			Named: verdict == Met && named}
 		if verdict != Met {
 			r.Get = get
 		}

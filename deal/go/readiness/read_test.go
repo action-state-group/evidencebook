@@ -55,7 +55,7 @@ func TestEachFactComesFromItsOwnSideAndField(t *testing.T) {
 	}
 	assert.Equal(t, "the seller's record states the carrier and tracking number; "+notByCarrier, f.Notes["delivery_proof"])
 	assert.Equal(t, "your own record states the carrier and tracking number; "+notByCarrier, f.Notes["return_details"])
-	assert.Equal(t, "as the seller's record answers it: met", f.Notes["attempt_to_resolve"])
+	assert.Equal(t, "the seller's own record answers your claim: it says the term was met", f.Notes["attempt_to_resolve"])
 	assert.Equal(t, NotOpened, f.Held["item_description"])
 	assert.Equal(t, Unseen, f.Held["participation_denied"])
 
@@ -436,6 +436,42 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.Notes["credit_due"])
 		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.CancelAnswer)
 		assert.Equal(t, creditDueGet, f.Gets["credit_due"])
+	}
+
+	// The attempt row says only what the file holds, a sentence each.
+	pack, err := Embedded()
+	require.NoError(t, err)
+	sent := sealed(xdealv1.RoleBuyer, "claim", &xdealv1.StatementBody{Statements: []xdealv1.StatementItem{{Row: "ship", Value: "not_met"}}, ReachedBy: "email"})
+	reply := func(values ...string) entry {
+		body := &xdealv1.StatementBody{Names: &xdealv1.StatementNames{Claim: &xdealv1.Ref{Digest: "claim"}}}
+		for _, v := range values {
+			body.Statements = append(body.Statements, xdealv1.StatementItem{Row: "ship", Value: v})
+		}
+		return sealed(xdealv1.RoleSeller, "reply", body)
+	}
+	const cancelled = "your cancel request counts as the attempt; the seller's own record "
+	const answered = "the seller's own record answers your claim: "
+	for _, c := range []struct {
+		entries []entry
+		say     string
+	}{
+		{[]entry{cancel, yes}, cancelled + "accepts it"},
+		{[]entry{cancel, refusal}, cancelled + "refuses it"},
+		{[]entry{sent, reply("met")}, answered + "it says the term was met"},
+		{[]entry{sent, reply("not_met")}, answered + "it says the term was not met"},
+		{[]entry{sent, reply("cannot_tell")}, answered + "it says it cannot tell whether the term was met"},
+		{[]entry{sent, reply("met", "not_met", "cannot_tell")}, answered + "it says of the terms that some were met, some were not met, of some it cannot tell"},
+		{[]entry{sent, cancel, yes, reply("met")}, cancelled + "accepts it. The seller's own record answers your claim: it says the term was met"},
+		{[]entry{sent, cancel, yes}, cancelled + "accepts it"},
+	} {
+		facts := factsOf(agreement(xdealv1.RoleBuyer), nil, c.entries)
+		facts.Rails = []string{"card"}
+		for _, row := range Evaluate(pack, facts, "13.7", "cardholder").Rows {
+			if strings.HasSuffix(row.ID, "_attempt_to_resolve") {
+				assert.Equal(t, c.say, row.Say)
+				assert.True(t, row.Named)
+			}
+		}
 	}
 
 	f = factsOf(agreement(xdealv1.RoleSeller), nil, []entry{claim})

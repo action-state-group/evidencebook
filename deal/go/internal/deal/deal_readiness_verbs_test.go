@@ -86,10 +86,10 @@ func TestTheDisputeCommandsFillTheirRows(t *testing.T) {
 		assert.NotContains(t, strings.ToLower(accepted), "was cancelled")
 		assert.NotContains(t, accepted, "refund was paid: in your file")
 		if reason == "13.6" {
-			assert.Contains(t, accepted, "toward a refund: missing (the seller accepted your cancel request). Get: the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that with your papers for the bank: this check cannot read it")
+			assert.Contains(t, accepted, "toward a refund: missing (the seller accepted your cancel request). Get: the seller's record of the refund. If the seller only confirms in writing that money is owed back, keep that for the bank: this check cannot read it.")
 			assert.Contains(t, accepted, "does not take an accepted cancel request as proof that a credit is due; the bank may.")
 		} else {
-			assert.Contains(t, accepted, "resolve it with the seller first: in your file, the cancel request counts as the attempt; the seller accepted the cancel request; as the seller's record answers the claim: met.")
+			assert.Contains(t, accepted, "resolve it with the seller first: in your file: your cancel request counts as the attempt; the seller's own record accepts it. The seller's own record answers your claim: it says the term was met.")
 		}
 	}
 }
