@@ -40,6 +40,17 @@ class JudgedSetNote(unittest.TestCase):
         bundle["disclosures"][ROOT_ID]["agent_input"]["statement"]["cases"] = [{"record": CASE_ID}]
         self.assertIn("It lists 1 case book; this copy carries 1 of them.", self.stderr_of(bundle))
 
+    def test_only_a_case_bundle_with_its_one_payload_is_counted_as_carried(self):
+        for record in ({"record_type": "note", "payload_commitments": ["d1"]},
+                       {"record_type": "case_bundle", "payload_commitments": ["d1", "d2"]},
+                       {"record_type": "case_bundle", "payload_commitments": ["absent"]},
+                       {"record_type": "case_bundle", "payload_commitments": [["d1"]]}):
+            bundle = case_set_bundle()
+            bundle["disclosures"][CASE_ID] = {"agent_input": record}
+            bundle["extensions"] = {"evidencebook/payloads": {"d1": "e30", "d2": "e30"}}
+            with self.subTest(record=record):
+                self.assertIn("this copy carries 0 of them.", self.stderr_of(bundle))
+
     def test_one_record_of_a_set_says_nothing(self):
         self.assertNotIn(NOTE, self.stderr_of(case_set_bundle(), CASE_ID))
 

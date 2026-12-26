@@ -511,9 +511,11 @@ def set_case_books(bundle):
     held = extensions.get("evidencebook/payloads") if isinstance(extensions, dict) else None
     carried = 0
     for case in cases:
-        commitments = header_of(case.get("record") if isinstance(case, dict) else None).get("payload_commitments")
-        if isinstance(held, dict) and isinstance(commitments, list):
-            carried += any(isinstance(c, str) and c in held for c in commitments)
+        record = header_of(case.get("record") if isinstance(case, dict) else None)
+        commitments = record.get("payload_commitments")
+        # As CheckCaseSet reads it: a case_bundle record with exactly one commitment.
+        carried += (record.get("record_type") == "case_bundle" and isinstance(commitments, list) and len(commitments) == 1
+                    and isinstance(commitments[0], str) and isinstance(held, dict) and commitments[0] in held)
     return len(cases), carried
 
 
