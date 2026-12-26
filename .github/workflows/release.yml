@@ -187,6 +187,12 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache: false
+      # The tagged commit's pins of our own modules, built from the checkout: proxy.golang.org often times out on a
+      # commit version, and Go then fetches the whole history (actionstate#3491). go.sum still checks each module.
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Check the tag is a version a shared copy keeps
         # capsulectl-deal seals its release as the producer of each record it
         # writes, and a shared copy keeps a producer only in a fixed shape.
@@ -268,7 +274,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Phase 1, beside the build: the viewer's page runtime can carry this release (report/viewer/RELEASING.md). The
+  # Phase 1, beside the build: the viewer's page runtime can carry this release (RELEASING.md). The
   # release pull request refreshed it once; this reads content: the record's ts/ tree is HEAD's, the runtime states
   # this version, it rebuilds byte for byte, the Go module's tests pass. A tag run also requires the commit on main.
   viewer-check:
@@ -610,7 +616,8 @@ jobs:
   go-tags:
     needs: [plan, registries, launchers]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Five Go modules, each up to 20 tries of the proxy's 56 s limit plus 30 s apart (29 minutes each).
+    timeout-minutes: 160
     permissions:
       contents: write # the module tags
     env:
