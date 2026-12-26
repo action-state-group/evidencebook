@@ -1,14 +1,16 @@
-# The engine Go module alone (actionstate#3199): one engine/go/vX.Y.Z tag at a commit of main, between
-# company releases. It publishes nothing else. proxy.golang.org keeps a Go tag for good, so it is made
-# only after .github/release_plan.py engine-tag accepts it and a reviewer of the engine-go-release
-# environment (plugin/go/scripts/release-settings.sh) approves the run.
+# One Go module's tag alone (actionstate#3199, #3491): engine/go between company releases, and
+# report/viewer/go or deal/go at the company version ahead of the release, so the next go.mod pin takes a tag
+# (proxy.golang.org gives up fetching a commit of this repository). It publishes nothing else.
+# proxy.golang.org keeps a Go tag for good, so it is made only after .github/release_plan.py engine-tag
+# accepts it and a reviewer of the engine-go-release environment (plugin/go/scripts/release-settings.sh)
+# approves the run.
 name: release engine
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "engine/go/vMAJOR.MINOR.PATCH"
+        description: "engine/go, report/viewer/go or deal/go, then /vMAJOR.MINOR.PATCH"
         required: true
         type: string
       sha:
@@ -38,10 +40,10 @@ jobs:
   check:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # engine.yml's runs
+      actions: read # the module's workflow runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +54,23 @@ jobs:
           python-version: "3.12"
       - name: May this tag be created
         run: python3 .github/release_plan.py engine-tag --tag "$TAG" --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY"
+      # The viewer's tag also carries its page runtime, checked as the company release checks it, at the commit to tag.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        if: startsWith(env.TAG, 'report/viewer/go/')
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: startsWith(env.TAG, 'report/viewer/go/')
+        with:
+          go-version: stable
+          cache: false
+      - name: The page runtime and the Go module can carry this version
+        if: startsWith(env.TAG, 'report/viewer/go/')
+        run: |
+          git checkout --quiet "$SHA"
+          (cd report/viewer/ts && npm ci)
+          cd report/viewer && scripts/go-release-check.sh "${TAG##*/v}"
 
   tag:
     needs: check
@@ -87,7 +106,7 @@ jobs:
       - name: Fetch it through the proxy and the checksum database from an empty module cache
         run: |
           set -euo pipefail
-          module="github.com/action-state-group/actionstate/engine/go@${TAG#engine/go/}"
+          module="github.com/action-state-group/actionstate/${TAG%/v*}@${TAG##*/}"
           for _ in $(seq 1 30); do
             dir=$(mktemp -d)
             if (cd "$dir" && GOENV=off GOFLAGS= GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOPRIVATE= \

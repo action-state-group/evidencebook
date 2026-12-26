@@ -324,6 +324,20 @@ capsule-viewer repository, and the `ts/v*` and `go/v*` tags) is closed, and its 
 If a publish fails after the tag exists, [If a run stops](#if-a-run-stops) says what to re-run. A
 defect in the code or the workflow needs a new version: a re-run uses the tagged commit again.
 
+### Module tags ahead of a release
+
+A released `go.mod` takes this repository's published modules by tag: `plan` refuses a commit version, because
+proxy.golang.org gives up fetching a commit of this repository (actionstate#3491). A module that needs a new
+sibling is therefore tagged ahead, with `release-engine.yml` (run on `main`; a reviewer of `engine-go-release`
+approves), in the dependency's order, at the version the prep pull request set:
+
+1. Merge the prep pull request, then tag `report/viewer/go/v<V>` at its merge.
+2. Merge the pin pull request for `deal/go`, then tag `deal/go/v<V>` at its merge.
+3. Merge the pin pull request for `report/go`, then tag `actionstate/v<V>` there.
+
+The release accepts an earlier module tag only when the module (and the root `LICENSE` it carries) is byte for byte
+the same at the release commit (`release_plan.py tag-accepts`); a change to it after its tag needs the next version.
+
 ### The viewer's Go module
 
 The company release pushes `report/viewer/go/v<version>` on a `main` commit whose CI passed, after

@@ -460,7 +460,11 @@ def check_go(repo: Path, packages: dict, tag_exists: Callable[[str], bool], main
                 problems.append(f"{name}: requires {module}, which is not in company-packages.json")
                 continue
             pseudo = PSEUDO.fullmatch(version)
-            if pseudo:  # group 1 is the timestamp, group 2 the commit
+            if pseudo and sibling.get("company"):
+                # proxy.golang.org gives up fetching a commit of this repository, so a released go.mod takes a
+                # published module only by its tag (actionstate#3491; release-engine.yml tags one ahead).
+                problems.append(f"{name}: pin {module} {version} is a commit version of a published module: require its tag")
+            elif pseudo:  # group 1 is the timestamp, group 2 the commit
                 allowed = sibling.get("allowed_pins", [])
                 if not any(len(c) >= 12 and c[:12] == pseudo[2] for c in allowed):
                     problems.append(f"{name}: pin {module} {version} is a pseudo-version whose commit {pseudo[2]} is not in allowed_pins")
@@ -1051,6 +1055,28 @@ def tag_rows(repo: Path, packages: dict, version: str, rc: int | None = None) ->
     return rows
 
 
+def tag_holds_release(repo: Path, tag: str, commit: str) -> bool:
+    """Whether an existing ``tag`` may stand for the release at ``commit``: it is on that commit, or it is a module
+    tag release-engine.yml made earlier (actionstate#3491) whose module is byte for byte the same there, the root
+    LICENSE a module without its own carries included."""
+    found = release.git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}").stdout.strip()
+    target = release.git(repo, "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}").stdout.strip()
+    if not found or not target:
+        return False
+    if found == target:
+        return True
+    named = MODULE_TAG.fullmatch(tag)
+    # engine/go's own tags between releases keep their versions: a company release never takes one over.
+    if not named or named[1] == "engine/go" or release.git(repo, "merge-base", "--is-ancestor", found, target).returncode != 0:
+        return False
+
+    def at(rev: str, path: str) -> str:
+        return release.git(repo, "rev-parse", "--verify", "--quiet", f"{rev}:{path}").stdout.strip()
+
+    paths = [named[1]] if at(target, f"{named[1]}/LICENSE") else [named[1], "LICENSE"]
+    return bool(at(target, named[1])) and all(at(found, path) == at(target, path) for path in paths)
+
+
 def tags_elsewhere(repo: Path, packages: dict, version: str, commit: str, rc: int | None = None) -> list[str]:
     """Go module tags of V that already exist on another commit. The proxy keeps a tag for good, so a release
     of V would stop at phase 5, after the registries published: phase 0 refuses it instead."""
@@ -1062,33 +1088,42 @@ def tags_elsewhere(repo: Path, packages: dict, version: str, commit: str, rc: in
         if release.git(repo, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
             continue
         found = release.git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").stdout.strip()
-        if found != commit:  # empty for a tag of a tree or blob, which occupies the name all the same
+        if not tag_holds_release(repo, row["tag"], commit):  # found is empty for a tag of a tree or blob
             problems.append(f"{row['tag']} already exists on another object ({found[:12] or 'not a commit'}): take the next free version")
     return problems
 
 
-# ---------------------------------------------------------------- the engine module alone (release-engine.yml)
+# ---------------------------------------------------------------- one Go module alone (release-engine.yml)
 
 ENGINE_PREFIX = "engine/go/v"
 ENGINE_TAG = re.compile(r"engine/go/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
-ENGINE_MODULE = "github.com/action-state-group/actionstate/engine/go"
+# The modules release-engine.yml may tag alone, each with the workflow that must have passed on main at the commit.
+# engine/go has its own versions between company releases; the other two are tagged at the company version ahead
+# of the release, so the next pin takes a tag (actionstate#3491).
+MODULE_WORKFLOWS = {"engine/go": "engine.yml", "report/viewer/go": "viewer.yml", "deal/go": "capsulectl.yml"}
+MODULE_TAG = re.compile(rf"({'|'.join(MODULE_WORKFLOWS)})/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+COMPANY_VERSION_MANIFEST = "report/viewer/ts/package.json"
 ENGINE_ENVIRONMENT = "engine-go-release"
 
 
+def module_versions(repo: Path, module_dir: str) -> list[tuple[int, int, int]]:
+    tags = release.git(repo, "tag", "--list", f"{module_dir}/v*").stdout.split()
+    return [(int(m[2]), int(m[3]), int(m[4])) for m in map(MODULE_TAG.fullmatch, tags) if m and m[1] == module_dir]
+
+
 def engine_versions(repo: Path) -> list[tuple[int, int, int]]:
-    tags = release.git(repo, "tag", "--list", f"{ENGINE_PREFIX}*").stdout.split()
-    return [(int(m[1]), int(m[2]), int(m[3])) for m in map(ENGINE_TAG.fullmatch, tags) if m]
+    return module_versions(repo, "engine/go")
 
 
-def engine_green_runs(repo_slug: str, github_url: str, sha: str) -> list[str]:
-    """The successful runs of engine.yml on main at exactly ``sha``. Only push, schedule and dispatch runs
+def green_runs_at(repo_slug: str, github_url: str, workflow: str, sha: str) -> list[str]:
+    """The successful runs of ``workflow`` on main at exactly ``sha``. Only push, schedule and dispatch runs
     count: they run every job, where a pull request's run may skip them all and still succeed."""
     found = []
     for event in ("push", "schedule", "workflow_dispatch"):
-        data = fetch_json(f"{github_url}/repos/{repo_slug}/actions/workflows/engine.yml/runs"
+        data = fetch_json(f"{github_url}/repos/{repo_slug}/actions/workflows/{workflow}/runs"
                           f"?head_sha={sha}&branch=main&event={event}&status=success&per_page=100")
         if not isinstance(data, dict) or not isinstance(data.get("workflow_runs"), list):
-            raise PlanError(f"{repo_slug}: cannot read engine.yml's runs")
+            raise PlanError(f"{repo_slug}: cannot read {workflow}'s runs")
         found += [run["head_sha"] for run in data["workflow_runs"]
                   if run.get("head_sha") == sha and run.get("head_branch") == "main"
                   and run.get("conclusion") == "success" and run.get("event") == event]
@@ -1113,12 +1148,14 @@ def engine_environment_problems(repo_slug: str, github_url: str) -> list[str]:
     return problems if main_only else problems + [f"the environment {ENGINE_ENVIRONMENT} does not take main alone"]
 
 
-def engine_tag_problems(repo: Path, tag: str, sha: str, main_ref: str, green_runs: Callable[[], list[str]]) -> list[str]:
+def module_tag_problems(repo: Path, tag: str, sha: str, main_ref: str,
+                        green_runs: Callable[[str], list[str]]) -> list[str]:
     """Why ``tag`` must not be created at ``sha``; empty when it may be. A Go tag cannot be moved or
     deleted, so anything not positively established is a refusal."""
-    named = ENGINE_TAG.fullmatch(tag)
+    named = MODULE_TAG.fullmatch(tag)
     if not named:
-        return [f"{tag!r} is not engine/go/vMAJOR.MINOR.PATCH"]
+        return [f"{tag!r} is not <module>/vMAJOR.MINOR.PATCH for one of {', '.join(MODULE_WORKFLOWS)}"]
+    module_dir, workflow = named[1], MODULE_WORKFLOWS[named[1]]
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return [f"{sha!r} is not a full commit SHA"]
     kind = release.git(repo, "cat-file", "-t", sha)
@@ -1127,22 +1164,29 @@ def engine_tag_problems(repo: Path, tag: str, sha: str, main_ref: str, green_run
     if release.git(repo, "merge-base", "--is-ancestor", sha, main_ref).returncode != 0:
         return [f"{sha} is not on {main_ref}"]
     problems = []
-    version = (int(named[1]), int(named[2]), int(named[3]))
+    version = (int(named[2]), int(named[3]), int(named[4]))
+    dotted = ".".join(map(str, version))
     if version[0] >= 2:  # a /vN module path: the proxy check below would ask for the wrong module
         problems.append(f"{tag}: major {version[0]} needs a new module path, which this workflow does not release")
     if release.git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}").returncode == 0:
         problems.append(f"{tag} already exists")
-    elif any(v >= version for v in engine_versions(repo)):
-        problems.append(f"{tag} is not above the newest {ENGINE_PREFIX} tag")
-    company_tag = "actionstate/v" + tag.removeprefix(ENGINE_PREFIX)
+    elif any(v >= version for v in module_versions(repo, module_dir)):
+        problems.append(f"{tag} is not above the newest {module_dir}/v tag")
+    company_tag = f"actionstate/v{dotted}"
     if release.git(repo, "tag", "--list", company_tag, f"{company_tag}-*").stdout.strip():
         problems.append(f"the company release holds that version ({company_tag})")
-    gomod = release.git(repo, "show", f"{sha}:engine/go/go.mod")
+    if module_dir != "engine/go":
+        manifest = release.git(repo, "show", f"{sha}:{COMPANY_VERSION_MANIFEST}")
+        prepared = json.loads(manifest.stdout).get("version") if manifest.returncode == 0 else None
+        if prepared != dotted:
+            problems.append(f"{sha} is prepared for company version {prepared}, not {dotted}: merge that release's prep first")
+    module_path = f"github.com/action-state-group/actionstate/{module_dir}"
+    gomod = release.git(repo, "show", f"{sha}:{module_dir}/go.mod")
     module = re.search(r"(?m)^module\s+(\S+)", gomod.stdout)
-    if gomod.returncode != 0 or not module or module[1] != ENGINE_MODULE:
-        problems.append(f"engine/go/go.mod at {sha} does not declare {ENGINE_MODULE}")
-    if sha not in green_runs():
-        problems.append(f"no successful engine.yml run on main at {sha} (re-run its run if it was cancelled)")
+    if gomod.returncode != 0 or not module or module[1] != module_path:
+        problems.append(f"{module_dir}/go.mod at {sha} does not declare {module_path}")
+    if sha not in green_runs(workflow):
+        problems.append(f"no successful {workflow} run on main at {sha} (run it again, or dispatch it)")
     return problems
 
 
@@ -1287,9 +1331,12 @@ def main(argv: list[str] | None = None) -> int:
     tags_cmd = sub.add_parser("tags", help="print every company package's tag at V as JSON lines, for phases 3 and 5")
     tags_cmd.add_argument("--version", required=True)
     tags_cmd.add_argument("--rc", type=int)
+    accepts = sub.add_parser("tag-accepts", help="whether an existing tag may stand for the release at a commit")
+    accepts.add_argument("--tag", required=True)
+    accepts.add_argument("--commit", required=True)
     bootstrap_cmd = sub.add_parser("bootstrap", help="phase 2: refuse while a crate awaits its owner's first publish")
     bootstrap_cmd.add_argument("--crates-url", default=Registries.crates)
-    engine = sub.add_parser("engine-tag", help="whether release-engine.yml may create an engine/go tag at a commit")
+    engine = sub.add_parser("engine-tag", help="whether release-engine.yml may create one Go module's tag at a commit")
     engine.add_argument("--tag", required=True)
     engine.add_argument("--sha", required=True)
     engine.add_argument("--repo-slug", required=True)
@@ -1322,10 +1369,15 @@ def main(argv: list[str] | None = None) -> int:
             for row in tag_rows(args.repo, load_packages(args.repo), args.version, args.rc):
                 print(json.dumps(row))
             return 0
+        if args.command == "tag-accepts":
+            if tag_holds_release(args.repo, args.tag, args.commit):
+                return 0
+            print(f"refused: {args.tag} is on another commit than {args.commit} and does not hold the same module", file=sys.stderr)
+            return 1
         if args.command == "engine-tag":
             found = engine_environment_problems(args.repo_slug, args.github_url)
-            found += engine_tag_problems(args.repo, args.tag, args.sha, args.main,
-                                         lambda: engine_green_runs(args.repo_slug, args.github_url, args.sha))
+            found += module_tag_problems(args.repo, args.tag, args.sha, args.main,
+                                         lambda workflow: green_runs_at(args.repo_slug, args.github_url, workflow, args.sha))
             for problem in found:
                 print(f"refused: {problem}", file=sys.stderr)
             if not found:
