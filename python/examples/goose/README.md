@@ -138,7 +138,7 @@ The disclosure is signed with your signing key (Ed25519 over its RFC 8785 form w
 with your public key, and it is also sealed in your node book. The tool publishes nothing.
 
 A deal is admitted by `capsule-engine admission evaluate` over the pack in `admission-pack.json` (capsule-engine's
-`ladder` conformance pack, `asg/admission_test/0.1.0`: **a test pack, not a policy for real deals**: its trust roots are placeholders (`ctl-trusted`, `judge-a`, `witness-a`), so a node that deals for real gives its own pack), for this price and currency. The node seals the decision (`deal admit`) and the agreement
+`ladder` conformance pack adapted to ask for `history_card/2`, under its own name `goose/admission_loop_test/0.1.0`: **a test pack, not a policy for real deals**: its trust roots are placeholders (`ctl-trusted`, `judge-a`, `witness-a`), so a node that deals for real gives its own pack), for this price and currency. The node seals the decision (`deal admit`) and the agreement
 cites it. With this pack a deal under one USD is a GO; a larger price asks for more (from one USD the peer's `history_card/2` and a settled exchange with you, from ten USD also two vouches) and the tool refuses
 (answer the asks in capsule-engine, or give the node a pack of your own). `loop_admit` is the node's own GO or NO on
 a peer, sealed in the node book before any deal: a NO stops every deal with it.
