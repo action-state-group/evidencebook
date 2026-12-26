@@ -28,6 +28,8 @@ decides (the two sides, or the referee) weighs it. The page says how it was chec
 
 The two ties are never merged. An API answer or a phone call is not a weak signed input: it is the holder's own record of
 what it was told, and the words say so. A card payment reads "the bank's email says", never "the payment company signs".
+"The agreement does not name this party" shows as plainly as when it does.
+
 "Matched by reference" carries one more sentence: "the same message could also be shown on another deal". Nothing new
 is needed for that reader to tell the cases apart, and no code today reads a third party's word to decide anything: the payment
 check reads only the two sides' legs (`P:720-735`). So the ruling that the agreement names whose word counts for which
@@ -75,7 +77,9 @@ deal-book `statement` gains one member, `outside`, as it gained `order` (`P:351`
 
 - `row` (absent for a mandate, which is about the deal), `role` (`payment` | `bank` | `carrier` | `provider`), `source`
   (`signed` | `email` | `api`);
-- `checked` (the first point of section 1) and `tie` (the second, naming what matched), as the holder found them;
+- `checked` (the first point of section 1) and `tie` (the second, naming the kinds of field that matched, never their
+  values), as the holder found them. The record carries no sender name or domain, so a reader without the bytes shows the
+  third point as not shown in this copy;
 - `commitment`: salted, over the digests of the exact message bytes and, for email, of the captured key records, the
   key's source (`dns` | `supplied`) and the DMARC records. The record carries no name, address, card digits or amount
   from the message. The holder gives a named reader all of these and the nonce together, so the reader can recompute the
@@ -157,7 +161,8 @@ email, checked or not.
 
 **The provider's mandate (ruled).** A reader may rely on the person's own signature, or on a mandate from a provider or
 wallet the agreement names. The page always says which: "your agent recorded your yes", "approved through {provider}" or
-"approved with your own key"; the person's signature still reads as missing until it is there. Each side's mandate is
+"approved with your own key". "Approved through {provider}" always carries its tie beside it: "matched to this deal by
+its checkout", and the other-deal sentence where it is matched by number only. The person's signature still reads as missing until it is there. Each side's mandate is
 sealed in its own deal book and travels in its own copy; an absent one reads "no mandate from this side", never a failed
 check. An AP2 mandate signs a checkout, not our agreement, and two agreements can cite one checkout: it is never "signed over
 this deal", only matched, by the checkout's digest where a record of this deal carries it and by its number otherwise.
@@ -170,6 +175,9 @@ instrument, or a mandate reused at two sellers would each tie a person across se
 copies only if it carries none of these: a fresh key for the conversation, no stable subject, one mandate per deal.
 Otherwise it is private: opened only when the person chooses, to a named reader, and other copies show the holder's
 statement. Today's mandate forms were not designed for this; a reader cannot assume it.
+
+This design governs our record and copies, not what the payment rail gives the seller: on AP2 the merchant receives the
+mandate at checkout.
 
 A standing permission (ruled) shows the seller's side, before the agreement, at most that this seller and these items
 are allowed, never an amount range or a budget; after it, only what the payment rail requires. A mandate held as a signed
@@ -184,7 +192,8 @@ them" case. No link between deals is added.
 1. `outside` for email on v1: words that do not say "merchant", one seal per message, carried to a dispute copy. Readers
    ship first.
 2. The agreement's optional `outside` list (`{role, row, key | domain}`), which adds only the third point, and signed
-   objects (carrier events and mandates, then AP2 receipts for payments).
+   objects (carrier events and mandates, then AP2 receipts for payments). The list is profile text too: it goes to Steven at
+   its exact head.
 3. API answers, one rail at a time.
 
 ## 8. Decided in this note, and the questions for Steven
@@ -193,7 +202,9 @@ Decided here: a third party's word is kept whether or not the agreement names it
 required to be named (naming it tells the seller who it is); no format of ours is asked of a third party, their own
 signed object and their ordinary email are taken as they are.
 
-1. **Is an outside word shown and weighed, and never moves the status by itself?** Recommend **yes**.
+1. **Is an outside word shown and weighed, and never moves the status by itself?** Recommend **yes**. The dispute
+   readiness answer (#3465, the one computed reader that could use it) lists such a word as a document held, with its
+   three points, and no line turns to ready on it alone.
 2. **May the record travel to the other side as a commitment, private text opened only to a named reader?** Recommend
    **yes**. Older readers refuse it, so readers ship first. The alternative, the holder's journal only, never reaches a
    dispute.
