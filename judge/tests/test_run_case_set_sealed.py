@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "compiler"), str(ROOT / "judge"), str(ROOT / "compiler" / "tests")]
@@ -99,10 +100,27 @@ class _Shelf(unittest.TestCase):
         chrome = next((c for c in (os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                                    "google-chrome", "chromium", "chrome") if c and shutil.which(c)), None)
         self.assertIsNotNone(chrome, "page text: NOT RUN (no Chrome; set CHROME), so this is not a pass")
-        dom = subprocess.run([sys.executable, str(ROOT / "judge" / "tests" / "dump_dom.py"), chrome, f"file://{self.tmp / page}",
-                              str(self.tmp / "chrome")], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300).stdout
+        proc = subprocess.run([sys.executable, str(ROOT / "judge" / "tests" / "dump_dom.py"), chrome, f"file://{self.tmp / page}",
+                               str(self.tmp / "chrome")], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        # A dump that failed is its own failure, never an empty page whose assertions then fail (actionstate#3514).
+        self.assertEqual(proc.returncode, 0, f"dump_dom exit {proc.returncode}: {proc.stderr[-2000:]}")
+        dom = proc.stdout
         body = dom[dom.find("<body"):]
         return re.sub(r"<script.*?</script>", "", body, flags=re.S)
+
+
+class PageText(unittest.TestCase):
+    """page_text when dump_dom.py gets no page (actionstate#3514)."""
+
+    def test_a_failed_dump_is_named_not_read_as_an_empty_page(self):
+        shelf = _Shelf("setUp")
+        shelf.tmp = pathlib.Path(tempfile.mkdtemp(prefix="page-text-"))
+        self.addCleanup(shutil.rmtree, shelf.tmp, ignore_errors=True)
+        chrome = shelf.tmp / "chrome"  # a Chrome that dies at once
+        chrome.write_text("#!/bin/sh\nexit 1\n")
+        chrome.chmod(0o755)
+        with mock.patch.dict(os.environ, CHROME=str(chrome)), self.assertRaisesRegex(AssertionError, "dump_dom exit 1: dump_dom: "):
+            shelf.page_text("nothing.html")
 
 
 @unittest.skipUnless(_book_capsulectl() and _has_jevals(),
@@ -270,7 +288,9 @@ class RegradesSealed(_Shelf):
         self.assertNotIn("warning", second)
         self.assertEqual(len(self.records_of("adjudication")), 2, "the late and the neither rating have no row")
         text = self.page_text("second/report.html")
-        cell = re.search(r'data-day="2025-11-04".*?</td>', text, flags=re.S).group(0)
+        found = re.search(r'data-day="2025-11-04".*?</td>', text, flags=re.S)
+        self.assertIsNotNone(found, f"no cell for 2025-11-04 in {len(text)} characters of page; its end: {text[-300:]!r}")
+        cell = found.group(0)
         self.assertIn('data-adjudications="1"', cell)
         self.assertIn("◆</span> 1 adjudication recorded", cell)
         # #1233: the cell's count is the pack's declared word ("{n} session"), not the viewer's default ("case")
