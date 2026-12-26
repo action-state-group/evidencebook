@@ -223,6 +223,13 @@ describe("book.words on a v1 copy", () => {
     expect(drawn).not.toContain(SAID);
   });
 
+  it.each(["keep-copy", "counterparty-copy", "view-model/adjudicator-copy"])(
+    "reads a null words member as left out: %s",
+    async (name) => {
+      await expect(model(withWords(name, null))).resolves.toBeDefined();
+    },
+  );
+
   it.each(["counterparty-copy", "view-model/adjudicator-copy"])(
     "refuses them on a copy that is not the holder's own: %s",
     async (name) => {

@@ -2305,9 +2305,10 @@
     // The holder's own words (actionstate#3405): their own copy carries them, and no other. The page only lets them
     // through: it reads nothing from them and draws nothing, and says nothing about them. capsulectl's check is what
     // checks them.
-    if (own(book, "words")) {
+    // A words member that is null reads as left out, as capsulectl's check reads it (x-deal-v1 PROFILE.md).
+    var words = get(book, "words");
+    if (words !== null) {
       if (!keep) throw new Unavailable("the x-deal-v1 extension's book carries words on a copy that is not the holder's own");
-      var words = get(book, "words");
       if (!isMap(words) || Object.keys(words).length !== 2 || !Array.isArray(get(words, "checkpoints")) || !get(words, "checkpoints").length ||
           !Array.isArray(get(words, "lines")) || !get(words, "lines").length) throw new Unavailable("the x-deal-v1 extension's words is not {checkpoints, lines}");
     }

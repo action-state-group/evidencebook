@@ -2362,9 +2362,10 @@ function bandFloorText(currency /*: string */, decade /*: number */) /*: string 
     // The holder's own words (actionstate#3405): their own copy carries them, and no other. The page only lets them
     // through: it reads nothing from them and draws nothing, and says nothing about them. capsulectl's check is what
     // checks them.
-    if (own(book, "words")) {
+    // A words member that is null reads as left out, as capsulectl's check reads it (x-deal-v1 PROFILE.md).
+    var words = get(book, "words");
+    if (words !== null) {
       if (!keep) throw new Unavailable("the x-deal-v1 extension's book carries words on a copy that is not the holder's own");
-      var words = get(book, "words");
       if (!isMap(words) || Object.keys(words).length !== 2 || !Array.isArray(get(words, "checkpoints")) || !get(words, "checkpoints").length ||
           !Array.isArray(get(words, "lines")) || !get(words, "lines").length) throw new Unavailable("the x-deal-v1 extension's words is not {checkpoints, lines}");
     }
@@ -9243,7 +9244,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "af61fb82a5f4d94a3ea78d005b23a57c445c2996428d693f778f13973aca34ec",
+      "script_sha256": "45d4face23b7bfba258087dadc7e9ca0cfc2237ce4e4b66bbb40daaf37d2f0de",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9290,7 +9291,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "fcef7561771bd7d56f2465d3280f0e3ec204d505b28e3d24e20221fd055ca45a",
+      "script_sha256": "6ba5b8d7762e675489979454bf52e1b2cec9ce109c6776b9da3fe11a018ae04d",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9336,7 +9337,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "a38fd3887ef44bde17f87c9614fc43868912a60ff788385f9a5266d82c170380",
+      "script_sha256": "18a1d422ee20c8d89a4cba4f02e936ae5f765e00751a936c8085f146cc738fd5",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9384,7 +9385,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "eca0bfe76caf88847f6f7d5f8a26a45987cbc662d9208c9f7acbd3d01f9f5d10",
+      "script_sha256": "1156b24898c0b73d84189ebcc68af3ad3a86454e080a3147b58de03bb9213a22",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
@@ -9426,7 +9427,7 @@ export const RECEIPT_MANIFESTS = {
     "priority": 1,
     "executable": {
       "carrier": "module-slot",
-      "script_sha256": "c48faec97a574bada569f2b4ca32c8e631adc2a6dce8fbb72758cd82be859c3b",
+      "script_sha256": "8e8a0a12ea6b511b58aed2c867579f11663472c0ba85ed08f04c36ed212b2d74",
       "style_sha256": [
         "11cc1af90605dc7567ca9adef6ecd937548a497a7aff64606377080c40d16c75",
         "332a1c5ddffa8046274721f01d23cce872daa0bb7fe903b9ef03eb1067f38f5c",
