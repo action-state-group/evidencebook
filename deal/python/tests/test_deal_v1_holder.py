@@ -30,7 +30,7 @@ from capsule_evidence_store.signer import Ed25519Signer
 from capsule_evidence_store._gojson import Ordered
 from capsule_evidence_store._random import deterministic_stream
 
-from shelf_support import script
+from shelf_support import OPEN_PARTIES, script
 
 TRANSCRIPTS = Path(__file__).resolve().parents[3] / "testdata" / "deal-v1" / "holder" / "transcripts.json"
 CASES = json.loads(TRANSCRIPTS.read_text())["transcripts"]
@@ -57,6 +57,8 @@ class Party:
         self.profile = holder.ReceiveProfile()
         self.status = None  # a StatusProvider once use_status gives one
         self.shelf = None
+        self._db = None
+        OPEN_PARTIES.append(self)
         self.open()
 
     def tick(self) -> None:
@@ -64,6 +66,7 @@ class Party:
 
     def open(self) -> None:
         db = script.open_db(str(self.path))
+        self._db = db
         originals = SqliteArtifactStore(db, "x-deal-v1", [self.signer.public_key()])
         originals.init()
         self.shelf = Shelf.open_sqlite(str(self.path), operator=self.name, signer=self.signer,
@@ -79,14 +82,32 @@ class Party:
             self.tick()
             self.cadence.migrate(self.now)
 
+    def close(self) -> None:
+        first_err: Exception | None = None
+        if self.shelf is not None:
+            shelf, self.shelf = self.shelf, None
+            try:
+                shelf.release()
+            except Exception as exc:
+                first_err = exc
+        if self._db is not None:
+            db, self._db = self._db, None
+            try:
+                db.close()
+            except Exception as exc:
+                if first_err is None:
+                    first_err = exc
+        if first_err is not None:
+            raise first_err
+
     def reopen(self) -> None:
-        self.shelf.release()
+        self.close()
         self.open()
 
     def reopen_as(self, other: "Party") -> None:
         # Go's sealOnNewShelf: the same party, another party's record key,
         # a new shelf file.
-        self.shelf.release()
+        self.close()
         self.signer = other.signer
         self.path = self.dir / "fork.db"
         self.open()

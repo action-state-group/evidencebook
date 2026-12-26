@@ -90,6 +90,9 @@ func TestHandRunRecipeFirstMessageLoadsTheSkill(t *testing.T) {
 
 	skill, err := filepath.Abs(filepath.Join(dealSkillDir, "SKILL.md"))
 	require.NoError(t, err)
+	if resolved, err := filepath.EvalSymlinks(skill); err == nil {
+		skill = resolved
+	}
 	assert.FileExists(t, skill)
 	assert.Contains(t, r.Prompt, "read the deal skill in full at "+skill)
 	assert.Contains(t, r.Prompt, filepath.Join(filepath.Dir(skill), "references"))
