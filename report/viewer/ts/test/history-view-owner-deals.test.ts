@@ -971,3 +971,17 @@ describe("a card that leaves deals out (input.incomplete, #2597)", () => {
     expect(reasons(theirs).join("\n")).toContain("input.incomplete");
   });
 });
+
+describe("an owner's store with no deals yet says its times as a page with a deal does (#2838)", () => {
+  it("marks each time with its instant, so the scripted page puts it in the reader's zone", () => {
+    const input = clone(cases["owner-deals-buyer"] as Json);
+    input["rows"] = [];
+    const page = pageOf(input);
+    expect(page.textContent).toContain("There are no deals in this store yet.");
+    const div = document.createElement("div");
+    div.innerHTML = historyViewHtml(input);
+    expect(
+      div.querySelectorAll('data[data-derive="minute"][data-time]').length,
+    ).toBeGreaterThan(0);
+  });
+});
