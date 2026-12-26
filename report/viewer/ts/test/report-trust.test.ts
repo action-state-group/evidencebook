@@ -237,6 +237,26 @@ describe("the line under a report's trust statement (#1299)", () => {
       "keeps the conversation text of some cases and leaves it out for the rest",
     );
     expect(says("all")).not.toContain("names, payees and contact");
+    // A report over cases takes no deal sentence, whatever its layout (#3241).
+    const over = checkedLine("passed", {
+      checkedAt: at,
+      copy: "shared",
+      cases: true,
+      carried: "none",
+    });
+    expect(over).toContain("leaves out the conversation text");
+    expect(
+      checkedLine("passed", { checkedAt: at, copy: "shared", cases: true }),
+    ).not.toContain("leaves out");
+    // A report over no case keeps the old note, with a stray day or not.
+    expect(
+      checkedLine("passed", {
+        checkedAt: at,
+        copy: "shared",
+        cases: false,
+        caseSet: true,
+      }),
+    ).toContain("names, payees and contact");
     // A page that is not a case set keeps the old note.
     expect(
       checkedLine("passed", { checkedAt: at, copy: "shared", carried: "all" }),

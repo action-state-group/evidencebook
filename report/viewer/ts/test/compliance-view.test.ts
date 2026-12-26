@@ -1275,6 +1275,48 @@ it("a session judged over a case_bundle with payloads none says its text is not 
   expect(plain.querySelector("[data-case-text-withheld]")).toBeNull();
 });
 
+// #3241: a shared copy of a report over cases says what it carries of them, never
+// a deal's sentence about names, payees and contact.
+it("a shared report over cases says what it carries, or nothing where that cannot be read (#3241)", async () => {
+  const line = async (mutate?: (source: Obj) => void): Promise<string> => {
+    const { bundle } = await sealedComplianceBundle(mutate);
+    const root = document.createElement("main");
+    await renderEvidenceGraph(bundle, root, undefined, {
+      trust: { checkedAt: new Date("2026-11-28T18:30:00Z"), copy: "shared" },
+    });
+    return root.querySelector("[data-banner-checked]")?.textContent ?? "";
+  };
+  // One claim cites no case record, as a rule computed over the whole set does.
+  const but = (payloads: "none" | "selected") => (source: Obj) => {
+    citeCaseBundle(source, payloads);
+    const doc = ((source.disclosures as Obj).result as Obj).agent_input as Obj;
+    const claim = (doc.claims as Obj[])[0]!;
+    claim.evidence = (claim.evidence as Obj[]).slice(0, -1);
+  };
+  const withheld = "leaves out the conversation text, and with it the names";
+  for (const source of [(s: Obj) => citeCaseBundle(s, "none"), but("none")]) {
+    const text = await line(source);
+    expect(text).toContain(withheld);
+    expect(text).not.toContain("payees");
+  }
+  const kept = await line((s) => citeCaseBundle(s, "selected"));
+  expect(kept).toContain("keeps the conversation text as it was judged");
+  expect(kept).not.toContain("payees");
+  const unknown = await line(but("selected"));
+  // This fixture is unsigned, so there is no checked sentence either: no line.
+  expect(unknown).toBe("");
+  // The copy leaves the case's payload out, so it never says it keeps all.
+  const omitted = await line((source) => {
+    citeCaseBundle(source, "selected");
+    const id = (source.records as Obj[]).at(-1)!.capsule_id as string;
+    const header = (source.disclosures as Obj)[id] as { agent_input: Obj };
+    header.agent_input.payload_commitments = ["ab".repeat(32)];
+  });
+  expect(omitted).toContain(withheld);
+  // A report over no case keeps the old sentence.
+  expect(await line()).toContain("This copy leaves out names, payees");
+});
+
 // capsule-viewer#942: beside the core's calendar the proofs drop their own
 // dating paragraph only when the note under that calendar says the same
 // words. The core's note is built from the Outcomes model, which counts

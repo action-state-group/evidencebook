@@ -77,6 +77,12 @@ export interface TrustOptions {
   /** A case-set copy's own carried conversation text: none of the cases', all, or some (#2416 A). */
   readonly carried?: "none" | "some" | "all" | undefined;
   /**
+   * The report is over cases, whatever its layout: a shared copy says what it
+   * carries (`carried`), and nothing where that cannot be read. It never takes
+   * the sentence about names, payees and contact (#3241).
+   */
+  readonly cases?: boolean;
+  /**
    * The host's command that re-checks the page (`RenderEvidenceGraphOptions.verifierHint`):
    * drawn once, as Technical details' "Re-check this file" line (#693).
    */
@@ -298,9 +304,11 @@ export function checkedLine(
   const note =
     copy !== "shared"
       ? undefined
-      : options.caseSet === true && options.carried !== undefined
-        ? CHECKED_LINE_WORDS.copyNoteCarried[options.carried]
-        : CHECKED_LINE_WORDS.copyNote;
+      : !(options.cases ?? options.caseSet === true)
+        ? CHECKED_LINE_WORDS.copyNote
+        : options.carried === undefined
+          ? undefined
+          : CHECKED_LINE_WORDS.copyNoteCarried[options.carried];
   const line = [said, note].filter((part) => part !== undefined).join(" ");
   return line === "" ? undefined : line;
 }
