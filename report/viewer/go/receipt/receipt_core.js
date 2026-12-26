@@ -6798,7 +6798,8 @@
         var whose = from === ".own" && model.role === "buyer" ? ".own" : from === ".buyer" ? ".buyer" : null;
         if (whose !== null) return w("deal.step.settle.refund.cash" + whose, { amount: amount });
         // The words name who recorded the refund; a pending or failed one keeps the line that states its status (#3457).
-        if (step.reverses && leg.status === "settled" && side !== null) {
+        // The buyer's own record of sending money back has no agreed "you" form: it keeps the line that states its status.
+        if (step.reverses && leg.status === "settled" && side !== null && !(mine && !payee && side === "buyer")) {
           var sent = payee ? "received" : "sent";
           return w("deal.step.refund." + sent + (mine ? ".own" : "." + side), { amount: amount });
         }

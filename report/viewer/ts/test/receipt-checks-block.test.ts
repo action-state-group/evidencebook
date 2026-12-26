@@ -117,6 +117,12 @@ describe("a refund only one side recorded", () => {
     expect(el.textContent).toContain("You recorded receiving a $40.00 refund.");
   });
 
+  it("never tells the buyer they refunded the buyer", async () => {
+    const el = await editedDealPage(own(), refund("payer_observed", "buyer"));
+    expect(el.textContent).not.toContain("to the buyer.");
+    expect(el.textContent).toContain("Refund recorded as settled: $40.00");
+  });
+
   it("keeps the status in the line, and no such headline, for a refund not settled", async () => {
     const el = await editedDealPage(own(), (model: any) => {
       refund("payer_observed", "seller")(model);
