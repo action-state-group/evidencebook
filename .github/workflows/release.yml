@@ -616,7 +616,7 @@ jobs:
   go-tags:
     needs: [plan, registries, launchers]
     runs-on: ubuntu-latest
-    # Five Go modules, each up to 20 tries of the proxy's 56 s limit plus 30 s apart (29 minutes each).
+    # Five Go modules, each up to 8 tries of at most 180 s, 30 s apart (28 minutes each).
     timeout-minutes: 160
     permissions:
       contents: write # the module tags
@@ -664,13 +664,15 @@ jobs:
             module=$(jq -r .module <<<"$row")
             fetched=""
             # The proxy may take a minute to see a new tag.
-            for _ in $(seq 1 20); do
+            for _ in $(seq 1 8); do
               probe=$(mktemp -d)
               if (cd "$probe" && go mod init probe >/dev/null 2>&1 &&
                   GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org \
-                  GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$probe/mod" go get "$module/...@v$VERSION") >"$RUNNER_TEMP/go-get.log" 2>&1; then
-                fetched=1; break
+                  GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$probe/mod" timeout 180 go get "$module/...@v$VERSION") >"$RUNNER_TEMP/go-get.log" 2>&1; then
+                fetched=1
               fi
+              rm -rf "$probe"  # -modcacherw: the cache is removable, and 40 of them would fill the runner
+              [ -z "$fetched" ] || break
               sleep 30
             done
             [ -n "$fetched" ] || { grep -v 'downloading' "$RUNNER_TEMP/go-get.log" | tail -20 || true; echo "::error::a clean module cache cannot go get $module@v$VERSION"; exit 1; }

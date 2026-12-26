@@ -1692,7 +1692,11 @@ def test_go_tags_step_go_gets_every_module_from_an_empty_cache(tmp_path, unfetch
     stubs = {
         "python3": f"cat <<'ROWS'\n{rows}ROWS",
         "git": f'[ "$1" = ls-remote ] && exit 2; echo "git $*" >> {log}',
-        "go": f'[ "$1" = get ] || exit 0; echo "go $* proxy=$GOPROXY sumdb=$GOSUMDB nosum=$GONOSUMDB" >> {log}\n'
+        # `mod init` makes go.mod; `get` needs it and a module cache of its own that nothing has filled.
+        "go": f'[ "$1" = get ] || {{ touch go.mod; exit 0; }}\n'
+              f'[ -f go.mod ] && [ "$GOMODCACHE" = "$PWD/mod" ] && [ ! -e "$GOMODCACHE" ] || exit 9\n'
+              f'mkdir "$GOMODCACHE"; echo "$PWD" >> {tmp_path}/probes\n'
+              f'echo "go $* proxy=$GOPROXY sumdb=$GOSUMDB nosum=$GONOSUMDB" >> {log}\n'
               f'[ "$2" != "{unfetchable}/...@v1.2.3" ]',
         "sleep": "exit 0",
     }
@@ -1707,4 +1711,5 @@ def test_go_tags_step_go_gets_every_module_from_an_empty_cache(tmp_path, unfetch
     gets = [c for c in calls if c.startswith("go get")]
     assert gets[0] == "go get example.com/m/a/...@v1.2.3 proxy=https://proxy.golang.org,direct sumdb=sum.golang.org nosum="
     assert (done.returncode == 0) == (unfetchable is None), done.stdout + done.stderr
+    assert not any(Path(p).exists() for p in (tmp_path / "probes").read_text().split())  # every cache is removed
     assert unfetchable is None or f"cannot go get {unfetchable}@v1.2.3" in done.stdout

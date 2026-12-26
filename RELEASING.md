@@ -254,11 +254,13 @@ if one fails. To check by hand, from an empty directory and module cache, throug
 proxy.golang.org only, with every setting that would skip it or sum.golang.org cleared:
 
 ```bash
-cd "$(mktemp -d)" && GOENV=off GOFLAGS= GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/mod" go mod download -json github.com/action-state-group/actionstate/engine/go@vX.Y.Z
+cd "$(mktemp -d)" && go mod init probe && GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org,direct GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/mod" go get github.com/action-state-group/actionstate/report/go/...@vX.Y.Z
+GOENV=off GOFLAGS=-modcacherw GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOPRIVATE= GONOPROXY= GONOSUMDB= GOMODCACHE="$PWD/mod" go mod download -json github.com/action-state-group/actionstate/report/go@vX.Y.Z
 ```
 
-It must succeed, which verifies the module against sum.golang.org, and its `Origin.Hash` must equal
-`git rev-parse engine/go/vX.Y.Z^{commit}` (for an annotated tag, `git ls-remote` shows the tag object first).
+Run it for each module, each in its own directory. Both must succeed, which verifies the module and what it requires
+against sum.golang.org, and the second's `Origin.Hash` must equal
+`git rev-parse report/go/vX.Y.Z^{commit}` (for an annotated tag, `git ls-remote` shows the tag object first).
 A bad Go release is withdrawn only with a `retract` directive in a later version.
 
 ### The engine module alone
