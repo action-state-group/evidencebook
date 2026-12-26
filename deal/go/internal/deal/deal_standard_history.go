@@ -495,6 +495,10 @@ func shCardCommand() *cobra.Command {
 		if len(s.cardMaybeStale) > 0 {
 			result["deals_maybe_stale"] = s.cardMaybeStale
 		}
+		// A record made in the card's own minute is after its time, so left out (#3555).
+		if len(s.cardLaterRecords) > 0 {
+			result["deals_with_later_records"] = s.cardLaterRecords
+		}
 		if note != "" {
 			result["note"] = note
 		}
@@ -546,6 +550,8 @@ type standardHistoryCard struct {
 	NotStated []string
 	// MaybeStale lists the deals the card counts but whose status may be out of date: the newest stamp kept their older fact.
 	MaybeStale []string
+	// LaterRecords lists the counted deals with a record the card's time left out.
+	LaterRecords []string
 }
 
 // errNoTick is a card with no checkpoint to be as of.
@@ -808,7 +814,7 @@ func (s *dealSession) standardHistoryBundle(ctx context.Context, shared bool, de
 		extensions[shAnchorWitnessExtension] = anchorWitness
 	}
 	s.cardReceiptLeftOut = leftOut
-	s.cardNotStated, s.cardMaybeStale = h.NotStated, h.MaybeStale
+	s.cardNotStated, s.cardMaybeStale, s.cardLaterRecords = h.NotStated, h.MaybeStale, h.LaterRecords
 	b["extensions"] = extensions
 	return b, nil
 }
@@ -827,6 +833,9 @@ var shCardDerivations = append([]string{standardhistory.Derivation3, standardhis
 const shCardLong = `Write the History card as a bundle ` + "`verify --bundle`" + ` checks and the History page draws, as of the newest checkpoint of the profile's cadence.
 
 No new standard_history/3 or standard_history/4 card is built; the ones already made still verify.
+
+The card's time is stated to the minute, so it leaves out a record made later in that minute. deals_with_later_records
+lists the counted deals that have one; make the card again after the next tick to count it.
 
 Both copies carry the checkpoint the card is as of. When a witness recorded that checkpoint, they also carry that witness's one receipt for it, and nothing about any other checkpoint: a scrapi+https:// witness's receipt in the card's as_of.receipts, or a cll witness's (such as the default hosted witness) in the x-standard-history-anchor-witness/v0 extension. ` + "`capsulectl deal verify --bundle FILE --witness-directory DIR`" + ` checks the second against the card's signed anchor and reports it as reader_witnesses (pass, withheld when the directory does not name the witness, or fail). The witnesses row beside it stays about the card's own log, which no witness sees.`
 
