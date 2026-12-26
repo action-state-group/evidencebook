@@ -77,6 +77,8 @@ func TestClaimsPlaceByConversation(t *testing.T) {
 		"two contracts":                  {one, claim("c2::resolution.done", "other@1", "requirement")},
 		"no conversation":                {claim("resolution.done", "support@2", "requirement")},
 		"a rule twice":                   {one, one},
+		"an unpaired calibration":        {one, claim("c2::resolution.done", "support@2", "calibration")},
+		"a close claim":                  {one, claim("c2::resolution.done", "support@2", "close")},
 		"no claim":                       nil,
 	} {
 		assert.False(t, claimsPlaceByConversation(claims), name)

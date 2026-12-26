@@ -4,6 +4,8 @@ the bundle by their case_bundle record and named, and the page's own size decide
     python3 -m unittest discover -s tests -p 'test_run_case_set_carry.py'
 """
 import argparse
+import io
+import contextlib
 import base64
 import json
 import os
@@ -185,6 +187,35 @@ class CarryExamples(unittest.TestCase):
         self.assertIn("cannot show the sample-data mark", str(caught.exception))
         self.assertFalse(self.log.exists() and self.log.read_text(), "capsulectl is not run")
         self.assertFalse(self.out.exists())
+
+    def test_a_spec_that_names_another_card_stops_before_anything_is_read_or_sealed(self):
+        args = argparse.Namespace(spec=pathlib.Path("spec.json"), demo=True, card=None)
+        with mock.patch.object(run_case_set.report_spec, "load_spec",
+                               return_value={"presentation": {"card": "obligation"}}), \
+                mock.patch.object(run_case_set, "check_spec_reads_a_case_set"), \
+                mock.patch.object(run_case_set, "window_now", side_effect=AssertionError("the run went on")):
+            with self.assertRaises(EvidenceUnavailable) as caught:
+                run_case_set.run_report_spec(args, self.work)
+        self.assertIn("cannot show the sample-data mark", str(caught.exception))
+
+    def test_a_command_line_card_other_than_outcome_stops_before_anything_is_sealed(self):
+        spec = self.work / "spec.json"
+        spec.write_text("{}")
+        out = self.work / "refused"
+        with mock.patch.object(run_case_set, "reads_as_report_spec", return_value=False), \
+                mock.patch.object(run_case_set, "pack_page"), \
+                mock.patch.object(run_case_set, "contract_handoff",
+                                  return_value={"args": [], "notice": "none", "contract_ref": "c"}), \
+                mock.patch.object(run_case_set.calendar_rows, "preflight", return_value=None), \
+                mock.patch.object(run_case_set, "window_now", side_effect=AssertionError("the run went on")), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = run_case_set.main(["--profile", "p", "--spec", str(spec), "--out", str(out),
+                                      "--capsulectl", str(self.ctl), "--holder-checkpoint-key", "ab" * 32,
+                                      "--date", "2026-12-01", "--generated-at", "2026-12-01T00:00:00Z",
+                                      "--demo", "--card", "obligation"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("cannot show the sample-data mark", err.getvalue() + (out / "run.json").read_text())
+        self.assertFalse((out / "report.html").exists())
 
     def test_a_sealed_page_over_the_limit_is_not_handed_over(self):
         self.args.seal = True

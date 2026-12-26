@@ -357,7 +357,7 @@ func claimsPlaceByConversation(claims []evidenceresult.Claim) bool {
 		}
 		conversation, _, found := strings.Cut(claim.ID, "::")
 		key := [2]string{conversation, claim.RequirementRef}
-		if !contracts[claim.ContractRef] || !found || conversation == "" || seen[key] {
+		if claim.Type != evidenceresult.TypeRequirement || !contracts[claim.ContractRef] || !found || conversation == "" || seen[key] {
 			return false
 		}
 		seen[key] = true
