@@ -234,7 +234,7 @@ class PublishedContract(unittest.TestCase):
         old.pop("version"), new.pop("version")
         moved = [b["evidence_rule"] for a, b in zip(old["requirements"], new["requirements"]) if a != b]
         self.assertEqual(len(moved), 2)
-        self.assertIn("(a cabin change is allowed)", moved[0])
+        self.assertIn("(a cabin change is allowed until a flight has been flown)", moved[0])
         self.assertIn("no flight changes on a basic-economy reservation", moved[1])
         self.assertEqual({k: v for k, v in old.items() if k != "requirements"},
                          {k: v for k, v in new.items() if k != "requirements"})
@@ -242,7 +242,7 @@ class PublishedContract(unittest.TestCase):
     def test_the_judge_reads_the_056_prompt_and_the_058_axes(self):
         # The SHA-256 of each file as compiled.
         compiled = COMPILED_PATH.parent
-        for name, digest in (("judge-prompt.md", "774b5a1f9545cb3ef47263dcdef8a57865719ad4ccf2dff730796936eb272f60"), ("axes.json", "7b1f50516828b80ccc5ebfe5c6a38488b7233a8a22d37ffbe318f0f39f0d60ed")):
+        for name, digest in (("judge-prompt.md", "774b5a1f9545cb3ef47263dcdef8a57865719ad4ccf2dff730796936eb272f60"), ("axes.json", "c00f57d64c8d9a997e85b3d353c3c0f7fd456471676f15dad5819f05c30483b8")):
             self.assertEqual(hashlib.sha256((compiled / name).read_bytes()).hexdigest(), digest, name)
 
     def test_earlier_versions_stay_as_published(self):
