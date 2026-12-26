@@ -458,16 +458,30 @@ func (s *dealSession) keepV1Card(ctx context.Context, tick evidencebook.CadenceT
 			return standardHistoryCard{}, err
 		}
 	}
-	// What the card left out is fixed with it: a receipt read later could give
-	// a record another time (actionstate#3555).
+	// What the card left out is fixed with it (a receipt read later could give
+	// a record another time, actionstate#3555), in one transaction, so the list
+	// is the kept card's own and not another process's.
 	later, err := json.Marshal(h.LaterRecords)
 	if err != nil {
 		return standardHistoryCard{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_card_later (anchor, derivation, deals) VALUES (?, ?, ?)`, anchor, h.Derivation, string(later)); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return standardHistoryCard{}, err
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, as_of, deals, policy, card, handover) VALUES (?, ?, ?, ?, ?, ?, ?)`, anchor, h.Derivation, string(asOf), string(deals), h.Policy.Digest, h.Card, handover); err != nil {
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO deal_v1_cards (anchor, derivation, as_of, deals, policy, card, handover) VALUES (?, ?, ?, ?, ?, ?, ?)`, anchor, h.Derivation, string(asOf), string(deals), h.Policy.Digest, h.Card, handover)
+	if err != nil {
+		return standardHistoryCard{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return standardHistoryCard{}, err
+	} else if n == 1 {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO deal_v1_card_later (anchor, derivation, deals) VALUES (?, ?, ?)`, anchor, h.Derivation, string(later)); err != nil {
+			return standardHistoryCard{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return standardHistoryCard{}, err
 	}
 	kept, _, err := s.storedV1Card(ctx, tick, h.Derivation)
