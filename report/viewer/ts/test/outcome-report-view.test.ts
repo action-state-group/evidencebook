@@ -32,6 +32,7 @@ import {
   SUMMARY,
 } from "./helpers/calibration-bundle.js";
 import { citeCaseBundle } from "./helpers/case-bundle.js";
+import { judgeAsSet } from "./helpers/contract-report-adapter.js";
 import {
   CASE_SET_MESSAGES,
   sealCaseSetWithTranscript,
@@ -2905,89 +2906,13 @@ it("keeps the exceptions table and states no share where there is no total (#349
   ).toEqual(["RuleMissedMock judge", "A2", "B1"]);
 });
 
-/** The fixture's first conversation judged as the case set, once, as a whole (#3497). */
-async function setJudged(options: {
-  readonly verdicts?: (at: number) => string;
-  readonly withheldSet?: boolean;
-  /** The claim that also cites a record this bundle does not hold. */
-  readonly missingEvidence?: number;
-}): Promise<HTMLElement> {
-  const seal = (set: string) =>
-    sealedOutcomeReportBundle((source) => {
-      const disclosures = source.disclosures as Obj;
-      const doc = (disclosures.result as Obj).agent_input as Obj;
-      const claims = (doc.claims as Obj[]).filter((c) =>
-        String(c.id).includes("::"),
-      );
-      const first = String(claims[0]!.id).split("::")[0]!;
-      doc.claims = claims
-        .filter((c) => String(c.id).startsWith(`${first}::`))
-        .map((c, at) => ({
-          ...c,
-          id: `${set}::${String(c.id).split("::")[1]}`,
-          // As a judged set claim does, it cites the set record.
-          evidence: [
-            ...(c.evidence as Obj[]),
-            { digest_alg: "SHA-256", digest: set },
-            // The first rule was judged on one of the cases, the second on two.
-            ...(at < 2 ? [{ digest_alg: "SHA-256", digest: "case-a" }] : []),
-            ...(at === 1 ? [{ digest_alg: "SHA-256", digest: "case-b" }] : []),
-            ...(at === options.missingEvidence
-              ? [{ digest_alg: "SHA-256", digest: "0".repeat(64) }]
-              : []),
-          ],
-          ...(options.verdicts === undefined
-            ? {}
-            : { verdict: options.verdicts(at) }),
-        }));
-      const kept = doc.claims as Obj[];
-      for (const c of kept)
-        c.sufficiency = c.verdict === "not_evaluable" ? "GAP" : "SATISFIED";
-      const aggregate = doc.aggregate as Obj;
-      aggregate.buckets = Object.fromEntries(
-        ["met", "not_met", "not_evaluable"].map((verdict) => [
-          verdict,
-          kept.filter((c) => c.verdict === verdict).map((c) => c.id),
-        ]),
-      );
-      aggregate.coverage = {
-        ...(aggregate.coverage as Obj),
-        evaluated_population: kept.length,
-        excluded_not_applicable: 0,
-      };
-      (source.records as Obj[]).push({ capsule_id: "case-set" });
-      for (const id of ["case-a", "case-b"]) {
-        (source.records as Obj[]).push({ capsule_id: id });
-        disclosures[id] = {
-          agent_input: {
-            v: 1,
-            record_type: "case_bundle",
-            statement: {
-              record_version: "case_bundle/v1",
-              case: id,
-              payloads: "selected",
-            },
-          },
-        };
-      }
-      if (options.withheldSet !== true)
-        disclosures["case-set"] = {
-          agent_input: {
-            v: 1,
-            record_type: "case_set",
-            statement: {
-              record_version: "case_set/v1",
-              cases: Array.from({ length: 50 }, (_, i) => ({
-                case: `c${i}`,
-                record: ["case-a", "case-b"][i] ?? `other-${i}`,
-              })),
-            },
-          },
-        };
-    });
-  // Claim ids name the set record's own id, known once it is sealed.
-  const { ids } = await seal("case-set");
-  const { bundle } = await seal(ids["case-set"]!);
+/** The fixture judged as a case set, once, as a whole (#3497), drawn closed. */
+async function setJudged(
+  options: Parameters<typeof judgeAsSet>[1],
+): Promise<HTMLElement> {
+  const source = fixture("outcome-report-bundle.json");
+  await judgeAsSet(source, options);
+  const { bundle } = await sealEvidenceBundle(source);
   return renderClosed(bundle);
 }
 
@@ -3077,4 +3002,73 @@ it("says on a rule's own row how many of the set's cases it was judged on (#3497
     "This rule was judged on 1 of the 50 conversations.",
     "This rule was judged on 2 of the 50 conversations.",
   ]);
+});
+
+it("heads a set's rules, its action and its footnote with the set's own words (#3497)", async () => {
+  const root = await setJudged({
+    verdicts: (at) => (at === 0 ? "not_met" : "met"),
+  });
+  const rules = root.querySelector('[data-section="rules"]')!;
+  expect(rules.querySelector("h2")!.textContent).toBe(
+    "The result of each rule",
+  );
+  expect(rules.textContent).not.toMatch(
+    /How many conversations|one conversation at a time|Show the 1 conversation(?! this)/u,
+  );
+  expect(
+    root.querySelector('[data-footnote="records"]')!.textContent,
+  ).toContain(
+    "This set was judged once, as a whole, so each rule has one result for the whole set, not a share of conversations.",
+  );
+});
+
+it("says no rule applied, with no judged-once opener, where every rule is not yet in force (#3497)", async () => {
+  const root = await setJudged({ later: () => true });
+  expect(setHeadline(root)).toBe(
+    "No rule applied to this set of 50 conversations, so there is no result.",
+  );
+});
+
+it("opens a rule judged on part of the set by the conversations it names (#3497)", async () => {
+  const root = await setJudged({ verdicts: () => "met" });
+  const text = root.querySelector('[data-section="rules"]')!.textContent!;
+  expect(text).toContain("Show the 1 conversation this rule was judged on");
+  expect(text).toContain("Show the 2 conversations this rule was judged on");
+  expect(text).toContain("Show the 50 conversations in this set");
+  // Opening an action lists the cases it counts, by the set record's names.
+  const opened = [...root.querySelectorAll('[data-section="rules"] details')]
+    .filter((d) => /Show the/u.test(d.querySelector("summary")!.textContent!))
+    .map((d) => {
+      (d as HTMLDetailsElement).open = true;
+      d.dispatchEvent(new Event("toggle"));
+      return [...d.querySelectorAll("[data-set-case]")].map(
+        (row) => row.textContent,
+      );
+    });
+  const sizes = new Set(opened.map((names) => names.length));
+  expect([...sizes].sort((x, y) => x - y)).toEqual([1, 2, 50]);
+  expect(opened.find((names) => names.length === 2)).toEqual(["c0", "c1"]);
+});
+
+it("says what the one rule that applied did, in place of a count (#3497)", async () => {
+  for (const [verdict, said] of [
+    ["met", "was met."],
+    ["not_met", "was not met."],
+    ["not_evaluable", "could not be decided."],
+  ] as const) {
+    const root = await setJudged({
+      verdicts: () => verdict,
+      later: (at) => at > 0,
+    });
+    expect(setHeadline(root)).toContain(`The one rule that applied ${said}`);
+  }
+});
+
+it("says no case is named for a missed rule only where a rule was not met (#3497)", async () => {
+  const met = await setJudged({ verdicts: () => "met" });
+  expect(setHeadline(met)).not.toContain("does not say which");
+  const missed = await setJudged({
+    verdicts: (at) => (at === 0 ? "not_met" : "met"),
+  });
+  expect(setHeadline(missed)).toContain("does not say which");
 });

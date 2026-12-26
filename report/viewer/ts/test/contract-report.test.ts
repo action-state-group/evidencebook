@@ -348,6 +348,7 @@ it("every locked line is a default entry, and every default line that states wha
     "lines.sentence.unverified.undecided-note",
     // A set's count of rules by verdict, in the ruled words (#3497).
     "lines.set.rules.failing",
+    "lines.set.rules.one-rule.failing",
     "lines.status.undecided.judged",
     "lines.status.undecided.none",
     "lines.subject.card.no-transcript",

@@ -37,6 +37,7 @@ import type { TierOf } from "../../src/evidence-contract.js";
 import { VIEWER_BUILD } from "../../src/viewer-build.js";
 import { signedEvidence } from "../../src/case-nested.js";
 import { pointer, type Adapter } from "./receipt-anti-hardcode.js";
+import { sealEvidenceBundle } from "./sealed-bundle.js";
 
 /**
  * `claims`: the Result's claims as the AAC library reads them from the bundle (buildResultRoot), by id, for the
@@ -132,6 +133,8 @@ export function deriveReport(
   el?: Element,
 ): string | null | undefined {
   const v = values[0];
+  if (how === "setcases" || how === "setcovered" || how.startsWith("setrules:"))
+    return setFigure(how, inputs, el);
   // A list of no claims names the bundle itself.
   const listed = refs.length === 1 && refs[0] === "bundle:" ? [] : values;
   const ids = listed.map((c) =>
@@ -1104,3 +1107,162 @@ export const reportAdapter = (
     !el.hasAttribute("data-key") &&
     !el.hasAttribute("data-ptr"),
 });
+
+/**
+ * A figure of a case set judged once, as a whole (#3497), recomputed from the
+ * set record the bundle discloses and the rebuilt model's one unit.
+ */
+function setFigure(
+  how: string,
+  inputs?: ReportInputs,
+  el?: Element,
+): string | null {
+  const model = inputs?.model as
+    | { conversations: Conversation[]; notYetInForce: Conversation[] }
+    | undefined;
+  const unit = model?.conversations[0] ?? model?.notYetInForce[0];
+  if (unit === undefined) return null;
+  const header = (
+    inputs?.bundle as {
+      disclosures?: Record<
+        string,
+        { agent_input?: { statement?: { cases?: { record?: string }[] } } }
+      >;
+    }
+  ).disclosures?.[unit.conversationId]?.agent_input;
+  const cases = header?.statement?.cases;
+  if (how === "setcases") return cases?.length.toLocaleString() ?? null;
+  if (how === "setcovered") {
+    const rule = el?.closest("[data-rule]")?.getAttribute("data-rule");
+    const claim = unit.criteria.find(
+      (c) => `${c.checkId}.${c.criterionId}` === rule,
+    )?.claim;
+    if (claim === undefined || cases === undefined) return null;
+    const records = new Set(cases.map((c) => c.record));
+    return new Set(
+      claim.evidence.map((e) => e.digest).filter((d) => records.has(d)),
+    ).size.toLocaleString();
+  }
+  const tierOf = inputs?.tierOf;
+  const counted =
+    gatingOf(unit, tierOf)?.counted.get(unit)?.criteria ?? unit.criteria;
+  const verdicts: string[] = counted
+    .map((c) => c.verdict)
+    .filter((v) => v !== "not_applicable" && v !== "out_of_scope");
+  const of = (...kinds: string[]): number =>
+    verdicts.filter((v) => kinds.includes(v)).length;
+  const figures: Record<string, number> = {
+    applied: verdicts.length,
+    all: of("met"),
+    failing: of("failed", "unsupported"),
+    "not-met": of("not_met"),
+    undecided: of("not_evaluable"),
+    "no-result": of("no_claim"),
+    met: of("met"),
+    "left-out":
+      unit.criteria.length + unit.notYetInForce.length - verdicts.length,
+  };
+  return figures[how.slice("setrules:".length)]?.toLocaleString() ?? null;
+}
+
+/**
+ * The outcome fixture's first conversation judged as a case set, once, as a
+ * whole (#3497): claim ids name the set record's own sealed id.
+ */
+export async function judgeAsSet(
+  source: Record<string, unknown>,
+  options: {
+    readonly verdicts?: (at: number) => string;
+    readonly withheldSet?: boolean;
+    /** The claim that also cites a record the bundle does not hold. */
+    readonly missingEvidence?: number;
+    /** The rules that start after the Result was generated, by position. */
+    readonly later?: (at: number) => boolean;
+  } = {},
+): Promise<void> {
+  type Obj = Record<string, unknown>;
+  const disclosures = source["disclosures"] as Obj;
+  const doc = (disclosures["result"] as Obj)["agent_input"] as Obj;
+  const claims = (doc["claims"] as Obj[]).filter((c) =>
+    String(c["id"]).includes("::"),
+  );
+  const first = String(claims[0]!["id"]).split("::")[0]!;
+  const rule = (c: Obj): string => String(c["id"]).split("::")[1]!;
+  const kept = claims
+    .filter((c) => String(c["id"]).startsWith(`${first}::`))
+    .map((c, at): Obj => {
+      const verdict = options.verdicts?.(at) ?? String(c["verdict"]);
+      return {
+        ...c,
+        verdict,
+        sufficiency: verdict === "not_evaluable" ? "GAP" : "SATISFIED",
+        ...(options.later?.(at) === true ? { applies_from: "2099-01-01" } : {}),
+        // It cites the set record; the first rule was judged on one of the cases, the second on two.
+        evidence: [
+          ...(c["evidence"] as Obj[]),
+          ...[
+            "case-set",
+            ...(at < 2 ? ["case-a"] : []),
+            ...(at === 1 ? ["case-b"] : []),
+            ...(at === options.missingEvidence ? ["0".repeat(64)] : []),
+          ].map((digest) => ({ digest_alg: "SHA-256", digest })),
+        ],
+      };
+    });
+  doc["claims"] = kept;
+  const inForce = (c: Obj): boolean => c["applies_from"] !== "2099-01-01";
+  const notYet = kept.filter((c) => !inForce(c)).length;
+  const aggregate = doc["aggregate"] as Obj;
+  aggregate["buckets"] = Object.fromEntries(
+    ["met", "not_met", "not_evaluable"].map((verdict) => [
+      verdict,
+      kept
+        .filter((c) => c["verdict"] === verdict && inForce(c))
+        .map((c) => c["id"]),
+    ]),
+  );
+  aggregate["coverage"] = {
+    ...(aggregate["coverage"] as Obj),
+    evaluated_population: kept.length - notYet,
+    excluded_not_applicable: 0,
+    ...(notYet > 0 ? { not_yet_in_force: notYet } : {}),
+  };
+  const records = source["records"] as Obj[];
+  const add = (id: string, header: Obj | undefined): void => {
+    records.push({ capsule_id: id });
+    if (header !== undefined)
+      disclosures[id] = { agent_input: { v: 1, ...header } };
+  };
+  add(
+    "case-set",
+    options.withheldSet === true
+      ? undefined
+      : {
+          record_type: "case_set",
+          statement: {
+            record_version: "case_set/v1",
+            cases: Array.from({ length: 50 }, (_, i) => ({
+              case: `c${i}`,
+              record: ["case-a", "case-b"][i] ?? `other-${i}`,
+            })),
+          },
+        },
+  );
+  for (const id of ["case-a", "case-b"])
+    add(id, {
+      record_type: "case_bundle",
+      statement: {
+        record_version: "case_bundle/v1",
+        case: id,
+        payloads: "selected",
+      },
+    });
+  const { ids } = await sealEvidenceBundle(structuredClone(source));
+  for (const c of kept) c["id"] = `${ids["case-set"]!}::${rule(c)}`;
+  const buckets = aggregate["buckets"] as Record<string, unknown[]>;
+  for (const verdict of Object.keys(buckets))
+    if (buckets[verdict]!.length > 0)
+      buckets[verdict] = kept
+        .filter((c) => c["verdict"] === verdict && inForce(c))
+        .map((c) => c["id"]);
+}
