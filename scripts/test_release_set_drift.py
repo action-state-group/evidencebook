@@ -1910,7 +1910,7 @@ def test_go_origin_shares_one_module_cache_across_a_run_and_removes_it_at_the_en
         seen.append((cache, (cache / "cloned").exists()))
         cache.mkdir(exist_ok=True)
         (cache / "cloned").touch()
-        if len(seen) == 2:
+        if len(seen) in (2, 3):  # the second lookup and its one retry
             raise OSError("no go")
         return subprocess.CompletedProcess(argv, 0, json.dumps({"Version": argv[-1].split("@")[1],
                                                                "Origin": {"URL": "u", "Hash": NEW}}), "")
@@ -1921,7 +1921,7 @@ def test_go_origin_shares_one_module_cache_across_a_run_and_removes_it_at_the_en
         rsd.go_origin("example.com/m/b", "v1.0.0")
     rsd.go_origin("example.com/m/c", "v1.0.0")
     cache = seen[0][0]
-    assert [c for c, _ in seen] == [cache] * 3 and [had for _, had in seen] == [False, True, True]
+    assert [c for c, _ in seen] == [cache] * 4 and [had for _, had in seen] == [False, True, True, True]
     rsd.drop_go_dir()
     assert not cache.parent.exists()
 
@@ -1939,3 +1939,48 @@ def test_readme_go_store_version_is_the_one_this_repository_builds_against():
     readme = (REPO / "README.md").read_text()
     assert re.findall(r"capsule-evidence/go/store@(v[\d.]+)", readme) == [required]
     assert f"against `capsule-evidence/go` {required}):" in readme
+
+
+GO_LIST_OK = json.dumps({"Version": "v1.0.0", "Origin": {"URL": "https://example.com/r", "Hash": "a" * 40}})
+
+
+@pytest.mark.parametrize("first", [subprocess.TimeoutExpired("go", 300),
+                                   subprocess.CompletedProcess([], 1, "", "git fetch: exit status 128: unexpected EOF")])
+def test_go_origin_tries_a_failed_fetch_once_more(monkeypatch, first):
+    answers = [first, subprocess.CompletedProcess([], 0, GO_LIST_OK, "")]
+
+    def run(*args, **kwargs):
+        answer = answers.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(rsd.subprocess, "run", run)
+    assert rsd.go_origin("example.com/r", "v1.0.0") == ("https://example.com/r", "a" * 40)
+    assert not answers
+
+
+def test_go_origin_gives_up_after_the_second_failure(monkeypatch):
+    asked = []
+
+    def run(*args, **kwargs):
+        asked.append(1)
+        raise subprocess.TimeoutExpired("go", 300)
+
+    monkeypatch.setattr(rsd.subprocess, "run", run)
+    with pytest.raises(rsd.Cannot, match="cannot run go list"):
+        rsd.go_origin("example.com/r", "v1.0.0")
+    assert len(asked) == 2
+
+
+def test_go_origin_does_not_ask_a_refused_version_again(monkeypatch):
+    asked = []
+
+    def run(*args, **kwargs):
+        asked.append(1)
+        return subprocess.CompletedProcess([], 1, "", f"go: example.com/r@v1.0.0: {rsd.GO_REFUSALS[0]}")
+
+    monkeypatch.setattr(rsd.subprocess, "run", run)
+    with pytest.raises(rsd.Drift):
+        rsd.go_origin("example.com/r", "v1.0.0")
+    assert len(asked) == 1

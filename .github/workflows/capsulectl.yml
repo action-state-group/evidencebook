@@ -27,7 +27,7 @@ name: capsulectl
 on:
   push:
     branches: [main]
-    paths: ["plugin/go/**", "deal/go/**", "report/go/**", "internal/plugin/**", "judge/go/**", "skills/deal/**", "packs/catalog.json", "packs/*/compiled/**", "testdata/card-registration-v0/**", "testdata/live16-ask/**", "testdata/deal-v1/**", "testdata/x-deal-v1-mldsa/**", "testdata/admission-node-baseline/**", "testdata/evidence-request/**", "testdata/mesh-history/**", "testdata/history-card-2/**", "testdata/card-registration/**", "testdata/standard-history-v0/**", "testdata/staple/**", "testdata/time-marker/**", ".github/workflows/capsulectl.yml", ".github/workflows/release.yml", "release-set.pin", "release-set-pins.json", "release-set/schema.json", "scripts/release_set_drift.py", "scripts/check-release-set.sh", ".github/scripts/race-packages.sh", ".github/scripts/go-test-queue.sh", ".github/scripts/paths-changed.sh"]
+    paths: ["plugin/go/**", "deal/go/**", "report/go/**", "internal/plugin/**", "judge/go/**", "skills/deal/**", "packs/catalog.json", "packs/*/compiled/**", "testdata/card-registration-v0/**", "testdata/live16-ask/**", "testdata/deal-v1/**", "testdata/x-deal-v1-mldsa/**", "testdata/admission-node-baseline/**", "testdata/evidence-request/**", "testdata/mesh-history/**", "testdata/history-card-2/**", "testdata/card-registration/**", "testdata/standard-history-v0/**", "testdata/staple/**", "testdata/time-marker/**", ".github/workflows/capsulectl.yml", ".github/workflows/release.yml", "release-set.pin", "release-set-pins.json", "release-set/schema.json", "scripts/release_set_drift.py", ".github/scripts/viewer-goproxy.sh", "scripts/check-release-set.sh", ".github/scripts/race-packages.sh", ".github/scripts/go-test-queue.sh", ".github/scripts/paths-changed.sh"]
   # Every pull request, so `capsulectl result` can be a required check; the plan
   # job skips the rest when the pull request touches none of the push paths.
   pull_request:
@@ -67,6 +67,11 @@ jobs:
             report/go/go.sum
             internal/plugin/go.sum
             judge/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Refuse committed env files
         # evidencebook-deal's quality job refused them; the deal's settings and
         # credentials live in a host's environment, never in this repository.
@@ -174,7 +179,8 @@ jobs:
     # passes for each other module. report/go is tested by report.yml.
     name: capsulectl plan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Room for the pinned modules' commit fetch and its one retry (viewer-goproxy.sh).
+    timeout-minutes: 15
     outputs:
       run: ${{ steps.plan.outputs.run }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -191,6 +197,17 @@ jobs:
             deal/go/go.sum
             internal/plugin/go.sum
             judge/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486). Only a
+      # pull request the path filter lets through: the Plan step calls go in no other case.
+      - name: A GOPROXY for this repository's pinned modules
+        if: github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          run=$(set -o pipefail; git diff --no-renames --name-only -z HEAD^1 HEAD | LC_ALL=C tr '\0' '\n' \
+            | bash .github/scripts/paths-changed.sh .github/workflows/capsulectl.yml)
+          if [[ "$run" == true ]]; then bash .github/scripts/viewer-goproxy.sh; fi
       - name: Plan
         id: plan
         working-directory: ${{ github.workspace }}
@@ -304,6 +321,11 @@ jobs:
             deal/go/go.sum
             internal/plugin/go.sum
             judge/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Tests (${{ matrix.part.module }} ${{ matrix.part.pass }}, shard ${{ matrix.part.shard }})
         # From the queue, one process per CPU (GOMAXPROCS when a local gate
         # sets it): internal/deal's tests run one at a time in a process, so a
@@ -347,6 +369,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache-dependency-path: plugin/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: The skill text matches the plugin
         working-directory: ${{ github.workspace }}
         run: skills/deal/scripts/check-book-verbs.sh
@@ -370,6 +397,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache-dependency-path: plugin/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: A deal receipt's page
         working-directory: deal/go
         env:
@@ -447,6 +479,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache-dependency-path: plugin/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Deal, share, export, delete the session, verify offline
         working-directory: deal/go
         env:
@@ -469,6 +506,11 @@ jobs:
         with:
           go-version-file: plugin/go/go.mod
           cache-dependency-path: plugin/go/go.sum
+      # Our own pinned modules from the checkout, so Go never clones every branch and tag (actionstate#3486).
+      - name: A GOPROXY for this repository's pinned modules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/viewer-goproxy.sh"
       - name: Set up the pinned Chrome
         id: chrome
         uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
