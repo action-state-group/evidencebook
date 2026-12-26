@@ -575,3 +575,18 @@ def test_sharing_record_vectors(case):
     with pytest.raises(StageError) as refused:
         check(raw)
     assert refused.value.stage == case["stage"]
+
+
+_WORDS = json.loads((Path(__file__).parents[3] / "testdata/deal-v1/own-words/cases.json").read_text())
+
+
+@pytest.mark.parametrize("case", _WORDS, ids=[c["name"] for c in _WORDS])
+def test_own_words_vectors(case):
+    from actionstate_deal.v1.report_bundle import verify_words
+
+    args = (case["words"], case["audience"], case["deal_id"], case["checkpoint_key"], case["intent"])
+    if case["ok"]:
+        verify_words(*args)
+        return
+    with pytest.raises(ValueError):
+        verify_words(*args)

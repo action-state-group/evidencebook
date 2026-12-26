@@ -11,12 +11,19 @@ extension and verifies it.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import re
 from dataclasses import dataclass, field
 
+from agent_action_capsule.canonical import compute_capsule_id, json_digest
+from capsule_evidence_store._cll import read_checkpoint
+from capsule_evidence_store.errors import InvalidError
+from cll.checkpoint.core import InclusionProof, verify_inclusion
+
 from ..check import StageError, _go_quote
-from . import exact, rawjson
+from . import exact, gotime, rawjson
 from .check import check as _check_record, decode as _decode_record, digest as _record_digest
 from ..keys import commit_text
 from ..names import AUDIENCE_ADJUDICATOR, AUDIENCE_AUDIT, AUDIENCE_COUNTERPARTY, AUDIENCE_KEEP
@@ -27,7 +34,7 @@ from .payment import _settlement_member
 from .sent import SETTLEMENT_MEMBER, _compact, _err, _raw_message, _record_members, verify_book, verify_sent
 from .start import STATE_STARTED
 
-__all__ = ["ReportBook", "ReportBundle", "verify_report_bundle"]
+__all__ = ["ReportBook", "ReportBundle", "verify_report_bundle", "verify_words"]
 
 _EXTENSION = {"sealed_report": None, "book": None}
 _OPENED = {"nonce": None, "text": None}
@@ -411,3 +418,139 @@ def _verify_opening(opening: str, audience: str, ag: dict) -> None:
         raise bad("the intent commits to a domain and its opening is not carried")
     if texts["domain"] != "null":
         open_("domain", *_opened(texts["domain"]), commitment)
+
+
+# -- the keep copy's words (actionstate#3405) ----------------------------------------
+
+_HEADER_TYPE = "deal_step"
+_LINE = {"checkpoint", "record_id", "record", "header", "capsule", "inclusion", "openings"}
+_PROOF = {"v", "kind", "size", "leaf_index", "witness", "peaks_left", "peaks_right"}
+_CHECKPOINT = {"kind", "log_id", "id", "entries", "root", "tree_size", "key_id", "issued_at", "statement"}
+_LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})*")
+
+
+def _object(value, keys: set, what: str, optional: set = frozenset()) -> dict:
+    if not isinstance(value, dict) or not keys <= set(value) <= keys | optional:
+        raise ValueError(f"the words' {what} does not carry exactly its members")
+    return value
+
+
+def _checkpoint(listed, pinned: str):
+    _object(listed, _CHECKPOINT, "checkpoint")
+    try:
+        statement = base64.b64decode(listed["statement"], validate=True)
+        if base64.b64encode(statement).decode() != listed["statement"]:
+            raise ValueError("a checkpoint of the words states a statement that is not canonical base64")
+        signed = read_checkpoint(statement)
+    except (InvalidError, binascii.Error, TypeError) as exc:
+        raise ValueError(f"the words' checkpoint: {exc}") from None
+    if not pinned or signed.key_id != pinned:
+        raise ValueError(f"the words' checkpoint is signed by {signed.key_id}, not the agreement's checkpoint_key")
+    for name in ("kind", "log_id", "id", "entries", "root", "tree_size", "key_id"):
+        # The type too: 9.0 equals 9 here, and no other reader takes it.
+        if type(listed[name]) is not type(getattr(signed, name)) or listed[name] != getattr(signed, name):
+            raise ValueError(f"the words' checkpoint lists a {name} that is not the signed one")
+    if not isinstance(listed["issued_at"], str) \
+            or gotime.parse(listed["issued_at"]) != divmod(signed.issued_at_ns, 1_000_000_000):
+        raise ValueError("the words' checkpoint lists an issued_at that is not the signed one")
+    return signed
+
+
+def _hashes(value) -> list:
+    if not isinstance(value, list) or not all(isinstance(h, str) and _LOWER_HEX.fullmatch(h) for h in value):
+        raise ValueError("the words' inclusion proof does not show it under the checkpoint")
+    return value
+
+
+def _included(proof, checkpoint, capsule_id: str) -> bool:
+    _object(proof, _PROOF, "inclusion proof", {"leaf"})
+    # The default leaf format is the only one this reader takes.
+    if "leaf" in proof and proof["leaf"] != "cll-02":
+        return False
+    if any(type(proof[name]) is not int for name in ("v", "size", "leaf_index")) or type(proof["kind"]) is not str:
+        return False
+    built = InclusionProof(v=proof["v"], kind=proof["kind"], size=proof["size"], leaf_index=proof["leaf_index"],
+                           witness=_hashes(proof["witness"]), peaks_left=_hashes(proof["peaks_left"]),
+                           peaks_right=_hashes(proof["peaks_right"]))
+    return proof["size"] == checkpoint.tree_size and verify_inclusion(
+        bytes.fromhex(checkpoint.root), checkpoint.tree_size, proof["leaf_index"], bytes.fromhex(capsule_id), built)
+
+
+def verify_words(words: dict, audience: str, deal_id: str, checkpoint_key: str, intent: str) -> None:
+    """The checks of a keep copy's words member (Go ``verifyWords``). Raises
+    :class:`ValueError` where Go refuses."""
+    try:
+        _words(words, audience, deal_id, checkpoint_key, intent)
+    except (TypeError, AttributeError, KeyError) as exc:
+        raise ValueError(f"the words are not as their member states them: {exc!r}") from None
+
+
+def _words(words: dict, audience: str, deal_id: str, checkpoint_key: str, intent: str) -> None:
+    if audience != AUDIENCE_KEEP:
+        raise ValueError(f"the words are carried on a keep copy only, not a {audience} copy")
+    _object(words, {"checkpoints", "lines"}, "member")
+    if not words["checkpoints"] or not words["lines"]:
+        raise ValueError("the words carry no checkpoint or no line")
+    checkpoints = [_checkpoint(c, checkpoint_key) for c in words["checkpoints"]]
+    seen: set = set()
+    for line in words["lines"]:
+        _object(line, _LINE, "line")
+        at = line["checkpoint"]
+        if type(at) is not int or not 0 <= at < len(checkpoints):
+            raise ValueError("a line of the words names no checkpoint")
+        if line["record_id"] in seen:
+            raise ValueError("the words repeat a record")
+        seen.add(line["record_id"])
+        _words_line(line, checkpoints[at], deal_id, intent)
+
+
+def _words_line(line: dict, checkpoint, deal_id: str, intent: str) -> None:
+    raw = json.dumps(line["record"], ensure_ascii=False).encode()
+    try:
+        _check_record(raw)
+        digest = _record_digest(raw)
+        record = _decode_record(raw)
+    except StageError as exc:
+        raise ValueError(f"a line's record: {exc}") from None
+    if digest != line["record_id"]:
+        raise ValueError("a line's record_id is not the record's digest")
+    header, capsule = line["header"], line["capsule"]
+    if (not isinstance(header, dict) or header.get("book_id") != checkpoint.log_id
+            or header.get("record_type") != _HEADER_TYPE or header.get("links") not in (None, [])
+            or header.get("payload_commitments") != [digest]):
+        raise ValueError("a line's header is not the journal record of this payload")
+    # The id recomputes without these members, so one would carry anything.
+    if not isinstance(capsule, dict) or {"signature", "key_id"} & set(capsule):
+        raise ValueError("a line's Capsule carries a member its id does not commit to")
+    try:
+        committed = capsule["model_attestation"]["compute_attestation"]["agent_input_digest"]
+        capsule_id = compute_capsule_id(capsule)
+        if committed != json_digest(header):
+            raise ValueError("a line's Capsule does not commit to its header")
+        if capsule.get("capsule_id") != capsule_id:
+            raise ValueError("a line's Capsule id does not recompute")
+    except (KeyError, TypeError, AttributeError):
+        raise ValueError("a line's Capsule is not a journal record's") from None
+    if not _included(line["inclusion"], checkpoint, capsule_id):
+        raise ValueError("a line's inclusion proof does not show it under the checkpoint")
+
+    block, body = record.block, record.body
+    if block["record_type"] == "intent":
+        if not intent or intent != digest:
+            raise ValueError("a line's intent is not the intent the agreement cites")
+        member = "verbatim_commitment"
+    elif block["record_type"] == "approval":
+        approved = [ref.get("digest") for ref in block.get("refs") or () if ref.get("rel") == "approves"]
+        cites = body.get("choice") == "confirm_limits" and intent != "" and approved == [intent]
+        if block.get("deal_id", "") != deal_id and not cites:
+            raise ValueError("a line's approval is another deal's")
+        member = "said_commitment"
+    else:
+        raise ValueError(f"a {block['record_type']} record carries no words")
+    openings = line["openings"]
+    if not isinstance(openings, list) or len(openings) != 1:
+        raise ValueError(f"a line opens something other than the record's {member}")
+    o = _object(openings[0], {"member", "nonce", "text"}, "opening")
+    if o["member"] != member or not isinstance(o["nonce"], str) or not _NONCE_HEX.fullmatch(o["nonce"]) \
+            or commit_text(o["nonce"], o["text"]) != body.get(member):
+        raise ValueError(f"a line's text does not open the record's {member}")
