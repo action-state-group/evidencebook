@@ -22,6 +22,7 @@ func TestDealInitSaysSellersCanMatchTheBuyer(t *testing.T) {
 			out, _, err := initWith(t, args...)
 			require.NoError(t, err)
 			assert.Equal(t, words, out["say"])
+			assert.Equal(t, "line", out["voice"])
 		})
 	}
 }
