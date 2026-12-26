@@ -997,8 +997,8 @@ def run_judged(pack, bundle, rule_ids, capsule_id, judge_model_id, generated_at,
     document["view"]["title"] = report_title(pack, case_id)
     # A set judged as one is one unit on the page, so the run says how many case books that unit held (#3497).
     books = None if capsule_id else set_case_books(bundle)
-    if books is not None and (actually_judged or any(a["verdict"] != "not_evaluable" for a in coded.values())):
-        print(f"note: this is a case set: its {books} case book(s) were judged together, once. "
+    if books is not None and actually_judged:
+        print(f"note: this is a case set, judged as one, once; it lists {books} case book(s). "
               "--capsule-id judges one record", file=sys.stderr)
     return document, selection
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""judge_bundle.py says when it judged a whole case set as one, and how many case books it held (actionstate#3497)."""
+"""judge_bundle.py says when it judged a whole case set as one, and how many case books it lists (actionstate#3497)."""
 from __future__ import annotations
 
 import contextlib
@@ -9,7 +9,7 @@ import unittest
 from test_judge_bundle import compiled_pack, judge_bundle
 
 ROOT_ID, CASE_ID = "a" * 64, "b" * 64
-NOTE = "case books were judged together"
+NOTE = "case set, judged as one"
 
 
 def case_set_bundle(**completeness):
@@ -29,7 +29,7 @@ class JudgedSetNote(unittest.TestCase):
         return err.getvalue()
 
     def test_a_judged_set_says_how_many_case_books_it_held(self):
-        self.assertIn("its 2 case book(s) were judged together, once", self.stderr_of(case_set_bundle()))
+        self.assertIn("note: this is a case set, judged as one, once; it lists 2 case book(s).", self.stderr_of(case_set_bundle()))
 
     def test_one_record_of_a_set_says_nothing(self):
         self.assertNotIn(NOTE, self.stderr_of(case_set_bundle(), CASE_ID))
