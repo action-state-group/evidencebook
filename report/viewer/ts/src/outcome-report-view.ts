@@ -2161,6 +2161,10 @@ function renderMeta(
   titleApart = false,
   /** The core's calendar states the dating under its grid (#942): the footnotes say it no second time. */
   datedElsewhere = false,
+  /** The Result judged a case set once, as a whole (#3497): no count of conversations. */
+  set?: { readonly cases: number | null },
+  /** The layout places the tiles' block, which says a set's count line. */
+  tiles = false,
 ): void {
   const section = el("section", "");
   section.dataset.section = "meta";
@@ -2221,10 +2225,11 @@ function renderMeta(
     sealedDateOf(model.dating, w) ?? w.t("card.sealed.none"),
   );
   details.lastElementChild!.setAttribute("data-sealed", "");
-  metaRow(
-    w.t("lines.meta.conversations"),
-    modelText(w, model, "totalCount", fmtCount(model.totalCount), "number"),
-  );
+  if (set === undefined)
+    metaRow(
+      w.t("lines.meta.conversations"),
+      modelText(w, model, "totalCount", fmtCount(model.totalCount), "number"),
+    );
   const checked = el("div", "party");
   const rules = model.terms.checks.reduce((n, c) => n + c.criteria.length, 0);
   checked.append(el("div", "k", w.t("lines.meta.what-checked")));
@@ -2248,27 +2253,34 @@ function renderMeta(
   );
   what.dataset.whatChecked = String(rules);
   checked.append(what);
-  // What the report covers and leaves out (#640).
-  const covers = el(
-    "div",
-    "d",
-    w.t("lines.meta.covers", {
-      conversations: w.p("lines.meta.covers.conversations", model.totalCount, {
-        n: modelText(
-          w,
-          model,
-          "totalCount",
-          fmtCount(model.totalCount),
-          "number",
+  if (set === undefined) {
+    // What the report covers and leaves out (#640).
+    const covers = el(
+      "div",
+      "d",
+      w.t("lines.meta.covers", {
+        conversations: w.p(
+          "lines.meta.covers.conversations",
+          model.totalCount,
+          {
+            n: modelText(
+              w,
+              model,
+              "totalCount",
+              fmtCount(model.totalCount),
+              "number",
+            ),
+          },
         ),
+        transcripts: transcriptsLeftOut(model.conversations)
+          ? w.t("lines.meta.covers.transcripts")
+          : "",
       }),
-      transcripts: transcriptsLeftOut(model.conversations)
-        ? w.t("lines.meta.covers.transcripts")
-        : "",
-    }),
-  );
-  covers.dataset.covers = String(model.totalCount);
-  checked.append(covers);
+    );
+    covers.dataset.covers = String(model.totalCount);
+    checked.append(covers);
+  } else if (!tiles)
+    checked.append(el("div", "d", setCountLine(set.cases, model, w)));
   row2.append(checked, details);
   section.append(row2);
   if (note !== undefined && !datedElsewhere) {
@@ -2396,6 +2408,56 @@ function lineFigures(model: LinesModel, w: Words) {
 }
 
 /**
+ * A case set the Result judged once, as a whole (#3497): its one conversation
+ * is named by the case_set record, whose statement lists the cases. `cases`
+ * is null where that record is not readable here, so no number is stated.
+ * Undefined for every other Result.
+ */
+export function setJudgedWhole(
+  result: ResultRoot,
+  model: LinesModel,
+): { readonly cases: number | null } | undefined {
+  const [only, ...rest] = model.conversations;
+  if (only === undefined || rest.length > 0) return undefined;
+  const input = result.records.get(only.conversationId)?.agentInput;
+  if (input === undefined) return undefined;
+  if (input.state !== "disclosed")
+    return /^[0-9a-f]{64}$/u.test(only.conversationId)
+      ? { cases: null }
+      : undefined;
+  const header = input.payload as {
+    record_type?: unknown;
+    statement?: { cases?: unknown };
+  } | null;
+  if (header?.record_type !== "case_set") return undefined;
+  const cases = header.statement?.cases;
+  return { cases: Array.isArray(cases) ? cases.length : null };
+}
+
+/** The set's count line: records, not conversations, where this copy withholds the case text. */
+function setCountLine(
+  cases: number | null,
+  model: LinesModel,
+  w: Words,
+): string {
+  if (cases === null) return w.t("lines.set.count.unnumbered");
+  return w.p(
+    `lines.set.count${setCaseTextWithheld(model) ? ".records" : ""}`,
+    cases,
+    {
+      n: modelDerived(w, "setcases", [[model.conversations]], fmtCount(cases)),
+    },
+  );
+}
+
+const setCaseTextWithheld = (model: LinesModel): boolean =>
+  model.conversations.some((c) =>
+    c.criteria.some(
+      (cr) => cr.claim !== undefined && caseTextWithheld(cr.claim),
+    ),
+  );
+
+/**
  * The one line stating the Result, before the banner (#769): the same counts
  * as the table below, as the Terms Pack canvas opens with them: whole
  * numbers, never a share. The first carries the total the rest are of. A
@@ -2408,6 +2470,8 @@ function renderHeadline(
   w: Words,
   /** Every counted judged verdict is a mock or stand-in judge's (evidencebook-skills#965). */
   placeholder?: Awaited<ReturnType<typeof headlinePlaceholder>>,
+  /** The Result judged a case set once, as a whole (#3497). */
+  set?: { readonly cases: number | null },
 ): void {
   const headline = el("p", "headline");
   headline.dataset.headline = "lines";
@@ -2451,6 +2515,14 @@ function renderHeadline(
       w.t("lines.headline.none-counted", {
         n: sc("none-counted", noneCounted.length),
       }),
+    );
+  // The Result names no case that missed (#3497). Said in the headline: the
+  // core frame takes one line before its banner.
+  if (set !== undefined && missed.length > 0)
+    headlineParts.push(
+      w.t(
+        `lines.set.which${setCaseTextWithheld(model) || set.cases === null ? ".records" : ""}`,
+      ),
     );
   // No conversation, no sentence: "0 of 0 resolved" says nothing true.
   // A mock or stand-in judge's counts say so in the sentence itself (evidencebook-skills#965).
@@ -3863,7 +3935,15 @@ function proofsOf(d: LinesDraw): ProofsDrawer {
  */
 const LINES_DRAW: Readonly<Record<string, (d: LinesDraw) => void>> = {
   "tiles.cases": (d) => {
-    renderLinesTiles(d.pad, d.model, d.w, d.placeholder);
+    const set = setJudgedWhole(d.result, d.model);
+    if (set === undefined) {
+      renderLinesTiles(d.pad, d.model, d.w, d.placeholder);
+      return;
+    }
+    // One set is no count of conversations: the line says what is counted.
+    const line = el("p", "set-count", setCountLine(set.cases, d.model, d.w));
+    line.dataset.setCount = "";
+    d.pad.append(line);
   },
   "outcomes.title": (d) => {
     renderTitle(d.pad, d.model, d.w, casePeriodOf(d.result), d.coreTitle);
@@ -3878,12 +3958,22 @@ const LINES_DRAW: Readonly<Record<string, (d: LinesDraw) => void>> = {
       // A page that draws its title as a block of its own leaves it out of the pack card.
       d.names.has("outcomes.title"),
       d.datedElsewhere,
+      setJudgedWhole(d.result, d.model),
+      d.names.has("tiles.cases"),
     );
   },
   "outcomes.headline.counts": (d) => {
-    renderHeadline(d.levels.L0open, d.model, d.w, d.placeholder);
+    renderHeadline(
+      d.levels.L0open,
+      d.model,
+      d.w,
+      d.placeholder,
+      setJudgedWhole(d.result, d.model),
+    );
   },
   "lines.report": (d) => {
+    // Its rows count conversations; a set judged as a whole has none to count.
+    if (setJudgedWhole(d.result, d.model) !== undefined) return;
     renderLines(
       d.pad,
       d.model,
