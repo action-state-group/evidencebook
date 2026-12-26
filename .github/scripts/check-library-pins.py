@@ -38,19 +38,36 @@ EXCEPTIONS = {
 }
 
 DOCS = ("README.md", "docs/GUIDE.md")
-DOC_PIN = re.compile(r"github\.com/action-state-group/capsule-evidence/go/store@v([0-9][0-9A-Za-z.+-]*)")
+DOC_PIN = re.compile(r"\bgo get github\.com/action-state-group/capsule-evidence/go/store@v([0-9][0-9A-Za-z.+-]*)")
 
 
 def version_key(version):
-    release, _, pre = version.partition("-")
-    # A release sorts after its own pre-releases and pseudo-versions.
-    return tuple(int(n) for n in release.split("+")[0].split(".")), pre == "", pre
+    """A version's place in SemVer's order."""
+    release, _, pre = version.split("+")[0].partition("-")
+    # A release sorts after its own pre-releases and pseudo-versions; their identifiers
+    # compare one by one, numbers as numbers and before words.
+    ids = [(0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")] if pre else []
+    return tuple(int(n) for n in release.split(".")), pre == "", ids
 
 
 def go_pins(text):
-    for module, version in re.findall(r"^(?:require\s+|\t)(\S+)\s+v(\S+)", text, re.M):
-        if module in GO_LIBRARIES:
-            yield GO_LIBRARIES[module], version
+    """What a go.mod requires, in a require line or block; replace and exclude are not pins."""
+    block = None
+    for line in text.splitlines():
+        words = line.split("//")[0].split()
+        if not words:
+            continue
+        if words[-1] == "(":
+            block = words[0]
+        elif words[0] == ")":
+            block = None
+        else:
+            if block is None and words[0] == "require":
+                words = words[1:]
+            elif block != "require":
+                continue
+            if len(words) == 2 and words[0] in GO_LIBRARIES:
+                yield GO_LIBRARIES[words[0]], words[1].removeprefix("v")
 
 
 def lock_pins(text):
