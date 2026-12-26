@@ -600,9 +600,9 @@ func v1YouChose(events []sealedEvent, youSaidNo bool) []string {
 // until its format exists. evidencebook#729 replaces it with the check per act.
 const personSignatureNote = "No act on this deal carries the person's own signature yet (the format is still being defined: agent-action-capsule#627). \"Settled\" here is computed from the agent's records, which the person has not signed."
 
-// shopSignedNothingNote is what a row says where the shop keeps no signed records (Sherlock,
-// Muse 3adf6971): it is the person's own record, never a claim the shop left uncontested.
-const shopSignedNothingNote = "Only you have said how this went. The shop keeps no signed records, so no answer from it will appear here."
+// shopSignedNothingNote is what a row says where the offer names no key of the shop's (Sherlock,
+// Muse 3adf6971; the words of actionstate#3531): it is the person's own record, never a claim the shop left uncontested.
+const shopSignedNothingNote = "Only you have said how this went. No signed records from the shop are part of this purchase, so no answer from it will appear here."
 
 // buyerSignedNothingNote is that note on the seller's side, where the other side is
 // the buyer (actionstate#3411; Sherlock's words).
