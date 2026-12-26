@@ -433,8 +433,8 @@ func TestAGetAsksOnlyForWhatIsStillMissing(t *testing.T) {
 	for _, order := range [][]entry{{cancel, yes, refusal}, {cancel, refusal, yes}} {
 		f = factsOf(agreement(xdealv1.RoleBuyer), nil, order)
 		assert.NotEqual(t, Held, f.Held["credit_due"])
-		assert.Equal(t, "the seller both accepted and refused your cancel request", f.Notes["credit_due"])
-		assert.Equal(t, "the seller both accepted and refused the cancel request", f.CancelAnswer)
+		assert.Equal(t, "the file holds both an accepted and a refused answer from the seller", f.Notes["credit_due"])
+		assert.Equal(t, "the file holds both an accepted and a refused answer to a cancel request", f.CancelAnswer)
 		assert.Equal(t, creditDueGet, f.Gets["credit_due"])
 	}
 

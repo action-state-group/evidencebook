@@ -404,7 +404,7 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		}
 		switch {
 		case accepted && refused:
-			f.CancelAnswer = who + " both accepted and refused the cancel request"
+			f.CancelAnswer = "the file holds both an accepted and a refused answer to a cancel request"
 		case accepted:
 			f.CancelAnswer = who + " accepted the cancel request"
 		default:
@@ -417,9 +417,9 @@ func factsOf(agreement *xdealv1.AgreeBody, rows []xdealv1.Row, entries []entry) 
 		buyers := agreement.Role == xdealv1.RoleBuyer
 		switch {
 		case accepted && refused && buyers:
-			f.Notes["credit_due"] = "the seller both accepted and refused your cancel request"
+			f.Notes["credit_due"] = "the file holds both an accepted and a refused answer from the seller"
 		case accepted && refused:
-			f.Notes["credit_due"] = "you both accepted and refused the buyer's cancel request"
+			f.Notes["credit_due"] = "the file holds both an accepted and a refused answer from you"
 		case accepted && buyers:
 			f.Notes["credit_due"] = "the seller accepted your cancel request"
 		case accepted:
