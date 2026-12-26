@@ -733,6 +733,8 @@ func TestAnEmailThatIsNotTheShopsIsNamedForItsSender(t *testing.T) {
 	}
 	assert.Equal(t, "signature checked: pay.example signed this email, and the signed parts have not been changed since",
 		emailVerdictWordsFor(verdict("pay.example", "pass", true), shop))
+	assert.Equal(t, "a signed email", emailNamedUnsigned(verdict("shop.example", "pass", true), dealWho{Email: "hello@shop.example"}),
+		"with no domain for the shop, the sender is not said to be someone else")
 	assert.False(t, signedByShop(verdict("mail.example", "pass", true), dealWho{Email: "shop@mail.example"}),
 		"a shop's mail provider is not the shop")
 }

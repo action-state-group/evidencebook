@@ -977,15 +977,18 @@ func emailNamedUnsigned(v merchantEmailVerdict, shop dealWho) string {
 	switch {
 	case signedByShop(v, shop):
 		return "the shop's email"
-	case v.Result == "pass" && v.Merchant:
+	case v.Result == "pass" && v.Merchant && shop.Domain != "":
 		return "another sender's signed email"
+	case v.Result == "pass" && v.Merchant:
+		// The deal holds no domain for the shop, so whose it is cannot be said.
+		return "a signed email"
 	}
 	return "an email whose sender is not confirmed"
 }
 
 // sentenceStart capitalizes a leading article; a domain name is left as written.
 func sentenceStart(s string) string {
-	for _, article := range []string{"the ", "an ", "another "} {
+	for _, article := range []string{"the ", "an ", "a ", "another "} {
 		if strings.HasPrefix(s, article) {
 			return strings.ToUpper(s[:1]) + s[1:]
 		}
