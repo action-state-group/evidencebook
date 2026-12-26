@@ -1,0 +1,1 @@
+- `judge/judge_bundle.py` now says on standard error when it judged a whole case set at once, how many case books the set held, and that `--capsule-id` judges one record (#3497).

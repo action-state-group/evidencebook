@@ -493,6 +493,18 @@ def partly_withheld(bundle, capsule_id=None):
     return False
 
 
+def set_case_books(bundle):
+    """How many case books the bundle's root lists when that root is a readable case_set record (report/go/caseset.go),
+    else None. A case_set's statement is its record header, disclosed as agent_input."""
+    entry = _bundle_disclosures(bundle).get(bundle.get("root")) if isinstance(bundle.get("root"), str) else None
+    header = entry.get("agent_input") if entry else None
+    if not isinstance(header, dict) or header.get("record_type") != "case_set":
+        return None
+    statement = header.get("statement")
+    cases = statement.get("cases") if isinstance(statement, dict) else None
+    return len(cases) if isinstance(cases, list) else None
+
+
 def abstention_citation(bundle, capsule_id):
     """The one record a not_evaluable claim without a judged read cites: every
     Result claim cites at least one record (agent-action-capsule#353). A
@@ -983,6 +995,11 @@ def run_judged(pack, bundle, rule_ids, capsule_id, judge_model_id, generated_at,
         for claim in document["claims"]:
             claim["x-judged-book"] = book
     document["view"]["title"] = report_title(pack, case_id)
+    # A set judged as one is one unit on the page, so the run says how many case books that unit held (#3497).
+    books = None if capsule_id else set_case_books(bundle)
+    if books is not None and (actually_judged or any(a["verdict"] != "not_evaluable" for a in coded.values())):
+        print(f"note: this is a case set: its {books} case book(s) were judged together, once. "
+              "--capsule-id judges one record", file=sys.stderr)
     return document, selection
 
 
