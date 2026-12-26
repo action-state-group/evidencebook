@@ -109,8 +109,10 @@ describe("a receipt page and a deal copy's standalone report (#412)", () => {
     // In the result box at the top, outside every fold.
     expect(failed.closest("[data-overview]")).not.toBeNull();
     expect(failed.closest("[data-overview] details")).toBeNull();
+    expect(failed.closest("[hidden]")).toBeNull();
+    // Anywhere on the page, not only in the checked section.
     const passed = [
-      ...section.querySelectorAll(
+      ...root.querySelectorAll(
         'li[data-check-status="pass"], ul[data-checks="page"] > li',
       ),
     ];
