@@ -331,25 +331,38 @@ func citesConversation(claims []evidenceresult.Claim, set *CaseSetCoverage) bool
 }
 
 // claimsPlaceByConversation reports whether the claims have the shape the
-// Outcomes layout places: one contract, each claim "<conversation>::<rule>"
-// for a "<group>.<test>" requirement, none twice. Claims of any other shape
-// get the viewer's generic page, which shows no mark. A calibration claim is
-// drawn apart.
+// Outcomes layout places: one contract, each claim "<conversation>::<rule>",
+// no rule twice in a conversation. Claims of any other shape get the viewer's
+// generic page, which shows no mark. The calibration of that contract
+// ("<name>-calibration@1") is drawn apart, as the viewer pairs it.
 func claimsPlaceByConversation(claims []evidenceresult.Claim) bool {
 	contracts, seen := map[string]bool{}, map[[2]string]bool{}
 	for _, claim := range claims {
-		if claim.Type == "calibration" {
+		if claim.Type != "calibration" {
+			contracts[claim.ContractRef] = true
+		}
+	}
+	if len(contracts) != 1 {
+		return false
+	}
+	paired := ""
+	for ref := range contracts {
+		if at := strings.LastIndex(ref, "@"); at > 0 {
+			paired = ref[:at] + "-calibration@1"
+		}
+	}
+	for _, claim := range claims {
+		if claim.Type == "calibration" && claim.ContractRef == paired {
 			continue
 		}
 		conversation, _, found := strings.Cut(claim.ID, "::")
-		group, test, grouped := strings.Cut(claim.RequirementRef, ".")
 		key := [2]string{conversation, claim.RequirementRef}
-		if !found || conversation == "" || !grouped || group == "" || test == "" || seen[key] {
+		if !contracts[claim.ContractRef] || !found || conversation == "" || seen[key] {
 			return false
 		}
-		seen[key], contracts[claim.ContractRef] = true, true
+		seen[key] = true
 	}
-	return len(contracts) == 1
+	return true
 }
 
 // The forms a Result root takes (Page.Form).

@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -63,4 +64,21 @@ func TestTheSampleDataMarkIsRefusedOnAPageThatCannotShowIt(t *testing.T) {
 		Wording: &Wording{Pack: string(pack), SHA256: hex.EncodeToString(digest[:])}})
 	require.ErrorContains(t, err, noSampleMark)
 	assert.Nil(t, page)
+}
+
+func TestClaimsPlaceByConversation(t *testing.T) {
+	claim := func(id, contract, kind string) evidenceresult.Claim {
+		return evidenceresult.Claim{ID: id, ContractRef: contract, RequirementRef: "resolution.done", Type: kind}
+	}
+	one := claim("c1::resolution.done", "support@2", "requirement")
+	assert.True(t, claimsPlaceByConversation([]evidenceresult.Claim{one, claim("cal", "support-calibration@1", "calibration")}))
+	for name, claims := range map[string][]evidenceresult.Claim{
+		"another contract's calibration": {one, claim("cal", "other-calibration@1", "calibration")},
+		"two contracts":                  {one, claim("c2::resolution.done", "other@1", "requirement")},
+		"no conversation":                {claim("resolution.done", "support@2", "requirement")},
+		"a rule twice":                   {one, one},
+		"no claim":                       nil,
+	} {
+		assert.False(t, claimsPlaceByConversation(claims), name)
+	}
 }

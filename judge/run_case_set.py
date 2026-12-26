@@ -456,6 +456,7 @@ def run_report_spec(args, work):
     """The no-judge path end to end; returns what main() logs."""
     spec = report_spec.load_spec(args.spec)
     check_spec_reads_a_case_set(spec)
+    refuse_unmarkable_card(args, args.card or (spec.get("presentation") or {}).get("card"))
     before_seal = window_now(args.capsulectl, args.profile)
     final, records, conversations = collect_conversations(args.capsulectl, args)
     document, group = build_spec_document(spec, args, final, records, conversations)
@@ -1007,16 +1008,21 @@ def window_now(ctl, profile):
         return None
 
 
+def refuse_unmarkable_card(args, card):
+    """--demo on a card that cannot show the mark stops the run where the card is first known. `report build`
+    refuses every other page that cannot show it."""
+    if getattr(args, "demo", False) and card not in (None, "outcome"):
+        raise EvidenceUnavailable("This page cannot show the sample-data mark: only an Outcomes page over a case set "
+                                  "with conversations does. Nothing was built.")
+
+
 def publish_report(ctl, args, result_path, presentation, card, work, out, plan=None, window_before_seal=None,
                    contract_args=()):
     """Step 5: Result, checkpoint, one bundle, its check, the page, the third-party check. `window_before_seal` is
     the profile's newest window read just before the case set was sealed (window_now), if any. `contract_args`
     are the `book report build` flags of the pack's published contract (contract_handoff), given to every
     build of the page."""
-    if getattr(args, "demo", False) and card != "outcome":
-        # Refused before anything is sealed; `report build` refuses any other page that cannot show the mark.
-        raise EvidenceUnavailable("This page cannot show the sample-data mark: only an Outcomes page over a case set "
-                                  "with conversations does. Nothing was built.")
+    refuse_unmarkable_card(args, card)
     sealed = work / "result-sealed.json"
     # capsulectl will not write over a file an earlier run left (`disclose` and `report build` refuse with
     # an unreadable "operation failed"), so each output of this run starts from none.
@@ -1344,6 +1350,7 @@ def main(argv):
         # Until calendar() answers, a run that stops says so in report.sh's vocabulary (drawn, or none: <why>).
         log["calendar"] = ("none: the pack declares no calendar view" if decl is None
                            else "none: the run stopped before the calendar was planned")
+        refuse_unmarkable_card(args, args.card)
         with shelf_lock(args.profile):  # no other run judges these books between our read and our publish
             before_seal = window_now(args.capsulectl, args.profile)
             final, records, bodies, pin, pin_input, days, sealed, conversations = collect(args.capsulectl, args, spec, work)
